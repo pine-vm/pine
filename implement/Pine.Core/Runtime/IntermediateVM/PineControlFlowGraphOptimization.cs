@@ -31,7 +31,8 @@ public sealed partial record PineControlFlowGraph
         Literal = 128,
         EqualityBranch = 256,
         ValueMap = 512,
-        PotentialCycle = 1024
+        PotentialCycle = 1024,
+        EqualityOperation = 2048
     }
 
     private sealed record BlockSummary(
@@ -164,7 +165,14 @@ public sealed partial record PineControlFlowGraph
                             StackInstructionKind.Local_Get_Skip_Head_Const =>
                             OperationFlags.LocalRead | OperationFlags.Projection,
 
-                            StackInstructionKind.Local_Set => OperationFlags.LocalStore,
+                            StackInstructionKind.Local_Set =>
+                            OperationFlags.LocalStore |
+                            (instruction.PopCount > instruction.LocalIndices.Length
+                            ?
+                            OperationFlags.Pop
+                            :
+                            OperationFlags.None),
+
                             StackInstructionKind.Local_Set_Literal => OperationFlags.LiteralStore,
                             StackInstructionKind.Pop when instruction.PopCount is > 0 => OperationFlags.Pop,
 
@@ -177,6 +185,10 @@ public sealed partial record PineControlFlowGraph
                             StackInstructionKind.Int_Add_Const => OperationFlags.IntegerAdd,
                             StackInstructionKind.Push_Literal => OperationFlags.Literal,
                             StackInstructionKind.Select_Value_Const => OperationFlags.ValueMap,
+
+                            StackInstructionKind.Equal_Binary or StackInstructionKind.Not_Equal_Binary or
+                            StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const =>
+                            OperationFlags.EqualityOperation,
 
                             _ =>
                             OperationFlags.None
@@ -353,7 +365,11 @@ public sealed partial record PineControlFlowGraph
                     OperationFlags.Pop),
 
                 OptimizationPass.LiteralValues =>
-                (flags & (OperationFlags.LocalRead | OperationFlags.Projection | OperationFlags.ValueMap)) != 0,
+                (flags &
+                (OperationFlags.LocalRead | OperationFlags.Projection | OperationFlags.ValueMap |
+                OperationFlags.EqualityOperation)) != 0,
+
+                OptimizationPass.BooleanBranches => Has(OperationFlags.EqualityBranch),
 
                 OptimizationPass.LiteralStores =>
                 Has(OperationFlags.Literal | OperationFlags.LocalStore | OperationFlags.Pop),
@@ -441,7 +457,7 @@ public sealed partial record PineControlFlowGraph
                     OptimizationPass.DescendingAdditions, OptimizationPass.LocalAdditions,
                     OptimizationPass.LiteralValues, OptimizationPass.LiteralStores,
                     OptimizationPass.DeadStores, OptimizationPass.RedundantWrites,
-                    OptimizationPass.DiscardedValues, OptimizationPass.LoopInvariants
+                    OptimizationPass.DiscardedValues, OptimizationPass.BooleanBranches, OptimizationPass.LoopInvariants
                 ];
 
             foreach (var pass in order)

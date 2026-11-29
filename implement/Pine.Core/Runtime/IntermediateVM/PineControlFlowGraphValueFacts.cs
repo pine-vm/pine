@@ -24,7 +24,7 @@ public sealed partial record PineControlFlowGraph
         public static ValueFacts ForConstructedList(
             PineValue.ListValue prefix,
             ImmutableArray<PineVirtualValueId> inputs,
-            IReadOnlyDictionary<PineVirtualValueId, ValueFacts> values)
+            ValueFlowTrace trace)
         {
             var elements = ImmutableArray.CreateBuilder<KeyValuePair<int, PineValue>>();
 
@@ -35,7 +35,7 @@ public sealed partial record PineControlFlowGraph
 
             for (var index = 0; index < inputs.Length; index++)
             {
-                if (values.GetValueOrDefault(inputs[index], Unknown).ExactValue is { } item)
+                if (trace.Value(inputs[index]).Facts.ExactValue is { } item)
                 {
                     elements.Add(new(prefix.Items.Length + index, item));
                 }
@@ -205,9 +205,203 @@ public sealed partial record PineControlFlowGraph
         }
     }
 
+    // Identities are scoped to one state, not tied to slots or to definitions that can reexecute.
+    private readonly record struct FlowValue(int Identity, ValueFacts Facts);
+
     private sealed record ValueFlowState(
-        ImmutableArray<ValueFacts> Parameters,
-        Dictionary<int, ValueFacts> Locals);
+        ImmutableArray<FlowValue> Parameters,
+        Dictionary<int, FlowValue> Locals,
+        int NextIdentity)
+    {
+        public ValueFlowState Meet(ValueFlowState incoming)
+        {
+            var nextIdentity = NextIdentity;
+            var changed = false;
+            var groups = new Dictionary<(int Left, int Right), FlowValue>();
+            var retainedIdentities = new HashSet<int>();
+            var parameters = ImmutableArray.CreateBuilder<FlowValue>(Parameters.Length);
+            var locals = new Dictionary<int, FlowValue>(Locals.Count);
+
+            FlowValue Merge(FlowValue left, FlowValue right)
+            {
+                var key = (left.Identity, right.Identity);
+
+                if (!groups.TryGetValue(key, out var merged))
+                {
+                    // Intersect the two copy partitions. Keep the old ID unless a group splits.
+                    var identity = retainedIdentities.Add(left.Identity) ? left.Identity : nextIdentity++;
+                    merged = new(identity, left.Facts.Meet(right.Facts));
+                    groups.Add(key, merged);
+                }
+
+                changed |= merged.Identity != left.Identity || !merged.Facts.SameFacts(left.Facts);
+                return merged;
+            }
+
+            for (var index = 0; index < Parameters.Length; index++)
+                parameters.Add(Merge(Parameters[index], incoming.Parameters[index]));
+
+            foreach (var (slot, value) in Locals)
+            {
+                if (incoming.Locals.TryGetValue(slot, out var other))
+                    locals.Add(slot, Merge(value, other));
+
+                else
+                    changed = true;
+            }
+
+            return changed ? new(parameters.MoveToImmutable(), locals, nextIdentity) : this;
+        }
+    }
+
+    private readonly record struct LiteralTest(FlowValue Subject, PineValue Literal, bool Negated);
+
+    private sealed class ValueFlowTrace(PineBasicBlock block, ValueFlowState state)
+    {
+        private readonly Dictionary<PineVirtualValueId, FlowValue> _values = new(block.Parameters.Length);
+
+        private Dictionary<int, (PineVirtualValueId Producer, LiteralTest Test)>? _tests;
+
+        private int _nextIdentity = state.NextIdentity;
+
+        public Dictionary<int, FlowValue> Locals { get; } = new(state.Locals);
+
+        public List<PineVirtualValueId> Stack { get; } = block.Parameters.ToList();
+
+        public FlowValue NewValue(ValueFacts facts) => new(_nextIdentity++, facts);
+
+        public void Set(PineVirtualValueId id, FlowValue value) => _values.Add(id, value);
+
+        public FlowValue Value(PineVirtualValueId id)
+        {
+            if (!_values.TryGetValue(id, out var value))
+            {
+                // Invoke and value-map terminators can define new values on their continuation edges.
+                value = NewValue(ValueFacts.Unknown);
+                _values.Add(id, value);
+            }
+
+            return value;
+        }
+
+        public FlowValue ReadLocal(int slot)
+        {
+            if (!Locals.TryGetValue(slot, out var value))
+            {
+                value = NewValue(ValueFacts.Unknown);
+                Locals.Add(slot, value);
+            }
+
+            return value;
+        }
+
+        public ValueFacts LocalFacts(int slot) =>
+            Locals.TryGetValue(slot, out var value) ? value.Facts : ValueFacts.Unknown;
+
+        public int CanonicalLocal(int slot)
+        {
+            if (!Locals.TryGetValue(slot, out var value))
+                return slot;
+
+            var canonical = slot;
+
+            foreach (var (otherSlot, otherValue) in Locals)
+            {
+                if (otherSlot < canonical && otherValue.Identity == value.Identity)
+                    canonical = otherSlot;
+            }
+
+            return canonical;
+        }
+
+        public void RecordTest(PineVirtualValueId producer, FlowValue result, LiteralTest test) =>
+            (_tests ??= [])[result.Identity] = (producer, test);
+
+        public PineValue? ConstantComparisonResult(PineControlFlowOperation operation) =>
+            _tests is not null &&
+            operation.Results is [var producer] &&
+            Value(producer) is { } result &&
+            _tests.TryGetValue(result.Identity, out var comparison) &&
+            comparison.Producer == producer
+            ?
+            result.Facts.ExactValue
+            :
+            null;
+
+        public ValueFlowState? OnEdge(PineControlFlowTerminator terminator, Successor edge)
+        {
+            var match = edge.MatchingLiteral;
+
+            var selected =
+                match is not null || terminator is PineControlFlowTerminator.ConditionalJump
+                ?
+                Value(Stack[^1])
+                :
+                default;
+
+            LiteralTest? implied = null;
+
+            if (terminator is PineControlFlowTerminator.ConditionalJump conditional)
+            {
+                if (selected.Facts.EqualsLiteral(conditional.Literal) is { } equal && equal != (match is not null))
+                    return null;
+
+                if (_tests is not null && _tests.TryGetValue(selected.Identity, out var comparison) &&
+                    (conditional.Literal == PineKernelValues.TrueValue ||
+                    conditional.Literal == PineKernelValues.FalseValue))
+                {
+                    // A materialized comparison is Boolean even on its nonmatching edge.
+                    match ??=
+                        conditional.Literal == PineKernelValues.TrueValue
+                        ?
+                        PineKernelValues.FalseValue
+                        :
+                        PineKernelValues.TrueValue;
+
+                    if ((match == PineKernelValues.TrueValue) != comparison.Test.Negated)
+                        implied = comparison.Test;
+                }
+            }
+
+            PineValue? Refinement(FlowValue value)
+            {
+                if (match is not null && value.Identity == selected.Identity)
+                    return match;
+
+                if (implied is { } known && value.Identity == known.Subject.Identity)
+                    return known.Literal;
+
+                return null;
+            }
+
+            var parameters = ImmutableArray.CreateBuilder<FlowValue>(edge.Arguments.Length);
+
+            foreach (var argument in edge.Arguments)
+            {
+                var value = Value(argument);
+
+                parameters.Add(
+                    Refinement(value) is { } literal ? value with { Facts = ValueFacts.ForLiteral(literal) } : value);
+            }
+
+            Dictionary<int, FlowValue>? refinedLocals = null;
+
+            if (match is not null)
+            {
+                foreach (var (slot, value) in Locals)
+                {
+                    if (Refinement(value) is { } literal && !literal.Equals(value.Facts.ExactValue))
+                    {
+                        refinedLocals ??= new(Locals);
+                        refinedLocals[slot] = value with { Facts = ValueFacts.ForLiteral(literal) };
+                    }
+                }
+            }
+
+            // The trace is complete; successors can share the unmodified slot map.
+            return new(parameters.MoveToImmutable(), refinedLocals ?? Locals, _nextIdentity);
+        }
+    }
 
     /// <summary>
     /// Propagates proven values through stack parameters and local slots, including loop edges,
@@ -226,7 +420,7 @@ public sealed partial record PineControlFlowGraph
     private ValueFlowState?[] AnalyzeValueFlow()
     {
         var states = new ValueFlowState?[Blocks.Length];
-        states[Entry.Value] = new ValueFlowState([], []);
+        states[Entry.Value] = new ValueFlowState([], [], 0);
 
         var pending = new Queue<PineBlockId>();
         var queued = new HashSet<PineBlockId> { Entry };
@@ -236,61 +430,74 @@ public sealed partial record PineControlFlowGraph
         {
             queued.Remove(id);
             var block = Blocks[id.Value];
-            var (values, locals, _) = TraceValueFacts(block, states[id.Value]!);
+            var trace = TraceValueFacts(block, states[id.Value]!);
 
-            foreach (var (target, arguments) in Successors(block.Terminator))
+            foreach (var edge in Successors(block.Terminator))
             {
-                var incoming =
-                    arguments.Select(argument => values.GetValueOrDefault(argument, ValueFacts.Unknown))
-                    .ToImmutableArray();
-
-                if (states[target.Value] is not { } previous)
-                {
-                    states[target.Value] = new ValueFlowState(incoming, new Dictionary<int, ValueFacts>(locals));
-
-                    if (queued.Add(target))
-                    {
-                        pending.Enqueue(target);
-                    }
-
+                if (trace.OnEdge(block.Terminator, edge) is not { } incoming)
                     continue;
-                }
 
-                var mergedParameters =
-                    previous.Parameters.Zip(incoming, (left, right) => left.Meet(right)).ToImmutableArray();
+                var previous = states[edge.Target.Value];
+                var merged = previous is null ? incoming : previous.Meet(incoming);
 
-                var mergedLocals = new Dictionary<int, ValueFacts>();
-
-                foreach (var local in previous.Locals.Keys.Union(locals.Keys))
-                {
-                    var facts =
-                        previous.Locals.GetValueOrDefault(local, ValueFacts.Unknown)
-                        .Meet(locals.GetValueOrDefault(local, ValueFacts.Unknown));
-
-                    if (!facts.IsUnknown)
-                    {
-                        mergedLocals.Add(local, facts);
-                    }
-                }
-
-                if (previous.Parameters.Zip(mergedParameters).All(pair => pair.First.SameFacts(pair.Second)) &&
-                    previous.Locals.Count == mergedLocals.Count &&
-                    mergedLocals.All(
-                        pair => previous.Locals.TryGetValue(pair.Key, out var old) && old.SameFacts(pair.Value)))
-                {
+                if (ReferenceEquals(previous, merged))
                     continue;
-                }
 
-                states[target.Value] = new ValueFlowState(mergedParameters, mergedLocals);
+                states[edge.Target.Value] = merged;
 
-                if (queued.Add(target))
-                {
-                    pending.Enqueue(target);
-                }
+                if (queued.Add(edge.Target))
+                    pending.Enqueue(edge.Target);
             }
         }
 
         return states;
+    }
+
+    /// <summary>
+    /// Forwards local reads between slots proven to hold the same value on all incoming edges.
+    /// </summary>
+    public PineControlFlowGraph ForwardEquivalentLocalReads()
+        => ForwardEquivalentLocalReads(null);
+
+    private PineControlFlowGraph ForwardEquivalentLocalReads(OptimizationContext? context)
+    {
+        Validate(context);
+
+        var states = context?.GetValueFlow(this) ?? AnalyzeValueFlow();
+
+        var blocks =
+            RewriteBlocks(
+                block =>
+                {
+                    if (states[block.Id.Value] is not { } state)
+                        return block;
+
+                    var operations = new OperationBuilder(block.Operations);
+
+                    TraceValueFacts(
+                        block,
+                        state,
+                        (operation, trace) =>
+                        {
+                            var instruction = operation.Instruction;
+
+                            if (instruction.Kind is StackInstructionKind.Local_Get or
+                                    StackInstructionKind.Local_Get_Skip_Head_Const &&
+                                instruction.LocalIndices is [var slot] &&
+                                trace.CanonicalLocal(slot) is var canonical && canonical != slot)
+                            {
+                                operation = operation with { Instruction = instruction.WithLocalIndex(canonical) };
+                            }
+
+                            operations.Add(operation);
+                        });
+
+                    return operations.Build(block);
+                });
+
+        var result = blocks == Blocks ? this : this with { Blocks = blocks };
+        result.Validate(context);
+        return result;
     }
 
     /// <summary>
@@ -323,7 +530,7 @@ public sealed partial record PineControlFlowGraph
                     TraceValueFacts(
                         block,
                         state,
-                        (operation, values, locals) =>
+                        (operation, trace) =>
                         {
                             var instruction = operation.Instruction;
                             PineValue? literal = null;
@@ -333,7 +540,7 @@ public sealed partial record PineControlFlowGraph
                                 instruction.SingleLocalIndex is { } local &&
                                 initialized.Contains(local))
                             {
-                                literal = locals.GetValueOrDefault(local, ValueFacts.Unknown).ExactValue;
+                                literal = trace.LocalFacts(local).ExactValue;
                             }
                             else if (instruction.Kind is StackInstructionKind.Local_Get_Skip_Head_Const &&
                                 instruction.LocalIndices.Length is 1 &&
@@ -342,14 +549,14 @@ public sealed partial record PineControlFlowGraph
                                 instruction.SkipCount is { } skip)
                             {
                                 literal =
-                                    locals.GetValueOrDefault(projectedLocal, ValueFacts.Unknown)
+                                    trace.LocalFacts(projectedLocal)
                                     .KnownListElement(Math.Max(0, skip));
                             }
                             else if (instruction.Kind is StackInstructionKind.Select_Value_Const &&
                                 operation.Inputs is [var mapInput] &&
                                 KnownValueMapResult(
                                     instruction,
-                                    values.GetValueOrDefault(mapInput, ValueFacts.Unknown).ExactValue) is { } selected)
+                                    trace.Value(mapInput).Facts.ExactValue) is { } selected)
                             {
                                 literal = selected;
 
@@ -378,7 +585,7 @@ public sealed partial record PineControlFlowGraph
                                     previous.Results[0] == operation.Inputs[0])
                                 {
                                     literal =
-                                        values.GetValueOrDefault(operation.Inputs[0], ValueFacts.Unknown)
+                                        trace.Value(operation.Inputs[0]).Facts
                                         .KnownListElement(Math.Max(0, instruction.SkipCount ?? 0));
 
                                     if (literal is not null)
@@ -386,6 +593,16 @@ public sealed partial record PineControlFlowGraph
                                         operations.RemoveAt(operations.Count - 1);
                                     }
                                 }
+                            }
+                            else if (trace.ConstantComparisonResult(operation) is { } comparison)
+                            {
+                                literal = comparison;
+
+                                operations.Add(
+                                    new PineControlFlowOperation(
+                                        StackInstruction.PopMultiple(operation.Inputs.Length),
+                                        operation.Inputs,
+                                        []));
                             }
 
                             if (literal is not null)
@@ -431,7 +648,8 @@ public sealed partial record PineControlFlowGraph
                         return block;
                     }
 
-                    var (values, _, stack) = TraceValueFacts(block, state);
+                    var trace = TraceValueFacts(block, state);
+                    var stack = trace.Stack;
 
                     PineBlockId target;
                     ImmutableArray<PineVirtualValueId> arguments;
@@ -440,8 +658,7 @@ public sealed partial record PineControlFlowGraph
                     switch (block.Terminator)
                     {
                         case PineControlFlowTerminator.ConditionalJump conditional
-                        when values.GetValueOrDefault(stack[^1], ValueFacts.Unknown)
-                                .EqualsLiteral(conditional.Literal) is { } equal:
+                        when trace.Value(stack[^1]).Facts.EqualsLiteral(conditional.Literal) is { } equal:
                             fallThrough = !equal;
                             target = fallThrough ? conditional.FallThrough : conditional.Branch;
 
@@ -453,7 +670,7 @@ public sealed partial record PineControlFlowGraph
                         case PineControlFlowTerminator.Switch { Kind: PineSwitchKind.Equal } switchTerminator
                         when SelectKnownSwitchTarget(
                                 switchTerminator,
-                                values.GetValueOrDefault(stack[^1], ValueFacts.Unknown))
+                                trace.Value(stack[^1]).Facts)
                             is { } selected:
                             (target, fallThrough) = selected;
                             arguments = switchTerminator.Arguments;
@@ -491,12 +708,11 @@ public sealed partial record PineControlFlowGraph
                         StackInstructionKind.Local_Get or
                         StackInstructionKind.Local_Get_Skip_Head_Const;
 
-                    var replaceLastWithPop =
-                        last?.Instruction.Kind is
-                        StackInstructionKind.Head_Generic or
-                        StackInstructionKind.Skip_Head_Const or
-                        StackInstructionKind.Length or
-                        StackInstructionKind.Length_Equal_Const;
+                    var discardResult =
+                        last?.Instruction.Kind is StackInstructionKind.Head_Generic or
+                            StackInstructionKind.Skip_Head_Const or StackInstructionKind.Length or
+                            StackInstructionKind.Length_Equal_Const ||
+                        last is not null && trace.ConstantComparisonResult(last) is not null;
 
                     // An immediately preceding, pure stack push can be dropped together with
                     // the branch input; otherwise consume the input as the terminator did.
@@ -504,12 +720,12 @@ public sealed partial record PineControlFlowGraph
                     {
                         operations.RemoveAt(operations.Count - 1);
                     }
-                    else if (replaceLastWithPop)
+                    else if (discardResult)
                     {
                         operations[^1] =
                             last! with
                             {
-                                Instruction = StackInstruction.Pop,
+                                Instruction = StackInstruction.PopMultiple(last.Inputs.Length),
                                 Results = []
                             };
                     }
@@ -571,52 +787,78 @@ public sealed partial record PineControlFlowGraph
         :
         null;
 
-    private static (
-        Dictionary<PineVirtualValueId, ValueFacts> Values,
-        Dictionary<int, ValueFacts> Locals,
-        List<PineVirtualValueId> Stack)
-        TraceValueFacts(
+    private static LiteralTest? TryGetLiteralTest(PineControlFlowOperation operation, ValueFlowTrace trace)
+    {
+        var instruction = operation.Instruction;
+
+        switch (instruction.Kind)
+        {
+            case StackInstructionKind.Equal_Binary_Const:
+            case StackInstructionKind.Not_Equal_Binary_Const:
+                if (instruction.Literal is not { } literal)
+                    return null;
+
+                return
+                    new(
+                        trace.Value(operation.Inputs[0]),
+                        literal.Evaluate(),
+                        Negated: instruction.Kind is StackInstructionKind.Not_Equal_Binary_Const);
+
+            case StackInstructionKind.Equal_Binary:
+            case StackInstructionKind.Not_Equal_Binary:
+                var left = trace.Value(operation.Inputs[0]);
+                var right = trace.Value(operation.Inputs[1]);
+                var negated = instruction.Kind is StackInstructionKind.Not_Equal_Binary;
+
+                if (right.Facts.ExactValue is { } rightLiteral)
+                    return new(left, rightLiteral, negated);
+
+                if (left.Facts.ExactValue is { } leftLiteral)
+                    return new(right, leftLiteral, negated);
+
+                return null;
+
+            default:
+                return null;
+        }
+    }
+
+    private static ValueFlowTrace TraceValueFacts(
         PineBasicBlock block,
         ValueFlowState state,
-        Action<PineControlFlowOperation, IReadOnlyDictionary<PineVirtualValueId, ValueFacts>,
-                IReadOnlyDictionary<int, ValueFacts>>? beforeOperation = null)
+        Action<PineControlFlowOperation, ValueFlowTrace>? visitOperation = null)
     {
-        var values = new Dictionary<PineVirtualValueId, ValueFacts>();
-        var locals = new Dictionary<int, ValueFacts>(state.Locals);
-        var stack = block.Parameters.ToList();
+        var trace = new ValueFlowTrace(block, state);
+        var stack = trace.Stack;
 
         for (var index = 0; index < stack.Count; index++)
-        {
-            values.Add(stack[index], state.Parameters[index]);
-        }
+            trace.Set(stack[index], state.Parameters[index]);
 
         foreach (var operation in block.Operations)
         {
             var instruction = operation.Instruction;
 
-            beforeOperation?.Invoke(operation, values, locals);
-
             if (instruction.Kind is StackInstructionKind.Local_Set)
             {
                 for (var depth = 0; depth < instruction.LocalIndices.Length; depth++)
                 {
-                    locals[instruction.LocalIndices[depth]] =
-                        values.GetValueOrDefault(stack[^(depth + 1)], ValueFacts.Unknown);
+                    trace.Locals[instruction.LocalIndices[depth]] = trace.Value(stack[^(depth + 1)]);
                 }
             }
             else if (instruction.Kind is StackInstructionKind.Local_Set_Literal &&
                 instruction.SingleLocalIndex is { } literalLocal &&
                 instruction.Literal is { } localLiteral)
             {
-                locals[literalLocal] = ValueFacts.ForLiteral(localLiteral.Evaluate());
+                trace.Locals[literalLocal] = trace.NewValue(ValueFacts.ForLiteral(localLiteral.Evaluate()));
             }
-            else if (instruction.Kind is StackInstructionKind.Local_Int_Add_Const)
+            else
             {
-                foreach (var local in instruction.LocalIndices)
-                    locals.Remove(local);
+                foreach (var local in WrittenLocals(instruction))
+                    trace.Locals.Remove(local);
             }
 
             var facts = ValueFacts.Unknown;
+            var test = TryGetLiteralTest(operation, trace);
 
             switch (instruction.Kind)
             {
@@ -624,15 +866,22 @@ public sealed partial record PineControlFlowGraph
                     facts = ValueFacts.ForLiteral(literal.Evaluate());
                     break;
 
-                case StackInstructionKind.Local_Get when instruction.LocalIndices.Length is 1:
-                    var index = instruction.SingleLocalIndex;
-                    facts = locals.GetValueOrDefault(index, ValueFacts.Unknown);
+                case StackInstructionKind.Equal_Binary_Const:
+                case StackInstructionKind.Not_Equal_Binary_Const:
+                case StackInstructionKind.Equal_Binary:
+                case StackInstructionKind.Not_Equal_Binary:
+                    if (test is { } comparison &&
+                        comparison.Subject.Facts.EqualsLiteral(comparison.Literal) is { } equal)
+                    {
+                        facts = ValueFacts.ForLiteral(BuiltinFunction.ValueFromBool(equal != comparison.Negated));
+                    }
+
                     break;
 
                 case StackInstructionKind.Select_Value_Const when operation.Inputs is [var mapInput]:
                     if (KnownValueMapResult(
                         instruction,
-                        values.GetValueOrDefault(mapInput, ValueFacts.Unknown).ExactValue) is { } selected)
+                        trace.Value(mapInput).Facts.ExactValue) is { } selected)
                     {
                         facts = ValueFacts.ForLiteral(selected);
                     }
@@ -641,14 +890,14 @@ public sealed partial record PineControlFlowGraph
 
                 case StackInstructionKind.Build_List when instruction.TakeCount is >= 0:
                     facts =
-                        ValueFacts.ForConstructedList(PineValue.EmptyList, operation.Inputs, values);
+                        ValueFacts.ForConstructedList(PineValue.EmptyList, operation.Inputs, trace);
 
                     break;
 
                 case StackInstructionKind.Build_List_With_Prefix
                 when instruction.TakeCount is >= 0 &&
                     instruction.Literal?.Evaluate() is PineValue.ListValue prefix:
-                    facts = ValueFacts.ForConstructedList(prefix, operation.Inputs, values);
+                    facts = ValueFacts.ForConstructedList(prefix, operation.Inputs, trace);
                     break;
 
                 case StackInstructionKind.Head_Generic or StackInstructionKind.Skip_Head_Const or
@@ -658,9 +907,9 @@ public sealed partial record PineControlFlowGraph
                     var source =
                         instruction.Kind is StackInstructionKind.Local_Get_Skip_Head_Const
                         ?
-                        locals.GetValueOrDefault(instruction.SingleLocalIndex, ValueFacts.Unknown)
+                        trace.LocalFacts(instruction.SingleLocalIndex)
                         :
-                        values.GetValueOrDefault(operation.Inputs[0], ValueFacts.Unknown);
+                        trace.Value(operation.Inputs[0]).Facts;
 
                     if (source.KnownListElement(Math.Max(0, instruction.SkipCount ?? 0)) is { } known)
                     {
@@ -670,7 +919,7 @@ public sealed partial record PineControlFlowGraph
                     break;
 
                 case StackInstructionKind.Length or StackInstructionKind.Length_Equal_Const:
-                    var listFacts = values.GetValueOrDefault(operation.Inputs[0], ValueFacts.Unknown);
+                    var listFacts = trace.Value(operation.Inputs[0]).Facts;
 
                     if (listFacts.KnownListLength is { } length)
                     {
@@ -686,16 +935,28 @@ public sealed partial record PineControlFlowGraph
                     break;
             }
 
-            foreach (var result in operation.Results)
+            for (var index = 0; index < operation.Results.Length; index++)
             {
-                values.Add(result, facts);
+                var value =
+                    instruction.Kind is StackInstructionKind.Local_Get
+                    ?
+                    trace.ReadLocal(instruction.LocalIndices[index])
+                    :
+                    trace.NewValue(facts);
+
+                trace.Set(operation.Results[index], value);
+
+                if (test is { } literalTest)
+                    trace.RecordTest(operation.Results[index], value, literalTest);
             }
+
+            visitOperation?.Invoke(operation, trace);
 
             var popCount = StackInstruction.GetStackEffect(instruction).PopCount;
             stack.RemoveRange(stack.Count - popCount, popCount);
             stack.AddRange(operation.Results);
         }
 
-        return (values, locals, stack);
+        return trace;
     }
 }

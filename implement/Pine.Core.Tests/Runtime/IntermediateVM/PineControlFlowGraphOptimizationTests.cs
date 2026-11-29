@@ -54,6 +54,7 @@ public class PineControlFlowGraphOptimizationTests
         .EliminateDeadLocalStores()
         .EliminateRedundantLocalWrites(parameters)
         .EliminateDiscardedStackValues(parameters)
+        .ForwardConstantBooleanBranches()
         .HoistLoopInvariantStores(parameters);
 
     [Fact]
@@ -425,6 +426,43 @@ public class PineControlFlowGraphOptimizationTests
 
         optimized.Blocks.Count(block => block.Terminator is PineControlFlowTerminator.ConditionalJump)
             .Should().Be(partialList ? 1 : 2);
+    }
+
+    [Fact]
+    public void Guard_folding_removes_the_materialized_comparison_but_keeps_the_length_check()
+    {
+        var tag = PineValue.Blob([74]);
+        var success = PineValue.Blob([75]);
+        var failure = PineValue.Blob([76]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get_Skip_Head_Const(0, 0), StackInstruction.Local_Set(1))
+                .Append(
+                    new PineControlFlowNode.Conditional(
+                        tag,
+                        Ops(StackInstruction.Push_Literal(PineValue.EmptyList)),
+                        Ops(
+                            StackInstruction.Local_Get_Skip_Head_Const(0, 1),
+                            StackInstruction.Length_Equal_Const(2))
+                        .Append(
+                            new PineControlFlowNode.Conditional(
+                                PineKernelValues.TrueValue,
+                                Ops(StackInstruction.Push_Literal(PineKernelValues.FalseValue)),
+                                Ops(StackInstruction.Local_Get(1), StackInstruction.Equal_Binary_Const(tag))))
+                        .Append(
+                            new PineControlFlowNode.Conditional(
+                                PineKernelValues.TrueValue,
+                                Ops(StackInstruction.Push_Literal(failure)),
+                                Ops(StackInstruction.Push_Literal(success)))))));
+
+        var kinds = Scheduled(graph, 1).LowerToStackInstructions().Select(instruction => instruction.Kind);
+
+        kinds.Should().NotContain(StackInstructionKind.Equal_Binary_Const);
+
+        kinds.Should().Contain(
+            kind =>
+            kind == StackInstructionKind.Jump_If_Length_Equal_Const || kind == StackInstructionKind.Length_Equal_Const);
     }
 
     [Fact]

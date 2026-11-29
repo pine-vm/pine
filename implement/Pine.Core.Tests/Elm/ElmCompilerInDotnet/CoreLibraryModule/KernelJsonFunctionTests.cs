@@ -1532,7 +1532,7 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 49
             BuildListItemCount: 134
             LoopIterationCount: 22
-            InstructionCount: 814
+            InstructionCount: 812
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
@@ -1568,7 +1568,7 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 105
             BuildListItemCount: 286
             LoopIterationCount: 35
-            InstructionCount: 1_568
+            InstructionCount: 1_566
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 18
             DeferredTemplateValueMaterializationCount: 0
@@ -1714,7 +1714,7 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 75
             BuildListItemCount: 230
             LoopIterationCount: 10
-            InstructionCount: 1_133
+            InstructionCount: 1_129
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
@@ -1747,7 +1747,7 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 66
             BuildListItemCount: 200
             LoopIterationCount: 11
-            InstructionCount: 1_083
+            InstructionCount: 1_081
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1866,7 +1866,7 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 52
             BuildListItemCount: 143
             LoopIterationCount: 16
-            InstructionCount: 1_296
+            InstructionCount: 1_287
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0

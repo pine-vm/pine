@@ -209,8 +209,7 @@ public class PineControlFlowGraphTests
 
         lowered.Should().Equal(
             StackInstruction.Local_Get([0, 0, 0]),
-            StackInstruction.Local_Set([1, 2], popCount: 1),
-            StackInstruction.Local_Set([3, 4], popCount: 2),
+            StackInstruction.Local_Set_Sparse([new(1, 0), new(2, 1), new(3, 1), new(4, 2)], popCount: 3),
             StackInstruction.Local_Int_Add_Const([1, 2], 1),
             StackInstruction.Local_Int_Add_Const(3, 2),
             StackInstruction.Local_Get_Skip_Head_Const([0, 0], 0),
@@ -1328,6 +1327,162 @@ public class PineControlFlowGraphTests
     }
 
     [Fact]
+    public void Discarded_stack_values_shrink_batched_loads_and_branch_parameters()
+    {
+        var result = PineValue.Blob([100]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get([0, 0, 0]))
+                .Append(
+                    Conditional(
+                        PineKernelValues.TrueValue,
+                        Ops(StackInstruction.Push_Literal(result)),
+                        Ops(StackInstruction.Push_Literal(result))))
+                .AppendOperation(StackInstruction.PopMultiple(2)));
+
+        var optimized = graph.EliminateDiscardedStackValues(parameterCount: 1);
+        optimized.Blocks[0].Operations[0].Instruction.LocalIndices.Should().Equal(0, 0);
+
+        optimized.Blocks.Skip(1).Should().OnlyContain(
+            block => block.Parameters.Length == 1 ||
+                block.Parameters.Length == 2);
+
+        optimized.LowerToStackInstructions().Should().NotContain(
+            instruction =>
+            instruction.Kind == StackInstructionKind.Pop);
+
+        foreach (var input in new[] { PineKernelValues.TrueValue, PineKernelValues.FalseValue })
+            Evaluate(optimized, input).Should().Be(Evaluate(graph, input)).And.Be(input);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Stack_projection_keeps_a_branch_position_needed_on_any_path(bool matched)
+    {
+        var replacement = PineValue.Blob([101]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get([0, 0]))
+                .Append(
+                    new PineControlFlowNode.Conditional(
+                        PineKernelValues.TrueValue,
+                        Ops(StackInstruction.Pop, StackInstruction.Push_Literal(replacement)),
+                        PineControlFlowFragment.FromOperations([]),
+                        ResultCount: 0)));
+
+        var optimized = graph.EliminateDiscardedStackValues(parameterCount: 1);
+        optimized.Blocks[0].Operations[0].Instruction.LocalIndices.Should().Equal(0, 0);
+        var input = matched ? PineKernelValues.TrueValue : PineKernelValues.FalseValue;
+        Evaluate(optimized, input).Should().Be(matched ? input : replacement);
+    }
+
+    [Fact]
+    public void Stack_projection_keeps_potentially_failing_reads_within_a_batch()
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get([0, 2, 0]), StackInstruction.PopMultiple(2)));
+
+        graph.EliminateDiscardedStackValues(parameterCount: 1)
+            .LowerToStackInstructions().Should().Equal(
+            StackInstruction.Local_Get([0, 2]),
+            StackInstruction.Pop,
+            StackInstruction.Return);
+    }
+
+    [Fact]
+    public void Stack_projection_preserves_the_live_position_on_a_backedge()
+    {
+        static PineVirtualValueId V(int id) => new(id);
+        static PineBlockId B(int id) => new(id);
+
+        var graph =
+            new PineControlFlowGraph(
+                B(0),
+                [
+                    new(
+                        B(0),
+                        [],
+                        [new(StackInstruction.Local_Get([0, 0]), [], [V(0), V(1)])],
+                        new PineControlFlowTerminator.Jump(B(1), [V(0), V(1)], true)),
+                    new(
+                        B(1),
+                        [V(2), V(3)],
+                        [new(StackInstruction.Local_Get(0), [], [V(4)])],
+                        new PineControlFlowTerminator.ConditionalJump(
+                            B(2),
+                            B(3),
+                            [V(2), V(3)],
+                            [V(2), V(3)],
+                            PineKernelValues.TrueValue)),
+                    new(
+                        B(2),
+                        [V(5), V(6)],
+                        [new(StackInstruction.Local_Set_Literal(0, PineKernelValues.TrueValue), [], [])],
+                        new PineControlFlowTerminator.Jump(B(1), [V(5), V(6)], false)),
+                    new(
+                        B(3),
+                        [V(7), V(8)],
+                        [
+                            new(StackInstruction.Local_Set(1), [], []),
+                            new(StackInstruction.PopMultiple(2), [V(7), V(8)], []),
+                            new(StackInstruction.Local_Get(1), [], [V(9)])
+                        ],
+                        PineControlFlowTerminator.Return.Instance)
+                ]);
+
+        var optimized = graph.EliminateDiscardedStackValues(parameterCount: 1);
+        optimized.Blocks[1].Parameters.Should().Equal(V(3));
+
+        optimized.Blocks[2].Terminator.Should().BeOfType<PineControlFlowTerminator.Jump>()
+            .Which.Arguments.Should().Equal(V(6));
+
+        Evaluate(optimized, PineKernelValues.FalseValue).Should().Be(PineKernelValues.FalseValue);
+        Evaluate(optimized, PineKernelValues.TrueValue).Should().Be(PineKernelValues.TrueValue);
+    }
+
+    [Fact]
+    public void Lowering_fuses_pops_and_sparse_stores_with_the_original_write_order()
+    {
+        var kept = PineValue.Blob([1]);
+        var deeper = PineValue.Blob([2]);
+        var overwritten = PineValue.Blob([3]);
+        var gap = PineValue.Blob([4]);
+        var discarded = PineValue.Blob([5]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Push_Literal(kept),
+                    StackInstruction.Push_Literal(deeper),
+                    StackInstruction.Push_Literal(gap),
+                    StackInstruction.Push_Literal(overwritten),
+                    StackInstruction.Push_Literal(discarded),
+                    StackInstruction.Pop,
+                    StackInstruction.Local_Set([6], popCount: 2),
+                    StackInstruction.Local_Set(6),
+                    StackInstruction.Local_Set([7], popCount: 1),
+                    StackInstruction.Local_Get([6, 7]),
+                    StackInstruction.Build_List(3)));
+
+        var lowered = graph.LowerToStackInstructions();
+        lowered[5].Kind.Should().Be(StackInstructionKind.Local_Set_Sparse);
+
+        lowered[5].SparseLocalWrites.Should().Equal(
+            new StackInstruction.LocalStackWrite(6, 1),
+            new StackInstruction.LocalStackWrite(6, 3),
+            new StackInstruction.LocalStackWrite(7, 3));
+
+        lowered[5].PopCount.Should().Be(4);
+        graph.CountStackInstructionsUpTo(lowered.Length).Should().Be(lowered.Length);
+        graph.CountStackInstructionsUpTo(lowered.Length - 1).Should().BeNull();
+        Evaluate(graph, PineValue.EmptyList).Should().Be(PineValue.List([kept, deeper, deeper]));
+    }
+
+    [Fact]
     public void Adjacent_explicit_jumps_and_empty_forwarders_are_removed()
     {
         var result = PineValue.Blob([95]);
@@ -1744,6 +1899,135 @@ public class PineControlFlowGraphTests
 
         Evaluate(optimizedKnown, PineValue.EmptyBlob).Should().Be(result);
         Evaluate(optimizedKnown, PineValue.EmptyBlob).Should().Be(Evaluate(known, PineValue.EmptyBlob));
+    }
+
+    [Fact]
+    public void Equality_guard_refines_copies_and_stack_arguments_on_the_matching_edge()
+    {
+        var tag = PineValue.Blob([74]);
+        var other = PineValue.Blob([75]);
+        var failure = PineValue.EmptyList;
+
+        var original =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get(0), StackInstruction.Local_Set(1), StackInstruction.Local_Get(1))
+                .Append(
+                    Conditional(
+                        tag,
+                        Ops(StackInstruction.Pop, StackInstruction.Push_Literal(other)),
+                        Ops(StackInstruction.Local_Get(1), StackInstruction.Not_Equal_Binary_Const(tag))
+                        .Append(
+                            Conditional(
+                                PineKernelValues.FalseValue,
+                                Ops(StackInstruction.Pop, StackInstruction.Push_Literal(failure)),
+                                PineControlFlowFragment.Empty))
+                        .Append(
+                            Conditional(
+                                tag,
+                                Ops(StackInstruction.Push_Literal(failure)),
+                                Ops(StackInstruction.Push_Literal(tag)))))));
+
+        var optimized = original.ForwardProvenEqualityBranches();
+
+        optimized.Blocks.Select(block => block.Terminator)
+            .OfType<PineControlFlowTerminator.ConditionalJump>().Should().ContainSingle();
+
+        optimized.LowerToStackInstructions().Should()
+            .NotContain(instruction => instruction.Kind == StackInstructionKind.Not_Equal_Binary_Const);
+
+        Evaluate(optimized, tag).Should().Be(tag);
+        Evaluate(optimized, failure).Should().Be(other);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void Boolean_comparison_guards_refine_the_operand_only_when_equality_is_established(
+        bool negated,
+        bool jumpOnTrue)
+    {
+        var tag = PineValue.Blob([74]);
+        var other = PineValue.Blob([75]);
+
+        var match =
+            Ops(StackInstruction.Local_Get(1))
+            .Append(
+                Conditional(
+                    tag,
+                    Ops(StackInstruction.Push_Literal(PineValue.EmptyList)),
+                    Ops(StackInstruction.Push_Literal(tag))));
+
+        var miss = Ops(StackInstruction.Push_Literal(other));
+        var matchesOnJump = jumpOnTrue != negated;
+
+        var original =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Local_Get(0),
+                    StackInstruction.Local_Set(1),
+                    negated ? StackInstruction.Not_Equal_Binary_Const(tag) : StackInstruction.Equal_Binary_Const(tag))
+                .Append(
+                    Conditional(
+                        BuiltinFunction.ValueFromBool(jumpOnTrue),
+                        matchesOnJump ? miss : match,
+                        matchesOnJump ? match : miss)));
+
+        var optimized = original.ForwardProvenEqualityBranches();
+
+        optimized.Blocks.Select(block => block.Terminator)
+            .OfType<PineControlFlowTerminator.ConditionalJump>().Should().ContainSingle();
+
+        Evaluate(optimized, tag).Should().Be(tag);
+        Evaluate(optimized, other).Should().Be(other);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Equality_guard_refines_a_copy_after_a_join_only_if_both_edges_preserve_it(bool overwrite)
+    {
+        var tag = PineValue.Blob([74]);
+        var other = PineValue.Blob([75]);
+        var sentinel = PineValue.Blob([76]);
+
+        var original =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Local_Get_Skip_Head_Const(0, 0),
+                    StackInstruction.Local_Set(1),
+                    StackInstruction.Pop,
+                    StackInstruction.Local_Get_Skip_Head_Const(0, 1))
+                .Append(
+                    Conditional(
+                        sentinel,
+                        Ops(
+                            overwrite
+                            ?
+                            StackInstruction.Local_Get_Skip_Head_Const(0, 2)
+                            :
+                            StackInstruction.Local_Get(1)),
+                        Ops(StackInstruction.Local_Get(1))))
+                .AppendOperations([StackInstruction.Local_Set(2), StackInstruction.Pop, StackInstruction.Local_Get(1)])
+                .Append(
+                    Conditional(
+                        tag,
+                        Ops(StackInstruction.Push_Literal(other)),
+                        Ops(StackInstruction.Local_Get(2))
+                        .Append(
+                            Conditional(
+                                tag,
+                                Ops(StackInstruction.Push_Literal(PineValue.EmptyList)),
+                                Ops(StackInstruction.Push_Literal(tag)))))));
+
+        var optimized = original.ForwardProvenEqualityBranches();
+
+        optimized.Blocks.Select(block => block.Terminator)
+            .OfType<PineControlFlowTerminator.ConditionalJump>().Should().HaveCount(overwrite ? 3 : 2);
+
+        foreach (var input in new[] { PineValue.List([tag, sentinel, other]), PineValue.List([tag, other, other]) })
+            Evaluate(optimized, input).Should().Be(Evaluate(original, input));
     }
 
     [Fact]

@@ -694,6 +694,12 @@ public sealed partial record PineControlFlowGraph(
 
             foreach (var operation in block.Operations)
             {
+                if (operation.Instruction.Kind is StackInstructionKind.Local_Set_Sparse)
+                {
+                    throw new InvalidOperationException(
+                        "Sparse local transfers are only used in lowered VM instructions.");
+                }
+
                 foreach (var input in operation.Inputs)
                 {
                     if (!valuesInScope.Contains(input))
@@ -1130,7 +1136,7 @@ public sealed partial record PineControlFlowGraph(
                     return null;
                 }
 
-                index = FusedOperationEnd(operations, index, out _);
+                index = FusedOperationEnd(operations, index, out _, out _);
                 count++;
             }
         }
@@ -1163,11 +1169,13 @@ public sealed partial record PineControlFlowGraph(
     private static int FusedOperationEnd(
         ReadOnlySpan<PineControlFlowOperation> operations,
         int start,
-        out int? popCount)
+        out int? popCount,
+        out bool sparseTransfer)
     {
         var first = operations[start].Instruction;
         var next = start + 1;
         popCount = first.PopCount;
+        sparseTransfer = false;
 
         switch (first.Kind)
         {
@@ -1200,29 +1208,32 @@ public sealed partial record PineControlFlowGraph(
 
                 break;
 
-            case StackInstructionKind.Local_Set:
-                var localCount = first.LocalIndices.Length;
+            case StackInstructionKind.Pop or StackInstructionKind.Local_Set:
+                var localCount = first.Kind is StackInstructionKind.Local_Set ? first.LocalIndices.Length : 0;
+                var consumed = popCount ?? 0;
 
                 while (next < operations.Length)
                 {
                     var instruction = operations[next].Instruction;
 
-                    if (instruction.Kind is StackInstructionKind.Pop)
+                    if (instruction.Kind is StackInstructionKind.Local_Set)
                     {
-                        popCount = checked((popCount ?? 0) + (instruction.PopCount ?? 0));
-                    }
-                    else if (instruction.Kind is StackInstructionKind.Local_Set && popCount == localCount)
-                    {
+                        // The next store sees the stack after the preceding pops. It can
+                        // extend a dense transfer only when it starts at the next depth.
+                        sparseTransfer |= first.Kind is StackInstructionKind.Pop || consumed != localCount;
                         localCount += instruction.LocalIndices.Length;
-                        popCount = checked(popCount.Value + (instruction.PopCount ?? 0));
                     }
-                    else
+                    else if (instruction.Kind is not StackInstructionKind.Pop)
                     {
                         break;
                     }
 
+                    consumed = checked(consumed + (instruction.PopCount ?? 0));
                     next++;
                 }
+
+                if (next != start + 1)
+                    popCount = consumed;
 
                 break;
         }
@@ -1232,9 +1243,31 @@ public sealed partial record PineControlFlowGraph(
 
     private static StackInstruction EmitFusedOperation(
         ReadOnlySpan<PineControlFlowOperation> operations,
-        int? popCount)
+        int? popCount,
+        bool sparseTransfer)
     {
         var first = operations[0].Instruction;
+
+        if (sparseTransfer)
+        {
+            var writes = ImmutableArray.CreateBuilder<StackInstruction.LocalStackWrite>();
+            var consumed = 0;
+
+            foreach (var operation in operations)
+            {
+                var instruction = operation.Instruction;
+
+                if (instruction.Kind is StackInstructionKind.Local_Set)
+                {
+                    for (var depth = 0; depth < instruction.LocalIndices.Length; depth++)
+                        writes.Add(new(instruction.LocalIndices[depth], checked(consumed + depth)));
+                }
+
+                consumed += instruction.PopCount ?? 0;
+            }
+
+            return StackInstruction.Local_Set_Sparse(writes.ToImmutable(), popCount!.Value);
+        }
 
         if (first.Kind is StackInstructionKind.Local_Get && first.LocalIndices.IsDefaultOrEmpty)
         {
@@ -1272,6 +1305,9 @@ public sealed partial record PineControlFlowGraph(
             StackInstructionKind.Local_Set when popCount != first.PopCount =>
             first with { PopCount = popCount },
 
+            StackInstructionKind.Pop when popCount != first.PopCount =>
+            StackInstruction.PopMultiple(popCount!.Value),
+
             _ when indices is not null =>
             first with { LocalIndices = indices.ToImmutable() },
 
@@ -1307,8 +1343,8 @@ public sealed partial record PineControlFlowGraph(
 
             for (var index = 0; index < operations.Length;)
             {
-                var next = FusedOperationEnd(operations, index, out var popCount);
-                loweredOperations.Add(EmitFusedOperation(operations[index..next], popCount));
+                var next = FusedOperationEnd(operations, index, out var popCount, out var sparseTransfer);
+                loweredOperations.Add(EmitFusedOperation(operations[index..next], popCount, sparseTransfer));
                 index = next;
             }
 
@@ -1453,6 +1489,18 @@ public sealed partial record PineControlFlowGraph(
 
     private static SuccessorEnumerable Successors(PineControlFlowTerminator terminator) => new(terminator);
 
+    private readonly record struct Successor(
+        PineBlockId Target,
+        ImmutableArray<PineVirtualValueId> Arguments,
+        PineValue? MatchingLiteral = null)
+    {
+        public void Deconstruct(out PineBlockId target, out ImmutableArray<PineVirtualValueId> arguments)
+        {
+            target = Target;
+            arguments = Arguments;
+        }
+    }
+
     private readonly struct SuccessorEnumerable(PineControlFlowTerminator terminator)
     {
         public Enumerator GetEnumerator() => new(terminator);
@@ -1461,7 +1509,7 @@ public sealed partial record PineControlFlowGraph(
         {
             private int _index;
 
-            public (PineBlockId Target, ImmutableArray<PineVirtualValueId> Arguments) Current { get; private set; }
+            public Successor Current { get; private set; }
 
             public bool MoveNext()
             {
@@ -1475,7 +1523,7 @@ public sealed partial record PineControlFlowGraph(
                         if (_index > 0)
                             return false;
 
-                        Current = (jump.Target, jump.Arguments);
+                        Current = new(jump.Target, jump.Arguments);
                         break;
 
                     case PineControlFlowTerminator.ConditionalJump conditional:
@@ -1485,9 +1533,9 @@ public sealed partial record PineControlFlowGraph(
                         Current =
                             _index == 0
                             ?
-                            (conditional.FallThrough, conditional.FallThroughArguments)
+                            new(conditional.FallThrough, conditional.FallThroughArguments)
                             :
-                            (conditional.Branch, conditional.BranchArguments);
+                            new(conditional.Branch, conditional.BranchArguments, conditional.Literal);
 
                         break;
 
@@ -1495,13 +1543,20 @@ public sealed partial record PineControlFlowGraph(
                         if (_index > switchTerminator.Cases.Length)
                             return false;
 
-                        Current =
-                            (_index == 0
-                            ?
-                            switchTerminator.FallThrough
-                            :
-                            switchTerminator.Cases[_index - 1].Target,
-                            switchTerminator.Arguments);
+                        if (_index == 0)
+                        {
+                            Current = new(switchTerminator.FallThrough, switchTerminator.Arguments);
+                        }
+                        else
+                        {
+                            var @case = switchTerminator.Cases[_index - 1];
+
+                            Current =
+                                new(
+                                    @case.Target,
+                                    switchTerminator.Arguments,
+                                    switchTerminator.Kind is PineSwitchKind.Equal ? @case.Literal : null);
+                        }
 
                         break;
 
@@ -1512,9 +1567,9 @@ public sealed partial record PineControlFlowGraph(
                         Current =
                             _index == 0
                             ?
-                            (valueMap.FallThrough, [.. valueMap.Arguments, valueMap.Result])
+                            new(valueMap.FallThrough, [.. valueMap.Arguments, valueMap.Result])
                             :
-                            (valueMap.Fallback, valueMap.Arguments);
+                            new(valueMap.Fallback, valueMap.Arguments);
 
                         break;
 
@@ -1522,7 +1577,7 @@ public sealed partial record PineControlFlowGraph(
                         if (_index > 0)
                             return false;
 
-                        Current = (invoke.Continuation, invoke.Arguments);
+                        Current = new(invoke.Continuation, invoke.Arguments);
                         break;
 
                     default:

@@ -196,6 +196,14 @@ public static class StackInstructionTextFormat
                     Value(StackInstructionMetadataEncoding.EncodePath(localIndices))));
             }
 
+            if (!instruction.SparseLocalWrites.IsDefault)
+            {
+                var operands =
+                    instruction.SparseLocalWrites.SelectMany(write => new[] { write.LocalIndex, write.Depth });
+
+                fields.Add("SparseLocalWrites: " + Value(StackInstructionMetadataEncoding.EncodePath(operands)));
+            }
+
             IntField("PopCount", instruction.PopCount);
             IntField("SkipCount", instruction.SkipCount);
             IntField("TakeCount", instruction.TakeCount);
@@ -480,6 +488,24 @@ public static class StackInstructionTextFormat
                     :
                     default;
 
+                var sparseWriteValue = OptionalValue(fields, "SparseLocalWrites");
+                ImmutableArray<StackInstruction.LocalStackWrite> sparseWrites = default;
+
+                if (sparseWriteValue is not null)
+                {
+                    var operands = StackInstructionMetadataEncoding.DecodePath(sparseWriteValue).ToArray();
+
+                    if (operands.Length % 2 != 0)
+                        throw Error("SparseLocalWrites requires pairs of local indices and stack depths.");
+
+                    var writes = ImmutableArray.CreateBuilder<StackInstruction.LocalStackWrite>(operands.Length / 2);
+
+                    for (var index = 0; index < operands.Length; index += 2)
+                        writes.Add(new(operands[index], operands[index + 1]));
+
+                    sparseWrites = writes.MoveToImmutable();
+                }
+
                 var pop = OptionalInt(fields, "PopCount");
                 var skip = OptionalInt(fields, "SkipCount");
                 var take = OptionalInt(fields, "TakeCount");
@@ -591,6 +617,7 @@ public static class StackInstructionTextFormat
                         SliceSwitchCases: slices?.ToImmutable() ?? default,
                         ValueMap: valueMap)
                     {
+                        SparseLocalWrites = sparseWrites,
                         TemplatePlan =
                         planValue is null ? null : StackInstructionMetadataEncoding.DecodePlan(planValue),
                         TemplateProducer = producer,

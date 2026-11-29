@@ -624,7 +624,7 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 122
+            InstructionCount: 115
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -657,7 +657,7 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 94
+            InstructionCount: 87
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -690,7 +690,7 @@ public class ParserFastTests
             BuildListCount: 7
             BuildListItemCount: 26
             LoopIterationCount: 3
-            InstructionCount: 185
+            InstructionCount: 179
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
