@@ -30,7 +30,7 @@ public class CSharpDeclarationOrder
     {
         var blobs =
             pineValues.OfType<PineValue.BlobValue>()
-            .Order(new BlobValueDeclarationOrder());
+            .Order(BlobValueDeclarationOrder.Instance);
 
         var originalLists = pineValues.OfType<PineValue.ListValue>().Distinct();
 
@@ -145,7 +145,7 @@ public class CSharpDeclarationOrder
         /// </returns>
         public int Compare(PineValue.BlobValue? x, PineValue.BlobValue? y)
         {
-            if (x == y)
+            if (ReferenceEquals(x, y))
                 return 0;
 
             if (x is null)
@@ -154,22 +154,13 @@ public class CSharpDeclarationOrder
             if (y is null)
                 return 1;
 
-            if (x.Bytes.Length < y.Bytes.Length)
-                return -1;
+            var orderFromLength =
+                x.Bytes.Length.CompareTo(y.Bytes.Length);
 
-            if (y.Bytes.Length < x.Bytes.Length)
-                return 1;
+            if (orderFromLength is not 0)
+                return orderFromLength;
 
-            for (var i = 0; i < x.Bytes.Length; i++)
-            {
-                if (x.Bytes.Span[i] < y.Bytes.Span[i])
-                    return -1;
-
-                if (y.Bytes.Span[i] < x.Bytes.Span[i])
-                    return 1;
-            }
-
-            return 0;
+            return x.Bytes.Span.SequenceCompareTo(y.Bytes.Span);
         }
     }
 

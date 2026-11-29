@@ -34,7 +34,7 @@ internal sealed partial class PineCSharpEmitter
 
     private readonly Dictionary<PineValue, string> _literalNames = [];
 
-    private readonly List<PineValue> _literals = [];
+    private readonly List<LiteralDeclaration> _literals = [];
 
     private readonly Dictionary<string, PineValue> _literalValues = [];
 
@@ -1664,9 +1664,10 @@ internal sealed partial class PineCSharpEmitter
                     Literal(item);
             }
 
-            name = _literalNaming.ValueName(value);
+            var declaration = _literalNaming.DescribeValue(value);
+            name = declaration.Name;
             _literalNames.Add(value, name);
-            _literals.Add(value);
+            _literals.Add(new(value, name, declaration.Integer, declaration.Text));
         }
 
         var expression = "global::" + _options.LiteralsTypeName + "." + name;
@@ -1674,21 +1675,56 @@ internal sealed partial class PineCSharpEmitter
         return expression;
     }
 
+    private readonly record struct LiteralDeclaration(PineValue Value, string Name, BigInteger? Integer, string? Text)
+    {
+        private int SortKind => Integer.HasValue ? 0 : Text is not null ? 1 : Value is PineValue.BlobValue ? 2 : 3;
+
+        public static int Compare(LiteralDeclaration left, LiteralDeclaration right)
+        {
+            var kind = left.SortKind.CompareTo(right.SortKind);
+
+            if (kind != 0)
+                return kind;
+
+            if (left.Integer is { } leftInteger && right.Integer is { } rightInteger)
+                return leftInteger.CompareTo(rightInteger);
+
+            // For canonical UTF-32 big-endian strings, byte order gives scalar count, then code point order.
+            if (left.Value is PineValue.BlobValue leftBlob && right.Value is PineValue.BlobValue rightBlob)
+                return CSharpDeclarationOrder.BlobValueDeclarationOrder.Instance.Compare(leftBlob, rightBlob);
+
+            if (left.Value is PineValue.ListValue leftList && right.Value is PineValue.ListValue rightList)
+            {
+                var depth = leftList.MaxDepth.CompareTo(rightList.MaxDepth);
+
+                if (depth != 0)
+                    return depth;
+
+                var itemCount = leftList.Items.Length.CompareTo(rightList.Items.Length);
+
+                // Names are already unique and content-derived, so no recursive tie-break is needed.
+                return itemCount != 0 ? itemCount : StringComparer.Ordinal.Compare(left.Name, right.Name);
+            }
+
+            throw new NotImplementedException("Compare does not handle literal kind: " + left.Value.GetType().Name);
+        }
+    }
+
     private string EmitLiterals()
     {
         var text =
             new StringBuilder(Header()).AppendLine("public static class " + _options.LiteralsClassName).AppendLine("{");
 
-        foreach (var value in _literals)
-        {
-            var name = _literalNames[value];
+        // A list's initializer reads its children's fields, which must already have been initialized.
+        _literals.Sort(LiteralDeclaration.Compare);
 
+        foreach (var (value, name, _, stringValue) in _literals)
+        {
             var materialized =
                 value switch
                 {
                     PineValue.BlobValue blob =>
-                    blob.Bytes.Length % 4 is 0 &&
-                    Encodings.StringEncoding.StringFromBlobValue(blob.Bytes).IsOkOrNull() is { } stringValue
+                    stringValue is not null
                     ?
                     "global::Pine.Core.Encodings.StringEncoding.ValueFromString(" +
                     SymbolDisplay.FormatLiteral(stringValue, quote: true) + ")"
@@ -1741,7 +1777,7 @@ internal sealed partial class PineCSharpEmitter
             text.AppendLine("}");
         }
 
-        foreach (var table in _switchTables.Values)
+        foreach (var table in _switchTables.Values.OrderBy(table => table.Name, StringComparer.Ordinal))
         {
             text.AppendLine(
                 "public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, int> " +
@@ -1756,7 +1792,7 @@ internal sealed partial class PineCSharpEmitter
             text.AppendLine("});");
         }
 
-        foreach (var table in _valueMaps.Values)
+        foreach (var table in _valueMaps.Values.OrderBy(table => table.Name, StringComparer.Ordinal))
         {
             text.AppendLine(
                 "public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess> " +

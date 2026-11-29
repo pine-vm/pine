@@ -156,6 +156,11 @@ public sealed record PineCSharpMethod(
     ReturnValueLayout Returns);
 
 /// <summary>Separate compilation units for methods and reusable, fully represented literals.</summary>
+/// <remarks>
+/// Literal declarations put canonical integers first in numeric order, then canonical UTF-32 strings by
+/// Unicode scalar count and code point order, then other blobs by length and bytes. Lists follow by depth,
+/// item count, and generated name, ensuring that child fields are initialized before their parents.
+/// </remarks>
 public sealed record PineCSharpCompilation(
     string MethodsSource,
     string LiteralsSource,

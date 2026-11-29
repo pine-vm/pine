@@ -32,7 +32,7 @@ public class PineCSharpNamingTests
     public void Pine_CSharp_integer_literal_names_omit_hex_below_sixteen(int value, string expected)
     {
         var naming = new PineCSharpLiteralNaming(new());
-        naming.ValueName(IntegerEncoding.EncodeSignedInteger(value)).Should().Be(expected);
+        naming.DescribeValue(IntegerEncoding.EncodeSignedInteger(value)).Name.Should().Be(expected);
     }
 
     [Theory]

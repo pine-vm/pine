@@ -15,7 +15,7 @@ internal sealed class PineCSharpLiteralNaming(ConcurrentPineValueHashCache hashC
 {
     private readonly Dictionary<string, PineValue> _declarations = new(StringComparer.Ordinal);
 
-    public string ValueName(PineValue value)
+    public (string Name, BigInteger? Integer, string? Text) DescribeValue(PineValue value)
     {
         var integer = IntegerEncoding.ParseSignedIntegerStrict(value).IsOkOrNullable();
 
@@ -25,26 +25,33 @@ internal sealed class PineCSharpLiteralNaming(ConcurrentPineValueHashCache hashC
             var hexadecimal = magnitude.ToString("x", CultureInfo.InvariantCulture).TrimStart('0');
 
             return
-                Register(
+                (Register(
                     "Value_int_" + (number.Sign < 0 ? "neg" : "pos") + "_" +
                     magnitude.ToString(CultureInfo.InvariantCulture) +
                     (magnitude < 16 ? "" : "_0x" + hexadecimal),
-                    value);
+                    value),
+                number,
+                null);
         }
 
         var hash = ShortHash(value);
 
-        if (value is PineValue.BlobValue blob && blob.Bytes.Length % 4 == 0 &&
-            StringEncoding.StringFromBlobValue(blob.Bytes).IsOkOrNull() is { } text &&
-            text.All(character => char.IsLetterOrDigit(character) || character == '_'))
+        var text =
+            value is PineValue.BlobValue blob && blob.Bytes.Length % 4 == 0
+            ?
+            StringEncoding.StringFromBlobValue(blob.Bytes).IsOkOrNull()
+            :
+            null;
+
+        if (text is not null && text.All(character => char.IsLetterOrDigit(character) || character == '_'))
         {
             var name = "Value_string_" + text + "_" + hash;
 
             if (SyntaxFacts.IsValidIdentifier(name))
-                return Register(name, value);
+                return (Register(name, value), null, text);
         }
 
-        return Register("Value_" + hash, value);
+        return (Register("Value_" + hash, value), null, text);
     }
 
     public string TableName(string prefix, PineValue contents) =>

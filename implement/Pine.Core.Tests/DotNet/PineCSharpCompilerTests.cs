@@ -148,6 +148,74 @@ public class PineCSharpCompilerTests
     }
 
     [Fact]
+    public void Pine_CSharp_literal_declarations_follow_value_order_regardless_of_discovery_order()
+    {
+        var big = BigInteger.One << 80;
+        var negative = IntegerEncoding.EncodeSignedInteger(-big);
+        var zero = IntegerEncoding.EncodeSignedInteger(0);
+        var one = IntegerEncoding.EncodeSignedInteger(1);
+        var positive = IntegerEncoding.EncodeSignedInteger(big);
+        var empty = StringEncoding.ValueFromString("");
+        var punctuation = StringEncoding.ValueFromString("!");
+        var letter = StringEncoding.ValueFromString("z");
+        var bmp = StringEncoding.ValueFromString("\uE000");
+        var supplementary = StringEncoding.ValueFromString("\U0001F600");
+        var twoLetters = StringEncoding.ValueFromString("aa");
+        var nonCanonicalInteger = PineValue.Blob([2, 0]);
+        var invalidUtf32 = PineValue.Blob([0, 0, 216, 0]);
+        var shortList = PineValue.List([letter]);
+        var otherShortList = PineValue.List([punctuation]);
+        var longList = PineValue.List([nonCanonicalInteger, invalidUtf32, positive]);
+        var nestedList = PineValue.List([shortList]);
+
+        var forward =
+            PineValue.List(
+                [
+                    nestedList, longList, otherShortList, twoLetters, supplementary, bmp, letter, punctuation, empty,
+                    one, zero, negative
+                ]);
+
+        var backward = PineValue.List(forward.Items.ToArray().Reverse().ToArray());
+
+        static PineCSharpCompilation CompileChoices(PineValue whenTrue, PineValue whenFalse) =>
+            Compile(
+                Expression.ConditionalInst(
+                    Expression.EnvironmentInstance,
+                    Expression.LitralInst(whenFalse),
+                    Expression.LitralInst(whenTrue)));
+
+        var first = CompileChoices(forward, backward);
+        var second = CompileChoices(backward, forward);
+        first.LiteralsSource.Should().Be(second.LiteralsSource);
+
+        using var loaded = Load(first);
+        var pool = loaded.Assembly.GetType(first.Options.LiteralsTypeName)!;
+
+        var declarations =
+            SyntaxFactory.ParseCompilationUnit(first.LiteralsSource)
+            .DescendantNodes().OfType<FieldDeclarationSyntax>()
+            .SelectMany(field => field.Declaration.Variables)
+            .Select(field => field.Identifier.ValueText)
+            .Where(name => name.StartsWith("Materialized_", StringComparison.Ordinal))
+            .Select(name => (PineValue)pool.GetField(name)!.GetValue(null)!)
+            .ToArray();
+
+        PineValue[] leaves =
+            [
+                negative, zero, one, positive, empty, punctuation, letter, bmp, supplementary, twoLetters,
+                nonCanonicalInteger, invalidUtf32
+            ];
+
+        declarations.Should().HaveCount(leaves.Length + 6);
+        declarations.Take(leaves.Length).Should().Equal(leaves);
+        declarations.Skip(leaves.Length).Take(2).Should().Contain(new[] { shortList, otherShortList });
+        declarations.Skip(leaves.Length + 2).Take(2).Should().Equal(longList, nestedList);
+        declarations.TakeLast(2).Should().Contain(new[] { forward, backward });
+        loaded.Evaluate(PineValueInProcess.KernelTrueValue)!.Evaluate().Should().Be(forward);
+        loaded.Evaluate(PineValueInProcess.KernelFalseValue)!.Evaluate().Should().Be(backward);
+    }
+
+    [Fact]
     public void Pine_CSharp_spread_workers_avoid_transport_allocations()
     {
         var scenario = PineCSharpScenarios.Load("spread-call");
