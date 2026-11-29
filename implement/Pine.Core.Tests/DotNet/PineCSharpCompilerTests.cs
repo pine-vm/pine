@@ -234,6 +234,59 @@ public class PineCSharpCompilerTests
         compilation.Methods.Should().Contain(method => method.Returns.SlotCount == 2);
     }
 
+    [Fact]
+    public void Pine_CSharp_projected_returns_stay_spread_when_an_arm_cannot_return()
+    {
+        static Expression Field(Expression value, int index) =>
+            Expression.BuiltinInst(
+                nameof(BuiltinFunction.head),
+                Expression.BuiltinInst(nameof(BuiltinFunction.skip), Expression.ListInst([Number(index), value])));
+
+        var env = Expression.EnvironmentInstance;
+
+        Expression Call(Expression target) =>
+            new Expression.Eval(Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(target)), env);
+
+        var marker = StringEncoding.ValueFromString("<Choice>");
+        var producer = Expression.ListInst([Expression.LitralInst(marker), Field(env, 1), Field(env, 2)]);
+        var failingEval = new Expression.Eval(Expression.LitralInst(PineValue.EmptyList), env);
+        var forwarder = Expression.ConditionalInst(Field(env, 0), failingEval, Call(producer));
+        var call = Call(forwarder);
+        var consumer = Expression.ConditionalInst(Field(call, 1), Number(0), Field(call, 2));
+
+        var ok = PineValueInProcess.Create(PineKernelValues.TrueValue);
+        var no = PineValueInProcess.Create(PineKernelValues.FalseValue);
+        var payload = PineValueInProcess.CreateInteger(42);
+        var input = PineValueInProcess.CreateList([ok, ok, payload]);
+        var otherTag = PineValueInProcess.CreateList([ok, no, payload]);
+        var invalid = PineValueInProcess.CreateList([no, ok, payload]);
+
+        var compilation = Compile(consumer);
+        compilation.Methods.Should().Contain(method => method.Returns.SlotCount == 2);
+        compilation.MethodsSource.Should().NotContain("PineValueInProcess.CreateList(");
+
+        using var projected = Load(compilation);
+        projected.Evaluate(input).Should().BeSameAs(payload);
+        projected.Evaluate(otherTag)!.Evaluate().Should().Be(NumberValue(0));
+        Action evaluateFailure = () => projected.Evaluate(invalid);
+        evaluateFailure.Should().Throw<ParseExpressionException>();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (var i = 0; i < 1_000; ++i)
+        {
+            if (!ReferenceEquals(projected.Evaluate(input), payload))
+                throw new InvalidOperationException("The generated call did not return the demanded field.");
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+
+        using var whole = Load(Compile(call));
+
+        whole.Evaluate(input)!.Evaluate().Should().Be(
+            PineValue.List([marker, PineKernelValues.TrueValue, NumberValue(42)]));
+    }
+
     [Theory]
     [InlineData("self-tail")]
     [InlineData("mutual-tail")]

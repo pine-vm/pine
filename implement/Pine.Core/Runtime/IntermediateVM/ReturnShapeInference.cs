@@ -32,7 +32,8 @@ internal static class ReturnShapeInference
         Expression root,
         PineVMParseCache parseCache,
         Func<Expression, PineValue, Expression, Expression?> prepareCallee,
-        ReturnValueTaggingPolicy? taggingPolicy = null)
+        ReturnValueTaggingPolicy? taggingPolicy = null,
+        bool excludeKnownParseFailures = false)
     {
         var results = new Dictionary<Expression, Shape> { [root] = new Shape.Bottom() };
         var complete = false;
@@ -76,9 +77,14 @@ internal static class ReturnShapeInference
                         case Expression.Eval eval:
                             if (eval.Encoded.EvalCount is 0 && !eval.Encoded.ReferencesEnvironment &&
                                 ExpressionReduction.TryEvalIndependent(eval.Encoded, parseCache).Value is { } encoded &&
-                                ExpressionTemplatePlan.TryParseTemplate(encoded, parseCache) is null &&
-                                parseCache.ParseInternalExpression(encoded).IsOkOrNull() is { } target)
+                                ExpressionTemplatePlan.TryParseTemplate(encoded, parseCache) is null)
                             {
+                                if (parseCache.ParseInternalExpression(encoded).IsOkOrNull() is not { } target)
+                                {
+                                    // The compiler still emits the failing Eval; it contributes no successful return.
+                                    return excludeKnownParseFailures ? new Shape.Bottom() : new Shape.Dynamic();
+                                }
+
                                 if (prepareCallee(target, encoded, eval.Environment) is not { } prepared)
                                     return new Shape.Dynamic();
 
