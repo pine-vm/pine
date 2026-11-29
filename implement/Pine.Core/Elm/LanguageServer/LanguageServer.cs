@@ -2846,7 +2846,10 @@ public partial class LanguageServer(
 
             if (application.IsErrOrNull() is { } applicationError)
             {
-                Log("Cannot identify diagnostics application for " + entryPointDocumentUri + ": " + applicationError.Message);
+                Log(
+                    "Cannot identify diagnostics application for " + entryPointDocumentUri + ": " +
+                    applicationError.Message);
+
                 return;
             }
 

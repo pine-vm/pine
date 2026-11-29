@@ -2,7 +2,9 @@
 using global::System.Numerics;
 
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
-using Return_2 = (global::Pine.Core.Internal.PineValueInProcess item0, global::Pine.Core.Internal.PineValueInProcess item1);
+using Return_2 = (
+    global::Pine.Core.Internal.PineValueInProcess item0,
+    global::Pine.Core.Internal.PineValueInProcess item1);
 
 public static class CompiledPine
 {
@@ -34,7 +36,7 @@ public static class CompiledPine
             :
             null);
 
-        return (value_0_9 is { } scalar_0 ? PineValueInProcess.CreateInteger(scalar_0) : PineValueInProcess.EmptyList);
+        return PineValueInProcess.CreateIntegerOrEmpty(value_0_9);
     }
 
     /// <summary>Function 1; specialized environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3].</summary>

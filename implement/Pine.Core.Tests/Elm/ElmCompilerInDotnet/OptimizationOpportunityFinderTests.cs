@@ -671,7 +671,7 @@ public class OptimizationOpportunityFinderTests
                 o =>
                 !(o.Category is OpportunityCategory.RecordAccess
                               or OpportunityCategory.RecordUpdate &&
-                  o.ContainingDecl.FullName.StartsWith("Test.hot", System.StringComparison.Ordinal)))
+                o.ContainingDecl.FullName.StartsWith("Test.hot", System.StringComparison.Ordinal)))
             .ToImmutableHashSet();
 
         var rendered = OptimizationOpportunityRenderer.RenderOpportunities(opportunities);
@@ -2318,17 +2318,24 @@ public class OptimizationOpportunityFinderTests
             opportunities
             .Where(
                 o =>
-                !MatchesAnyPrefix(o, ignoreRecordOperation,
-                    OpportunityCategory.RecordAccess, OpportunityCategory.RecordUpdate) &&
+                !MatchesAnyPrefix(
+                    o,
+                    ignoreRecordOperation,
+                    OpportunityCategory.RecordAccess,
+                    OpportunityCategory.RecordUpdate) &&
                 !MatchesAnyPrefix(o, ignoreBasicsArithmetic, OpportunityCategory.BasicsArithmetic) &&
                 !MatchesAnyPrefix(o, ignoreBasicsCompare, OpportunityCategory.BasicsCompare) &&
                 !MatchesAnyPrefix(o, ignoreBasicsEq, OpportunityCategory.BasicsEq) &&
                 !MatchesAnyPrefix(o, ignoreBasicsAppend, OpportunityCategory.BasicsAppend) &&
                 !MatchesAnyPrefix(o, ignorePartialApplication, OpportunityCategory.PartialApplication) &&
-                !MatchesAnyPrefix(o, ignoreHigherOrderParameter,
+                !MatchesAnyPrefix(
+                    o,
+                    ignoreHigherOrderParameter,
                     OpportunityCategory.HigherOrderParameter_Direct,
                     OpportunityCategory.HigherOrderParameter_Indirect) &&
-                !MatchesAnyPrefix(o, ignoreRootLevelChoiceTagWrapper,
+                !MatchesAnyPrefix(
+                    o,
+                    ignoreRootLevelChoiceTagWrapper,
                     OpportunityCategory.RootLevelChoiceTagWrapper))
             .ToImmutableHashSet();
 

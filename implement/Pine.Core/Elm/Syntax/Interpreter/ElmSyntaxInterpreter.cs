@@ -2068,8 +2068,12 @@ public partial class ElmSyntaxInterpreter
                             {
                                 // Just received the original record value.
 
-                                if (!PineValueInProcess.AreEqual(value.GetElementAt(0), ElmValue.ElmRecordTypeTagNameAsValue) &&
-                                    !PineValueInProcess.AreEqual(value.GetElementAt(0), ElmValue.ElmRecordTypeTagNameAsValue_2026))
+                                if (!PineValueInProcess.AreEqual(
+                                    value.GetElementAt(0),
+                                    ElmValue.ElmRecordTypeTagNameAsValue) &&
+                                    !PineValueInProcess.AreEqual(
+                                        value.GetElementAt(0),
+                                        ElmValue.ElmRecordTypeTagNameAsValue_2026))
                                 {
                                     var renderedValue =
                                         RenderArgumentForError(value).rendered;
@@ -4400,7 +4404,9 @@ public partial class ElmSyntaxInterpreter
         var combined =
             CombineResolvers(
                 [
-                ApplicationResolver(customFunctionResolvers ?? ImmutableDictionary<DeclQualifiedName, Func<IReadOnlyList<PineValueInProcess>, PineValueInProcess?>>.Empty),
+                ApplicationResolver(
+                    customFunctionResolvers ??
+                    ImmutableDictionary<DeclQualifiedName, Func<IReadOnlyList<PineValueInProcess>, PineValueInProcess?>>.Empty),
                 app =>
                 customFunctionResolvers?.ContainsKey(app.FunctionName) == true ? ResolveNativeFunction(app) : null,
                 DebugResolver,

@@ -266,7 +266,8 @@ namespace Pine
                                 blobChange.Item2,
                                 blobValueBefore);
 
-                        return previousComposition.SetNodeAtPathSorted(blobChange.Item1, FileTree.File(changedBlobValue));
+                        return
+                            previousComposition.SetNodeAtPathSorted(blobChange.Item1, FileTree.File(changedBlobValue));
                     });
 
             return Result<string, FileTree>.ok(projectStateAfterChangeBlobs);

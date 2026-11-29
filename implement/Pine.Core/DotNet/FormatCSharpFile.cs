@@ -26,7 +26,7 @@ public static class FormatCSharpFile
 
     private const int IndentSize = 4;
 
-    private const int MaximumLineLength = 120;
+    internal const int MaximumLineLength = 120;
 
     /// <summary>Cached line-feed trivia token.</summary>
     private static readonly SyntaxTrivia s_lineFeed = SyntaxFactory.LineFeed;
@@ -222,6 +222,22 @@ public static class FormatCSharpFile
         var lineSpan = loc.GetLineSpan();
         var src = node.SyntaxTree.GetText();
         return src.Lines[lineSpan.StartLinePosition.Line].ToString().TrimEnd().Length;
+    }
+
+    private static int TrailingDelimitersWidth(SyntaxNode node)
+    {
+        var last = node.GetLastToken();
+        var end = last.Span.End;
+
+        for (var next = last.GetNextToken();
+            next.SpanStart == end && next.Kind() is
+                SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken or SyntaxKind.CommaToken or SyntaxKind.SemicolonToken;
+            next = next.GetNextToken())
+        {
+            end = next.Span.End;
+        }
+
+        return end - last.Span.End;
     }
 
     /// <summary>Returns the start line number of the given token.</summary>
@@ -814,13 +830,7 @@ public static class FormatCSharpFile
                 YieldStatementSyntax => node,
                 EmptyStatementSyntax => node,
 
-                LabeledStatementSyntax n =>
-                n.Statement is BlockSyntax labeledBlock
-                ?
-                n.WithColonToken(n.ColonToken.WithTrailingTrivia(s_lineFeed))
-                .WithStatement(FormatBlock(labeledBlock, ctx))
-                :
-                node,
+                LabeledStatementSyntax n => FormatLabeledStatement(n, ctx),
 
                 GotoStatementSyntax => node,
                 CheckedStatementSyntax => node,
@@ -845,11 +855,15 @@ public static class FormatCSharpFile
                 SimpleLambdaExpressionSyntax n => FormatSimpleLambdaExpression(n, ctx),
                 BinaryExpressionSyntax n => FormatBinaryExpression(n, ctx),
                 IsPatternExpressionSyntax n => FormatIsPatternExpression(n, ctx),
+                PrefixUnaryExpressionSyntax n => n.WithOperand((ExpressionSyntax)FormatNode(n.Operand, ctx)),
 
                 WithExpressionSyntax n => FormatWithExpression(n, ctx),
 
                 ThrowExpressionSyntax n => FormatThrowExpression(n, ctx),
-                ParenthesizedExpressionSyntax n => n.WithExpression((ExpressionSyntax)FormatNode(n.Expression, ctx)),
+
+                ParenthesizedExpressionSyntax n =>
+                n.WithExpression(
+                    (ExpressionSyntax)FormatNode(n.Expression, ctx.WithColumn(ctx.EffectiveColumn + 1))),
 
                 ConditionalAccessExpressionSyntax n => FormatConditionalAccessExpression(n, ctx),
 
@@ -897,7 +911,7 @@ public static class FormatCSharpFile
                 RefExpressionSyntax or DeclarationExpressionSyntax or
                 CheckedExpressionSyntax or MakeRefExpressionSyntax or
                 RefTypeExpressionSyntax or RefValueExpressionSyntax or PostfixUnaryExpressionSyntax or
-                PrefixUnaryExpressionSyntax or RangeExpressionSyntax or
+                RangeExpressionSyntax or
                 QueryExpressionSyntax or OmittedArraySizeExpressionSyntax or
                 BaseObjectCreationExpressionSyntax or
                 ConstantPatternSyntax or DeclarationPatternSyntax or DiscardPatternSyntax or
@@ -1486,6 +1500,13 @@ public static class FormatCSharpFile
     private static FieldDeclarationSyntax FormatFieldDeclaration(FieldDeclarationSyntax node, FormatContext ctx)
     {
         var decl = node.Declaration;
+        var firstVariable = decl.Variables.FirstOrDefault();
+        var declarationEnd = firstVariable?.Initializer?.EqualsToken ?? firstVariable?.Identifier ?? default;
+
+        var headerExceedsLine =
+            declarationEnd != default &&
+            LineOf(node) == LineOf(declarationEnd) &&
+            ctx.EffectiveColumn + declarationEnd.Span.End - node.SpanStart > MaximumLineLength;
 
         if (decl.Variables.Count > 0 && decl.Variables[0].Initializer is { } init)
         {
@@ -1504,7 +1525,7 @@ public static class FormatCSharpFile
         // deeper than the field declaration. Otherwise put a single space between
         // the type and the identifier.
         if (decl.Variables.Count > 0 &&
-            (SpansMultipleLines(decl.Type) ||
+            (headerExceedsLine || SpansMultipleLines(decl.Type) ||
             LineOf(decl.Variables[0].Identifier) > EndLineOf(decl.Type)))
         {
             decl = decl.WithType(decl.Type.WithTrailingTrivia());
@@ -1666,6 +1687,21 @@ public static class FormatCSharpFile
     // ──────────────────────────────────────────────────────────
     // Control flow
     // ──────────────────────────────────────────────────────────
+
+    private static LabeledStatementSyntax FormatLabeledStatement(LabeledStatementSyntax node, FormatContext ctx)
+    {
+        if (node.Statement is EmptyStatementSyntax)
+            return node;
+
+        var statement = (StatementSyntax)FormatNode(node.Statement, ctx);
+        var indent = node.Statement is LabeledStatementSyntax ? 0 : ctx.IndentLevel;
+
+        return
+            node.WithColonToken(
+                node.ColonToken.WithTrailingTrivia(
+                    EnsureSpaceBeforeComments(StripWhitespace(node.ColonToken.TrailingTrivia))))
+            .WithStatement(statement.WithLeadingTrivia(EnsureLeadingBreaks(statement.GetLeadingTrivia(), 1, indent)));
+    }
 
     /// <summary>
     /// Formats an embedded statement, requiring braces when its header spans multiple lines.
@@ -2472,7 +2508,7 @@ public static class FormatCSharpFile
 
         var isMultiLine = SpansMultipleLines(exprText);
 
-        if (isMultiLine || originalOnNewLine)
+        if (isMultiLine || originalOnNewLine || LineEndColumn(node) > MaximumLineLength)
         {
             fmtExpr =
                 fmtExpr.WithLeadingTrivia(
@@ -2493,7 +2529,14 @@ public static class FormatCSharpFile
             return node;
 
         var originalOnNewLine = LineOf(node.Expression) > LineOf(node.ThrowKeyword);
-        var expressionContext = originalOnNewLine ? ctx.Indented() : ctx;
+
+        var expressionContext =
+            originalOnNewLine
+            ?
+            ctx.Indented()
+            :
+            ctx.WithColumn(ctx.EffectiveColumn + "throw ".Length);
+
         var fmtExpr = (ExpressionSyntax)FormatNode(node.Expression, expressionContext);
         fmtExpr = fmtExpr.WithLeadingTrivia(StripWhitespace(fmtExpr.GetLeadingTrivia()));
 
@@ -2879,8 +2922,12 @@ public static class FormatCSharpFile
         var openLine = LineOf(node.OpenParenToken);
         var closeLine = LineOf(node.CloseParenToken);
 
-        if (openLine == closeLine)
+        if (openLine == closeLine &&
+            (LineEndColumn(node) <= MaximumLineLength ||
+            ctx.EffectiveColumn + node.Span.Length + TrailingDelimitersWidth(node) <= MaximumLineLength))
+        {
             return node;
+        }
 
         var args = new List<SyntaxNode>();
 
@@ -2895,12 +2942,12 @@ public static class FormatCSharpFile
             a = a.WithExpression(fmtExpr);
 
             if (i > 0)
-                a = a.WithLeadingTrivia(s_lineFeed, Indent(ctx.IndentLevel));
+                a = a.WithLeadingTrivia(EnsureLeadingBreaks(a.GetLeadingTrivia(), 1, ctx.IndentLevel));
 
             else
-                a = a.WithLeadingTrivia();
+                a = a.WithLeadingTrivia(StripWhitespace(a.GetLeadingTrivia()));
 
-            a = a.WithTrailingTrivia();
+            a = a.WithTrailingTrivia(EnsureSpaceBeforeComments(StripWhitespace(a.GetTrailingTrivia())));
             args.Add(a);
         }
 
@@ -2911,8 +2958,10 @@ public static class FormatCSharpFile
 
         return
             node
-            .WithOpenParenToken(node.OpenParenToken.WithLeadingTrivia().WithTrailingTrivia())
-            .WithCloseParenToken(node.CloseParenToken.WithLeadingTrivia().WithTrailingTrivia())
+            .WithOpenParenToken(
+                node.OpenParenToken.WithTrailingTrivia(StripWhitespace(node.OpenParenToken.TrailingTrivia)))
+            .WithCloseParenToken(
+                node.CloseParenToken.WithLeadingTrivia(StripWhitespace(node.CloseParenToken.LeadingTrivia)))
             .WithArguments(SyntaxFactory.SeparatedList(args.Cast<ArgumentSyntax>(), seps));
     }
 
@@ -3377,7 +3426,16 @@ public static class FormatCSharpFile
         if (node.Expressions.Count is 0)
             return node;
 
-        if (!SpansMultipleLines(node) &&
+        var sourceMultiLine = SpansMultipleLines(node);
+        var initializerStart = node.GetLocation().GetLineSpan().StartLinePosition;
+        var ownerStart = node.Parent?.GetLocation().GetLineSpan().StartLinePosition ?? initializerStart;
+        var ownerColumn = ownerStart.Line == initializerStart.Line ? ownerStart.Character : initializerStart.Character;
+
+        var exceedsLine =
+            !sourceMultiLine &&
+            LineEndColumn(node) - ownerColumn + ctx.EffectiveColumn > MaximumLineLength;
+
+        if (!sourceMultiLine && !exceedsLine &&
             (node.Parent is not (ObjectCreationExpressionSyntax or ImplicitObjectCreationExpressionSyntax) ||
             LineOf(node.OpenBraceToken) == LineOf(node.OpenBraceToken.GetPreviousToken())))
         {
@@ -3387,8 +3445,7 @@ public static class FormatCSharpFile
         var ci = ctx.IndentLevel + 1;
         var exprs = new List<SyntaxNode>();
 
-        var origInitSeps = node.Expressions.GetSeparators().ToList();
-        var sourceMultiLine = LineOf(node.OpenBraceToken) != LineOf(node.CloseBraceToken);
+        var origSeps = node.Expressions.GetSeparators().ToList();
 
         for (var i = 0; i < node.Expressions.Count; i++)
         {
@@ -3397,7 +3454,8 @@ public static class FormatCSharpFile
             var sameLineAsPrevious =
                 sourceMultiLine &&
                 i > 0 &&
-                LineOf(node.Expressions[i].GetFirstToken()) == EndLineOf(node.Expressions[i - 1]);
+                LineOf(node.Expressions[i].GetFirstToken()) == EndLineOf(node.Expressions[i - 1]) &&
+                LineEndColumn(node.Expressions[i]) <= MaximumLineLength;
 
             var e = (ExpressionSyntax)FormatNode(node.Expressions[i], ci);
 
@@ -3412,15 +3470,19 @@ public static class FormatCSharpFile
                     ?
                     CountLineBreaks(node.OpenBraceToken.TrailingTrivia)
                     :
-                    i - 1 < origInitSeps.Count
+                    i - 1 < origSeps.Count
                     ?
-                    CountLineBreaks(origInitSeps[i - 1].TrailingTrivia)
+                    CountLineBreaks(origSeps[i - 1].TrailingTrivia)
                     :
                     0;
 
                 e =
                     e.WithLeadingTrivia(
                         RebuildLeadingTriviaPreservingBlanks(
+                            i is 0
+                            ?
+                            StripWhitespace(node.OpenBraceToken.TrailingTrivia).AddRange(origLeading)
+                            :
                             origLeading,
                             sepTrailingBreaksForGap,
                             ci));
@@ -3439,11 +3501,7 @@ public static class FormatCSharpFile
             exprs.Add(e);
         }
 
-        var origSeps = node.Expressions.GetSeparators().ToList();
-        var seps = RebuildSeparators(origSeps, node.Expressions.Count - 1);
-
-        if (origSeps.Count >= node.Expressions.Count)
-            seps.Add(SyntaxFactory.Token(SyntaxKind.CommaToken).WithLeadingTrivia().WithTrailingTrivia());
+        var seps = RebuildSeparators(origSeps, origSeps.Count);
 
         // Multi-line initializer: always place the open brace on its own line.
         // Using FormatOpenBrace is unreliable here because GetPreviousToken()
@@ -4361,17 +4419,16 @@ public static class FormatCSharpFile
             }
         }
 
-        // When the dot break was skipped to let the argument list handle
-        // line-length, but the args stayed single-line, force multi-line args
-        // so the total line respects the limit.
-        if (fmtExpr is MemberAccessExpressionSyntax &&
+        // Wrap arguments when the call itself still cannot fit on one line.
+        if (fmtExpr is MemberAccessExpressionSyntax or SimpleNameSyntax &&
             !SpansMultipleLines(fmtExpr) && !SpansMultipleLines(fmtArgs) &&
             node.ArgumentList.Arguments.Count > 0)
         {
             var totalWidth =
-                ctx.IndentLevel * IndentSize +
+                ctx.EffectiveColumn +
                 fmtExpr.ToString().TrimEnd().Length +
-                fmtArgs.ToString().TrimEnd().Length;
+                fmtArgs.ToString().TrimEnd().Length +
+                TrailingDelimitersWidth(node);
 
             if (totalWidth > MaximumLineLength)
                 fmtArgs = FormatArgListMultiLine(node.ArgumentList, ctx);
@@ -4397,7 +4454,8 @@ public static class FormatCSharpFile
                     ctx.EffectiveColumn +
                     "new ".Length +
                     r.Type.ToString().Trim().Length +
-                    fmtArgs.ToString().TrimEnd().Length;
+                    fmtArgs.ToString().TrimEnd().Length +
+                    TrailingDelimitersWidth(node);
 
                 if (totalWidth > MaximumLineLength)
                     fmtArgs = FormatArgListMultiLine(r.ArgumentList, ctx);
@@ -4739,7 +4797,15 @@ public static class FormatCSharpFile
             {
                 var firstLineText = node.ToString().Trim().Split('\n')[0].TrimEnd();
 
-                if (ctx.EffectiveColumn + firstLineText.Length < MaximumLineLength)
+                var trailingWidth = TrailingDelimitersWidth(node);
+
+                if (node.Parent is BinaryExpressionSyntax parent && parent.Left == node &&
+                    LineOf(parent.OperatorToken) == EndLineOf(node))
+                {
+                    trailingWidth += 1 + parent.OperatorToken.Span.Length;
+                }
+
+                if (ctx.EffectiveColumn + firstLineText.Length + trailingWidth <= MaximumLineLength)
                     exceedsLine = false;
             }
 
@@ -4809,6 +4875,21 @@ public static class FormatCSharpFile
         }
 
         var fr = (ExpressionSyntax)FormatNode(node.Right, rightIndent);
+
+        ExpressionSyntax RightOnNewLine()
+        {
+            var operand = fr.WithLeadingTrivia(EnsureLeadingBreaks(node.Right.GetLeadingTrivia(), 1, rightIndent));
+
+            return
+                operand is LiteralExpressionSyntax { Token.RawKind: (int)SyntaxKind.MultiLineRawStringLiteralToken } or
+                InterpolatedStringExpressionSyntax
+                { StringStartToken.RawKind: (int)SyntaxKind.InterpolatedMultiLineRawStringStartToken }
+                ?
+                ReindentRawStringLiterals(operand, rightIndent)
+                :
+                operand;
+        }
+
         // Normalize spacing around the operator: strip whitespace from adjacent trivia
         // and set exactly one space before and after the operator token.
         fl = fl.WithTrailingTrivia(StripWhitespace(fl.GetTrailingTrivia()));
@@ -4836,8 +4917,7 @@ public static class FormatCSharpFile
                     node.OperatorToken.WithLeadingTrivia(opLeading)
                     .WithTrailingTrivia(EnsureSpaceBeforeComments(opTrailingNonWhitespace));
 
-                fr = fr.WithLeadingTrivia(EnsureLeadingBreaks(node.Right.GetLeadingTrivia(), 1, rightIndent));
-                return node.WithLeft(fl).WithRight(fr).WithOperatorToken(op);
+                return node.WithLeft(fl).WithRight(RightOnNewLine()).WithOperatorToken(op);
             }
             else if (opLeadingNonWhitespace.Count > 0)
             {
@@ -4866,8 +4946,7 @@ public static class FormatCSharpFile
                         .WithLeadingTrivia(s_space)
                         .WithTrailingTrivia(StripWhitespace(node.OperatorToken.TrailingTrivia));
 
-                    fr = fr.WithLeadingTrivia(EnsureLeadingBreaks(node.Right.GetLeadingTrivia(), 1, rightIndent));
-                    return node.WithLeft(fl).WithRight(fr).WithOperatorToken(op);
+                    return node.WithLeft(fl).WithRight(RightOnNewLine()).WithOperatorToken(op);
                 }
                 // Check if operator is already at start of a continuation line
                 // (on a different line from the end of the left operand).
@@ -4896,8 +4975,7 @@ public static class FormatCSharpFile
                             .WithLeadingTrivia(s_lineFeed, Indent(rightIndent))
                             .WithTrailingTrivia();
 
-                        fr = fr.WithLeadingTrivia(EnsureLeadingBreaks(node.Right.GetLeadingTrivia(), 1, rightIndent));
-                        return node.WithLeft(fl).WithRight(fr).WithOperatorToken(op2);
+                        return node.WithLeft(fl).WithRight(RightOnNewLine()).WithOperatorToken(op2);
                     }
 
                     var opCont =
@@ -4946,8 +5024,7 @@ public static class FormatCSharpFile
                     .WithLeadingTrivia(s_space)
                     .WithTrailingTrivia(StripWhitespace(node.OperatorToken.TrailingTrivia));
 
-                fr = fr.WithLeadingTrivia(EnsureLeadingBreaks(node.Right.GetLeadingTrivia(), 1, rightIndent));
-                return node.WithLeft(fl).WithRight(fr).WithOperatorToken(op3);
+                return node.WithLeft(fl).WithRight(RightOnNewLine()).WithOperatorToken(op3);
             }
         }
 
@@ -5042,8 +5119,12 @@ public static class FormatCSharpFile
         IsPatternExpressionSyntax node,
         FormatContext ctx)
     {
+        var expression =
+            ((ExpressionSyntax)FormatNode(node.Expression, ctx))
+            .WithTrailingTrivia(node.Expression.GetTrailingTrivia());
+
         if (LineOf(node.Pattern) == LineOf(node.IsKeyword))
-            return node;
+            return node.WithExpression(expression);
 
         var leading = node.Pattern.GetLeadingTrivia();
         var hasBreak = node.IsKeyword.TrailingTrivia.Any(IsLineBreak) || leading.Any(IsLineBreak);
@@ -5058,7 +5139,7 @@ public static class FormatCSharpFile
         var pattern = (PatternSyntax)FormatNode(node.Pattern, patternIndent);
 
         return
-            node.WithPattern(
+            node.WithExpression(expression).WithPattern(
                 pattern.WithLeadingTrivia(
                     hasBreak
                     ?

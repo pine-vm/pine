@@ -548,9 +548,9 @@ public partial class ElmSyntaxInterpreter
             for (var i = 0; i < left.ArgumentsAlreadyCollected.Count; i++)
             {
                 if (!ValuesEqualInProcess(
-                        left.ArgumentsAlreadyCollected[i],
-                        right.ArgumentsAlreadyCollected[i],
-                        visiting))
+                    left.ArgumentsAlreadyCollected[i],
+                    right.ArgumentsAlreadyCollected[i],
+                    visiting))
                 {
                     return false;
                 }

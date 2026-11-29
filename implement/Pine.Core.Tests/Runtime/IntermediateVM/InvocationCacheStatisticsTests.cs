@@ -185,7 +185,10 @@ public class InvocationCacheStatisticsTests
                         entered.Set();
 
                         if (!release.Wait(TimeSpan.FromSeconds(10)))
-                            throw new TimeoutException("The statistics test did not release the first recording thread.");
+                        {
+                            throw new TimeoutException(
+                                "The statistics test did not release the first recording thread.");
+                        }
                     }
 
                     return 42;

@@ -159,8 +159,14 @@ public static partial class ElmMakeErrorSnapshots
 
                 for (var index = 0; index < values.Length; ++index)
                 {
-                    if (!int.TryParse(match.Groups[index + 1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out values[index]))
+                    if (!int.TryParse(
+                        match.Groups[index + 1].Value,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out values[index]))
+                    {
                         throw new InvalidDataException("Compiler-error coordinate is out of range: " + region);
+                    }
                 }
 
                 if (values[2] < values[0] || values[2] == values[0] && values[3] < values[1])
@@ -177,7 +183,10 @@ public static partial class ElmMakeErrorSnapshots
         }
 
         if (Render(problems) != normalized)
-            throw new InvalidDataException("Compiler-error expectation is not in canonical location order or text format.");
+        {
+            throw new InvalidDataException(
+                "Compiler-error expectation is not in canonical location order or text format.");
+        }
 
         return problems;
     }

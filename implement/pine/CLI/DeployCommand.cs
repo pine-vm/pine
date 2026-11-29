@@ -134,7 +134,11 @@ public static class DeployCommand
                                 new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
 
                             httpContent.Headers.ContentDisposition =
-                                new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileName = compiledCompositionId + ".zip" };
+                                new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment")
+                                {
+                                    FileName =
+                                    compiledCompositionId + ".zip"
+                                };
 
                             return
                                 new System.Net.Http.HttpRequestMessage

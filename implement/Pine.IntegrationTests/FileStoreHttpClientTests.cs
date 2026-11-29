@@ -98,7 +98,10 @@ public class FileStoreHttpClientTests
         await using var setup = new TestSetup();
         setup.ServerFileStore.SetFileContent(ImmutableList.Create("dir", "file1.txt"), "content1"u8.ToArray());
         setup.ServerFileStore.SetFileContent(ImmutableList.Create("dir", "file2.txt"), "content2"u8.ToArray());
-        setup.ServerFileStore.SetFileContent(ImmutableList.Create("dir", "subdir", "file3.txt"), "content3"u8.ToArray());
+
+        setup.ServerFileStore.SetFileContent(
+            ImmutableList.Create("dir", "subdir", "file3.txt"),
+            "content3"u8.ToArray());
 
         // Act
         var files = await setup.Client.ListFilesInDirectoryAsync(ImmutableList.Create("dir"));

@@ -275,7 +275,9 @@ public partial class StackInstructionTextFormatTests
         var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(root, s_persistence);
 
         var parsed =
-            StackInstructionTextFormat.ParseStackFrameInstructions(rendered.Text, hash => rendered.ObservedValues[hash]);
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
 
         var restoredChild = parsed.Instructions[1].LinkedStackFrameInstructions!;
 
@@ -303,7 +305,9 @@ public partial class StackInstructionTextFormatTests
         var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
 
         var parsed =
-            StackInstructionTextFormat.ParseStackFrameInstructions(rendered.Text, hash => rendered.ObservedValues[hash]);
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
 
         parsed.Instructions.Should().BeEmpty();
         parsed.TrackEnvConstraint.Should().BeNull();
@@ -560,7 +564,9 @@ public partial class StackInstructionTextFormatTests
         var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(compiled.Generic, s_persistence);
 
         var restored =
-            StackInstructionTextFormat.ParseStackFrameInstructions(rendered.Text, hash => rendered.ObservedValues[hash]);
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
 
         var result = Execute(expression, restored, IntegerEncoding.EncodeSignedInteger(argument));
         result.Should().Be(argument is 3 ? IntegerEncoding.EncodeSignedInteger(4) : PineValue.EmptyList);
@@ -589,7 +595,9 @@ public partial class StackInstructionTextFormatTests
         var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
 
         var restored =
-            StackInstructionTextFormat.ParseStackFrameInstructions(rendered.Text, hash => rendered.ObservedValues[hash]);
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
 
         Execute(expression, restored, IntegerEncoding.EncodeSignedInteger(3))
             .Should().Be(IntegerEncoding.EncodeSignedInteger(5));

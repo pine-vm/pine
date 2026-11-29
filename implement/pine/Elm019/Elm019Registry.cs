@@ -134,7 +134,9 @@ public static class Elm019Registry
             if (version.Major < 0 || version.Minor < 0 || version.Patch < 0 ||
                 version.Major > ushort.MaxValue || version.Minor > ushort.MaxValue || version.Patch > ushort.MaxValue)
             {
-                throw new ArgumentOutOfRangeException(nameof(packages), "Elm 0.19.1 version components must fit in UInt16.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(packages),
+                    "Elm 0.19.1 version components must fit in UInt16.");
             }
 
             if (version.Major < 255 && version.Minor < 256 && version.Patch < 256)

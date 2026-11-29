@@ -17,7 +17,8 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.StructuralType;
 /// </summary>
 public class StructuralTypeMappingTests
 {
-    private static readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> s_emptyDefinitions =
+    private static readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition>
+        s_emptyDefinitions =
         ImmutableDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition>.Empty;
 
     // === Primitive types ===

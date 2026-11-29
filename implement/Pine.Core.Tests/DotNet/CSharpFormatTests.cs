@@ -3248,7 +3248,7 @@ public class CSharpFormatTests
     }
 
     [Fact]
-    public void Formatting_only_changes_whitespace_and_adds_loop_blocks_in_Pine_Core_files()
+    public void Formatting_only_changes_whitespace_and_adds_embedded_blocks_in_Pine_Core_files()
     {
         var repositoryPath = FindGitRepository();
 
@@ -3367,6 +3367,13 @@ public class CSharpFormatTests
             if (originalNonWhitespace == formattedNonWhitespace)
                 continue;
 
+            if (originalNonWhitespace.Count(c => c == '{') < formattedNonWhitespace.Count(c => c == '{') &&
+                StripWhitespace(AddEmbeddedBodyBlocks(originalText)) ==
+                StripWhitespace(AddEmbeddedBodyBlocks(formattedText)))
+            {
+                continue;
+            }
+
             // The formatter sorts using directives alphabetically, which reorders non-whitespace
             // characters without losing any content. Detect this by checking if the sorted
             // character sequences are identical (same characters, just reordered).
@@ -3424,7 +3431,7 @@ public class CSharpFormatTests
     private static string EscapeNewlines(string text) =>
         text.Replace("\r", "\\r").Replace("\n", "\\n");
 
-    private static string AddLoopBodyBlocks(string text)
+    private static string AddEmbeddedBodyBlocks(string text)
     {
         var root = CSharpSyntaxTree.ParseText(text).GetRoot();
 
@@ -3433,10 +3440,15 @@ public class CSharpFormatTests
 
         return
             root.ReplaceNodes(
-                root.DescendantNodes().OfType<StatementSyntax>(),
+                root.DescendantNodes().Where(node => node is StatementSyntax or ElseClauseSyntax),
                 (_, rewritten) =>
                 rewritten switch
                 {
+                    IfStatementSyntax conditional => conditional.WithStatement(AsBlock(conditional.Statement)),
+
+                    ElseClauseSyntax { Statement: not IfStatementSyntax } alternative =>
+                    alternative.WithStatement(AsBlock(alternative.Statement)),
+
                     ForStatementSyntax loop => loop.WithStatement(AsBlock(loop.Statement)),
                     ForEachStatementSyntax loop => loop.WithStatement(AsBlock(loop.Statement)),
                     ForEachVariableStatementSyntax loop => loop.WithStatement(AsBlock(loop.Statement)),
@@ -3502,7 +3514,10 @@ public class CSharpFormatTests
                 var gitDirectory = Path.GetFullPath(pointer["gitdir: ".Length..], currentDirectory);
 
                 if (!Directory.Exists(gitDirectory) || !DirectoryContainsAnyFile(gitDirectory))
-                    throw new DirectoryNotFoundException("Git directory pointer target is missing or empty: " + gitDirectory);
+                {
+                    throw new DirectoryNotFoundException(
+                        "Git directory pointer target is missing or empty: " + gitDirectory);
+                }
 
                 return currentDirectory;
             }
@@ -5392,6 +5407,71 @@ public class CSharpFormatTests
         formattedLiteral.Token.Text.Split('\n')[^1].Should().Be("    \"\"\"");
 
         AssertFormattingIsStable(input, scriptMode: true);
+    }
+
+    [Fact]
+    public void Wraps_overlong_array_initializer_inside_a_call()
+    {
+        var input =
+            """
+            var result =
+                CreateList(
+                    new PineValueInProcess[] { value_157_15, value_157_16, value_157_10, value_157_18, value_157_11, value_157_20, value_157_12, value_157_22, value_157_13, value_157_24, value_157_14 });
+            """;
+
+        var expected =
+            """
+            var result =
+                CreateList(
+                    new PineValueInProcess[]
+                    {
+                        value_157_15,
+                        value_157_16,
+                        value_157_10,
+                        value_157_18,
+                        value_157_11,
+                        value_157_20,
+                        value_157_12,
+                        value_157_22,
+                        value_157_13,
+                        value_157_24,
+                        value_157_14
+                    });
+            """;
+
+        AssertFormattedSyntax(input, expected, scriptMode: true);
+    }
+
+    [Fact]
+    public void Wraps_only_initializer_groups_that_exceed_the_line_limit()
+    {
+        var input =
+            """
+            var items =
+                new[]
+                {
+                    left, right,
+                    longElementNameNumberOne, longElementNameNumberTwo, longElementNameNumberThree, longElementNameNumberFour, longElementNameNumberFive,
+                    first, last,
+                };
+            """;
+
+        var expected =
+            """
+            var items =
+                new[]
+                {
+                    left, right,
+                    longElementNameNumberOne,
+                    longElementNameNumberTwo,
+                    longElementNameNumberThree,
+                    longElementNameNumberFour,
+                    longElementNameNumberFive,
+                    first, last,
+                };
+            """;
+
+        AssertFormattedSyntax(input, expected, scriptMode: true);
     }
 
     [Fact]
@@ -8163,6 +8243,39 @@ public class CSharpFormatTests
     }
 
     [Fact]
+    public void Formats_statements_inside_a_labeled_loop()
+    {
+        var input =
+            """
+            class C
+            {
+                void M()
+                {
+            entry:while(true){var value =Create();break;}
+                }
+            }
+            """;
+
+        var expected =
+            """
+            class C
+            {
+                void M()
+                {
+            entry:
+                    while (true)
+                    {
+                        var value = Create();
+                        break;
+                    }
+                }
+            }
+            """;
+
+        AssertFormattedSyntax(input, expected, scriptMode: false);
+    }
+
+    [Fact]
     public void Preserve_comment_single_space_separation_after_collection_expression_item()
     {
         var input =
@@ -8724,6 +8837,65 @@ public class CSharpFormatTests
             """";
 
         AssertFormattedSyntax(input, input, scriptMode: true);
+    }
+
+    [Fact]
+    public void Aligns_raw_string_delimiters_and_content_when_wrapping_concatenation()
+    {
+        var input =
+            """"
+            class C
+            {
+                string Source()
+                {
+                    var source =
+                        TestMethod(
+                            """
+                            body
+                            """) + """
+
+                            footer
+                              indented
+                            """;
+
+                    return source;
+                }
+            }
+            """";
+
+        var expected =
+            """"
+            class C
+            {
+                string Source()
+                {
+                    var source =
+                        TestMethod(
+                            """
+                            body
+                            """) +
+                        """
+
+                        footer
+                          indented
+                        """;
+
+                    return source;
+                }
+            }
+            """";
+
+        AssertFormattedSyntax(input, expected, scriptMode: false);
+
+        var originalLiteral =
+            SyntaxFactory.ParseCompilationUnit(input)
+            .DescendantNodes().OfType<LiteralExpressionSyntax>().Last();
+
+        var formattedLiteral =
+            SyntaxFactory.ParseCompilationUnit(FormatCSharpFileOrThrow(input))
+            .DescendantNodes().OfType<LiteralExpressionSyntax>().Last();
+
+        formattedLiteral.Token.ValueText.Should().Be(originalLiteral.Token.ValueText);
     }
 
     [Fact]

@@ -257,7 +257,8 @@ public class JsonConverterForChoiceType<T> : JsonConverter<T>
         [.. s_parsedType.Variants.Select(entry => entry.Value)];
 
     // Registered derived types must retain the legacy first-assignable selection, not necessarily their exact variant.
-    private static readonly ImmutableDictionary<Type, JsonConverterForChoiceType.ParsedChoiceType.Variant> s_runtimeVariants =
+    private static readonly ImmutableDictionary<Type, JsonConverterForChoiceType.ParsedChoiceType.Variant>
+        s_runtimeVariants =
         s_orderedVariants.ToImmutableDictionary(
             variant => variant.ClrType,
             variant => s_orderedVariants.First(candidate => candidate.ClrType.IsAssignableFrom(variant.ClrType)));

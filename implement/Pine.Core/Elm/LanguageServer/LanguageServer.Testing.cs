@@ -123,7 +123,11 @@ public partial class LanguageServer
                             name => name == "elm.json" || name.EndsWith(".elm", StringComparison.OrdinalIgnoreCase));
 
                     if (enumerated.IsErrOrNull() is { } error)
-                        throw new PineTestingProtocolException("workspaceUnavailable", error.Kind + ": " + error.Message);
+                    {
+                        throw new PineTestingProtocolException(
+                            "workspaceUnavailable",
+                            error.Kind + ": " + error.Message);
+                    }
 
                     var files =
                         enumerated.IsOkOrNull()
@@ -178,7 +182,8 @@ public partial class LanguageServer
                     {
                         var path = LanguageServerTestingService.RelativePath(root, uri);
 
-                        if (path.Length == 0 || path.Any(segment => segment is ".git" or "elm-stuff" or "node_modules") ||
+                        if (path.Length == 0 ||
+                            path.Any(segment => segment is ".git" or "elm-stuff" or "node_modules") ||
                             !(path[^1] == "elm.json" || path[^1].EndsWith(".elm", StringComparison.OrdinalIgnoreCase)))
                         {
                             return;

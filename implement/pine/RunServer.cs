@@ -239,7 +239,11 @@ public class RunServer
         httpContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
 
         httpContent.Headers.ContentDisposition =
-            new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileName = processHistoryComponentHashBase16 + ".zip" };
+            new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment")
+            {
+                FileName =
+                processHistoryComponentHashBase16 + ".zip"
+            };
 
         var httpResponse = httpClient.PostAsync(deployAddress, httpContent).Result;
 
@@ -274,7 +278,8 @@ public class RunServer
                     if (!response.IsSuccessStatusCode)
                     {
                         throw new Exception(
-                            "Unexpected response status code: " + (int)response.StatusCode + " (" + response.StatusCode +
+                            "Unexpected response status code: " + (int)response.StatusCode + " (" +
+                            response.StatusCode +
                             ").");
                     }
 
@@ -297,7 +302,8 @@ public class RunServer
                     if (!response.IsSuccessStatusCode)
                     {
                         throw new Exception(
-                            "Unexpected response status code: " + (int)response.StatusCode + " (" + response.StatusCode +
+                            "Unexpected response status code: " + (int)response.StatusCode + " (" +
+                            response.StatusCode +
                             ").");
                     }
 

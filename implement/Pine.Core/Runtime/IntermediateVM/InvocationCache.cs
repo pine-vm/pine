@@ -377,7 +377,8 @@ public sealed class PersistentInvocationCacheAccess : IInvocationCacheAccess
                     break;
 
                 default:
-                    throw new NotImplementedException("TryGetResult does not handle return node: " + node.GetType().Name);
+                    throw new NotImplementedException(
+                        "TryGetResult does not handle return node: " + node.GetType().Name);
             }
         }
 
@@ -448,11 +449,15 @@ public sealed class PersistentInvocationCacheAccess : IInvocationCacheAccess
 
                 case ReturnValueLayout.Node.Variant variant:
                     WriteComponent(variant.Index);
-                    Write(variant.Cases[borrowed.Layout.Slots[variant.Index].KeyIndex(borrowed.Component(variant.Index))]);
+
+                    Write(
+                        variant.Cases[borrowed.Layout.Slots[variant.Index].KeyIndex(borrowed.Component(variant.Index))]);
+
                     break;
 
                 default:
-                    throw new NotImplementedException("TryAddResult does not handle return node: " + node.GetType().Name);
+                    throw new NotImplementedException(
+                        "TryAddResult does not handle return node: " + node.GetType().Name);
             }
         }
 

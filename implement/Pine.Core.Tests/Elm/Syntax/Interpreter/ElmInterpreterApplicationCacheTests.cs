@@ -303,7 +303,8 @@ public class ElmInterpreterApplicationCacheTests
         var config = Config(cache);
 
         Render(
-            Interpreter.Interpret(name, [record], first, config).Extract(error => throw new Exception(error.ToString())))
+            Interpreter.Interpret(name, [record], first, config).Extract(
+                error => throw new Exception(error.ToString())))
             .Should().Be("1");
 
         Render(

@@ -260,7 +260,8 @@ internal static class InterpreterTestHelper
         if (node is not Files.FileTree.FileNode fileNode)
         {
             throw new Exception(
-                "Expected compiler source " + string.Join("/", path) + " to be a file node, but got: " + node.GetType());
+                "Expected compiler source " + string.Join("/", path) + " to be a file node, but got: " +
+                node.GetType());
         }
 
         return Encoding.UTF8.GetString(fileNode.Bytes.Span);

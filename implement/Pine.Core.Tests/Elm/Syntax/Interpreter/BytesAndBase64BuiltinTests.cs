@@ -214,7 +214,8 @@ public class BytesAndBase64BuiltinTests
     [InlineData("\ud83d\ude00\ud83c\udf89")]
     [InlineData("mixed \u00e9 \u65e5 \ud83d\ude00 end")]
     public void EncodeCharsAsBlob_via_string_matches_Elm(string text) =>
-        AssertBuiltinMatchesElm("Bytes.Encode.encode (Bytes.Encode.string \"" + EscapeForElmStringLiteral(text) + "\")");
+        AssertBuiltinMatchesElm(
+            "Bytes.Encode.encode (Bytes.Encode.string \"" + EscapeForElmStringLiteral(text) + "\")");
 
     [Theory]
     // 4-byte big-endian code points fed directly as the chars blob.

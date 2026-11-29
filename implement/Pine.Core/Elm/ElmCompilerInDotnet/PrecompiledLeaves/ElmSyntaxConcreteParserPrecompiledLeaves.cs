@@ -292,9 +292,9 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
     public static PineValueInProcess? Convert0OrMoreHexadecimalValueLeafDelegate(PineValueInProcess environment)
     {
         if (!EnvironmentMatches(
-                environment,
-                StringParsingModuleName,
-                "convert0OrMoreHexadecimalValue") ||
+            environment,
+            StringParsingModuleName,
+            "convert0OrMoreHexadecimalValue") ||
             !TryParseNonnegativeInteger(environment, [1], out var value) ||
             !TryParseNonnegativeInteger(environment, [2], out var offset) ||
             !TryGetStringBytes(environment.ValueFromPathOrEmptyList([3]), out var source))

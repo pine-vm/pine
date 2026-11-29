@@ -352,7 +352,11 @@ public sealed class CompareInterpreterWithIntermediateVM
         {
             case SyntaxModel.Expression.Identifier zeroArgRef:
                 var zeroArgName = ResolveEntryPointName(zeroArgRef);
-                return (zeroArgName, [], new SyntaxModel.Expression.Identifier(zeroArgName.Namespaces, zeroArgName.DeclName));
+
+                return
+                    (zeroArgName,
+                    [],
+                    new SyntaxModel.Expression.Identifier(zeroArgName.Namespaces, zeroArgName.DeclName));
 
             case SyntaxModel.Expression.Application application:
                 {
@@ -380,7 +384,10 @@ public sealed class CompareInterpreterWithIntermediateVM
                         {
                             Function =
                             application.Function with
-                            { Value = new SyntaxModel.Expression.Identifier(qualifiedName.Namespaces, qualifiedName.DeclName) }
+                            {
+                                Value =
+                                new SyntaxModel.Expression.Identifier(qualifiedName.Namespaces, qualifiedName.DeclName)
+                            }
                         };
 
                     return (qualifiedName, arguments, qualifiedExpression);

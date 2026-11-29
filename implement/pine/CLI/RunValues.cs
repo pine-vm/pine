@@ -320,7 +320,8 @@ internal static class RunValues
                 throw new ArgumentException("Function-valued inputs are not supported.");
 
             default:
-                throw new NotImplementedException(nameof(Validate) + " does not handle type variant: " + type.GetType().Name);
+                throw new NotImplementedException(
+                    nameof(Validate) + " does not handle type variant: " + type.GetType().Name);
         }
     }
 

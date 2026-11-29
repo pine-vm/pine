@@ -18,6 +18,161 @@ namespace Pine.Core.Tests.DotNet;
 public class PineCSharpEmissionTests
 {
     [Fact]
+    public void Pine_CSharp_inlines_only_single_use_unmodified_literal_aliases()
+    {
+        var source =
+            TestMethod(
+                """
+                PineValueInProcess single = global::Fixtures.Literals.Value_One;
+                PineValueInProcess shared = global::Fixtures.Literals.Value_One;
+                PineValueInProcess reassigned = global::Fixtures.Literals.Value_One;
+                PineValueInProcess retained = global::Fixtures.Literals.Value_One;
+                PineValueInProcess other = global::Fixtures.Literals.Value_Other;
+                if (source.LengthEqual(0))
+                    reassigned = source;
+                return PineValueInProcess.CreateList(
+                    new PineValueInProcess[] { single, shared, shared, reassigned, retained, other });
+                """) +
+            """
+
+            namespace Fixtures
+            {
+                public static class Literals
+                {
+                    public static PineValueInProcess Value_One => PineValueInProcess.CreateInteger(1);
+                    public static PineValueInProcess Value_Other => PineValueInProcess.CreateInteger(2);
+                }
+            }
+            """;
+
+        var optimized =
+            PineCSharpSourceSimplification.Format(
+                source,
+                new HashSet<string> { "retained" },
+                "Fixtures.Literals",
+                new HashSet<string> { "global::Fixtures.Literals.Value_One" });
+
+        var tree = SyntaxFactory.ParseCompilationUnit(optimized);
+
+        var run =
+            tree.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(
+                method => method.Identifier.ValueText == "Run");
+
+        run.DescendantNodes().OfType<VariableDeclaratorSyntax>().Select(variable => variable.Identifier.ValueText)
+            .Should().Equal("shared", "reassigned", "retained", "other");
+
+        var array = run.DescendantNodes().OfType<ArrayCreationExpressionSyntax>().Should().ContainSingle().Subject;
+
+        var literalAlias =
+            tree.Usings.Single(directive => directive.Name?.ToString() == "global::Fixtures.Literals").Alias!;
+
+        array.Initializer!.Expressions[0].ToString().Should().Be(literalAlias.Name.Identifier.ValueText + ".Value_One");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.CreateInteger(9));
+    }
+
+    [Fact]
+    public void Pine_CSharp_inlines_single_use_Boolean_literals_across_branch_assignments()
+    {
+        var source =
+            TestMethod(
+                """
+                bool result = default;
+                bool shared = true;
+                bool reassigned = false;
+                bool retained = false;
+                bool? optional = false;
+                if (source.LengthEqual(0))
+                {
+                    bool single = false;
+                    result = single;
+                    reassigned = true;
+                }
+                else
+                {
+                    bool other = true;
+                    result = other;
+                }
+                return PineValueInProcess.CreateList(
+                    new PineValueInProcess[]
+                    {
+                        PineValueInProcess.CreateBool(result),
+                        PineValueInProcess.CreateBool(shared),
+                        PineValueInProcess.CreateBool(shared),
+                        PineValueInProcess.CreateBool(reassigned),
+                        PineValueInProcess.CreateBool(retained),
+                        PineValueInProcess.CreateBool(optional is false)
+                    });
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string> { "retained" });
+
+        optimized.Should().Contain("result = false;").And.Contain("result = true;");
+        optimized.Should().NotContain("bool single").And.NotContain("bool other");
+
+        optimized.Should().Contain("bool shared").And.Contain("bool reassigned").And.Contain("bool retained")
+            .And.Contain("bool? optional");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.CreateInteger(9));
+    }
+
+    [Fact]
+    public void Pine_CSharp_forwards_single_use_computations_into_the_next_assignment_test_or_return()
+    {
+        var source =
+            TestMethod(
+                """
+                bool predicate = !source.LengthEqual(1);
+                if (!predicate)
+                {
+                    PineValueInProcess child = source.GetElementAt(0);
+                    source = child;
+                }
+                PineValueInProcess result = PineValueInProcess.CreateInteger(source.GetLength());
+                return result;
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+
+        optimized.Should().Contain("if (source.LengthEqual(1))")
+            .And.Contain("source = source.GetElementAt(0);")
+            .And.Contain("return PineValueInProcess.CreateInteger(source.GetLength());");
+
+        optimized.Should().NotContain("bool predicate").And.NotContain("PineValueInProcess child")
+            .And.NotContain("PineValueInProcess result");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.List([PineValue.Blob([1, 2])])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_keeps_forwarding_locals_when_inlining_would_repeat_or_delay_work()
+    {
+        var source =
+            TestMethod(
+                """
+                long number = source.GetLength();
+                bool predicate = ++number == 1;
+                if (source.LengthEqual(0) && predicate)
+                    return PineValueInProcess.CreateBool(predicate);
+                PineValueInProcess previous = PineValueInProcess.CreateInteger(number);
+                Bump(ref number);
+                return previous;
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+
+        optimized.Should().Contain("bool predicate = ++number == 1;")
+            .And.Contain("PineValueInProcess previous = PineValueInProcess.CreateInteger(number);")
+            .And.Contain("return previous;");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+    }
+
+    [Fact]
     public void Pine_CSharp_spread_call_results_do_not_use_forwarding_locals()
     {
         var compilation = Compile("spread-call");
@@ -123,6 +278,204 @@ public class PineCSharpEmissionTests
         optimized.Should().Contain("Bump(ref number)");
         AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
         AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pine_CSharp_forward_branches_use_else_and_share_the_continuation(bool sharedJoin)
+    {
+        var source =
+            TestMethod(
+                "long number = 0;\n" +
+                (sharedJoin ? "switch (source.GetLength()) { case 2: goto join; }\n" : "") +
+                """
+                if (source.LengthEqual(0))
+                {
+                    Bump(ref number);
+                    goto taken;
+                }
+
+                number = 9;
+                goto join;
+                taken:
+                {
+                    Bump(ref number);
+                }
+                join:
+                {
+                    Bump(ref number);
+                    return PineValueInProcess.CreateInteger(number);
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string> { "number" });
+        optimized.Should().Contain("else").And.NotContain("taken:").And.NotContain("goto taken;");
+
+        var jumps = SyntaxFactory.ParseCompilationUnit(optimized).DescendantNodes().OfType<GotoStatementSyntax>();
+
+        if (sharedJoin)
+            jumps.Should().ContainSingle().Which.Expression!.ToString().Should().Be("join");
+
+        else
+            jumps.Should().BeEmpty();
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1, 2])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_branch_structuring_preserves_a_shared_alternate_entry()
+    {
+        var source =
+            TestMethod(
+                """
+                long number = 1;
+                if (source.LengthEqual(2)) goto taken;
+                if (source.LengthEqual(0)) goto taken;
+                number = 9;
+                goto join;
+                taken:
+                {
+                    Bump(ref number);
+                }
+                join:
+                {
+                    Bump(ref number);
+                    return PineValueInProcess.CreateInteger(number);
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string> { "number" });
+        optimized.Should().Contain("taken:").And.Contain("goto taken;").And.NotContain("else");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1, 2])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_branch_structuring_preserves_locals_used_after_the_join()
+    {
+        var source =
+            TestMethod(
+                """
+                if (source.LengthEqual(0)) goto taken;
+                long number = source.GetLength();
+                goto join;
+                taken:
+                {
+                    number = 9;
+                }
+                join:
+                {
+                    Bump(ref number);
+                    return PineValueInProcess.CreateInteger(number);
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string> { "number" });
+        optimized.Should().Contain("goto taken;").And.NotContain("else");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_forward_branch_over_an_early_exit_becomes_a_guard()
+    {
+        var source =
+            TestMethod(
+                """
+                long number = 0;
+                if (source.LengthEqual(0)) goto emptyResult;
+                return source;
+                emptyResult:
+                {
+                    Bump(ref number);
+                    return PineValueInProcess.CreateInteger(number);
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string> { "number" });
+        optimized.Should().Contain("if (!source.LengthEqual(0))").And.NotContain("goto ").And.NotContain("else");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_folds_a_Boolean_join_into_a_short_circuit_exit_guard()
+    {
+        var source =
+            TestMethod(
+                """
+                bool result = default;
+                long number = 0;
+                if (source.LengthEqual(1))
+                {
+                    bool predicate = source.GetElementAt(0).IsList();
+                    result = predicate;
+                }
+                else
+                {
+                    result = false;
+                }
+                if (result) goto success;
+                return PineValueInProcess.EmptyList;
+                success:
+                {
+                    Bump(ref number);
+                    return PineValueInProcess.CreateInteger(number);
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+
+        optimized.Should().Contain("if (!(source.LengthEqual(1) && source.GetElementAt(0).IsList()))")
+            .And.NotContain("bool result").And.NotContain("bool predicate").And.NotContain("goto ");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.List([PineValue.EmptyBlob])));
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.List([PineValue.EmptyList])));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pine_CSharp_folds_a_constant_true_arm_only_if_the_join_has_no_other_uses(bool shared)
+    {
+        var source =
+            TestMethod(
+                """
+                bool result = default;
+                if (source.LengthEqual(0))
+                {
+                    result = true;
+                }
+                else
+                {
+                    result = source.LengthEqual(2);
+                }
+                if (result) return source;
+                """ +
+                (shared ? "\nreturn PineValueInProcess.CreateBool(result);" : "\nreturn PineValueInProcess.EmptyList;"));
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+
+        if (shared)
+            optimized.Should().Contain("bool result").And.Contain("if (result)");
+
+        else
+        {
+            optimized.Should().Contain("if (source.LengthEqual(0) || source.LengthEqual(2))").And.NotContain(
+                "bool result");
+        }
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1, 2])));
     }
 
     [Fact]

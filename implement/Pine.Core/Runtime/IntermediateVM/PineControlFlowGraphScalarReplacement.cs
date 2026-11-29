@@ -530,11 +530,14 @@ public sealed partial record PineControlFlowGraph
 
             var canShare =
                 !group.Any(index => escapes[index]) &&
-                !group.Where((left, leftIndex) =>
-                    group.Skip(leftIndex + 1).Any(right =>
+                !group.Where(
+                    (left, leftIndex) =>
+                    group.Skip(leftIndex + 1).Any(
+                        right =>
                         CanReachInOneIteration(candidates[left].Block, candidates[right].Block) ||
                         CanReachInOneIteration(candidates[right].Block, candidates[left].Block))).Any() &&
-                !group.Any(index =>
+                !group.Any(
+                    index =>
                     CanReachFromSuccessors(candidates[index].Block, candidates[index].Block) &&
                     OldAliasMaySurviveReplacement(candidates[index]));
 

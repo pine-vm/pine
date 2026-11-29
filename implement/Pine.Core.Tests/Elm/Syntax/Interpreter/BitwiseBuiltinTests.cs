@@ -28,10 +28,12 @@ public class BitwiseBuiltinTests
                 "Bitwise.elm",
                 "List.elm"));
 
-    private static readonly Lazy<Func<ElmInterpreter.Application, ElmInterpreter.ApplicationResolution>> s_withBuiltins =
+    private static readonly Lazy<Func<ElmInterpreter.Application, ElmInterpreter.ApplicationResolution>>
+        s_withBuiltins =
         new(() => ElmInterpreter.BuildResolvers(s_prepared.Value.Declarations));
 
-    private static readonly Lazy<Func<ElmInterpreter.Application, ElmInterpreter.ApplicationResolution>> s_withoutBuiltins =
+    private static readonly Lazy<Func<ElmInterpreter.Application, ElmInterpreter.ApplicationResolution>>
+        s_withoutBuiltins =
         new(() => ElmInterpreter.BuildResolvers(s_prepared.Value.Declarations, customFunctionResolvers: null));
 
     private static readonly IReadOnlyList<BigInteger> s_integers = IntegerSamples();

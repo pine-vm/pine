@@ -426,7 +426,8 @@ public static class ResponseEncoding
 
                 if (completionItemResult.IsOkOrNull() is not { } completionItem)
                 {
-                    throw new System.NotImplementedException("Unexpected result type: " + completionItemResult.GetType());
+                    throw new System.NotImplementedException(
+                        "Unexpected result type: " + completionItemResult.GetType());
                 }
 
                 completionItems[i] = completionItem;

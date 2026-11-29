@@ -105,7 +105,7 @@ internal sealed partial class PineCSharpEmitter
         var comparison =
             IntegerComparison(operation.Instruction, inputs, Value(function, operation.Results[0]), matchFalse);
 
-        return comparison is { } predicate ? (operation, predicate.Code) : null;
+        return comparison is { } predicate ? (operation, predicate.Render()) : null;
     }
 
     private string BinaryEquality(string left, string right, bool negated)
@@ -361,7 +361,7 @@ internal sealed partial class PineCSharpEmitter
                 return Literal(constant.Literal);
 
             var scalar = Scalar(value);
-            return AsPine(scalar.Code, scalar.Type);
+            return AsPine(new(scalar.Code, scalar.Type));
         }
 
         string CursorAssignment(string target, CursorValue value)

@@ -542,7 +542,8 @@ public class ElmTimeJsonAdapter
 
             if (parseDescAndHandlerRecordResult.IsOkOrNull() is not { } parseDescAndHandlerRecordOk)
             {
-                throw new System.Exception("Unexpected parseDescAndHandlerRecordResult: " + parseDescAndHandlerRecordResult);
+                throw new System.Exception(
+                    "Unexpected parseDescAndHandlerRecordResult: " + parseDescAndHandlerRecordResult);
             }
 
             var exposedFunctionHandlerValue =

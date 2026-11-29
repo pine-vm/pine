@@ -187,7 +187,8 @@ public class StaticProgramParser
              * without wrapping them in an encoded expression.
              * */
 
-            return (new ParsedFunction<IdentifierT>([], StaticExpression<IdentifierT>.LiteralInstance(functionValue)), []);
+            return
+                (new ParsedFunction<IdentifierT>([], StaticExpression<IdentifierT>.LiteralInstance(functionValue)), []);
         }
 
         if (parsePineExprResult.IsOkOrNull() is not { } parsedFunction)
@@ -268,7 +269,9 @@ public class StaticProgramParser
                 return (node, dependencies);
             }
 
-            return (StaticExpression<IdentifierT>.LiteralInstance(literal.Value), ImmutableDictionary<IdentifierT, PineValue>.Empty);
+            return
+                (StaticExpression<IdentifierT>.LiteralInstance(literal.Value),
+                ImmutableDictionary<IdentifierT, PineValue>.Empty);
         }
 
         if (CodeAnalysis.TryParseExprAsPathInEnv(expression) is { } pathInEnv)
@@ -738,8 +741,8 @@ public class StaticProgramParser
             // the inner expression's Environment with the actual environment of this
             // ParseAndEval, then re-parse the inlined expression.
             if (FunctionRecord.ParseFunctionRecordTagged(
-                    resolvedFunction.functionValue,
-                    parseCache).IsOkOrNull() is { } innerFunctionRecord &&
+                resolvedFunction.functionValue,
+                parseCache).IsOkOrNull() is { } innerFunctionRecord &&
                 innerFunctionRecord.ParameterCount ==
                 innerFunctionRecord.ArgumentsAlreadyCollected.Length + collectedArgs.Count)
             {

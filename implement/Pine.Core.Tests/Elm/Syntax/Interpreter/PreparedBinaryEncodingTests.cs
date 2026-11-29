@@ -422,7 +422,8 @@ public partial class PreparedBinaryEncodingTests
         foreach (var expression in new[] { "Test.classify 0", "Test.classify 1", "Test.classify 9", "Test.folded" })
         {
             var expected =
-                Engine.InterpretAsElmValue(expression, original).Extract(error => throw new Exception(error.ToString()));
+                Engine.InterpretAsElmValue(expression, original).Extract(
+                    error => throw new Exception(error.ToString()));
 
             Engine.InterpretAsElmValue(expression, back)
                 .Extract(error => throw new Exception(error.ToString())).Should().Be(expected);

@@ -33,7 +33,14 @@ public class ElmMakeEcmascriptTests
                 ElmMakeEcmascriptScenarios.Discover(CorpusDirectory),
                 "static-html-text-empty");
 
-        return scenario with { Expectations = [.. scenario.Expectations.Where(item => item.Flavor == ElmMakeFlavor.Development)] };
+        return
+            scenario with
+            {
+                Expectations =
+                [
+                .. scenario.Expectations.Where(item => item.Flavor == ElmMakeFlavor.Development)
+                ]
+            };
     }
 
     [Theory]
@@ -644,10 +651,18 @@ public class ElmMakeEcmascriptTests
         }
 
         var results =
-            await ElmMakeEcmascriptScenarios.RunAsync(temporary.Path, scenarios, Compile, maxDiffHunks: 1, skipOptimize: true);
+            await ElmMakeEcmascriptScenarios.RunAsync(
+                temporary.Path,
+                scenarios,
+                Compile,
+                maxDiffHunks: 1,
+                skipOptimize: true);
 
         calls.Should().Equal(development, debug);
-        results[0].Error.Should().Contain("2 differing hunk(s); showing 1.").And.Contain("FIRST").And.NotContain("LAST");
+
+        results[0].Error.Should().Contain("2 differing hunk(s); showing 1.").And.Contain("FIRST").And.NotContain(
+            "LAST");
+
         results[1].Error.Should().Contain("test compiler error");
         var report = ElmMakeEcmascriptScenarios.RenderResults(results);
         report.Should().Contain(development.RelativePath).And.Contain(debug.RelativePath);

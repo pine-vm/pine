@@ -111,8 +111,9 @@ public sealed partial record PineControlFlowGraph
 
         if (loop.Preheader is { } preheader &&
             Blocks[preheader.Value].Terminator is PineControlFlowTerminator.Jump jump &&
-            !blocks[preheader.Value].Parameters.Concat(blocks[preheader.Value].Operations.SelectMany(operation => operation.Results))
-                .Any(defined.Contains))
+            !blocks[preheader.Value]
+            .Parameters.Concat(blocks[preheader.Value].Operations.SelectMany(operation => operation.Results))
+            .Any(defined.Contains))
         {
             var entering = blocks[preheader.Value];
 

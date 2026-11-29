@@ -68,7 +68,9 @@ public class PineCSharpScenarioTests
             """{"entry":"main","expressions":{"main":{"Literal":[{"ValueRef":"code"}]}},"values":{"code":{"EncodedExpression":"main"}}}""");
 
         Action load = () => PineCSharpScenarios.LoadDirectory(scenario.Path);
-        load.Should().Throw<InvalidDataException>().WithMessage("*program.json:$.values.code*Cyclic fixture reference*");
+
+        load.Should().Throw<InvalidDataException>().WithMessage(
+            "*program.json:$.values.code*Cyclic fixture reference*");
 
         scenario.Write(
             "program.json",

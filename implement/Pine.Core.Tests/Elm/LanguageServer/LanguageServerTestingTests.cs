@@ -270,7 +270,8 @@ public class LanguageServerTestingTests
     public async Task Testing_only_inventory_remains_complete_and_marks_excluded_tests()
     {
         var tree =
-            Tree("""suite = Test.describe "suite" [ Test.only (Test.test "only" (\_ -> Expect.pass)), Test.test "excluded" (\_ -> Debug.todo "must not run") ]""");
+            Tree(
+                """suite = Test.describe "suite" [ Test.only (Test.test "only" (\_ -> Expect.pass)), Test.test "excluded" (\_ -> Debug.todo "must not run") ]""");
 
         using var service = new LanguageServerTestingService((_, _) => Task.FromResult(Snapshot(tree)));
         var discovery = await service.DiscoverAsync(new(VirtualWorkspace.RootUri));
@@ -496,7 +497,10 @@ public class LanguageServerTestingTests
         var mismatch = () => service.DiscoverAsync(new(VirtualWorkspace.RootUri, unknownVersion, Files: files));
         (await mismatch.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be("versionMismatch");
         var unknown = () => service.DiscoverAsync(new(VirtualWorkspace.RootUri, unknownVersion));
-        (await unknown.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be("versionUnavailable");
+
+        (await unknown.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be(
+            "versionUnavailable");
+
         var missingVersion = () => service.RunAsync(new(VirtualWorkspace.RootUri, null!, "missing-version"));
 
         (await missingVersion.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be(
@@ -529,7 +533,13 @@ public class LanguageServerTestingTests
             new (IReadOnlyList<string>, ReadOnlyMemory<byte>)[]
             {
                 (["app", "elm.json"], Encoding.UTF8.GetBytes(Manifest.Replace("\"src\"", "\"../shared\""))),
-                (["app", "tests", "Tests.elm"], Encoding.UTF8.GetBytes("module Tests exposing (suite)\nimport Helpers\nsuite = Helpers.make \"case\"\n")),
+                ([
+                "app",
+                "tests",
+                "Tests.elm"
+                ],
+                Encoding.UTF8.GetBytes(
+                    "module Tests exposing (suite)\nimport Helpers\nsuite = Helpers.make \"case\"\n")),
                 (["shared", "Helpers.elm"], Encoding.UTF8.GetBytes(helper))
             };
 
@@ -743,7 +753,9 @@ public class LanguageServerTestingTests
         }
 
         var evicted = () => service.RunAsync(new(VirtualWorkspace.RootUri, first.Version, "evicted"));
-        (await evicted.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be("versionUnavailable");
+
+        (await evicted.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be(
+            "versionUnavailable");
     }
 
     [Fact]
@@ -781,7 +793,12 @@ public class LanguageServerTestingTests
             VirtualWorkspace.Create(
                 [
                     (["app", "elm.json"], Manifest.Replace("\"src\"", "\"../shared\"")),
-                    (["app", "tests", "Tests.elm"], "module Tests exposing (suite)\nimport Helpers\nsuite = Helpers.make\n"),
+                    ([
+                    "app",
+                    "tests",
+                    "Tests.elm"
+                    ],
+                    "module Tests exposing (suite)\nimport Helpers\nsuite = Helpers.make\n"),
                     (["shared", "Helpers.elm"], helper)
                 ]);
 
@@ -804,7 +821,12 @@ public class LanguageServerTestingTests
                 new (IReadOnlyList<string>, ReadOnlyMemory<byte>)[]
                 {
                     ([index.ToString(), "elm.json"], Encoding.UTF8.GetBytes(Manifest)),
-                    ([index.ToString(), "tests", "Tests.elm"], Encoding.UTF8.GetBytes(Module("suite = Test.todo \"later\"")))
+                    ([
+                    index.ToString(),
+                    "tests",
+                    "Tests.elm"
+                    ],
+                    Encoding.UTF8.GetBytes(Module("suite = Test.todo \"later\"")))
                 }).ToArray();
 
         var tree = FileTree.FromSetOfFilesWithStringPath(files);

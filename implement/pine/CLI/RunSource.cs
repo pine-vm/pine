@@ -65,7 +65,8 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
                 uri.Host is not ("github.com" or "gitlab.com") ||
                 !uri.IsDefaultPort || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
             {
-                throw new ArgumentException("Use an HTTPS GitHub or GitLab file URL without credentials, query, or fragment.");
+                throw new ArgumentException(
+                    "Use an HTTPS GitHub or GitLab file URL without credentials, query, or fragment.");
             }
 
             var parsed = LoadFromGitHubOrGitLab.ParseUrl(source);
@@ -181,7 +182,8 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
                             File.Exists(Path.Combine(item.FullName, ".git")));
 
                     if (!inRepository &&
-                        !missing.Any(name => File.Exists(Path.Combine(parent.FullName, Path.Combine(name.Split('.')) + ".elm"))))
+                        !missing.Any(
+                            name => File.Exists(Path.Combine(parent.FullName, Path.Combine(name.Split('.')) + ".elm"))))
                     {
                         break;
                     }
@@ -209,7 +211,8 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
                         continue;
 
                     files.Add(
-                        (Path.GetRelativePath(directory, file).Split(Path.DirectorySeparatorChar), File.ReadAllBytes(file)));
+                        (Path.GetRelativePath(directory, file).Split(Path.DirectorySeparatorChar),
+                        File.ReadAllBytes(file)));
                 }
 
                 foreach (var child in Directory.EnumerateDirectories(current))
@@ -239,7 +242,14 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
 
                     var tree =
                         FileTree.FromSetOfFilesWithStringPath(
-                            new[] { ((IReadOnlyList<string>)[.. prefix, "elm.json"], (ReadOnlyMemory<byte>)File.ReadAllBytes(manifest)) });
+                            new[]
+                            {
+                                ((IReadOnlyList<string>)[
+                                .. prefix,
+                                "elm.json"
+                                ],
+                                (ReadOnlyMemory<byte>)File.ReadAllBytes(manifest))
+                            });
 
                     var entry =
                         (IReadOnlyList<string>)[
@@ -295,7 +305,8 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
                 FileTree.FromSetOfFilesWithStringPath(
                     files.Select(
                         file =>
-                        (file.Path, probes.TryGetValue(file.Path, out var bytes) ? bytes : ReadOnlyMemory<byte>.Empty)));
+                        (file.Path,
+                        probes.TryGetValue(file.Path, out var bytes) ? bytes : ReadOnlyMemory<byte>.Empty)));
 
             if (ElmAppDependencyResolution.FindElmJsonForEntryPoint(metadata, path) is { } manifest)
             {

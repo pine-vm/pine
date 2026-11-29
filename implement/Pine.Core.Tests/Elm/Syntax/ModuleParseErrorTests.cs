@@ -366,7 +366,11 @@ public partial class ModuleParseErrorTests
         file.GetProperty("name").GetString().Should().Be("{{path}}\"é");
         problem.EnumerateObject().Select(property => property.Name).Should().Equal("title", "region", "message");
         region.EnumerateObject().Select(property => property.Name).Should().Equal("start", "end");
-        region.GetProperty("start").EnumerateObject().Select(property => property.Name).Should().Equal("line", "column");
+
+        region.GetProperty("start").EnumerateObject().Select(property => property.Name).Should().Equal(
+            "line",
+            "column");
+
         region.GetProperty("start").GetProperty("line").GetInt32().Should().Be(0);
         region.GetProperty("start").GetProperty("column").GetInt32().Should().Be(1);
         region.GetProperty("end").GetProperty("column").GetInt32().Should().Be(3);
@@ -394,7 +398,9 @@ public partial class ModuleParseErrorTests
             };
 
         var missingJson = JsonNode.Parse(ElmSyntaxErrorRenderer.RenderJson("", missing, options))!;
-        missingJson["errors"]![0]!["problems"]![0]!["message"]![2]!.GetValue<string>().Should().Be(" " + Expected + " ");
+
+        missingJson["errors"]![0]!["problems"]![0]!["message"]![2]!.GetValue<string>().Should().Be(
+            " " + Expected + " ");
     }
 
     [Theory]
@@ -679,7 +685,8 @@ public partial class ModuleParseErrorTests
             Enumerable.Range(0, 64).AsParallel()
             .Select(
                 index =>
-                (Index: index % sources.Length, Diagnostics: ElmSyntaxDiagnostics.Parse(sources[index % sources.Length])))
+                (Index: index % sources.Length,
+                Diagnostics: ElmSyntaxDiagnostics.Parse(sources[index % sources.Length])))
             .ToArray();
 
         foreach (var result in results)

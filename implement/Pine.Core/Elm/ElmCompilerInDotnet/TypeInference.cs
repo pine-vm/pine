@@ -445,7 +445,8 @@ public static partial class TypeInference
         {
             if (tuple1.ElementTypes.Count != tuple2.ElementTypes.Count)
             {
-                return $"Cannot unify tuple of arity {tuple1.ElementTypes.Count} with tuple of arity {tuple2.ElementTypes.Count}.";
+                return
+                    $"Cannot unify tuple of arity {tuple1.ElementTypes.Count} with tuple of arity {tuple2.ElementTypes.Count}.";
             }
 
             var unifiedElements = new List<InferredType>(tuple1.ElementTypes.Count);
@@ -513,7 +514,8 @@ public static partial class TypeInference
 
             if (choice1.TypeArguments.Count != choice2.TypeArguments.Count)
             {
-                return $"Choice type {choice1.TypeName} arity mismatch: {choice1.TypeArguments.Count} vs {choice2.TypeArguments.Count}.";
+                return
+                    $"Choice type {choice1.TypeName} arity mismatch: {choice1.TypeArguments.Count} vs {choice2.TypeArguments.Count}.";
             }
 
             var unifiedArgs = new List<InferredType>(choice1.TypeArguments.Count);
@@ -559,7 +561,8 @@ public static partial class TypeInference
 
             if (combinedConstraint is null)
             {
-                return $"Cannot unify type variable '{tv.Name}' (constraint {ConstraintName(tv.Constraint)}) with type variable '{otherVar.Name}' (constraint {ConstraintName(otherVar.Constraint)}).";
+                return
+                    $"Cannot unify type variable '{tv.Name}' (constraint {ConstraintName(tv.Constraint)}) with type variable '{otherVar.Name}' (constraint {ConstraintName(otherVar.Constraint)}).";
             }
 
             // If the variables already have the same name and constraint, return as-is.
@@ -707,7 +710,8 @@ public static partial class TypeInference
     {
         if (r1.Fields.Count != r2.Fields.Count)
         {
-            return $"Cannot unify closed record with fields {{{string.Join(", ", r1.Fields.Select(f => f.FieldName))}}} and closed record with fields {{{string.Join(", ", r2.Fields.Select(f => f.FieldName))}}}: different field sets.";
+            return
+                $"Cannot unify closed record with fields {{{string.Join(", ", r1.Fields.Select(f => f.FieldName))}}} and closed record with fields {{{string.Join(", ", r2.Fields.Select(f => f.FieldName))}}}: different field sets.";
         }
 
         var r2ByName = r2.Fields.ToDictionary(f => f.FieldName, f => f.FieldType);
@@ -914,7 +918,10 @@ public static partial class TypeInference
 
                 for (var i = 0; i < expChoice.TypeArguments.Count; i++)
                 {
-                    CollectTypeVariableSubstitutions(expChoice.TypeArguments[i], actChoice.TypeArguments[i], substitutions);
+                    CollectTypeVariableSubstitutions(
+                        expChoice.TypeArguments[i],
+                        actChoice.TypeArguments[i],
+                        substitutions);
                 }
 
                 break;
@@ -2412,7 +2419,10 @@ public static partial class TypeInference
 
                             // Recurse into the argument expression
                             constraints =
-                                ExtractTypeConstraintsFromTagApplicationsInternal(argExpr, constructorArgumentTypes, constraints);
+                                ExtractTypeConstraintsFromTagApplicationsInternal(
+                                    argExpr,
+                                    constructorArgumentTypes,
+                                    constraints);
                         }
                     }
                 }
@@ -2428,22 +2438,37 @@ public static partial class TypeInference
 
             case Expression.OperatorApplication opApp:
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(opApp.Left, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        opApp.Left,
+                        constructorArgumentTypes,
+                        constraints);
 
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(opApp.Right, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        opApp.Right,
+                        constructorArgumentTypes,
+                        constraints);
 
                 return constraints;
 
             case Expression.IfBlock ifBlock:
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(ifBlock.Condition, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        ifBlock.Condition,
+                        constructorArgumentTypes,
+                        constraints);
 
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(ifBlock.ThenBlock, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        ifBlock.ThenBlock,
+                        constructorArgumentTypes,
+                        constraints);
 
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(ifBlock.ElseBlock, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        ifBlock.ElseBlock,
+                        constructorArgumentTypes,
+                        constraints);
 
                 return constraints;
 
@@ -2463,7 +2488,10 @@ public static partial class TypeInference
 
                         case LetDeclaration.LetDestructuring letDestr:
                             constraints =
-                                ExtractTypeConstraintsFromTagApplicationsInternal(letDestr.Expression, constructorArgumentTypes, constraints);
+                                ExtractTypeConstraintsFromTagApplicationsInternal(
+                                    letDestr.Expression,
+                                    constructorArgumentTypes,
+                                    constraints);
 
                             break;
 
@@ -2474,18 +2502,27 @@ public static partial class TypeInference
                 }
 
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(letExpr.Expression, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        letExpr.Expression,
+                        constructorArgumentTypes,
+                        constraints);
 
                 return constraints;
 
             case Expression.CaseExpression caseExpr:
                 constraints =
-                    ExtractTypeConstraintsFromTagApplicationsInternal(caseExpr.Expression, constructorArgumentTypes, constraints);
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        caseExpr.Expression,
+                        constructorArgumentTypes,
+                        constraints);
 
                 foreach (var caseItem in caseExpr.Cases)
                 {
                     constraints =
-                        ExtractTypeConstraintsFromTagApplicationsInternal(caseItem.Expression, constructorArgumentTypes, constraints);
+                        ExtractTypeConstraintsFromTagApplicationsInternal(
+                            caseItem.Expression,
+                            constructorArgumentTypes,
+                            constraints);
                 }
 
                 return constraints;
@@ -2509,7 +2546,11 @@ public static partial class TypeInference
                 return constraints;
 
             case Expression.Negation negation:
-                return ExtractTypeConstraintsFromTagApplicationsInternal(negation.Expression, constructorArgumentTypes, constraints);
+                return
+                    ExtractTypeConstraintsFromTagApplicationsInternal(
+                        negation.Expression,
+                        constructorArgumentTypes,
+                        constraints);
 
             case Expression.UnitExpr:
             case Expression.StringLiteral:
@@ -2660,17 +2701,29 @@ public static partial class TypeInference
                 foreach (var arg in application.Arguments)
                 {
                     constraints =
-                        ExtractTypeConstraintsFromFunctionApplicationsInternal(arg, functionTypes, currentModuleName, constraints);
+                        ExtractTypeConstraintsFromFunctionApplicationsInternal(
+                            arg,
+                            functionTypes,
+                            currentModuleName,
+                            constraints);
                 }
 
                 return constraints;
 
             case Expression.OperatorApplication opApp:
                 constraints =
-                    ExtractTypeConstraintsFromFunctionApplicationsInternal(opApp.Left, functionTypes, currentModuleName, constraints);
+                    ExtractTypeConstraintsFromFunctionApplicationsInternal(
+                        opApp.Left,
+                        functionTypes,
+                        currentModuleName,
+                        constraints);
 
                 constraints =
-                    ExtractTypeConstraintsFromFunctionApplicationsInternal(opApp.Right, functionTypes, currentModuleName, constraints);
+                    ExtractTypeConstraintsFromFunctionApplicationsInternal(
+                        opApp.Right,
+                        functionTypes,
+                        currentModuleName,
+                        constraints);
 
                 return constraints;
 
@@ -2762,7 +2815,11 @@ public static partial class TypeInference
                 foreach (var elem in listExpr.Elements)
                 {
                     constraints =
-                        ExtractTypeConstraintsFromFunctionApplicationsInternal(elem, functionTypes, currentModuleName, constraints);
+                        ExtractTypeConstraintsFromFunctionApplicationsInternal(
+                            elem,
+                            functionTypes,
+                            currentModuleName,
+                            constraints);
                 }
 
                 return constraints;
@@ -2771,7 +2828,11 @@ public static partial class TypeInference
                 foreach (var elem in tupleExpr.Elements)
                 {
                     constraints =
-                        ExtractTypeConstraintsFromFunctionApplicationsInternal(elem, functionTypes, currentModuleName, constraints);
+                        ExtractTypeConstraintsFromFunctionApplicationsInternal(
+                            elem,
+                            functionTypes,
+                            currentModuleName,
+                            constraints);
                 }
 
                 return constraints;
@@ -3015,7 +3076,9 @@ public static partial class TypeInference
             case Pattern.NamedPattern namedPattern:
 
                 // NamedPattern - look up constructor argument types
-                if (constructorArgumentTypes.TryGetValue(DeclQualifiedNameFromSyntax(namedPattern.Name), out var argTypes) &&
+                if (constructorArgumentTypes.TryGetValue(
+                    DeclQualifiedNameFromSyntax(namedPattern.Name),
+                    out var argTypes) &&
                     argTypes.Count == namedPattern.Arguments.Count)
                 {
                     for (var i = 0; i < namedPattern.Arguments.Count; i++)
@@ -3921,7 +3984,10 @@ public static partial class TypeInference
                 return
                     ExpandTypeAliases(
                         ApplyTypeSubstitutions(
-                            QualifyLocalTypeAliases(aliasDefinition.AliasedType, aliasDefinitions, qualifiedName.Namespaces),
+                            QualifyLocalTypeAliases(
+                                aliasDefinition.AliasedType,
+                                aliasDefinitions,
+                                qualifiedName.Namespaces),
                             substitutions),
                         aliasDefinitions,
                         aliasesBeingExpanded.Add(qualifiedName));

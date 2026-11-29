@@ -156,7 +156,9 @@ public static class ElmResolvedBuildPreparation
                     ExceptionDetail = exception.ToString()
                 };
 
-            throw new ElmDependencyResolutionException(report with { Failures = [failure], Fingerprint = null }, exception);
+            throw new ElmDependencyResolutionException(
+                report with { Failures = [failure], Fingerprint = null },
+                exception);
         }
 
         var packages = ImmutableDictionary.CreateBuilder<string, FileTree>(StringComparer.Ordinal);
@@ -383,8 +385,9 @@ public static class ElmResolvedBuildPreparation
                     file => file.path.SequenceEqual(manifestPath) ||
                         file.path[^1].EndsWith(".elm", StringComparison.OrdinalIgnoreCase) &&
                         prefixes.Any(prefix => IsUnder(file.path, prefix)) &&
-                        !nestedProjects.Any(nested =>
-                        IsUnder(file.path, nested) && !prefixes.Any(prefix => IsUnder(prefix, nested))))
+                        !nestedProjects.Any(
+                            nested =>
+                            IsUnder(file.path, nested) && !prefixes.Any(prefix => IsUnder(prefix, nested))))
                 .Select(file => ((IReadOnlyList<string>)file.path, file.fileContent)));
     }
 
@@ -789,7 +792,10 @@ public static class ElmResolvedBuildPreparation
                     {
                         importNames.Add(
                             (module.Path, name),
-                            ReserveName("PineUnavailable.P" + ElmDependencyResolver.Fingerprint(module.Path + "\n" + name) + "." + name));
+                            ReserveName(
+                                "PineUnavailable.P" + ElmDependencyResolver.Fingerprint(module.Path + "\n" + name) +
+                                "." +
+                                name));
                     }
 
                     continue;
@@ -1107,7 +1113,8 @@ public static class ElmResolvedBuildPreparation
                             }
 
                             alias =
-                                (import.Value.ImportTokenLocation, import.Value.ModuleName with { Value = [aliasName] });
+                                (import.Value.ImportTokenLocation,
+                                import.Value.ModuleName with { Value = [aliasName] });
                         }
 
                         return
@@ -1125,8 +1132,10 @@ public static class ElmResolvedBuildPreparation
             };
 
         if (originalModuleName != compilerModuleName &&
-            !parsed.Imports.Any(import =>
-                string.Join(".", import.Value.ModuleAlias?.Alias.Value ?? import.Value.ModuleName.Value) == originalModuleName))
+            !parsed.Imports.Any(
+                import =>
+                string.Join(".", import.Value.ModuleAlias?.Alias.Value ?? import.Value.ModuleName.Value) ==
+                originalModuleName))
         {
             qualifierAliases[originalModuleName] = compilerModuleName;
         }
@@ -1406,7 +1415,8 @@ public static class ElmResolvedBuildPreparation
                     build.Resolution.Requirements,
                     [.. build.Resolution.Packages.Values.Select(package => package.Identity)]);
 
-            throw new ElmDependencyResolutionException(build.Resolution with { Failures = [failure], Fingerprint = null });
+            throw new ElmDependencyResolutionException(
+                build.Resolution with { Failures = [failure], Fingerprint = null });
         }
     }
 

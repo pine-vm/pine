@@ -45,7 +45,8 @@ namespace ElmTime
         private static readonly System.Diagnostics.Stopwatch cacheItemTimeSource =
             System.Diagnostics.Stopwatch.StartNew();
 
-        private static readonly ConcurrentDictionary<string, (CompilationResult compilationResult, TimeSpan lastUseTime)> ElmAppCompilationCache =
+        private static readonly ConcurrentDictionary<string, (CompilationResult compilationResult, TimeSpan lastUseTime)>
+            ElmAppCompilationCache =
             new();
 
         private static void ElmAppCompilationCacheRemoveOlderItems(long retainedSizeLimit) =>
@@ -342,7 +343,9 @@ namespace ElmTime
 
                                         return
                                             ((key: dependencyKey, result: buildResultValue()),
-                                            completeDependencyReport(new CompilationIterationDependencyReport(DependencyKeySummary: "ElmMake")));
+                                            completeDependencyReport(
+                                                new CompilationIterationDependencyReport(
+                                                    DependencyKeySummary: "ElmMake")));
                                     }
 
                                     throw new Exception(
@@ -1280,7 +1283,8 @@ namespace ElmTime
 
         public static string InterfaceToHostRootModuleName => "Backend.InterfaceToHost_Root";
 
-        public static readonly Lazy<Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>>> CachedCompilerElmProgramCodeFilesForElmBackend =
+        public static readonly Lazy<Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>>>
+            CachedCompilerElmProgramCodeFilesForElmBackend =
             new(LoadCompilerElmProgramCodeFilesForElmBackend);
 
         /// <summary>
@@ -1290,7 +1294,8 @@ namespace ElmTime
         /// approach of applying the compiled compiler environment from
         /// <see cref="BundledElmEnvironments"/> via <see cref="ElmCompilerInElm2024"/>.
         /// </summary>
-        public static readonly Lazy<Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.Prepared> CompilerModulesPreparedForInterpreter =
+        public static readonly Lazy<Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.Prepared>
+            CompilerModulesPreparedForInterpreter =
             new(PrepareCompilerModulesForInterpreter);
 
         private static Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.Prepared PrepareCompilerModulesForInterpreter()

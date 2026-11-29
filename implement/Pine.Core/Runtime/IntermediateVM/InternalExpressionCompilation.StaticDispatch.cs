@@ -108,7 +108,8 @@ internal static partial class InternalExpressionCompilation
                     :
                     null);
 
-            return constraint is null ? null : GetFunction(plan.RetainedTerminalExpression, constraint).Instructions.Value;
+            return
+                constraint is null ? null : GetFunction(plan.RetainedTerminalExpression, constraint).Instructions.Value;
         }
 
         public StaticFunction GetFunction(Expression expression, PineValueClass? constraint)
@@ -159,7 +160,8 @@ internal static partial class InternalExpressionCompilation
             var returns =
                 !enableDirectInvocation ||
                 ExpressionTemplatePlan.TryParseTemplate(
-                    ExpressionValueEncoding.EncodeExpressionAsValue(prepared), parseCache) is { EnvironmentCount: > 1 }
+                    ExpressionValueEncoding.EncodeExpressionAsValue(prepared),
+                    parseCache) is { EnvironmentCount: > 1 }
                 ?
                 ReturnValueLayout.Canonical
                 :

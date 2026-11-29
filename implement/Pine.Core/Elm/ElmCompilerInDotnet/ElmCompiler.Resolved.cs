@@ -61,7 +61,10 @@ public partial class ElmCompiler
                 }
 
                 if (target is null)
-                    throw new InvalidOperationException("An emission diagnostic has no source binding on a demanded path.");
+                {
+                    throw new InvalidOperationException(
+                        "An emission diagnostic has no source binding on a demanded path.");
+                }
 
                 var directDependencies =
                     pipeline.SourceReferences.ToImmutableDictionary(

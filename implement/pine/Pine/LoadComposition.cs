@@ -52,7 +52,8 @@ public static partial class LoadComposition
                 .MapResult(LoadFromElmEditor.LoadFromUrl)
                 .ResultMap(
                     loadFromEditorOk =>
-                    (loadFromEditorOk.tree, (LoadCompositionOrigin)new LoadCompositionOrigin.FromEditor(loadFromEditorOk.parsedUrl)));
+                    (loadFromEditorOk.tree,
+                    (LoadCompositionOrigin)new LoadCompositionOrigin.FromEditor(loadFromEditorOk.parsedUrl)));
         }
 
         if (HttpSchemeRegex().Match(sourcePath).Success)

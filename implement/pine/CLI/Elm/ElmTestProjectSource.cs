@@ -57,7 +57,10 @@ internal sealed class ElmTestProjectSource(string directory, bool ownsDirectory,
         }
 
         if (offline)
-            throw new IOException("Cannot load a remote Elm project with --offline. Use a local project directory instead.");
+        {
+            throw new IOException(
+                "Cannot load a remote Elm project with --offline. Use a local project directory instead.");
+        }
 
         console.Profile.Out.Writer.WriteLine("Loading remote Elm project: " + source);
         console.Profile.Out.Writer.Flush();

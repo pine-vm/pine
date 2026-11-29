@@ -348,7 +348,9 @@ public sealed partial record PineControlFlowGraph
                 OptimizationPass.DiscardedValues => Has(OperationFlags.Pop),
 
                 OptimizationPass.DescendingAdditions or OptimizationPass.LocalAdditions =>
-                Has(OperationFlags.IntegerAdd | OperationFlags.LocalRead | OperationFlags.LocalStore | OperationFlags.Pop),
+                Has(
+                    OperationFlags.IntegerAdd | OperationFlags.LocalRead | OperationFlags.LocalStore |
+                    OperationFlags.Pop),
 
                 OptimizationPass.LiteralValues =>
                 (flags & (OperationFlags.LocalRead | OperationFlags.Projection | OperationFlags.ValueMap)) != 0,

@@ -51,13 +51,7 @@ public static class CompiledPine
         {
             if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
             {
-                return
-                    (state_2.Original ??
-                    (state_2.Number is { } scalar_0
-                    ?
-                    PineValueInProcess.CreateInteger(scalar_0)
-                    :
-                    PineValueInProcess.EmptyList));
+                return (state_2.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_2.Number));
             }
 
             BigInteger? value_1_6 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;

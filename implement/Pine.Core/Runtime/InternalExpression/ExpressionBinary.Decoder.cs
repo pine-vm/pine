@@ -207,7 +207,8 @@ public static partial class ExpressionBinary
                 if (!Enum.IsDefined((BuiltinFunction)binaryFunction))
                     throw reader.Invalid("Unknown internal builtin identifier");
 
-                return new Expression.BuiltinBinary((BuiltinFunction)binaryFunction, Read(ref reader), Read(ref reader));
+                return
+                    new Expression.BuiltinBinary((BuiltinFunction)binaryFunction, Read(ref reader), Read(ref reader));
 
             case Constructor.Length_Equal_Binary:
                 Arity(ref reader, count, 3);

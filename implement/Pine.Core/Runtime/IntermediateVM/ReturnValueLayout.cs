@@ -229,14 +229,17 @@ public sealed class ReturnValueLayout : IEquatable<ReturnValueLayout>
 
                 case Node.List list:
                     var items = list.Items.Select(item => ConstantProjection(item, [])).ToArray();
-                    return items.All(item => item is not null) ? PineValue.List([.. items.Select(item => item!)]) : null;
+
+                    return
+                        items.All(item => item is not null) ? PineValue.List([.. items.Select(item => item!)]) : null;
 
                 case Node.Component:
                 case Node.Variant:
                     return null;
 
                 default:
-                    throw new NotImplementedException("ConstantProjection does not handle node: " + node.GetType().Name);
+                    throw new NotImplementedException(
+                        "ConstantProjection does not handle node: " + node.GetType().Name);
             }
         }
 

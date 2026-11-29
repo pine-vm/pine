@@ -2,7 +2,10 @@
 using global::System.Numerics;
 
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
-using Return_3 = (global::Pine.Core.Internal.PineValueInProcess item0, global::Pine.Core.Internal.PineValueInProcess item1, global::Pine.Core.Internal.PineValueInProcess item2);
+using Return_3 = (
+    global::Pine.Core.Internal.PineValueInProcess item0,
+    global::Pine.Core.Internal.PineValueInProcess item1,
+    global::Pine.Core.Internal.PineValueInProcess item2);
 using PineLiteralsModule = global::PineLiterals;
 
 public static class CompiledPine
@@ -19,7 +22,11 @@ public static class CompiledPine
         {
             return
                 PineValueInProcess.CreateList(
-                    new PineValueInProcess[] { PineLiteralsModule.Value_int_pos_1, PineValueInProcess.CreateList(new PineValueInProcess[] { result_0.item1, result_0.item2 }) });
+                    new PineValueInProcess[]
+                    {
+                        PineLiteralsModule.Value_int_pos_1,
+                        PineValueInProcess.CreateList(new PineValueInProcess[] { result_0.item1, result_0.item2 })
+                    });
         }
 
         if (PineValueInProcess.AreEqual(result_0.item0, PineLiteralsModule.Value_int_pos_0))
@@ -36,14 +43,18 @@ public static class CompiledPine
         PineValueInProcess argument_1,
         PineValueInProcess argument_2)
     {
+        BigInteger value_0_6 = default;
+        BigInteger value_0_16 = default;
+
         if (PineValueInProcess.AreEqual(argument_2, PineValueInProcess.KernelTrueValue))
         {
             return (PineValueInProcess.CreateInteger(BigInteger.One), argument_0, argument_1);
         }
 
-        BigInteger value_0_3 = BigInteger.Zero;
-        PineValueInProcess value_0_7 = PineValueInProcess.EmptyList;
-        PineValueInProcess value_0_18 = PineValueInProcess.EmptyList;
-        return (PineValueInProcess.CreateInteger(value_0_3), value_0_7, value_0_18);
+        value_0_6 = BigInteger.Zero;
+        value_0_16 = value_0_6;
+
+        return
+            (PineValueInProcess.CreateInteger(value_0_16), PineValueInProcess.EmptyList, PineValueInProcess.EmptyList);
     }
 }

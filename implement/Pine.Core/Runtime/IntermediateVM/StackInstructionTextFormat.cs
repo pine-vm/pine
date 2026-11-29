@@ -251,7 +251,8 @@ public static class StackInstructionTextFormat
                     foreach (var (value, jump) in cases.OrderBy(entry => entry.Value).ThenBy(entry => Hash(entry.Key), StringComparer.Ordinal))
                     {
                         details.Add(
-                            "case " + Value(value) + ": jump (" + Number(jump) + ", " + Number(unchecked(index + jump)) +
+                            "case " + Value(value) + ": jump (" + Number(jump) + ", " +
+                            Number(unchecked(index + jump)) +
                             ")");
                     }
                 }

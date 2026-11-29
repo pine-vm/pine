@@ -119,7 +119,8 @@ public record ExpressionCompilation(
                     return PineValueInProcess.ValueInProcessFromPathOrNull(environments[slot.Index], path[offset..]);
 
                 case TemplateValueRecipe.ProjectedSlot slot:
-                    return PineValueInProcess.ValueInProcessFromPathOrNull(slot.Instantiate(environments), path[offset..]);
+                    return
+                        PineValueInProcess.ValueInProcessFromPathOrNull(slot.Instantiate(environments), path[offset..]);
 
                 default:
                     throw new NotImplementedException(

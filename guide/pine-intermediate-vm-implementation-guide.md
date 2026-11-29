@@ -81,7 +81,11 @@ and puts its items directly after the table. Both emit existing `Eval` syntax.
 Generated workers take and return `PineValueInProcess`. Within a worker,
 canonical integers and kernel predicates can stay in `BigInteger` and `bool`
 locals. Nullable scalars represent operations that can return Pine's empty list
-instead of a number or predicate.
+instead of a number or predicate. Lowering keeps an operand presence check
+separate from its non-null result so Pine materialization can construct the
+value directly on the successful path. Already-nullable results, such as
+lifted arithmetic, use the same nullable-to-Pine factories without repeating
+the empty-list conversion at every call site.
 
 When a loop slot can hold either an input Pine value or a computed integer, it
 retains the original reference until the slot is assigned a scalar. Numeric
@@ -93,8 +97,19 @@ constructor, keep shared Pine storage instead of separately wrapping aliases.
 Specialized entry guards compare descendants of materialized environments
 directly, without allocating in-process wrappers for the comparison.
 
-The C# emitter forwards invariant copies only when their first assignment
+The C# emitter replaces forward jumps with `if`/`else` when the arms can be
+isolated without hiding a label used by another edge or changing local scope.
+It keeps the common continuation after the branch.
+When a branch either computes a Boolean or supplies a constant and the next
+condition is its only reader, a short-circuit expression replaces that local.
+It forwards invariant copies only when their first assignment
 dominates their reads and every later assignment supplies the same value.
+It also forwards a single-use computation into an immediately following
+assignment, return, or Boolean test when that preserves its evaluation and type.
+It also substitutes a direct literal reference for an unmodified local that is
+read only once, including `true` and `false` for plain Boolean locals. Tests of
+plain Booleans use the value or its negation directly; nullable Booleans still
+compare against the matching literal so that an absent result is neither true nor false.
 A leading loop exit that compares invariant integers can then run once before
 the loop. Cancellation checks remain at their original entry and backedge
 positions.

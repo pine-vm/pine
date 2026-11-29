@@ -141,7 +141,10 @@ public partial class VolatileProcessCSharp : VolatileProcess
                 var detailsComposition =
                     string.Join(
                         "\n",
-                        new[] { (title: nameof(metadataNotFoundErrorsDetails), detailsString: metadataNotFoundErrorsDetails) }
+                        new[]
+                        {
+                            (title: nameof(metadataNotFoundErrorsDetails), detailsString: metadataNotFoundErrorsDetails)
+                        }
                         .Where(namedDetail => namedDetail.detailsString != null)
                         .Select(namedDetail => namedDetail.title + ":\n" + namedDetail.detailsString));
 
@@ -220,7 +223,8 @@ public partial class VolatileProcessCSharp : VolatileProcess
 
         private readonly ConcurrentDictionary<string, IEnumerable<FileTree>> loadedTreesFromUrl = new();
 
-        private static readonly ConcurrentDictionary<ResolveReferenceRequest, AssemblyReferenceResolutionReport> resolveReferenceCache =
+        private static readonly ConcurrentDictionary<ResolveReferenceRequest, AssemblyReferenceResolutionReport>
+            resolveReferenceCache =
             new(new ResolveReferenceRequestEqualityComparer());
 
         public record AssemblyReferenceResolutionReport(

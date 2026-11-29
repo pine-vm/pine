@@ -164,7 +164,8 @@ public static class ElmDependencyResolver
             foreach (var name in requirements.Select(item => item.PackageName).Distinct(StringComparer.Ordinal).ToArray())
             {
                 if (configuration.LockedVersions.TryGetValue(name, out var lockedVersion) &&
-                    !requirements.Any(item => item.PackageName == name && item.Scope is ElmDependencyScope.ResolutionLock))
+                    !requirements.Any(
+                        item => item.PackageName == name && item.Scope is ElmDependencyScope.ResolutionLock))
                 {
                     requirements =
                         requirements.Add(
@@ -367,7 +368,11 @@ public static class ElmDependencyResolver
                             item => new ElmDependencyRequirement(
                                 item.Key,
                                 item.Value,
-                                ParseRequirement(item.Value, "substitution:" + substitution.ImplementationId, item.Key, false),
+                                ParseRequirement(
+                                    item.Value,
+                                    "substitution:" + substitution.ImplementationId,
+                                    item.Key,
+                                    false),
                                 "substitution:" + substitution.ImplementationId,
                                 identity,
                                 ElmDependencyScope.SubstitutionDependency,
@@ -799,7 +804,8 @@ public static class ElmDependencyResolver
                     segment is "." or ".." ||
                     segment.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '-')))
         {
-            throw new FormatException($"Invalid Elm package name '{name}'. Expected 'author/package' without path traversal.");
+            throw new FormatException(
+                $"Invalid Elm package name '{name}'. Expected 'author/package' without path traversal.");
         }
     }
 

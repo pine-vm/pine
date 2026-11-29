@@ -298,7 +298,8 @@ public static partial class ElmSyntaxErrorRenderer
                         });
 
             default:
-                throw new NotImplementedException("GetPresentation does not handle error kind: " + error.Kind.GetType().Name);
+                throw new NotImplementedException(
+                    "GetPresentation does not handle error kind: " + error.Kind.GetType().Name);
         }
     }
 
@@ -401,7 +402,8 @@ public static partial class ElmSyntaxErrorRenderer
                         });
 
             default:
-                throw new NotImplementedException("ParsePresentation does not handle problem: " + problem.GetType().Name);
+                throw new NotImplementedException(
+                    "ParsePresentation does not handle problem: " + problem.GetType().Name);
         }
     }
 

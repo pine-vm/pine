@@ -1864,7 +1864,11 @@ internal static class ExpressionReduction
                             return (list, referencesOriginalEnv);
                         }
 
-                        return (new Expression.List(System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(mappedItems)), referencesOriginalEnv);
+                        return
+                            (new Expression.List(
+                                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(
+                                    mappedItems)),
+                            referencesOriginalEnv);
                     }
 
                 case Expression.Eval evalExpr:
@@ -1997,7 +2001,14 @@ internal static class ExpressionReduction
                 case Expression.HeadSkip head:
                     {
                         var input = TransformPineExpressionWithOptionalReplacement(findReplacement, head.Input, cache);
-                        return (ReferenceEquals(input.expr, head.Input) ? head : new Expression.HeadSkip(head.Count, input.expr), input.referencesOriginalEnv);
+
+                        return
+                            (ReferenceEquals(input.expr, head.Input)
+                            ?
+                            head
+                            :
+                            new Expression.HeadSkip(head.Count, input.expr),
+                            input.referencesOriginalEnv);
                     }
 
                 case Expression.Switch dispatch:
@@ -2007,7 +2018,9 @@ internal static class ExpressionReduction
                         var transformed =
                             TransformPineExpressionWithOptionalReplacement(findReplacement, expanded, cache);
 
-                        return (transformed.expr == expanded ? dispatch : transformed.expr, transformed.referencesOriginalEnv);
+                        return
+                            (transformed.expr == expanded ? dispatch : transformed.expr,
+                            transformed.referencesOriginalEnv);
                     }
 
                 case Expression.Label labelExpr:
@@ -2347,9 +2360,9 @@ internal static class ExpressionReduction
         // a single Eval when the innermost function expression is a literal and there
         // is more than one argument applied generically.
         if (TryConsolidateGenericFunctionApplicationChain(
-                reduced,
-                parseCache,
-                config) is { } consolidated)
+            reduced,
+            parseCache,
+            config) is { } consolidated)
         {
             // The consolidation symbolically inlines the structural-encoding wrapper that
             // FunctionValueBuilder emits, which can leave behind built-in applications
@@ -2619,9 +2632,9 @@ internal static class ExpressionReduction
                     for (var i = 1; i < construction.Items.Length; ++i)
                     {
                         if (TryDecodeApplicationOfConstructedEncoding(
-                                construction.Items[i],
-                                envArg,
-                                parseCache) is not { } decodedItem)
+                            construction.Items[i],
+                            envArg,
+                            parseCache) is not { } decodedItem)
                         {
                             return null;
                         }

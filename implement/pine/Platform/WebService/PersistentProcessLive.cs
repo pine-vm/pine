@@ -48,7 +48,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
 
     private readonly IProcessStoreWriter _storeWriter;
 
-    private (PineValue state, CompositionLogRecordInFile.CompositionEvent compositionLogEvent, string hashBase16)? _lastAppStatePersisted;
+    private (PineValue state, CompositionLogRecordInFile.CompositionEvent compositionLogEvent, string hashBase16)?
+        _lastAppStatePersisted;
 
     private StoreAppStateResetAndReductionReport? _lastStoreReduction = null;
 
@@ -447,7 +448,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             .ToImmutableList();
 
         return
-            (files: filesForProcessRestore.ToImmutableDictionary(EnumerableExtensions.EqualityComparer<IReadOnlyList<string>>()),
+            (files: filesForProcessRestore.ToImmutableDictionary(
+                EnumerableExtensions.EqualityComparer<IReadOnlyList<string>>()),
             lastCompositionLogRecordHashBase16: compositionLogRecords.LastOrDefault().CompositionRecordHashBase16);
     }
 

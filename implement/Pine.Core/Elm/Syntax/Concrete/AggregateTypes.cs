@@ -1954,7 +1954,8 @@ public abstract record Expression
                 if (SyntaxHashCache.TryGet(ref _cachedHashCode, out var cached))
                     return cached;
 
-                return SyntaxHashCache.Store(ref _cachedHashCode, SyntaxHashCache.Combine(base.GetHashCode(), Function));
+                return
+                    SyntaxHashCache.Store(ref _cachedHashCode, SyntaxHashCache.Combine(base.GetHashCode(), Function));
             }
         }
 

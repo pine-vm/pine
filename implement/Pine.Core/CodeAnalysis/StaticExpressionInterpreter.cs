@@ -20,7 +20,8 @@ namespace Pine.Core.CodeAnalysis;
 public class StaticExpressionInterpreter(
     IReadOnlyDictionary<StaticFunctionIdentifier, StaticExpression<StaticFunctionIdentifier>> functions)
 {
-    private readonly IReadOnlyDictionary<StaticFunctionIdentifier, StaticExpression<StaticFunctionIdentifier>> _functions =
+    private readonly IReadOnlyDictionary<StaticFunctionIdentifier, StaticExpression<StaticFunctionIdentifier>>
+        _functions =
         functions;
 
     /// <summary>

@@ -409,7 +409,11 @@ public partial class ElmSyntaxInterpreter
             }
 
             program =
-                program with { Functions = program.Functions.Where(entry => reachable.Contains(entry.Key)).ToImmutableDictionary() };
+                program with
+                {
+                    Functions =
+                    program.Functions.Where(entry => reachable.Contains(entry.Key)).ToImmutableDictionary()
+                };
 
             Model.ProgramValidation.Validate(program);
 

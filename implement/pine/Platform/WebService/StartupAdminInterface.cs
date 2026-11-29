@@ -545,7 +545,11 @@ public class StartupAdminInterface
                             context.Response.Headers.ContentLength = appConfigZipArchive.LongLength;
 
                             context.Response.Headers.ContentDisposition =
-                                new ContentDispositionHeaderValue("attachment") { FileName = appConfigHashBase16 + ".zip" }.ToString();
+                                new ContentDispositionHeaderValue("attachment")
+                                {
+                                    FileName =
+                                    appConfigHashBase16 + ".zip"
+                                }.ToString();
 
                             context.Response.Headers.ContentType =
                                 new MediaTypeHeaderValue("application/zip").ToString();
@@ -594,7 +598,11 @@ public class StartupAdminInterface
                                         null; // Let ASP.NET Core set the content length automatically.
 
                                     context.Response.Headers.ContentDisposition =
-                                        new ContentDispositionHeaderValue("inline") { FileName = "app-state.json" }.ToString();
+                                        new ContentDispositionHeaderValue("inline")
+                                        {
+                                            FileName =
+                                            "app-state.json"
+                                        }.ToString();
 
                                     await context.Response.WriteAsJsonAsync(appStateJsonElement);
                                 })

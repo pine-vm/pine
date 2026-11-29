@@ -26,7 +26,11 @@ public sealed class GitElmTestCommitSource : IElmTestCommitSource
         var uri = new Uri(projectUri);
 
         if (!uri.IsFile)
-            throw new PineTestingProtocolException("commitUnavailable", "Local Git snapshots require a file project URI.");
+        {
+            throw new PineTestingProtocolException(
+                "commitUnavailable",
+                "Local Git snapshots require a file project URI.");
+        }
 
         var directory = uri.LocalPath;
 
@@ -50,7 +54,11 @@ public sealed class GitElmTestCommitSource : IElmTestCommitSource
         var type = s_utf8.GetString(await RunGitAsync(directory, ["cat-file", "-t", commit], cancellationToken)).Trim();
 
         if (type != "commit")
-            throw new PineTestingProtocolException("commitUnavailable", "The requested object is not a Git commit: " + commit);
+        {
+            throw new PineTestingProtocolException(
+                "commitUnavailable",
+                "The requested object is not a Git commit: " + commit);
+        }
 
         var listing =
             s_utf8.GetString(
@@ -108,7 +116,11 @@ public sealed class GitElmTestCommitSource : IElmTestCommitSource
                 totalBytes += size;
 
                 if (totalBytes > LanguageServerTestingService.MaximumSnapshotBytes)
-                    throw new PineTestingProtocolException("snapshotTooLarge", "Committed Elm input snapshot exceeds 64 MiB.");
+                {
+                    throw new PineTestingProtocolException(
+                        "snapshotTooLarge",
+                        "Committed Elm input snapshot exceeds 64 MiB.");
+                }
 
                 var bytes = new byte[size];
                 await batch.StandardOutput.BaseStream.ReadExactlyAsync(bytes, cancellationToken);
@@ -168,7 +180,8 @@ public sealed class GitElmTestCommitSource : IElmTestCommitSource
 
         try
         {
-            return Process.Start(start) ?? throw new IOException("Failed starting Git to read a committed test snapshot.");
+            return
+                Process.Start(start) ?? throw new IOException("Failed starting Git to read a committed test snapshot.");
         }
         catch (Win32Exception exception)
         {
@@ -190,7 +203,11 @@ public sealed class GitElmTestCommitSource : IElmTestCommitSource
             var errorText = await stderr;
 
             if (process.ExitCode != 0)
-                throw new PineTestingProtocolException("commitUnavailable", "Git snapshot lookup failed: " + errorText.Trim());
+            {
+                throw new PineTestingProtocolException(
+                    "commitUnavailable",
+                    "Git snapshot lookup failed: " + errorText.Trim());
+            }
 
             return output.ToArray();
         }

@@ -40,7 +40,13 @@ public sealed record ElmMakeExpectation(
     public string RelativePath =>
         string.Join(
             "/",
-            new[] { ScenarioName, Skipped ? "skip/expect" : "expect", CompilerVersion.ToString().Replace('.', '-'), SourcePath }
+            new[]
+            {
+                ScenarioName,
+                Skipped ? "skip/expect" : "expect",
+                CompilerVersion.ToString().Replace('.', '-'),
+                SourcePath
+            }
             ) +
         (Flavor switch
         {
@@ -147,7 +153,10 @@ public static partial class ElmMakeEcmascriptScenarios
         var scenariosDirectory = Path.Combine(directory, "scenarios");
 
         if (!Directory.Exists(scenariosDirectory))
-            throw new DirectoryNotFoundException("Elm make ECMAScript scenarios directory not found: " + scenariosDirectory);
+        {
+            throw new DirectoryNotFoundException(
+                "Elm make ECMAScript scenarios directory not found: " + scenariosDirectory);
+        }
 
         RejectSymbolicLink(scenariosDirectory);
         var scenarios = new List<ElmMakeScenario>();
@@ -185,7 +194,8 @@ public static partial class ElmMakeEcmascriptScenarios
             foreach (var expectation in expectations.Where(item => item.Kind is ElmMakeExpectationKind.ErrorsOmittingDetails))
             {
                 ElmMakeErrorSnapshots.Parse(
-                    new UTF8Encoding(false, true).GetString(File.ReadAllBytes(ExpectationPath(directory, expectation))));
+                    new UTF8Encoding(false, true).GetString(
+                        File.ReadAllBytes(ExpectationPath(directory, expectation))));
             }
 
             var app =

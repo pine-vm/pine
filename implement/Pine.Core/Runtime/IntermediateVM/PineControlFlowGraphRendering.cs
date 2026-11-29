@@ -163,7 +163,8 @@ public sealed partial record PineControlFlowGraph
                     break;
 
                 default:
-                    throw new NotImplementedException("Render does not handle terminator: " + block.Terminator.GetType().Name);
+                    throw new NotImplementedException(
+                        "Render does not handle terminator: " + block.Terminator.GetType().Name);
             }
 
             text.Append('\n');

@@ -15,7 +15,8 @@ public partial class ElmSyntaxInterpreter
 
         private readonly ConditionalWeakTable<PreparedFunctionImplementation, DeclQualifiedName> _letNames = [];
 
-        private readonly ConditionalWeakTable<PreparedFunctionImplementation, DeclQualifiedName>.CreateValueCallback _createLetName;
+        private readonly ConditionalWeakTable<PreparedFunctionImplementation, DeclQualifiedName>.CreateValueCallback
+            _createLetName;
 
         public DeclQualifiedName LambdaName { get; }
 

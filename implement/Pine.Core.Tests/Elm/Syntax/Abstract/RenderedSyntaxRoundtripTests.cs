@@ -127,7 +127,8 @@ public class RenderedSyntaxRoundtripTests
                 ("if condition then yes else no", "({0}) argument"),
                 ("\\item -> item", "({0}) argument"),
                 ("let nested = argument in nested", "({0}) argument"),
-                ("case optional of\n            Just item -> item\n\n            Nothing -> fallback", "({0}) argument"),
+                ("case optional of\n            Just item -> item\n\n            Nothing -> fallback",
+                "({0}) argument"),
             };
 
         foreach (var child in childExpressions)

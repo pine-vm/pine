@@ -557,8 +557,8 @@ public static class CoreDictPrecompiledLeaves
     private static DictNodeInProcess ParseNodeInProcess(PineValueInProcess dict)
     {
         if (!PineValueInProcess.AreEqual(
-                dict.GetElementAt(1),
-                ElmValue.ElmDictNotEmptyTagNameAsValue))
+            dict.GetElementAt(1),
+            ElmValue.ElmDictNotEmptyTagNameAsValue))
         {
             throw new ParseExpressionException("Unexpected dict tag");
         }

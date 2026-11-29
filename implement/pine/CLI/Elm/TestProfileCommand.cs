@@ -90,28 +90,95 @@ public static class TestProfileCommand
         var options =
             new Options(
                 budgets,
-                new("--interval") { Description = "Live status/stack sampling interval in seconds; 0 disables periodic samples. Integer times accept underscores and ms/s/min/h units.", DefaultValueFactory = _ => 5 },
-                new("--stack-depth") { Description = "Maximum recorded frames per stack trace.", DefaultValueFactory = _ => 20 },
-                new("--max-samples") { Description = "Maximum retained stack samples; older samples are dropped.", DefaultValueFactory = _ => 200 },
-                new("--top") { Description = "Expressions and hot loop sites displayed; all recorded expressions and loop sites are saved.", DefaultValueFactory = _ => 20 },
-                new("--sort") { Description = "Rank by Invocations, Instructions, or Loops. Hot loop pointers identify backward-jump destinations.", DefaultValueFactory = _ => TestProfileSort.Loops },
-                new("--output") { Description = "JSON report path; defaults to elm-stuff/pine/test-profiles in the project (current directory for remote sources)." },
-                new("--include-inputs") { Description = "Record input paths and already materialized input values; never force lazy values." },
+                new("--interval")
+                {
+                    Description =
+                    "Live status/stack sampling interval in seconds; 0 disables periodic samples. Integer times accept underscores and ms/s/min/h units.",
+                    DefaultValueFactory =
+                    _ => 5
+                },
+                new("--stack-depth")
+                {
+                    Description =
+                    "Maximum recorded frames per stack trace.",
+                    DefaultValueFactory =
+                    _ => 20
+                },
+                new("--max-samples")
+                {
+                    Description =
+                    "Maximum retained stack samples; older samples are dropped.",
+                    DefaultValueFactory =
+                    _ => 200
+                },
+                new("--top")
+                {
+                    Description =
+                    "Expressions and hot loop sites displayed; all recorded expressions and loop sites are saved.",
+                    DefaultValueFactory =
+                    _ => 20
+                },
+                new("--sort")
+                {
+                    Description =
+                    "Rank by Invocations, Instructions, or Loops. Hot loop pointers identify backward-jump destinations.",
+                    DefaultValueFactory =
+                    _ => TestProfileSort.Loops
+                },
+                new("--output")
+                {
+                    Description =
+                    "JSON report path; defaults to elm-stuff/pine/test-profiles in the project (current directory for remote sources)."
+                },
+                new("--include-inputs")
+                {
+                    Description =
+                    "Record input paths and already materialized input values; never force lazy values."
+                },
                 new("--include-locals") { Description = "Query and record VM locals in sampled/stopped stack frames." },
-                new("--expressions") { Description = "Display expression descriptions; complete encoded expressions are always saved." },
-                new("--no-stacks") { Description = "Hide stack traces in terminal output; recorded traces remain in JSON." },
-                new("--no-precompiled-leaves") { Description = "Disable native precompiled leaves to inspect pure Pine execution." },
+                new("--expressions")
+                {
+                    Description =
+                    "Display expression descriptions; complete encoded expressions are always saved."
+                },
+                new("--no-stacks")
+                {
+                    Description =
+                    "Hide stack traces in terminal output; recorded traces remain in JSON."
+                },
+                new("--no-precompiled-leaves")
+                {
+                    Description =
+                    "Disable native precompiled leaves to inspect pure Pine execution."
+                },
                 new("--no-invocation-cache") { Description = "Disable invocation-result caching." },
-                new("--no-tail-recursion") { Description = "Disable tail-call frame replacement (compiler-generated backward jumps can remain)." },
-                new("--no-inlining") { Description = "Disable function inlining to retain VM call boundaries; separate from expression reduction and tail-call replacement. Backward jumps can remain." },
-                new("--no-application-fast-paths") { Description = "Disable VM direct-call instruction lowering, runtime curried-application shortcuts, generic-application chain consolidation, and simple eval/template continuation shortcuts, preserving ordinary nested eval." },
+                new("--no-tail-recursion")
+                {
+                    Description =
+                    "Disable tail-call frame replacement (compiler-generated backward jumps can remain)."
+                },
+                new("--no-inlining")
+                {
+                    Description =
+                    "Disable function inlining to retain VM call boundaries; separate from expression reduction and tail-call replacement. Backward jumps can remain."
+                },
+                new("--no-application-fast-paths")
+                {
+                    Description =
+                    "Disable VM direct-call instruction lowering, runtime curried-application shortcuts, generic-application chain consolidation, and simple eval/template continuation shortcuts, preserving ordinary nested eval."
+                },
                 new("--no-reduction") { Description = "Disable expression reduction during VM compilation." });
 
         foreach (var option in new Option[]
         {
             options.Interval, options.TraceDepth, options.MaxSamples, options.Top, options.Sort, options.Output,
             options.Inputs, options.Locals, options.Expressions, options.NoStacks,
-            options.NoLeaves, options.NoCache, options.NoTail, options.NoInlining, options.NoApplicationFastPaths, options.NoReduction,
+            options.NoLeaves,
+            options.NoCache,
+            options.NoTail,
+            options.NoInlining,
+            options.NoApplicationFastPaths,
+            options.NoReduction,
         })
         {
             command.Add(option);

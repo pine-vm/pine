@@ -21,7 +21,8 @@ namespace Pine.Elm;
 
 public class ElmCompilerInElm2024
 {
-    private static readonly ConcurrentDictionary<FileTree, Task<Result<string, ElmCompilerInElm2024>>> s_buildCompilerFromSource =
+    private static readonly ConcurrentDictionary<FileTree, Task<Result<string, ElmCompilerInElm2024>>>
+        s_buildCompilerFromSource =
         new();
 
     static public readonly Lazy<FileTree> ElmCoreAndKernelModuleFilesDefault =
@@ -48,7 +49,8 @@ public class ElmCompilerInElm2024
 
     static public readonly Lazy<FileTree> CompilerSourceFilesDefault =
         new(
-            () => ElmCompilerFileTreeFromBundledFileTree(Core.Elm.ElmInElm.BundledFiles.CompilerSourceContainerFilesDefault.Value));
+            () => ElmCompilerFileTreeFromBundledFileTree(
+                Core.Elm.ElmInElm.BundledFiles.CompilerSourceContainerFilesDefault.Value));
 
     public static IReadOnlyList<string> CompilerPackageSources =>
         [

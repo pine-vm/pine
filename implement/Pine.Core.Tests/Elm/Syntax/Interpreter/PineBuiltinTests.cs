@@ -41,7 +41,8 @@ public class PineBuiltinTests
             Pine_builtin.bit_shift_right [ n, a ]
         """;
 
-    private static readonly System.Collections.Generic.IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration> s_declarations =
+    private static readonly System.Collections.Generic.IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration>
+        s_declarations =
         InterpreterTestHelper.ParseDeclarationsRemovingModuleNames(ElmModuleText);
 
     private static ElmValue Evaluate(string expression) =>

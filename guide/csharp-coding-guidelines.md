@@ -36,7 +36,7 @@ For named arguments whose expression spans multiple lines, the expression must s
 
 For multiline collection expressions, each multiline element must start on a new line, and the next element must start on a new line after the comma ending the multiline element. Preserve the original line grouping only between adjacent single-line elements.
 When moving collection elements off the opening bracket's line in an argument, indent them one level deeper than the bracket, matching Visual Studio editor indentation.
-For array, collection, and object initializers, preserve the original line grouping: items that shared a line stay grouped, including items following a multiline item on its closing line.
+For array, collection, and object initializers, preserve the original line grouping where it fits within the line length limit: items that shared a line stay grouped, including items following a multiline item on its closing line.
 When an initializer continues an expression starting on the `foreach` header line, its braces align with the `foreach` keyword, and its items are indented one level deeper, matching Visual Studio editor indentation.
 If the source expression already starts on a separate, indented line, the initializer braces align with that expression instead.
 
@@ -124,13 +124,15 @@ When a line exceeds a length of 120 columns, line breaks must be inserted at the
 + Before the expression part of a switch expression arm.
 + In a conditional expression (splitting it to multiple lines as described in the conditional expression rule below).
 
-Also, list forms such as argument lists, parameter lists, or object initializer lists must be switched to a multiline layout if the containing line exceeds the length threshold.
+Also, list forms such as argument lists, parameter lists, or array, collection, and object initializer lists must be switched to a multiline layout if the containing line exceeds the length threshold.
 
 In automated formatting, these line breaks must be inserted starting from the outermost syntax node, only as far as necessary to meet the line length limit, so that the layout of inner expressions is preserved to the degree possible.
 
 ### Binary Expression Chains
 
 When a chain of binary operators (such as `||` or `&&`) exceeds the line length limit, the chain must be wrapped so that continuation lines are at the same indent level as the first operand. Since binary operators are left-associative, chains form nested left-recursive trees; when breaking, all continuation operands must remain at a consistent indent rather than cascading deeper with each break.
+
+When a multiline raw string operand starts on a continuation line, align its closing delimiter with its opening delimiter and shift the content by the same amount to preserve the string value.
 
 For example, the following code:
 

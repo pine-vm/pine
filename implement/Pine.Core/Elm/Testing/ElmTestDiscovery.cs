@@ -983,7 +983,7 @@ public static class ElmTestDiscovery
 
     private static string ElmString(PineValueInProcess value) =>
         ElmValueEncoding.PineValueAsElmValue(value.Evaluate(), null, null)
-            .Extract(error => throw new InvalidOperationException("Invalid test label: " + error)) is ElmValue.ElmString text
+        .Extract(error => throw new InvalidOperationException("Invalid test label: " + error)) is ElmValue.ElmString text
         ?
         text.Value
         :

@@ -9,10 +9,14 @@ namespace Pine.Core.DotNet;
 
 internal static class PineCSharpSourceSimplification
 {
-    public static string Format(string source, IReadOnlySet<string> retainedLocals, string? literalsTypeName = null)
+    public static string Format(
+        string source,
+        IReadOnlySet<string> retainedLocals,
+        string? literalsTypeName = null,
+        IReadOnlySet<string>? literalReferences = null)
     {
         var tree = SyntaxFactory.ParseSyntaxTree(source);
-        var root = new MethodRewriter(retainedLocals).Visit(tree.GetRoot())!;
+        var root = new MethodRewriter(retainedLocals, literalReferences).Visit(tree.GetRoot())!;
         root = new ReferenceRewriter().Visit(root)!;
         var unit = (CompilationUnitSyntax)root;
 
@@ -98,7 +102,8 @@ internal static class PineCSharpSourceSimplification
             node;
     }
 
-    private sealed class MethodRewriter(IReadOnlySet<string> retainedLocals) : CSharpSyntaxRewriter
+    private sealed class MethodRewriter(
+        IReadOnlySet<string> retainedLocals, IReadOnlySet<string>? literalReferences) : CSharpSyntaxRewriter
     {
         public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)
         {
@@ -140,9 +145,7 @@ internal static class PineCSharpSourceSimplification
             {
                 var name = identifier.Identifier.ValueText;
 
-                if (!declarations.ContainsKey(name) ||
-                    identifier.Parent is QualifiedNameSyntax or AliasQualifiedNameSyntax ||
-                    identifier.Parent is MemberAccessExpressionSyntax member && member.Name == identifier)
+                if (!declarations.ContainsKey(name) || !IsValueReference(identifier))
                 {
                     continue;
                 }
@@ -197,9 +200,21 @@ internal static class PineCSharpSourceSimplification
             var scopeRewriter = new BlockRewriter(body, removed, moved, retainedLocals);
             var rewritten = (BlockSyntax)scopeRewriter.Visit(body)!;
             rewritten = (BlockSyntax)new DeadCopyRewriter(scopeRewriter.DeadCopies).Visit(rewritten)!;
-            rewritten = StructureLoops(SimplifyFlow(rewritten));
+            rewritten = StructureBranches(SimplifyFlow(rewritten));
+
+            rewritten =
+                (BlockSyntax)new ForwardingLocalRewriter(rewritten, types, node.ReturnType, retainedLocals).Visit(
+                    rewritten)!;
+
+            while (new BooleanJoinRewriter(rewritten, retainedLocals).Rewrite() is { } folded)
+                rewritten = StructureBranches(folded);
+
+            rewritten = StructureLoops(rewritten);
             rewritten = ForwardInvariantCopies(rewritten, node.ParameterList.Parameters, types);
             rewritten = HoistInvariantLoopExits(rewritten, types);
+
+            rewritten = InlineSingleUseLiterals(rewritten, retainedLocals, literalReferences);
+
             return node.WithBody(rewritten);
         }
     }
@@ -323,7 +338,7 @@ internal static class PineCSharpSourceSimplification
                             statements.Where(
                                 statement => statement != declaration &&
                                     !(statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment } &&
-                          assignment.Left.ToString() == name && IsCopy(assignment.Right))));
+                                    assignment.Left.ToString() == name && IsCopy(assignment.Right))));
 
                     continue;
                 }
@@ -388,6 +403,10 @@ internal static class PineCSharpSourceSimplification
             node;
     }
 
+    private static bool IsValueReference(IdentifierNameSyntax identifier) =>
+        identifier.Parent is not (QualifiedNameSyntax or AliasQualifiedNameSyntax) &&
+        !(identifier.Parent is MemberAccessExpressionSyntax member && member.Name == identifier);
+
     private static bool IsWrite(IdentifierNameSyntax identifier) =>
         identifier.Ancestors().TakeWhile(node => node is not StatementSyntax).OfType<AssignmentExpressionSyntax>()
         .Any(assignment => assignment.Left.Span.Contains(identifier.Span)) ||
@@ -401,6 +420,158 @@ internal static class PineCSharpSourceSimplification
     private static bool IsCopy(ExpressionSyntax expression) =>
         expression is IdentifierNameSyntax || expression.IsKind(SyntaxKind.DefaultLiteralExpression) ||
         expression.ToString() == "PineValueInProcess.EmptyList";
+
+    private sealed class ForwardingLocalRewriter(
+        BlockSyntax body,
+        IReadOnlyDictionary<string, string> types,
+        TypeSyntax returnType,
+        IReadOnlySet<string> retained) : CSharpSyntaxRewriter
+    {
+        private ILookup<string, IdentifierNameSyntax>? _references;
+
+        public override SyntaxNode? VisitBlock(BlockSyntax node)
+        {
+            if (node.Parent is LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
+                return node;
+
+            var rewritten = (BlockSyntax)base.VisitBlock(node)!;
+            var statements = rewritten.Statements;
+
+            for (var index = statements.Count - 2; index >= 0; --index)
+            {
+                if (statements[index] is not LocalDeclarationStatementSyntax
+                    {
+                        Modifiers.Count: 0,
+                        UsingKeyword.RawKind: 0,
+                        Declaration: { Type: { } localType, Variables: [{ Initializer.Value: { } value } local] }
+                    } ||
+                    retained.Contains(local.Identifier.ValueText))
+                {
+                    continue;
+                }
+
+                var name = local.Identifier.ValueText;
+                var type = localType.ToString();
+
+                if (type is not ("PineValueInProcess" or "BigInteger" or "BigInteger?" or "bool" or "bool?" or "long"))
+                    continue;
+
+                if (Forward(statements[index + 1], name, type, value) is not { } replacement)
+                    continue;
+
+                _references ??=
+                    body.DescendantNodes().OfType<IdentifierNameSyntax>().Where(IsValueReference)
+                    .ToLookup(identifier => identifier.Identifier.ValueText);
+
+                if (_references[name].Count() != 1)
+                    continue;
+
+                statements = statements.Replace(statements[index + 1], replacement).RemoveAt(index);
+            }
+
+            return rewritten.WithStatements(statements);
+        }
+
+        // Only consume the entire value at the next statement, so computation cannot move past
+        // another operand or run conditionally. Keep the original implicit conversion.
+        private StatementSyntax? Forward(StatementSyntax next, string name, string type, ExpressionSyntax value)
+        {
+            if (next is ExpressionStatementSyntax
+                {
+                    Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } assignment
+                } expression && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                ReadsLocal(assignment.Right, name) && types.GetValueOrDefault(target.Identifier.ValueText) == type)
+            {
+                return expression.WithExpression(assignment.WithRight(value));
+            }
+
+            if (next is ReturnStatementSyntax returned && ReadsLocal(returned.Expression, name) &&
+                returnType.ToString() == type)
+            {
+                return returned.WithExpression(value);
+            }
+
+            if (type != "bool" || next is not IfStatementSyntax branch ||
+                value.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Any() ||
+                value is not (InvocationExpressionSyntax or BinaryExpressionSyntax or PrefixUnaryExpressionSyntax))
+            {
+                return null;
+            }
+
+            if (ReadsLocal(branch.Condition, name))
+                return branch.WithCondition(value);
+
+            return
+                branch.Condition is PrefixUnaryExpressionSyntax negation &&
+                negation.IsKind(SyntaxKind.LogicalNotExpression) && ReadsLocal(negation.Operand, name)
+                ?
+                branch.WithCondition(Negate(value))
+                :
+                null;
+        }
+
+        private static bool ReadsLocal(ExpressionSyntax? expression, string name) =>
+            expression is IdentifierNameSyntax identifier && identifier.Identifier.ValueText == name;
+    }
+
+    private static BlockSyntax InlineSingleUseLiterals(
+        BlockSyntax body, IReadOnlySet<string> retainedLocals, IReadOnlySet<string>? literalReferences)
+    {
+        var copies = new Dictionary<string, ExpressionSyntax>();
+        ILookup<string, IdentifierNameSyntax>? references = null;
+
+        foreach (var group in body.DescendantNodes().OfType<VariableDeclaratorSyntax>()
+            .GroupBy(variable => variable.Identifier.ValueText))
+        {
+            if (retainedLocals.Contains(group.Key) || group.Count() != 1 ||
+                group.First() is not
+                {
+                    Initializer.Value: { } initializer,
+                    Parent: VariableDeclarationSyntax
+                    {
+                        Variables.Count: 1,
+                        Type: { } type,
+                        Parent: LocalDeclarationStatementSyntax { Modifiers.Count: 0, UsingKeyword.RawKind: 0 }
+                    }
+                } ||
+                !IsInlineableLiteral(type, initializer))
+            {
+                continue;
+            }
+
+            references ??=
+                body.DescendantNodes().OfType<IdentifierNameSyntax>().Where(IsValueReference)
+                .ToLookup(identifier => identifier.Identifier.ValueText);
+
+            var uses = references[group.Key];
+
+            if (uses.Count() != 1)
+                continue;
+
+            var use = uses.First();
+
+            if (IsWrite(use) ||
+                use.Parent is RefExpressionSyntax or ArgumentSyntax { RefKindKeyword.RawKind: not 0 } or
+                ArgumentSyntax
+                {
+                    Parent.Parent: InvocationExpressionSyntax
+                    { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }
+                })
+            {
+                continue;
+            }
+
+            copies.Add(group.Key, initializer);
+        }
+
+        return copies.Count == 0 ? body : (BlockSyntax)new InvariantCopyRewriter(copies).Visit(body)!;
+
+        bool IsInlineableLiteral(TypeSyntax type, ExpressionSyntax initializer) =>
+            type is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.BoolKeyword } &&
+            initializer.Kind() is SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression ||
+            type is IdentifierNameSyntax { Identifier.ValueText: "PineValueInProcess" } &&
+            initializer is MemberAccessExpressionSyntax && literalReferences?.Contains(initializer.ToString()) == true;
+    }
 
     private static BlockSyntax ForwardInvariantCopies(
         BlockSyntax body, SeparatedSyntaxList<ParameterSyntax> parameters, IReadOnlyDictionary<string, string> types)
@@ -513,8 +684,7 @@ internal static class PineCSharpSourceSimplification
         protected IReadOnlyDictionary<string, ExpressionSyntax> Values { get; } = values;
 
         public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node) =>
-            !IsWrite(node) && node.Parent is not QualifiedNameSyntax and not AliasQualifiedNameSyntax &&
-            !(node.Parent is MemberAccessExpressionSyntax member && member.Name == node) &&
+            IsValueReference(node) && !IsWrite(node) &&
             Values.TryGetValue(node.Identifier.ValueText, out var value)
             ?
             value.WithTriviaFrom(node)
@@ -549,8 +719,11 @@ internal static class PineCSharpSourceSimplification
                 if (original is not ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax })
                     Invalidate(writes);
 
-                if (original.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call => !IsPureCall(call)))
+                if (original.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(
+                    call => !IsPureCall(call)))
+                {
                     derived.Clear();
+                }
 
                 var statement = (StatementSyntax)new Substitution(aliases).Visit(original)!;
                 statement = (StatementSyntax)base.Visit(statement)!;
@@ -904,6 +1077,289 @@ internal static class PineCSharpSourceSimplification
             Name.Identifier.ValueText: "Zero" or "One" or "MinusOne"
         };
 
+    private static BlockSyntax StructureBranches(BlockSyntax body)
+    {
+        var statements = body.Statements.ToList();
+
+        var jumps =
+            body.DescendantNodes().OfType<GotoStatementSyntax>().Select(GotoTarget).OfType<string>()
+            .ToLookup(name => name);
+
+        if (jumps.Count == 0)
+            return body;
+
+        ILookup<string, IdentifierNameSyntax>? references = null;
+        var changed = false;
+
+        for (var index = statements.Count - 1; index >= 0; --index)
+        {
+            if (statements[index] is not IfStatementSyntax { Else: null } branch)
+                continue;
+
+            var taken =
+                branch.Statement is BlockSyntax block
+                ?
+                block.Statements
+                :
+                SyntaxFactory.SingletonList(branch.Statement);
+
+            if (taken.LastOrDefault() is not GotoStatementSyntax jump || GotoTarget(jump) is not { } target)
+                continue;
+
+            var targetIndex = index + 1;
+
+            while (targetIndex < statements.Count && statements[targetIndex] is not LabeledStatementSyntax)
+                ++targetIndex;
+
+            if (targetIndex == index + 1 || targetIndex == statements.Count ||
+                statements[targetIndex] is not LabeledStatementSyntax alternative ||
+                alternative.Identifier.ValueText != target)
+            {
+                continue;
+            }
+
+            var fallThrough = statements.GetRange(index + 1, targetIndex - index - 1);
+            var takenWork = taken.RemoveAt(taken.Count - 1);
+
+            if (fallThrough[^1] is GotoStatementSyntax skip)
+            {
+                if (targetIndex + 1 >= statements.Count ||
+                    statements[targetIndex + 1] is not LabeledStatementSyntax join ||
+                    GotoTarget(skip) != join.Identifier.ValueText ||
+                    jumps[target].Count() != 1 ||
+                    !CanMove(takenWork) ||
+                    !CanMove([alternative.Statement]))
+                {
+                    continue;
+                }
+
+                fallThrough.RemoveAt(fallThrough.Count - 1);
+
+                if (!CanMove(fallThrough))
+                    continue;
+
+                var alternativeBody =
+                    alternative.Statement is BlockSyntax alternativeBlock && takenWork.Count == 0
+                    ?
+                    alternativeBlock
+                    :
+                    SyntaxFactory.Block(takenWork.Add(alternative.Statement));
+
+                statements[index] =
+                    branch.WithStatement(alternativeBody)
+                    .WithElse(SyntaxFactory.ElseClause(SyntaxFactory.Block(fallThrough)));
+
+                // Leave the common continuation at its original position, even if another edge also reaches it.
+                statements.RemoveRange(index + 1, targetIndex - index);
+            }
+            else
+            {
+                if (fallThrough.SelectMany(ActiveGotos).Any() || !CanMove(fallThrough))
+                    continue;
+
+                var skippedBody = SyntaxFactory.Block(fallThrough);
+
+                statements[index] =
+                    takenWork.Count == 0
+                    ?
+                    branch.WithCondition(Negate(branch.Condition)).WithStatement(skippedBody)
+                    :
+                    branch.WithStatement(SyntaxFactory.Block(takenWork))
+                    .WithElse(SyntaxFactory.ElseClause(skippedBody));
+
+                statements.RemoveRange(index + 1, targetIndex - index - 1);
+            }
+
+            changed = true;
+        }
+
+        return changed ? SimplifyFlow(body.WithStatements(SyntaxFactory.List(statements))) : body;
+
+        bool CanMove(IReadOnlyList<StatementSyntax> region)
+        {
+            var nodes = region.SelectMany(statement => statement.DescendantNodesAndSelf()).ToArray();
+
+            if (nodes.Any(
+                node => node is LabeledStatementSyntax or LocalFunctionStatementSyntax or
+                    LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }))
+            {
+                return false;
+            }
+
+            var names =
+                nodes.OfType<VariableDeclaratorSyntax>().Select(variable => variable.Identifier.ValueText)
+                .Concat(
+                    nodes.OfType<SingleVariableDesignationSyntax>().Select(variable => variable.Identifier.ValueText))
+                .ToHashSet();
+
+            if (names.Count == 0)
+                return true;
+
+            // Adding a block must not hide a local that the continuation or the other arm reads or writes.
+            references ??=
+                body.DescendantNodes().OfType<IdentifierNameSyntax>().ToLookup(node => node.Identifier.ValueText);
+
+            var inside = nodes.OfType<IdentifierNameSyntax>().ToLookup(node => node.Identifier.ValueText);
+
+            return names.All(name => inside[name].Count() == references[name].Count());
+        }
+
+        static string? GotoTarget(GotoStatementSyntax jump) =>
+            jump.IsKind(SyntaxKind.GotoStatement) && jump.Expression is IdentifierNameSyntax identifier
+            ?
+            identifier.Identifier.ValueText
+            :
+            null;
+    }
+
+    private static ExpressionSyntax Negate(ExpressionSyntax condition) =>
+        condition is PrefixUnaryExpressionSyntax negation && negation.IsKind(SyntaxKind.LogicalNotExpression)
+        ?
+        negation.Operand
+        :
+        SyntaxFactory.PrefixUnaryExpression(SyntaxKind.LogicalNotExpression, LogicalOperand(condition));
+
+    private static ExpressionSyntax LogicalOperand(ExpressionSyntax expression) =>
+        expression is IdentifierNameSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax or
+            MemberAccessExpressionSyntax or LiteralExpressionSyntax or PrefixUnaryExpressionSyntax
+        ?
+        expression
+        :
+        SyntaxFactory.ParenthesizedExpression(expression);
+
+    private sealed class BooleanJoinRewriter(BlockSyntax body, IReadOnlySet<string> retained) : CSharpSyntaxRewriter
+    {
+        private ILookup<string, VariableDeclaratorSyntax>? _locals;
+
+        private ILookup<string, IdentifierNameSyntax>? _references;
+
+        private readonly HashSet<string> _folded = [];
+
+        public BlockSyntax? Rewrite()
+        {
+            var rewritten = (BlockSyntax)Visit(body)!;
+
+            if (_folded.Count == 0)
+                return null;
+
+            return
+                rewritten.RemoveNodes(
+                    rewritten.DescendantNodes().OfType<LocalDeclarationStatementSyntax>().Where(
+                        declaration => declaration.Declaration.Variables.Count == 1 &&
+                            _folded.Contains(declaration.Declaration.Variables[0].Identifier.ValueText)),
+                    SyntaxRemoveOptions.KeepNoTrivia);
+        }
+
+        public override SyntaxNode? VisitBlock(BlockSyntax node)
+        {
+            var rewritten = (BlockSyntax)base.VisitBlock(node)!;
+            var statements = rewritten.Statements;
+
+            for (var index = statements.Count - 2; index >= 0; --index)
+            {
+                if (statements[index] is not IfStatementSyntax { Else: { } other } producer ||
+                    statements[index + 1] is not IfStatementSyntax consumer ||
+                    !TryAssignedValue(producer.Statement, out var name, out var whenTrue) ||
+                    !TryAssignedValue(other.Statement, out var otherName, out var whenFalse) ||
+                    name != otherName || retained.Contains(name))
+                {
+                    continue;
+                }
+
+                var test = consumer.Condition;
+                var negated = test.IsKind(SyntaxKind.LogicalNotExpression);
+
+                if (negated)
+                    test = ((PrefixUnaryExpressionSyntax)test).Operand;
+
+                if (test is not IdentifierNameSyntax reference || reference.Identifier.ValueText != name)
+                    continue;
+
+                // The two writes and the immediately following condition must be the entire lifetime of the join.
+                _locals ??=
+                    body.DescendantNodes().OfType<VariableDeclaratorSyntax>().ToLookup(v => v.Identifier.ValueText);
+
+                if (_locals[name].Count() != 1 || !IsTrivialBoolean(_locals[name].First()) || References(name) != 3)
+                    continue;
+
+                if (producer.Condition.DescendantNodes().OfType<VariableDesignationSyntax>().Any() ||
+                    whenTrue.DescendantNodes().OfType<VariableDesignationSyntax>().Any() ||
+                    whenFalse.DescendantNodes().OfType<VariableDesignationSyntax>().Any())
+                {
+                    continue;
+                }
+
+                var condition = producer.Condition;
+
+                // Make the constant arm the false arm before picking the short-circuiting operator.
+                if (whenFalse.Kind() is not (SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression))
+                {
+                    if (whenTrue.Kind() is not (SyntaxKind.TrueLiteralExpression or SyntaxKind.FalseLiteralExpression))
+                        continue;
+
+                    condition = Negate(condition);
+                    (whenTrue, whenFalse) = (whenFalse, whenTrue);
+                }
+
+                var fallback = whenFalse.IsKind(SyntaxKind.TrueLiteralExpression);
+
+                var combined =
+                    SyntaxFactory.BinaryExpression(
+                        fallback ? SyntaxKind.LogicalOrExpression : SyntaxKind.LogicalAndExpression,
+                        LogicalOperand(fallback ? Negate(condition) : condition),
+                        LogicalOperand(whenTrue));
+
+                statements =
+                    statements.Replace(consumer, consumer.WithCondition(negated ? Negate(combined) : combined))
+                    .RemoveAt(index);
+
+                _folded.Add(name);
+            }
+
+            return rewritten.WithStatements(statements);
+        }
+
+        private int References(string name) =>
+            (_references ??= body.DescendantNodes().OfType<IdentifierNameSyntax>().Where(IsValueReference)
+            .ToLookup(identifier => identifier.Identifier.ValueText))[name].Count();
+
+        private static bool TryAssignedValue(StatementSyntax arm, out string name, out ExpressionSyntax value)
+        {
+            if (arm is BlockSyntax { Statements: [var statement] })
+                arm = statement;
+
+            name = "";
+            value = null!;
+
+            if (arm is not ExpressionStatementSyntax
+                {
+                    Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } assignment
+                } ||
+                !assignment.IsKind(SyntaxKind.SimpleAssignmentExpression))
+            {
+                return false;
+            }
+
+            name = target.Identifier.ValueText;
+            value = assignment.Right;
+            return true;
+        }
+
+        private static bool IsTrivialBoolean(VariableDeclaratorSyntax variable) =>
+            IsPlainBoolean(variable) &&
+            (variable.Initializer is null ||
+            variable.Initializer.Value.Kind() is SyntaxKind.DefaultLiteralExpression or SyntaxKind.TrueLiteralExpression or
+                SyntaxKind.FalseLiteralExpression);
+
+        private static bool IsPlainBoolean(VariableDeclaratorSyntax variable) =>
+            variable.Parent is VariableDeclarationSyntax
+            {
+                Variables.Count: 1,
+                Type: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.BoolKeyword },
+                Parent: LocalDeclarationStatementSyntax { Modifiers.Count: 0, UsingKeyword.RawKind: 0 }
+            };
+    }
+
     private static BlockSyntax StructureLoops(BlockSyntax body)
     {
         var statements = body.Statements;
@@ -1045,7 +1501,10 @@ internal static class PineCSharpSourceSimplification
         }
 
         if (statement is LabeledStatementSyntax label)
-            return label.WithStatement(RemoveTrailingGoto(label.Statement, destination) ?? SyntaxFactory.EmptyStatement());
+        {
+            return
+                label.WithStatement(RemoveTrailingGoto(label.Statement, destination) ?? SyntaxFactory.EmptyStatement());
+        }
 
         if (statement is IfStatementSyntax branch)
         {

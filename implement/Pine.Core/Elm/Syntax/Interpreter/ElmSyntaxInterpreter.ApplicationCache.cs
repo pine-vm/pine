@@ -97,7 +97,8 @@ public partial class ElmSyntaxInterpreter
         }
     }
 
-    private static readonly ConditionalWeakTable<DefaultApplicationResolver, ApplicationCacheModel> s_applicationCacheModels =
+    private static readonly ConditionalWeakTable<DefaultApplicationResolver, ApplicationCacheModel>
+        s_applicationCacheModels =
         [];
 
     private static ApplicationCacheExecution? CreateApplicationCacheExecution(
@@ -109,7 +110,8 @@ public partial class ElmSyntaxInterpreter
         if (resolver.Target is not DefaultApplicationResolver owner ||
             resolver.GetInvocationList().Length is not 1)
         {
-            throw new ArgumentException("Application caching requires interpreter-owned resolvers without custom overrides.");
+            throw new ArgumentException(
+                "Application caching requires interpreter-owned resolvers without custom overrides.");
         }
 
         if (config.ExpressionObservers is { Count: > 0 })

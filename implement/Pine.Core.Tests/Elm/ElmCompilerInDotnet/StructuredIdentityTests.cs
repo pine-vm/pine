@@ -401,7 +401,11 @@ public class StructuredIdentityTests
             "binding_captured");
 
         var renamed =
-            program with { BindingNames = program.BindingNames.ToImmutableDictionary(entry => entry.Key, _ => "const") };
+            program with
+            {
+                BindingNames =
+                program.BindingNames.ToImmutableDictionary(entry => entry.Key, _ => "const")
+            };
 
         Rendering.Render(renamed).Should().NotBe(rendered);
 
@@ -457,6 +461,7 @@ public class StructuredIdentityTests
             ElmInteractiveEnvironment.ParseInteractiveEnvironment(evaluated)
             .Extract(error => throw new InvalidOperationException(error));
 
-        return (environment.Modules.Single().moduleContent.FunctionDeclarations["root"], compilation.pipelineStageResults);
+        return
+            (environment.Modules.Single().moduleContent.FunctionDeclarations["root"], compilation.pipelineStageResults);
     }
 }

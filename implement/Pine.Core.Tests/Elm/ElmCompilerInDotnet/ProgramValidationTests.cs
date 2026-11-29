@@ -48,7 +48,8 @@ public class ProgramValidationTests
     {
         var program =
             Program(
-                new Model.Expression.ReferenceExpression(new Model.Reference.Local(new Model.BindingId.Local(Owner, 0))));
+                new Model.Expression.ReferenceExpression(
+                    new Model.Reference.Local(new Model.BindingId.Local(Owner, 0))));
 
         var validate = () => Model.ProgramValidation.Validate(program);
         validate.Should().Throw<InvalidOperationException>().WithMessage("*unbound lexical*");

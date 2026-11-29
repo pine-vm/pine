@@ -429,7 +429,9 @@ public sealed partial class RunWatchCommandTests : IDisposable
             File.WriteAllText(input, "changed");
             await error.NextWaiting();
             File.ReadAllText(destination).Should().Be("changedvalue!");
-            error.ToString().Should().Contain("Input file changed: " + input).And.NotContain("Watching program sources");
+
+            error.ToString().Should().Contain("Input file changed: " + input).And.NotContain(
+                "Watching program sources");
         }
         finally
         {

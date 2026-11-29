@@ -261,6 +261,20 @@ internal static class PineCSharpScenarios
             var actual = output.Replace("\r\n", "\n");
             var expected = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n") : null;
 
+            if (name.EndsWith(".csharp-snapshot", StringComparison.Ordinal))
+            {
+                var lines = actual.Split('\n');
+
+                for (var line = 0; line < lines.Length; line++)
+                {
+                    if (lines[line].Length > 120)
+                    {
+                        mismatches.Add(
+                            $"{path}:{line + 1}: {lines[line].Length} columns exceeds the 120-column limit.");
+                    }
+                }
+            }
+
             if (actual == expected)
             {
                 File.Delete(path + ".actual");

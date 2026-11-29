@@ -128,7 +128,15 @@ public class ElmAppDependencyResolution
                     return (files, ManifestForResolvedPackage(package, configuration));
                 }).ToImmutableArray();
 
-        return (new AppCompilationUnits(appFiles, packages) { Resolution = build.Resolution, ResolvedBuild = build }, moduleName);
+        return
+            (new AppCompilationUnits(appFiles, packages)
+            {
+                Resolution =
+                build.Resolution,
+                ResolvedBuild =
+                build
+            },
+            moduleName);
     }
 
     /// <summary>

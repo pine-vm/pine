@@ -602,7 +602,8 @@ public partial class Canonicalization
                     moduleInterface.Values.ContainsKey(reference.DeclName)) &&
                     (!resolvedSymbols.ContainsKey((reference, typeReference)) ||
                     !sourceExports.TryGetValue(moduleName, out var implementedExports) ||
-                    !(typeReference ? implementedExports.TypeExports : implementedExports.ValueExports).Contains(reference.DeclName)))
+                    !(typeReference ? implementedExports.TypeExports : implementedExports.ValueExports).Contains(
+                        reference.DeclName)))
                 {
                     return typeOnly;
                 }
@@ -722,7 +723,11 @@ public partial class Canonicalization
                                 normal.ModuleData with
                                 {
                                     ExposingList =
-                                    normal.ModuleData.ExposingList with { Value = new Exposing.All(normal.ModuleData.ExposingList.Range) }
+                                    normal.ModuleData.ExposingList with
+                                    {
+                                        Value =
+                                        new Exposing.All(normal.ModuleData.ExposingList.Range)
+                                    }
                                 }
                             },
 
@@ -733,7 +738,11 @@ public partial class Canonicalization
                                 port.ModuleData with
                                 {
                                     ExposingList =
-                                    port.ModuleData.ExposingList with { Value = new Exposing.All(port.ModuleData.ExposingList.Range) }
+                                    port.ModuleData.ExposingList with
+                                    {
+                                        Value =
+                                        new Exposing.All(port.ModuleData.ExposingList.Range)
+                                    }
                                 }
                             },
 
@@ -744,7 +753,11 @@ public partial class Canonicalization
                                 effect.ModuleData with
                                 {
                                     ExposingList =
-                                    effect.ModuleData.ExposingList with { Value = new Exposing.All(effect.ModuleData.ExposingList.Range) }
+                                    effect.ModuleData.ExposingList with
+                                    {
+                                        Value =
+                                        new Exposing.All(effect.ModuleData.ExposingList.Range)
+                                    }
                                 }
                             },
 
@@ -786,7 +799,8 @@ public partial class Canonicalization
 
                         TopLevelExpose.TypeExpose type =>
                         available.TypeExports.Contains(type.ExposedType.Name) &&
-                        (type.ExposedType.Open is null || available.TypeConstructors.ContainsKey(type.ExposedType.Name)),
+                        (type.ExposedType.Open is null ||
+                        available.TypeConstructors.ContainsKey(type.ExposedType.Name)),
 
                         _ =>
                         throw new NotImplementedException(

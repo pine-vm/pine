@@ -811,7 +811,11 @@ public static class FromCanonicalSyntax
                                 new Type.UnknownType());
 
                             context =
-                                context with { Bindings = context.Bindings.SetItem(function.Function.Declaration.Name, Expand(type, context)) };
+                                context with
+                                {
+                                    Bindings =
+                                    context.Bindings.SetItem(function.Function.Declaration.Name, Expand(type, context))
+                                };
 
                             break;
 

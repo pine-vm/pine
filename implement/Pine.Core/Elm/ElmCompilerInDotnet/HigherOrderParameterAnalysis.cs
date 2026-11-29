@@ -475,12 +475,12 @@ internal static class HigherOrderParameterAnalysis
                     return;
 
                 if (!TryResolveTopLevelFunction(
-                        fov,
-                        ownModuleKey,
-                        byModuleAndName,
-                        declParamNames,
-                        out var calleeDecl,
-                        out var calleeParams))
+                    fov,
+                    ownModuleKey,
+                    byModuleAndName,
+                    declParamNames,
+                    out var calleeDecl,
+                    out var calleeParams))
                 {
                     return;
                 }

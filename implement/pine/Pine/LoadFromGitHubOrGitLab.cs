@@ -102,7 +102,8 @@ public static class LoadFromGitHubOrGitLab
         ?
         ""
         :
-        "/" + parsedUrl.inRepository.objectType + "/" + parsedUrl.inRepository.@ref + "/" + parsedUrl.inRepository.path);
+        "/" + parsedUrl.inRepository.objectType + "/" + parsedUrl.inRepository.@ref + "/" +
+        parsedUrl.inRepository.path);
 
     public static Result<string, LoadFromUrlSuccess> LoadFromUrl(string sourceUrl) =>
         LoadFromUrl(
@@ -182,7 +183,8 @@ public static class LoadFromGitHubOrGitLab
                                         parsedUrl.inRepository with { @ref = replacementCommitSha };
 
                                     var urlInCommit =
-                                        BackToUrl(parsedUrl with { inRepository = PartInRepositoryWithCommit(commitSha) });
+                                        BackToUrl(
+                                            parsedUrl with { inRepository = PartInRepositoryWithCommit(commitSha) });
 
                                     var rootCommit = GetCommitHashAndContentFromGitCore(commitSha, commit);
 
@@ -281,7 +283,9 @@ public static class LoadFromGitHubOrGitLab
                                                     earliestTime = commitTime;
 
                                                     earliestCommit =
-                                                        GetCommitHashAndContentFromGitCore(currentCommitSha, currentCommit);
+                                                        GetCommitHashAndContentFromGitCore(
+                                                            currentCommitSha,
+                                                            currentCommit);
                                                 }
 
                                                 // Continue tracing through parents
@@ -298,7 +302,12 @@ public static class LoadFromGitHubOrGitLab
                                     var firstParentCommitWithSameTree = TraceBackToFirstParentWithSameTree();
 
                                     var urlInFirstParentCommitWithSameValueAtThisPath =
-                                        BackToUrl(parsedUrl with { inRepository = PartInRepositoryWithCommit(firstParentCommitWithSameTree.hash) });
+                                        BackToUrl(
+                                            parsedUrl with
+                                            {
+                                                inRepository =
+                                                PartInRepositoryWithCommit(firstParentCommitWithSameTree.hash)
+                                            });
 
                                     var literalNodeObject = remote.ReadPath(pathNodesNames);
 
@@ -462,7 +471,9 @@ public static class LoadFromGitHubOrGitLab
         }
         catch (Exception e)
         {
-            return Result<string, string>.err("Failed to resolve reference '" + referenceCanonicalName + "': " + e.Message);
+            return
+                Result<string, string>.err(
+                    "Failed to resolve reference '" + referenceCanonicalName + "': " + e.Message);
         }
     }
 

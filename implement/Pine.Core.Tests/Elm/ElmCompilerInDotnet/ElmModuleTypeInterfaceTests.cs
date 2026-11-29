@@ -461,5 +461,6 @@ public class ElmModuleTypeInterfaceTests
         FileTree.FromSetOfFilesWithStringPath(
             files.Select(
                 file =>
-                ((IReadOnlyList<string>)file.path.Split('/'), (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.content))));
+                ((IReadOnlyList<string>)file.path.Split('/'),
+                (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.content))));
 }

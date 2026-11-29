@@ -47,8 +47,13 @@ public static class ElmTestRsCommand
 
                 if (elmTestRsOutput is not null)
                 {
-                    SaveTextToFileAndReportToConsole(elmTestRsOutput + ".stdout", elmTestResult.ProcessOutput.StandardOutput ?? "");
-                    SaveTextToFileAndReportToConsole(elmTestRsOutput + ".stderr", elmTestResult.ProcessOutput.StandardError ?? "");
+                    SaveTextToFileAndReportToConsole(
+                        elmTestRsOutput + ".stdout",
+                        elmTestResult.ProcessOutput.StandardOutput ?? "");
+
+                    SaveTextToFileAndReportToConsole(
+                        elmTestRsOutput + ".stderr",
+                        elmTestResult.ProcessOutput.StandardError ?? "");
                 }
 
                 if (0 < elmTestResult.ProcessOutput.StandardError?.Length)

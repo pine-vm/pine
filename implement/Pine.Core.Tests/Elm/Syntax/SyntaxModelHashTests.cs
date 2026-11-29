@@ -173,16 +173,37 @@ public class SyntaxModelHashTests
                 (new Expression.MultilineStringLiteral("one\ntwo", lines), () => lines.Enumerations),
                 (new SeparatedSyntaxList<Node<Expression>>.NonEmpty(Expr(), rest), () => rest.Enumerations),
                 (new Expression.Application(Expr(), arguments), () => arguments.Enumerations),
-                (new FunctionImplementation(Node("value"), patternArguments, s_position, Expr()), () => patternArguments.Enumerations),
-                (new Pattern.NamedPattern(new QualifiedNameRef([], "Just"), namedArguments), () => namedArguments.Enumerations),
+                (new FunctionImplementation(Node("value"), patternArguments, s_position, Expr()),
+                () => patternArguments.Enumerations),
+                (new Pattern.NamedPattern(new QualifiedNameRef([], "Just"), namedArguments),
+                () => namedArguments.Enumerations),
                 (new LambdaStruct(s_position, lambdaArguments, s_position, Expr()), () => lambdaArguments.Enumerations),
-                (new TypeAnnotation.Typed(Node<(IReadOnlyList<string>, string)>(([], "Int")), typeArguments), () => typeArguments.Enumerations),
+                (new TypeAnnotation.Typed(Node<(IReadOnlyList<string>, string)>(([], "Int")), typeArguments),
+                () => typeArguments.Enumerations),
                 (new ValueConstructor(Node("Just"), constructorArguments), () => constructorArguments.Enumerations),
-                (new TypeAlias(null, s_position, s_position, Node("Alias"), aliasGenerics, s_position, TypeNode()), () => aliasGenerics.Enumerations),
-                (new ChoiceTypeStruct(null, s_position, Node("Choice"), choiceGenerics, s_position, new SeparatedSyntaxList<Node<ValueConstructor>>.Empty()), () => choiceGenerics.Enumerations),
-                (new Expression.LetBlock(s_position, declarations, s_position, Expr()), () => declarations.Enumerations),
+                (new TypeAlias(
+                    null,
+                    s_position,
+                    s_position,
+                    Node("Alias"),
+                    aliasGenerics,
+                    s_position,
+                    TypeNode()),
+                () => aliasGenerics.Enumerations),
+                (new ChoiceTypeStruct(
+                    null,
+                    s_position,
+                    Node("Choice"),
+                    choiceGenerics,
+                    s_position,
+                    new SeparatedSyntaxList<Node<ValueConstructor>>.Empty()),
+                () => choiceGenerics.Enumerations),
+                (new Expression.LetBlock(s_position, declarations, s_position, Expr()),
+                () => declarations.Enumerations),
                 (new CaseBlock(s_position, Expr(), s_position, cases), () => cases.Enumerations),
-                (file, () => imports.Enumerations + fileDeclarations.Enumerations + comments.Enumerations + incomplete.Enumerations + errors.Enumerations)
+                (file,
+                () => imports.Enumerations + fileDeclarations.Enumerations + comments.Enumerations + incomplete.Enumerations +
+                    errors.Enumerations)
             ];
 
         foreach (var (model, enumerations) in samples)

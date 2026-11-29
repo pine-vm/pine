@@ -85,7 +85,9 @@ public static class StaticExpressionDisplay
 
         string? ReplaceExprWithIdentifier(StaticExpression<TFunctionName> expr)
         {
-            if (StaticExpressionExtension.TryParseAsPathToExpression(expr, StaticExpression<TFunctionName>.EnvironmentInstance) is { } path)
+            if (StaticExpressionExtension.TryParseAsPathToExpression(
+                expr,
+                StaticExpression<TFunctionName>.EnvironmentInstance) is { } path)
             {
                 return environmentPathReferenceRenderer(path);
             }

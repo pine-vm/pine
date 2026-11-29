@@ -292,7 +292,8 @@ public partial class PineCliCommand
                             //  https://docs.microsoft.com/en-us/previous-versions//cc723564(v=technet.10)?redirectedfrom=MSDN#XSLTsection127121120120
 
                             Console.WriteLine(
-                                "I added the path '" + executableDirectoryPath + "' to the '" + environmentVariableName +
+                                "I added the path '" + executableDirectoryPath + "' to the '" +
+                                environmentVariableName +
                                 "' environment variable for the current user account. You will be able to use the '" +
                                 commandName +
                                 "' command in newer instances of the Command Prompt.");

@@ -307,7 +307,10 @@ public class CanonicalizationErrorReportingTests
         error.Should().NotBeNull();
         error.Should().Contain("Cannot resolve reference 'command' at src/Broken.elm:4:5-4:12");
         error.Should().Contain("in declaration 'Broken.value'");
-        error.Should().Contain("Declaration dependency chain from a compilation root (references, not module imports):");
+
+        error.Should().Contain(
+            "Declaration dependency chain from a compilation root (references, not module imports):");
+
         error.Should().Contain("1. Root.main (compilation root)");
         error.Should().Contain("2. Intermediate.value — referenced by Root.main");
         error.Should().Contain("value reference 'Intermediate.value' at src/Root.elm:6:5-6:23");
@@ -372,7 +375,9 @@ public class CanonicalizationErrorReportingTests
         error.Should().Contain(
             "Reason: Cannot compile reference 'Basics.sin': no executable implementation is available");
 
-        error.Should().Contain("Declaration dependency chain from a compilation root (references, not module imports):");
+        error.Should().Contain(
+            "Declaration dependency chain from a compilation root (references, not module imports):");
+
         error.Should().Contain("1. Root.main (compilation root)");
         error.Should().Contain("2. Intermediate.value — referenced by Root.main");
         error.Should().Contain("3. Constants.maxDigitValue — referenced by Intermediate.value");

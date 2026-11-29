@@ -141,7 +141,9 @@ public class OptimizedElmSyntaxDeclarationsTests
 
         var keyB =
             new FunctionSpecialization(
-                ImmutableDictionary<int, ParameterSpecialization>.Empty.Add(0, new ParameterSpecialization.Eliminated()));
+                ImmutableDictionary<int, ParameterSpecialization>.Empty.Add(
+                    0,
+                    new ParameterSpecialization.Eliminated()));
 
         var declA =
             new OptimizedElmSyntaxFunctionDeclaration(
@@ -189,7 +191,9 @@ public class OptimizedElmSyntaxDeclarationsTests
 
         var key2 =
             new FunctionSpecialization(
-                ImmutableDictionary<int, ParameterSpecialization>.Empty.Add(0, new ParameterSpecialization.Eliminated()));
+                ImmutableDictionary<int, ParameterSpecialization>.Empty.Add(
+                    0,
+                    new ParameterSpecialization.Eliminated()));
 
         var spec1 = MakeFunctionDeclaration("f__specialized__1");
         var spec2 = MakeFunctionDeclaration("f__specialized__2");
@@ -461,7 +465,9 @@ public class OptimizedElmSyntaxDeclarationsTests
 
         var key2 =
             new FunctionSpecialization(
-                ImmutableDictionary<int, ParameterSpecialization>.Empty.Add(0, new ParameterSpecialization.Eliminated()));
+                ImmutableDictionary<int, ParameterSpecialization>.Empty.Add(
+                    0,
+                    new ParameterSpecialization.Eliminated()));
 
         var spec1 = MakeFunctionDeclaration("f__specialized__1");
         var spec2 = MakeFunctionDeclaration("f__specialized__2");

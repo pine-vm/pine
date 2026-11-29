@@ -94,7 +94,8 @@ public class CompilerModelHashTests
             new Model.ParameterConstraint.KnownFunction(1, Owner()),
             new Model.ParameterConstraint.ClosedRecord(
                 2,
-                Shape.ClosedRecord.Create(ImmutableDictionary<string, Shape>.Empty.Add("field", Shape.IntType.Instance))),
+                Shape.ClosedRecord.Create(
+                    ImmutableDictionary<string, Shape>.Empty.Add("field", Shape.IntType.Instance))),
             BindingId(),
             new Model.BindingId.Temporary(Owner(), 2),
             new Model.Reference.Local(BindingId()),
@@ -222,15 +223,39 @@ public class CompilerModelHashTests
                 (function with { Body = Literal(2) }, new Model.Function([Pattern()], Literal(2))),
                 (binding with { Value = Literal(2) }, new Model.Binding(Pattern(), Literal(2))),
                 (branch with { Body = Literal(2) }, new Model.Branch(Pattern(), Literal(2))),
-                (conditional with { Then = Literal(4) }, new Model.Expression.Conditional(Literal(), Literal(4), Literal(3))),
-                (application with { Arguments = [Literal(3)] }, new Model.Expression.Application(Literal(), [Literal(3)])),
-                (record with { Fields = [new("second", Literal())] }, new Model.Expression.Record([new("second", Literal())])),
+                (conditional with
+                {
+                    Then =
+                    Literal(4)
+                },
+                new Model.Expression.Conditional(Literal(), Literal(4), Literal(3))),
+                (application with
+                {
+                    Arguments =
+                    [
+                    Literal(3)
+                    ]
+                },
+                new Model.Expression.Application(Literal(), [Literal(3)])),
+                (record with
+                {
+                    Fields =
+                    [
+                    new("second", Literal())
+                    ]
+                },
+                new Model.Expression.Record([new("second", Literal())])),
                 (accessor with { FieldName = "second" }, new Model.Expression.RecordAccessor("second")),
                 (access with { FieldName = "second" }, new Model.Expression.RecordAccess(Literal(), "second")),
                 (update with { Fields = [] }, new Model.Expression.RecordUpdate(Literal(), [])),
                 (pattern with { Value = 2 }, new Model.Pattern.IntPattern(2)),
                 (named with { Arguments = [] }, new Model.Pattern.NamedPattern(Name("Tag"), [])),
-                (callable with { ParameterCount = 2 }, new Model.CompiledCallable(callable.CompiledValue, callable.EncodedBody, 2, callable.EnvFunctions)),
+                (callable with
+                {
+                    ParameterCount =
+                    2
+                },
+                new Model.CompiledCallable(callable.CompiledValue, callable.EncodedBody, 2, callable.EnvFunctions)),
                 (request with { DisableGenericApplicationChainConsolidation = true },
                 new Model.SccCompilationInput(
                     request.Members,
@@ -239,9 +264,24 @@ public class CompilerModelHashTests
                     request.ChoiceConstructors,
                     true)),
                 (variable with { Index = 2 }, new Shape.TypeVariable(2)),
-                (constrained with { Constraint = Shape.TypeConstraint.Appendable }, new Shape.ConstrainedVariable(1, Shape.TypeConstraint.Appendable)),
-                (functionType with { ReturnType = Shape.StringType.Instance }, new Shape.FunctionType(Shape.IntType.Instance, Shape.StringType.Instance)),
-                (listType with { ElementType = Shape.StringType.Instance }, new Shape.ListType(Shape.StringType.Instance)),
+                (constrained with
+                {
+                    Constraint =
+                    Shape.TypeConstraint.Appendable
+                },
+                new Shape.ConstrainedVariable(1, Shape.TypeConstraint.Appendable)),
+                (functionType with
+                {
+                    ReturnType =
+                    Shape.StringType.Instance
+                },
+                new Shape.FunctionType(Shape.IntType.Instance, Shape.StringType.Instance)),
+                (listType with
+                {
+                    ElementType =
+                    Shape.StringType.Instance
+                },
+                new Shape.ListType(Shape.StringType.Instance)),
                 (openRecord with { RowVariableIndex = 1 }, new Shape.OpenRecord(openRecord.Fields, 1)),
                 (typeApplication with { Arguments = [Shape.StringType.Instance] },
                 new Shape.TypeApplication(typeApplication.GenericType, [Shape.StringType.Instance]))
@@ -313,9 +353,21 @@ public class CompilerModelHashTests
                     input.RecordConstructors,
                     input.ChoiceConstructors,
                     false),
-                input with { ExternalFunctions = input.ExternalFunctions.SetItem(input.ExternalFunctions.Keys.Single(), Callable(3)) },
-                input with { ExternalFunctions = input.ExternalFunctions.Remove(input.ExternalFunctions.Keys.Single()).Add(external, Callable()) },
-                input with { RecordConstructors = input.RecordConstructors.SetItem(Name("Record"), ["second", "first"]) },
+                input with
+                {
+                    ExternalFunctions =
+                    input.ExternalFunctions.SetItem(input.ExternalFunctions.Keys.Single(), Callable(3))
+                },
+                input with
+                {
+                    ExternalFunctions =
+                    input.ExternalFunctions.Remove(input.ExternalFunctions.Keys.Single()).Add(external, Callable())
+                },
+                input with
+                {
+                    RecordConstructors =
+                    input.RecordConstructors.SetItem(Name("Record"), ["second", "first"])
+                },
                 input with { ChoiceConstructors = input.ChoiceConstructors.SetItem(Name("Tag"), 2) },
                 input with { DisableGenericApplicationChainConsolidation = true }
             };

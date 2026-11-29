@@ -98,7 +98,9 @@ public static class ElmSourceCompilation
                 .OfType<Declaration.FunctionDeclaration>()
                 .Select(
                     declaration =>
-                    DeclQualifiedName.Create(compilerName.Split('.'), declaration.Function.Declaration.Value.Name.Value)));
+                    DeclQualifiedName.Create(
+                        compilerName.Split('.'),
+                        declaration.Function.Declaration.Value.Name.Value)));
         }
 
         return [.. roots.Distinct()];
@@ -155,7 +157,10 @@ public static class ElmSourceCompilation
                     var evaluated = EvaluateZeroParameterRoot(value, vm, parseCache);
 
                     if (evaluated.IsErrOrNull() is { } evaluationError)
-                        return "Failed evaluating " + module.moduleName + "." + declaration.Key + ": " + evaluationError;
+                    {
+                        return
+                            "Failed evaluating " + module.moduleName + "." + declaration.Key + ": " + evaluationError;
+                    }
 
                     value = evaluated.Extract(error => throw new InvalidOperationException(error));
                 }

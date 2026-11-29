@@ -101,7 +101,8 @@ public class TemplatePlanCacheTests
         var plans = new PineVMExpressionTemplatePlanCache();
 
         var nonTemplate =
-            ExpressionEncoding.EncodeExpressionAsValue(Expression.BuiltinInst("length", Expression.EnvironmentInstance));
+            ExpressionEncoding.EncodeExpressionAsValue(
+                Expression.BuiltinInst("length", Expression.EnvironmentInstance));
 
         var expression =
             new Expression.Eval(Expression.EnvironmentInstance, Expression.LitralInst(PineValue.EmptyList));

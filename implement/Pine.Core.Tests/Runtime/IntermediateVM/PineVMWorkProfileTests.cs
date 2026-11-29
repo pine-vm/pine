@@ -237,7 +237,8 @@ public class PineVMWorkProfileTests
         profile[PineVMWorkProfile.Metric.RecognizerMalformedOrUnsupportedFailures].Should().BeGreaterThan(0);
 
         profile[PineVMWorkProfile.Metric.TemplateCacheProbes].Should().Be(
-            profile[PineVMWorkProfile.Metric.TemplateCacheHits] + profile[PineVMWorkProfile.Metric.TemplateCacheMisses]);
+            profile[PineVMWorkProfile.Metric.TemplateCacheHits] +
+            profile[PineVMWorkProfile.Metric.TemplateCacheMisses]);
 
         PineVMWorkProfile.Current.Should().BeNull();
     }
@@ -1221,7 +1222,8 @@ public class PineVMWorkProfileTests
                     throw new InvalidOperationException("The counterfactual requires pure constructor grammar.");
 
                 default:
-                    throw new NotImplementedException("Memo does not handle expression variant: " + node.GetType().Name);
+                    throw new NotImplementedException(
+                        "Memo does not handle expression variant: " + node.GetType().Name);
             }
 
             memo.Add(node, result);

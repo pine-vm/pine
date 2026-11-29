@@ -122,7 +122,10 @@ public partial class ExpressionCompiler
         if (!sameScc)
         {
             if (!functions.ExternalFunctions.TryGetValue(id, out external))
-                return new CompilationError.UnresolvedReference(id.SourceDeclaration.FullName, context.CurrentModuleName);
+            {
+                return
+                    new CompilationError.UnresolvedReference(id.SourceDeclaration.FullName, context.CurrentModuleName);
+            }
 
             arity = external.ParameterCount;
         }

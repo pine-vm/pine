@@ -464,7 +464,11 @@ internal static class ElmSyntaxAbstractTransformations
                                     new Case(
                                         pattern,
                                         WrapExtractedBindings(
-                                            RenameExpressionBindings(branch.Expression, innerRenames, innerScope, reserved),
+                                            RenameExpressionBindings(
+                                                branch.Expression,
+                                                innerRenames,
+                                                innerScope,
+                                                reserved),
                                             extractedBindings));
                             })
                         ]);

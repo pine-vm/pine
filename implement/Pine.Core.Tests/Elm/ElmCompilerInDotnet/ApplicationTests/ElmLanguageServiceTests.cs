@@ -2079,7 +2079,8 @@ public class ElmLanguageServiceTests
     /// expensive <see cref="ElmSyntaxInterpreter.PrepareModules(IReadOnlyList{string})"/>
     /// step therefore runs only once and is reusable for arbitrary scenario inputs.
     /// </summary>
-    private static readonly Lazy<Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.Prepared> s_referencesScenarioPreparedApp =
+    private static readonly Lazy<Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.Prepared>
+        s_referencesScenarioPreparedApp =
         new(
             () =>
             {

@@ -30,7 +30,8 @@ public class InliningTestHelper
             FromFullSyntaxModel.Convert(
                 ConvertToConcrete.ToDeclaration(item.Value)));
 
-    private static readonly ImmutableDictionary<ConcreteSyntax.QualifiedNameRef, ConcreteSyntax.QualifiedNameRef> s_renderingNameMap =
+    private static readonly ImmutableDictionary<ConcreteSyntax.QualifiedNameRef, ConcreteSyntax.QualifiedNameRef>
+        s_renderingNameMap =
         ImmutableDictionary<ConcreteSyntax.QualifiedNameRef, ConcreteSyntax.QualifiedNameRef>.Empty
         .SetItem(
             ConcreteSyntax.QualifiedNameRef.FromFullName("Basics.Int"),

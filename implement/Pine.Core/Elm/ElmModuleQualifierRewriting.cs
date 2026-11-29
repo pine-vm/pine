@@ -88,7 +88,11 @@ internal sealed class ElmModuleQualifierRewriting(IReadOnlyDictionary<string, st
                 typed with
                 {
                     TypeName =
-                    typed.TypeName with { Value = (Qualifier(typed.TypeName.Value.ModuleName), typed.TypeName.Value.Name) },
+                    typed.TypeName with
+                    {
+                        Value =
+                        (Qualifier(typed.TypeName.Value.ModuleName), typed.TypeName.Value.Name)
+                    },
                     TypeArguments = [.. typed.TypeArguments.Select(Type)],
                 },
 

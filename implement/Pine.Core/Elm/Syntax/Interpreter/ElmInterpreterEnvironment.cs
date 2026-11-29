@@ -396,7 +396,9 @@ public sealed class ElmInterpreterEnvironment
         var prepared = ElmSyntaxInterpreter.PrepareCanonicalModules([module], reduceClosedExpressions: false);
 
         return
-            (new ElmSyntaxInterpreter.Prepared(Program.Declarations.ToImmutableDictionary().AddRange(prepared.Declarations)), module);
+            (new ElmSyntaxInterpreter.Prepared(
+                Program.Declarations.ToImmutableDictionary().AddRange(prepared.Declarations)),
+            module);
     }
 
     private SyntaxTypes.File NewSubmissionModule()

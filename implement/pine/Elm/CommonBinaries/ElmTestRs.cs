@@ -83,7 +83,8 @@ public class ElmTestRs
         ExecutableFile.ProcessOutput ProcessOutput,
         Result<string, IReadOnlyList<(string rawLine, ElmTestRsReportJsonEntry parsedLine)>> ParseOutputResult);
 
-    public static readonly IReadOnlyDictionary<OSPlatform, (string hash, string remoteSource)> ElmTestRsExecutableFileByOs =
+    public static readonly IReadOnlyDictionary<OSPlatform, (string hash, string remoteSource)>
+        ElmTestRsExecutableFileByOs =
         ImmutableDictionary<OSPlatform, (string hash, string remoteSource)>.Empty
         .Add(
             OSPlatform.Linux,
@@ -189,7 +190,8 @@ public class ElmTestRs
 
     public static ElmTestRsReportJsonEntry DeserializeElmTestRsReportJsonEntry(string json)
     {
-        return System.Text.Json.JsonSerializer.Deserialize<ElmTestRsReportJsonEntry>(json, s_elmTestRsReportJsonSerializerOptions)!;
+        return
+            System.Text.Json.JsonSerializer.Deserialize<ElmTestRsReportJsonEntry>(json, s_elmTestRsReportJsonSerializerOptions)!;
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions s_elmTestRsReportJsonSerializerOptions =

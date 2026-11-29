@@ -75,7 +75,9 @@ public class SccEncodingBinaryTests
                     .Add(Name("Types", "MakeWidget"), type)
                     .Add(Name("External", "helper"), helper)
                     .Add(Name("External.WithDot", "helper"), helper),
-                    ImmutableDictionary<DeclQualifiedName, TypeSccModel>.Empty.Add(Name("Types", "Widget"), type.Value)));
+                    ImmutableDictionary<DeclQualifiedName, TypeSccModel>.Empty.Add(
+                        Name("Types", "Widget"),
+                        type.Value)));
 
         var declarations = new Dictionary<string, Declaration>();
         var dependencies = new Dictionary<string, SccModel>();

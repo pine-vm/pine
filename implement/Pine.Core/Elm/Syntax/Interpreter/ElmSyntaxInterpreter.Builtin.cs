@@ -26,7 +26,8 @@ namespace Pine.Core.Elm.Syntax.Interpreter;
 /// </summary>
 public partial class ElmSyntaxInterpreter
 {
-    private static readonly ImmutableDictionary<DeclQualifiedName, System.Func<IReadOnlyList<PineValueInProcess>, PineValueInProcess?>> s_builtinFunctionResolvers =
+    private static readonly ImmutableDictionary<DeclQualifiedName, System.Func<IReadOnlyList<PineValueInProcess>, PineValueInProcess?>>
+        s_builtinFunctionResolvers =
         BuildBuiltinFunctionResolvers();
 
     private static ImmutableDictionary<DeclQualifiedName, System.Func<IReadOnlyList<PineValueInProcess>, PineValueInProcess?>> BuildBuiltinFunctionResolvers()
@@ -346,7 +347,10 @@ public partial class ElmSyntaxInterpreter
 
         var number = NumberParts(arguments[0]);
         var quotient = number.Denominator == 0 ? 0 : number.Numerator / number.Denominator;
-        return PineValueInProcess.CreateInteger(quotient * number.Denominator < number.Numerator ? quotient + 1 : quotient);
+
+        return
+            PineValueInProcess.CreateInteger(
+                quotient * number.Denominator < number.Numerator ? quotient + 1 : quotient);
     }
 
     private static PineValueInProcess? ResolveBasicsDegrees(IReadOnlyList<PineValueInProcess> arguments)
@@ -954,7 +958,9 @@ public partial class ElmSyntaxInterpreter
 
         while (offset0 + separatorBytes.Length <= stringBytes.Length)
         {
-            if (System.MemoryExtensions.SequenceEqual(stringBytes.Span.Slice(offset0, separatorBytes.Length), separatorSpan))
+            if (System.MemoryExtensions.SequenceEqual(
+                stringBytes.Span.Slice(offset0, separatorBytes.Length),
+                separatorSpan))
             {
                 segments.Add(MakeElmString(stringBytes[lastStart..offset0]));
 

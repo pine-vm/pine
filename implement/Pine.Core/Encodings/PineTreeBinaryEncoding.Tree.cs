@@ -793,7 +793,10 @@ public static partial class PineTreeBinaryEncoding
             var relative = address - (BytesWritten + TagSize);
 
             if (relative < int.MinValue)
-                throw new InvalidOperationException("Relative address exceeds the range of a 32-bit integer: " + relative);
+            {
+                throw new InvalidOperationException(
+                    "Relative address exceeds the range of a 32-bit integer: " + relative);
+            }
 
             Int32(TagReferenceInteral);
             Int32((int)relative);

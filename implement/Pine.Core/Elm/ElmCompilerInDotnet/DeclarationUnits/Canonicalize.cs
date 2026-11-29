@@ -523,7 +523,8 @@ public static class Canonicalize
                     return pattern;
 
                 default:
-                    throw new NotImplementedException(nameof(Pattern) + " does not handle pattern: " + pattern.GetType().Name);
+                    throw new NotImplementedException(
+                        nameof(Pattern) + " does not handle pattern: " + pattern.GetType().Name);
             }
         }
 
@@ -550,7 +551,17 @@ public static class Canonicalize
                             output.Append(SyntaxStepKind.RecordField, name: field.FieldName, occurrence: occurrence);
 
                         Project(from, to);
-                        return field with { Value = RewriteExpression(field.Value, from.Append(SyntaxStepKind.Child), to.Append(SyntaxStepKind.Child), scope) };
+
+                        return
+                            field with
+                            {
+                                Value =
+                                RewriteExpression(
+                                    field.Value,
+                                    from.Append(SyntaxStepKind.Child),
+                                    to.Append(SyntaxStepKind.Child),
+                                    scope)
+                            };
                     })
                 ];
         }
@@ -730,7 +741,12 @@ public static class Canonicalize
                                         var to = output.Append(SyntaxStepKind.CaseBranch, index);
                                         Project(from, to);
                                         var bindings = new HashSet<string>();
-                                        BindPattern(branch.Pattern, from.Append(SyntaxStepKind.Pattern), bindings, scope);
+
+                                        BindPattern(
+                                            branch.Pattern,
+                                            from.Append(SyntaxStepKind.Pattern),
+                                            bindings,
+                                            scope);
 
                                         return
                                             new Case(

@@ -67,7 +67,8 @@ public class InteractiveSessionPine2024(
 
     static readonly ElmCompilerCache2024 elmCompilerCache = new();
 
-    static readonly ConcurrentDictionary<string, Result<string, KeyValuePair<IReadOnlyList<string>, PineValue>>> TryParseModuleTextCache =
+    static readonly ConcurrentDictionary<string, Result<string, KeyValuePair<IReadOnlyList<string>, PineValue>>>
+        TryParseModuleTextCache =
         new();
 
     public InteractiveSessionPine2024(

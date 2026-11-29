@@ -750,7 +750,8 @@ public class Rendering
                 break;
 
             default:
-                throw new NotImplementedException($"TopLevelExpose type '{exposeNode.Value.GetType().Name}' not supported");
+                throw new NotImplementedException(
+                    $"TopLevelExpose type '{exposeNode.Value.GetType().Name}' not supported");
         }
     }
 
@@ -807,7 +808,8 @@ public class Rendering
                 break;
 
             default:
-                throw new NotImplementedException($"Declaration type '{declarationNode.Value.GetType().Name}' not supported");
+                throw new NotImplementedException(
+                    $"Declaration type '{declarationNode.Value.GetType().Name}' not supported");
         }
     }
 
@@ -1381,7 +1383,8 @@ public class Rendering
                 break;
 
             default:
-                throw new NotImplementedException($"Expression type '{expressionNode.Value.GetType().Name}' not supported");
+                throw new NotImplementedException(
+                    $"Expression type '{expressionNode.Value.GetType().Name}' not supported");
         }
     }
 
@@ -1425,7 +1428,8 @@ public class Rendering
                 break;
 
             default:
-                throw new NotImplementedException($"LetDeclaration type '{letDeclNode.Value.GetType().Name}' not supported");
+                throw new NotImplementedException(
+                    $"LetDeclaration type '{letDeclNode.Value.GetType().Name}' not supported");
         }
     }
 

@@ -356,6 +356,55 @@ public class PineCSharpCompilerTests
             assembly.Evaluate(PineValueInProcess.Create(input))!.Evaluate().Should().Be(EvaluateGraph(graph, input));
     }
 
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    public void Pine_CSharp_tests_plain_Booleans_directly_but_compares_nullable_Booleans(
+        bool optional, bool matchTrue, bool negated)
+    {
+        var literal = matchTrue ? PineKernelValues.TrueValue : PineKernelValues.FalseValue;
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                PineControlFlowFragment.Empty.AppendOperations(
+                    [
+                        StackInstruction.Local_Get(0),
+                        optional ? StackInstruction.Int_Less_Than_Or_Equal_Const(0) : StackInstruction.Is_List_Value,
+                        negated
+                        ?
+                        StackInstruction.Not_Equal_Binary_Const(literal)
+                        :
+                        StackInstruction.Equal_Binary_Const(literal)
+                    ]));
+
+        var compilation = EmitGraph(graph);
+        var source = compilation.MethodsSource;
+
+        if (optional)
+        {
+            source.Should().Contain("bool?").And.Contain(matchTrue ? " == true" : " == false");
+        }
+        else
+        {
+            source.Should().NotContain(" == ").And.NotContain(" != ");
+
+            var negations =
+                SyntaxFactory.ParseCompilationUnit(source).DescendantNodes().OfType<PrefixUnaryExpressionSyntax>()
+                .Count(expression => expression.IsKind(SyntaxKind.LogicalNotExpression));
+
+            negations.Should().Be(matchTrue != negated ? 0 : 1);
+        }
+
+        using var assembly = Load(compilation);
+
+        foreach (var input in new[] { NumberValue(-1), NumberValue(1), PineValue.EmptyList })
+            assembly.Evaluate(PineValueInProcess.Create(input))!.Evaluate().Should().Be(EvaluateGraph(graph, input));
+    }
+
     [Fact]
     public void Pine_CSharp_cancellation_interrupts_a_running_tail_loop()
     {
@@ -541,6 +590,72 @@ public class PineCSharpCompilerTests
                 "lowering {0} must preserve VM semantics",
                 instruction.Kind);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pine_CSharp_materializes_guarded_scalars_without_matching_the_result_again(bool comparison)
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                PineControlFlowFragment.Empty.AppendOperations(
+                    [
+                        StackInstruction.Local_Get_Skip_Head_Const(0, 0),
+                        StackInstruction.Local_Get_Skip_Head_Const(0, 1),
+                        comparison
+                        ?
+                        StackInstruction.Int_Less_Than_Binary
+                        :
+                        StackInstruction.Int_Mul_Const_Add_Binary(BigInteger.MinusOne),
+                        StackInstruction.Build_List(1)
+                    ]));
+
+        var compilation = EmitGraph(graph);
+
+        compilation.MethodsSource.Should().Contain("is { } left_").And.Contain("is { } right_")
+            .And.Contain(comparison ? "CreateBool(left_" : "CreateInteger(left_")
+            .And.NotContain("is { } scalar_");
+
+        using var assembly = Load(compilation);
+        var large = IntegerEncoding.EncodeSignedInteger(BigInteger.One << 80);
+
+        foreach (var environment in new[]
+        {
+            PineValue.List([large, NumberValue(2)]),
+            PineValue.List([NumberValue(2), large]),
+            PineValue.List([large, PineValue.EmptyList]),
+            PineValue.List([PineValue.EmptyList, large])
+        })
+        {
+            assembly.Evaluate(PineValueInProcess.Create(environment))!.Evaluate().Should().Be(
+                EvaluateGraph(graph, environment));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pine_CSharp_materializes_lifted_arithmetic_without_a_call_site_null_check(bool negate)
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                PineControlFlowFragment.Empty.AppendOperations(
+                    [
+                        StackInstruction.Local_Get(0),
+                        negate ? StackInstruction.Int_Mul_Const(-1) : StackInstruction.Int_Add_Const(1),
+                        StackInstruction.Build_List(1)
+                    ]));
+
+        var compilation = EmitGraph(graph);
+
+        compilation.MethodsSource.Should().Contain("PineValueInProcess.CreateIntegerOrEmpty(")
+            .And.NotContain("is { }");
+
+        using var assembly = Load(compilation);
+
+        foreach (var input in new[] { IntegerEncoding.EncodeSignedInteger(BigInteger.One << 80), NumberValue(0), PineValue.EmptyList })
+            assembly.Evaluate(PineValueInProcess.Create(input))!.Evaluate().Should().Be(EvaluateGraph(graph, input));
     }
 
     [Theory]
@@ -1019,7 +1134,7 @@ public class PineCSharpCompilerTests
                         if (condition)
                         {
                             value_0_0 = PineValueInProcess.EmptyList;
-                            return value_0_0;
+                            return PineValueInProcess.CreateList([value_0_0, value_0_0]);
                         }
                         goto last;
                     }
@@ -1220,7 +1335,8 @@ public class PineCSharpCompilerTests
                         new PineControlFlowNode.Switch(
                             PineSwitchKind.Equal,
                             [new PineSwitchFragmentCase(IntegerEncoding.EncodeSignedInteger(length), 0)],
-                            PineControlFlowFragment.Empty.AppendOperation(StackInstruction.Push_Literal(NumberValue(0))),
+                            PineControlFlowFragment.Empty.AppendOperation(
+                                StackInstruction.Push_Literal(NumberValue(0))),
                             [
                             PineControlFlowFragment.Empty.AppendOperation(StackInstruction.Push_Literal(NumberValue(1)))
                             ],
@@ -1242,8 +1358,17 @@ public class PineCSharpCompilerTests
 
             using var assembly = Load(compilation);
 
-            foreach (var value in new[] { PineValue.EmptyList, PineValue.EmptyBlob, PineValue.Blob([1, 2]), PineValue.List([NumberValue(1), NumberValue(2)]) })
-                assembly.Evaluate(PineValueInProcess.Create(value))!.Evaluate().Should().Be(EvaluateGraph(graph, value));
+            foreach (var value in new[]
+            {
+                PineValue.EmptyList,
+                PineValue.EmptyBlob,
+                PineValue.Blob([1, 2]),
+                PineValue.List([NumberValue(1), NumberValue(2)])
+            })
+            {
+                assembly.Evaluate(PineValueInProcess.Create(value))!.Evaluate().Should().Be(
+                    EvaluateGraph(graph, value));
+            }
         }
     }
 
@@ -1408,7 +1533,15 @@ public class PineCSharpCompilerTests
 
         foreach (var source in sources)
         {
-            foreach (var count in new[] { NumberValue(-1), NumberValue(0), NumberValue(1), NumberValue(2), NumberValue(8), PineValue.EmptyList })
+            foreach (var count in new[]
+            {
+                NumberValue(-1),
+                NumberValue(0),
+                NumberValue(1),
+                NumberValue(2),
+                NumberValue(8),
+                PineValue.EmptyList
+            })
             {
                 var environment = PineValue.List([source, count]);
 

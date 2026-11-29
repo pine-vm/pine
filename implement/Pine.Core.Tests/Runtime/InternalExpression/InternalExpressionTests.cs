@@ -363,7 +363,9 @@ public class InternalExpressionTests
                     Call(
                         "equal",
                         Canonical.EnvironmentInstance,
-                        Canonical.BuiltinInst("length", Canonical.BuiltinInst("reverse", Canonical.EnvironmentInstance))),
+                        Canonical.BuiltinInst(
+                            "length",
+                            Canonical.BuiltinInst("reverse", Canonical.EnvironmentInstance))),
                     Path(IntegerEncoding.EncodeSignedInteger(2))
                 ]);
 
@@ -623,7 +625,8 @@ public class InternalExpressionTests
             "BuiltinBinary(" + binary.Function + ", " + Render(binary.Left) + ", " + Render(binary.Right) + ")",
 
             Expression.Length_Equal_Binary length =>
-            "Length_Equal_Binary(" + Render(length.Sequence) + ", " + Render(length.Other) + ", " + length.LengthOnLeft +
+            "Length_Equal_Binary(" + Render(length.Sequence) + ", " + Render(length.Other) + ", " +
+            length.LengthOnLeft +
             ")",
 
             Expression.HeadSkip head => "HeadSkip(" + head.Count + ", " + Render(head.Input) + ")",
@@ -703,7 +706,10 @@ public class InternalExpressionTests
                 function => new Expression.Builtin(function, Expression.Environment.Instance)),
             .. Enum.GetValues<BuiltinFunction>().Select(
                 function =>
-                new Expression.BuiltinBinary(function, Expression.Environment.Instance, Expression.Environment.Instance)),
+                new Expression.BuiltinBinary(
+                    function,
+                    Expression.Environment.Instance,
+                    Expression.Environment.Instance)),
             new Expression.Literal(PineValue.Blob([0, 1, 2, 255])),
             new Expression.Literal(PineValue.List([PineValue.Blob([7]), PineValue.EmptyList])),
             new Expression.Label(PineValue.Blob(new byte[4097]), Expression.Environment.Instance),
@@ -1280,7 +1286,9 @@ public class InternalExpressionTests
             new Expression.Builtin(
                 BuiltinFunction.Equal,
                 new Expression.List(
-                    ImmutableArray.Create<Expression>(Expression.Environment.Instance, Expression.Environment.Instance)));
+                    ImmutableArray.Create<Expression>(
+                        Expression.Environment.Instance,
+                        Expression.Environment.Instance)));
 
         Render(ExpressionBinary.Decode(Encode(generic), out _)).Should().Be(
             "Builtin(Equal, List(Environment, Environment))");

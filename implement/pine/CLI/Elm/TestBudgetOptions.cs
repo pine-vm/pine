@@ -50,11 +50,25 @@ internal sealed record TestBudgetOptions(
     {
         var options =
             new TestBudgetOptions(
-                new("--budget") { Description = "Shortcut setting both invocation and loop budgets; explicit per-kind options override it." },
+                new("--budget")
+                {
+                    Description =
+                    "Shortcut setting both invocation and loop budgets; explicit per-kind options override it."
+                },
                 new("--invocation-budget") { Description = "Command-wide VM invocation budget for test execution." },
-                new("--loop-budget") { Description = "Command-wide backward-jump iteration budget for test execution." },
+                new("--loop-budget")
+                {
+                    Description =
+                    "Command-wide backward-jump iteration budget for test execution."
+                },
                 new("--timeout") { Description = "Cooperative wall-clock timeout in seconds, including preparation." },
-                new("--max-stack-depth") { Description = "VM stack-depth safety limit.", DefaultValueFactory = _ => 100_000 });
+                new("--max-stack-depth")
+                {
+                    Description =
+                    "VM stack-depth safety limit.",
+                    DefaultValueFactory =
+                    _ => 100_000
+                });
 
         foreach (var option in new Option[] { options.Budget, options.Invocations, options.Loops, options.Timeout, options.StackDepth })
         {
@@ -125,7 +139,8 @@ internal sealed record TestBudgetOptions(
             :
             "unbounded"));
 
-        writer.WriteLine("  Stack-depth limit: " + CommandLineInterface.FormatIntegerForDisplay(limits.StackDepthLimit));
+        writer.WriteLine(
+            "  Stack-depth limit: " + CommandLineInterface.FormatIntegerForDisplay(limits.StackDepthLimit));
 
         if (limits.InvocationBudget is not null && limits.LoopBudget is null)
         {

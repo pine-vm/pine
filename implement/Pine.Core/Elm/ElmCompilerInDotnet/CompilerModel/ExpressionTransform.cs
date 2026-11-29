@@ -55,11 +55,21 @@ public static class ExpressionTransform
 
             Expression.Let let =>
             let with
-            { Bindings = new(let.Bindings.Select(binding => binding with { Value = map(binding.Value) })), Body = map(let.Body) },
+            {
+                Bindings =
+                new(let.Bindings.Select(binding => binding with { Value = map(binding.Value) })),
+                Body =
+                map(let.Body)
+            },
 
             Expression.Match match =>
             match with
-            { Value = map(match.Value), Branches = new(match.Branches.Select(branch => branch with { Body = map(branch.Body) })) },
+            {
+                Value =
+                map(match.Value),
+                Branches =
+                new(match.Branches.Select(branch => branch with { Body = map(branch.Body) }))
+            },
 
             Expression.Record record =>
             record with { Fields = new(record.Fields.Select(field => field with { Value = map(field.Value) })) },

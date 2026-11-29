@@ -230,7 +230,11 @@ public class PineIRCompiler
         NodeCompilationResult prior,
         PineVMParseCache parseCache) =>
         ToCanonical(
-            InternalPineIRCompiler.CompileList(ToInternal(listExpr), ToInternal(context), ToInternal(prior), parseCache));
+            InternalPineIRCompiler.CompileList(
+                ToInternal(listExpr),
+                ToInternal(context),
+                ToInternal(prior),
+                parseCache));
 
     /// <summary>
     /// Compiles a conditional expression with explicit branch jumps,
@@ -279,7 +283,11 @@ public class PineIRCompiler
         NodeCompilationResult prior,
         PineVMParseCache parseCache) =>
         ToCanonical(
-            InternalPineIRCompiler.CompileEval(ToInternal(evalExpr), ToInternal(context), ToInternal(prior), parseCache));
+            InternalPineIRCompiler.CompileEval(
+                ToInternal(evalExpr),
+                ToInternal(context),
+                ToInternal(prior),
+                parseCache));
 
     /// <summary>
     /// Compile a <see cref="Expression.Builtin"/> to instructions, including dispatching to specialized compilation methods for

@@ -1668,7 +1668,8 @@ public class SnapshotTestFormat
 
                             letRefs =
                                 letRefs.Union(
-                                    CollectReferencesFromExpression(letFunc.Function.Declaration.Value.Expression.Value));
+                                    CollectReferencesFromExpression(
+                                        letFunc.Function.Declaration.Value.Expression.Value));
 
                             foreach (var arg in letFunc.Function.Declaration.Value.Arguments)
                                 letRefs = letRefs.Union(CollectReferencesFromPattern(arg.Value));
@@ -2017,7 +2018,11 @@ public class SnapshotTestFormat
                             foreach (var arg in letFunc.Function.Declaration.Value.Arguments)
                                 CollectPatternBindings(arg.Value, letFuncBindings);
 
-                            ValidateExpressionReferences(declName, letFunc.Function.Declaration.Value.Expression.Value, letFuncBindings);
+                            ValidateExpressionReferences(
+                                declName,
+                                letFunc.Function.Declaration.Value.Expression.Value,
+                                letFuncBindings);
+
                             break;
 
                         case Stil4mElmSyntax7.Expression.LetDeclaration.LetDestructuring letDestr:

@@ -138,7 +138,7 @@ internal static class ElmSyntaxDiagnostics
                 afterLine,
                 state => !state.End &&
                     !(state.Current.Start.Column is 1 &&
-                (state.Lower || state.At("type") || state.At("port") || state.At("import"))),
+                    (state.Lower || state.At("type") || state.At("port") || state.At("import"))),
                 state => state with { Index = state.Index + 1 },
                 reader.Tokens.Length - afterLine.Index);
 
@@ -626,7 +626,8 @@ internal static class ElmSyntaxDiagnostics
             if (At("("))
                 return Take().AndThen(s => s.ReadSequence(")", true, false, s.Previous.Start));
 
-            return Fail(Site is SyntaxErrorSite.TypeAlias ? SyntaxErrorBranch.TrecordType : SyntaxErrorBranch.TypeStart);
+            return
+                Fail(Site is SyntaxErrorSite.TypeAlias ? SyntaxErrorBranch.TrecordType : SyntaxErrorBranch.TypeStart);
         }
 
         private ValueResult ReadPattern() =>
@@ -1005,7 +1006,8 @@ internal static class ElmSyntaxDiagnostics
             var list = close is "]";
 
             if (!type && !pattern && !list && (Current.Kind is FoundSyntaxKind.Operator || At("=")) &&
-                !(At("-") && Index + 1 < Tokens.Length && Tokens[Index + 1].Start == Current.End && Tokens[Index + 1].Text != close))
+                !(At("-") && Index + 1 < Tokens.Length && Tokens[Index + 1].Start == Current.End &&
+                Tokens[Index + 1].Text != close))
             {
                 return
                     Require(
@@ -1569,7 +1571,16 @@ internal static class ElmSyntaxDiagnostics
         var cursor = literal.Cursor;
 
         if (cursor.Peek() == quote && (!triple || cursor.Peek(1) == quote && cursor.Peek(2) == quote))
-            return literal with { Cursor = triple ? cursor.Advance().Advance().Advance() : cursor.Advance(), Closed = true };
+        {
+            return
+                literal with
+                {
+                    Cursor =
+                    triple ? cursor.Advance().Advance().Advance() : cursor.Advance(),
+                    Closed =
+                    true
+                };
+        }
 
         var special =
             cursor.Source.AsSpan(cursor.Offset).IndexOfAny(

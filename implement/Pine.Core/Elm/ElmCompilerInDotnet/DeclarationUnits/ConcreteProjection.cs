@@ -110,7 +110,9 @@ public static class ConcreteProjection
                                                 [
                                                 .. constructor.Value.Arguments.Select(
                                                     (argument, argumentIndex) =>
-                                                    Type(argument, child.Append(SyntaxStepKind.Argument, argumentIndex)))
+                                                    Type(
+                                                        argument,
+                                                        child.Append(SyntaxStepKind.Argument, argumentIndex)))
                                                 ]
                                             },
                                             child);
@@ -496,9 +498,13 @@ public static class ConcreteProjection
                                             destructuring with
                                             {
                                                 Pattern =
-                                                RewritePattern(destructuring.Pattern, child.Append(SyntaxStepKind.Pattern)),
+                                                RewritePattern(
+                                                    destructuring.Pattern,
+                                                    child.Append(SyntaxStepKind.Pattern)),
                                                 Expression =
-                                                RewriteExpression(destructuring.Expression, child.Append(SyntaxStepKind.Body))
+                                                RewriteExpression(
+                                                    destructuring.Expression,
+                                                    child.Append(SyntaxStepKind.Body))
                                             },
 
                                             _ =>

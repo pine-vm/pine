@@ -190,7 +190,8 @@ public class ElmInterpreterPreparationTests
     {
         var tree =
             Tree(
-                ("elm.json", """{"type":"application","source-directories":["src"],"elm-version":"0.19.1","dependencies":{"direct":{},"indirect":{}}}"""),
+                ("elm.json",
+                """{"type":"application","source-directories":["src"],"elm-version":"0.19.1","dependencies":{"direct":{},"indirect":{}}}"""),
                 ("src\\CustomBasics.elm", "module Basics exposing (..)\nidentity x = x\n"),
                 ("src\\Main.elm", "module Main exposing (..)\nvalue = Basics.identity 42\n"),
                 ("ignored\\Broken.elm", "not a module"),
@@ -264,7 +265,8 @@ public class ElmInterpreterPreparationTests
     {
         var tree =
             Tree(
-                ("elm.json", """{"type":"application","source-directories":["src"],"elm-version":"0.19.1","dependencies":{"direct":{},"indirect":{}}}"""),
+                ("elm.json",
+                """{"type":"application","source-directories":["src"],"elm-version":"0.19.1","dependencies":{"direct":{},"indirect":{}}}"""),
                 ("src\\Main.elm", "module Main exposing (..)\nvalue = 42"),
                 ("tests\\Example.elm", "module Example exposing (..)\nvalue = 7"));
 

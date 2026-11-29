@@ -956,7 +956,13 @@ public abstract record StructuralType
 
             case TupleType tuple:
                 for (var i = 0; i < tuple.ElementTypes.Count; i++)
-                    CollectVariableIndicesForCanonicalization(tuple.ElementTypes[i], seen, orderedIndices, variableInstances);
+                {
+                    CollectVariableIndicesForCanonicalization(
+                        tuple.ElementTypes[i],
+                        seen,
+                        orderedIndices,
+                        variableInstances);
+                }
 
                 break;
 
@@ -965,7 +971,13 @@ public abstract record StructuralType
                     var recordKeys = GetSortedKeys(record.Fields);
 
                     for (var i = 0; i < recordKeys.Length; i++)
-                        CollectVariableIndicesForCanonicalization(record.Fields[recordKeys[i]], seen, orderedIndices, variableInstances);
+                    {
+                        CollectVariableIndicesForCanonicalization(
+                            record.Fields[recordKeys[i]],
+                            seen,
+                            orderedIndices,
+                            variableInstances);
+                    }
 
                     break;
                 }
@@ -981,7 +993,13 @@ public abstract record StructuralType
                     var openRecKeys = GetSortedKeys(openRec.Fields);
 
                     for (var i = 0; i < openRecKeys.Length; i++)
-                        CollectVariableIndicesForCanonicalization(openRec.Fields[openRecKeys[i]], seen, orderedIndices, variableInstances);
+                    {
+                        CollectVariableIndicesForCanonicalization(
+                            openRec.Fields[openRecKeys[i]],
+                            seen,
+                            orderedIndices,
+                            variableInstances);
+                    }
 
                     break;
                 }
@@ -995,7 +1013,13 @@ public abstract record StructuralType
                         var fields = choice.Tags[choiceKeys[i]];
 
                         for (var j = 0; j < fields.Count; j++)
-                            CollectVariableIndicesForCanonicalization(fields[j], seen, orderedIndices, variableInstances);
+                        {
+                            CollectVariableIndicesForCanonicalization(
+                                fields[j],
+                                seen,
+                                orderedIndices,
+                                variableInstances);
+                        }
                     }
 
                     break;
@@ -1005,7 +1029,13 @@ public abstract record StructuralType
                 CollectVariableIndicesForCanonicalization(app.GenericType, seen, orderedIndices, variableInstances);
 
                 for (var i = 0; i < app.Arguments.Count; i++)
-                    CollectVariableIndicesForCanonicalization(app.Arguments[i], seen, orderedIndices, variableInstances);
+                {
+                    CollectVariableIndicesForCanonicalization(
+                        app.Arguments[i],
+                        seen,
+                        orderedIndices,
+                        variableInstances);
+                }
 
                 break;
         }

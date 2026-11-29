@@ -10,7 +10,12 @@ public static class CompiledPine
         global::System.Threading.CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Expr_2455106c22_constraint_b690e8aa0c(environment.GetElementAt(0), environment.GetElementAt(1), cancellationToken);
+
+        return
+            Expr_2455106c22_constraint_b690e8aa0c(
+                environment.GetElementAt(0),
+                environment.GetElementAt(1),
+                cancellationToken);
     }
 
     /// <summary>Function 0; unconstrained environment. Arguments: 0 = [0]; 1 = [1].</summary>
@@ -61,13 +66,7 @@ function_1_block_0:
 
             if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
             {
-                return
-                    (state_1.Original ??
-                    (state_1.Number is { } scalar_0
-                    ?
-                    PineValueInProcess.CreateInteger(scalar_0)
-                    :
-                    PineValueInProcess.EmptyList));
+                return (state_1.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_1.Number));
             }
         }
 
@@ -82,13 +81,7 @@ function_2_block_0:
 
             if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
             {
-                return
-                    (state_1.Original ??
-                    (state_1.Number is { } scalar_1
-                    ?
-                    PineValueInProcess.CreateInteger(scalar_1)
-                    :
-                    PineValueInProcess.EmptyList));
+                return (state_1.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_1.Number));
             }
         }
 

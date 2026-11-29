@@ -161,7 +161,8 @@ public partial class TestElmInteractive
                 (label : "Failed", value : failedSteps.Count.ToString()),
                 (label : "Passed", value : passedSteps.Count.ToString()),
                 (label : "Total", value : allSteps.Count.ToString()),
-                (label : "Duration", value : CommandLineInterface.FormatIntegerForDisplay((long)aggregateDuration.TotalMilliseconds) + " ms"),
+                (label : "Duration",
+                value : CommandLineInterface.FormatIntegerForDisplay((long)aggregateDuration.TotalMilliseconds) + " ms"),
             };
 
         console.WriteLine(
@@ -262,7 +263,9 @@ public partial class TestElmInteractive
                     {
                         if (sessionStep.step.ExpectedErrorContains is { } expectedErrorContains)
                         {
-                            if (!errorMessage.Contains(expectedErrorContains, StringComparison.InvariantCultureIgnoreCase))
+                            if (!errorMessage.Contains(
+                                expectedErrorContains,
+                                StringComparison.InvariantCultureIgnoreCase))
                             {
                                 var errorText =
                                     "Error from interactive does not contain expected value. Expected:\n" +
@@ -322,7 +325,8 @@ public partial class TestElmInteractive
                                             }
 
                                             if (StringDiff.CompareStringsChunkwiseAndReportFirstDifference(
-                                        [expectedResponse], responseDisplayText) is { } firstDifference)
+                                                [expectedResponse],
+                                                responseDisplayText) is { } firstDifference)
                                             {
                                                 var errorText =
                                                     string.Join(
@@ -347,7 +351,8 @@ public partial class TestElmInteractive
                                         if (sessionStep.step.ExpectedErrorContains is { } expectedErrorContains)
                                         {
                                             var errorText =
-                                                "Assertion failed: Expected error containing '" + expectedErrorContains +
+                                                "Assertion failed: Expected error containing '" +
+                                                expectedErrorContains +
                                                 "', but submission succeeded";
 
                                             return

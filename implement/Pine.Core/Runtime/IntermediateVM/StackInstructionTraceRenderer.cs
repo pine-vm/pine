@@ -567,7 +567,10 @@ public static class StackInstructionTraceRenderer
         if (value is not PineValue.BlobValue blob)
         {
             if (value is not PineValue.ListValue list)
-                throw new NotImplementedException("RenderLiteral does not handle value variant: " + value.GetType().Name);
+            {
+                throw new NotImplementedException(
+                    "RenderLiteral does not handle value variant: " + value.GetType().Name);
+            }
 
             return "List [" + Number(list.Items.Length) + "] (" + Number(list.NodesCount) + " | " + hash + ")";
         }

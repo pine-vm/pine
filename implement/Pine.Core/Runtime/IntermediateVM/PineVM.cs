@@ -49,7 +49,8 @@ public partial class PineVM : ICancellablePineVM
 
     private readonly bool _disableReductionInCompilation;
 
-    private readonly Func<ExpressionIdentity, PineValueInProcess, PineVMParseCache, Func<PrecompiledResult>?>? _selectPrecompiled =
+    private readonly Func<ExpressionIdentity, PineValueInProcess, PineVMParseCache, Func<PrecompiledResult>?>?
+        _selectPrecompiled =
         null;
 
     private readonly Func<Retained, bool>? _skipInlineForExpression;
@@ -2906,7 +2907,8 @@ public partial class PineVM : ICancellablePineVM
                                         combinedEnvironments,
                                         replaceCurrentFrame:
                                         frameInstructions.CanForwardReturn(
-                                            currentFrame.InstructionPointer, ReturnValueLayout.Canonical)) is { } error)
+                                            currentFrame.InstructionPointer,
+                                            ReturnValueLayout.Canonical)) is { } error)
                                     {
                                         return error;
                                     }
@@ -2964,7 +2966,8 @@ public partial class PineVM : ICancellablePineVM
                                     initialStep,
                                     replaceCurrentFrame:
                                     frameInstructions.CanForwardReturn(
-                                        currentFrame.InstructionPointer, ReturnValueLayout.Canonical)) is { } continuationError)
+                                        currentFrame.InstructionPointer,
+                                        ReturnValueLayout.Canonical)) is { } continuationError)
                                 {
                                     return continuationError;
                                 }
@@ -2982,7 +2985,8 @@ public partial class PineVM : ICancellablePineVM
                                 genericInitialStep,
                                 replaceCurrentFrame:
                                 frameInstructions.CanForwardReturn(
-                                    currentFrame.InstructionPointer, ReturnValueLayout.Canonical)) is { } genericError)
+                                    currentFrame.InstructionPointer,
+                                    ReturnValueLayout.Canonical)) is { } genericError)
                             {
                                 return genericError;
                             }

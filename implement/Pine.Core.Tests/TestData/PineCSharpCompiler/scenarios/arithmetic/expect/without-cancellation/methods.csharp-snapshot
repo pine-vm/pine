@@ -22,6 +22,6 @@ public static class CompiledPine
             :
             null);
 
-        return (value_0_2 is { } scalar_0 ? PineValueInProcess.CreateInteger(scalar_0) : PineValueInProcess.EmptyList);
+        return PineValueInProcess.CreateIntegerOrEmpty(value_0_2);
     }
 }

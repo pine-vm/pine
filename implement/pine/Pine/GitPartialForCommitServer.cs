@@ -59,7 +59,8 @@ public class GitPartialForCommitServer
 
                 if (!cloneUrls.Any())
                 {
-                    return Results.BadRequest("Missing clone URL. Use one line in the request body for each clone URL.");
+                    return
+                        Results.BadRequest("Missing clone URL. Use one line in the request body for each clone URL.");
                 }
 
                 if (supportedCloneUrls.IsEmpty)

@@ -141,7 +141,10 @@ public static class ElmInterpreterSourcePreparation
                 var root = modules.Values.FirstOrDefault(module => module.path.SequenceEqual(path));
 
                 if (root.text is null)
-                    return "Selected Elm source file not found in the app source directories: " + string.Join("/", path);
+                {
+                    return
+                        "Selected Elm source file not found in the app source directories: " + string.Join("/", path);
+                }
 
                 roots.Add(root.text);
             }

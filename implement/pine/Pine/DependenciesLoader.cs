@@ -126,7 +126,9 @@ public class DependenciesLoader
 
                                     if (matchingBlob != null)
                                     {
-                                        return Result<ImmutableList<FileTree>, ReadOnlyMemory<byte>>.ok(matchingBlob.Value);
+                                        return
+                                            Result<ImmutableList<FileTree>, ReadOnlyMemory<byte>>.ok(
+                                                matchingBlob.Value);
                                     }
 
                                     return

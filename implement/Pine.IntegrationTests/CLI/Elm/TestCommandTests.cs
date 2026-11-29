@@ -1256,7 +1256,10 @@ public class TestCommandTests
                         before.Should().Contain("invocation budget alone does not bound backward-jump loops");
 
                     else
-                        before.Should().Contain("limits are all unbounded").And.Contain("will not catch compiled loops");
+                    {
+                        before.Should().Contain("limits are all unbounded").And.Contain(
+                            "will not catch compiled loops");
+                    }
 
                     return 0;
                 },
@@ -2166,7 +2169,21 @@ public class TestCommandTests
         var arguments =
             profile
             ?
-            new[] { "profile", ".", "--filter", "one", "--budget", "20", "--loop-budget", "30", "--timeout", "2", "--max-stack-depth", "200" }
+            new[]
+            {
+                "profile",
+                ".",
+                "--filter",
+                "one",
+                "--budget",
+                "20",
+                "--loop-budget",
+                "30",
+                "--timeout",
+                "2",
+                "--max-stack-depth",
+                "200"
+            }
             :
             [".", "--budget", "20", "--loop-budget", "30", "--timeout", "2", "--max-stack-depth", "200"];
 
@@ -2238,7 +2255,17 @@ public class TestCommandTests
                 {
                     OutputPath = Path.Combine(directory, "profile.json"),
                     Instrumentation =
-                    new() { InvocationBudget = 20, LoopBudget = 30, Timeout = TimeSpan.FromSeconds(2), StackDepthLimit = 200 },
+                    new()
+                    {
+                        InvocationBudget =
+                        20,
+                        LoopBudget =
+                        30,
+                        Timeout =
+                        TimeSpan.FromSeconds(2),
+                        StackDepthLimit =
+                        200
+                    },
                 },
                 _ =>
                 {
@@ -2556,7 +2583,8 @@ public class TestCommandTests
             errorOutput.ToString().Should().Contain("elm/core").And.Contain(version).And.Contain(message).And.Contain(
                 "elm.json");
 
-            File.ReadAllText(reportPath).Should().Contain(failureKind).And.Contain("Substitutions").And.Contain("Trace");
+            File.ReadAllText(reportPath).Should().Contain(failureKind).And.Contain("Substitutions").And.Contain(
+                "Trace");
         }
         finally
         {

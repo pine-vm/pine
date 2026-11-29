@@ -2184,10 +2184,10 @@ public class CodeAnalysis
                 for (var i = 0; i < listT.Items.Count; ++i)
                 {
                     if (!TryMatchExpressionTemplateInternal(
-                            listT.Items[i],
-                            listA.Items[i],
-                            placeholders,
-                            bindings))
+                        listT.Items[i],
+                        listA.Items[i],
+                        placeholders,
+                        bindings))
                     {
                         return false;
                     }
@@ -2213,10 +2213,10 @@ public class CodeAnalysis
                     var actualItem = Expression.LitralInst(listValueA.Items.Span[i]);
 
                     if (!TryMatchExpressionTemplateInternal(
-                            listT2.Items[i],
-                            actualItem,
-                            placeholders,
-                            bindings))
+                        listT2.Items[i],
+                        actualItem,
+                        placeholders,
+                        bindings))
                     {
                         return false;
                     }

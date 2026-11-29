@@ -272,7 +272,8 @@ public partial class ElmCompiler
             {
                 parseFailures.Add(
                     moduleNameFlattened,
-                    ConcreteSyntax.ParseError.RenderDisplayString(ElmSyntaxErrorRenderer.CollectErrors(parseResult)[0]));
+                    ConcreteSyntax.ParseError.RenderDisplayString(
+                        ElmSyntaxErrorRenderer.CollectErrors(parseResult)[0]));
 
                 continue;
             }
@@ -553,7 +554,8 @@ public partial class ElmCompiler
                     import.Value.ModuleAlias is { } alias ? string.Join(".", alias.Alias.Value) : null,
                     RenderExposing(import.Value.ExposingList))
                 :
-                ImplicitImportConfig.Default.ModuleImports.FirstOrDefault(module => module.ModuleName.SequenceEqual(target.Namespaces)) is { } implicitImport
+                ImplicitImportConfig.Default.ModuleImports.FirstOrDefault(
+                    module => module.ModuleName.SequenceEqual(target.Namespaces)) is { } implicitImport
                 ?
                 new(CompilationError.ImportKind.ImplicitImport, null, implicitImport.Alias, null)
                 :

@@ -66,7 +66,10 @@ public sealed partial record ElmPackageVersionConstraint(
         var upper = ElmPackageVersion.Parse(match.Groups[4].Value);
 
         if (lower.CompareTo(upper) >= 0)
-            throw new FormatException($"Invalid Elm range '{text}': the lower bound must be less than the upper bound.");
+        {
+            throw new FormatException(
+                $"Invalid Elm range '{text}': the lower bound must be less than the upper bound.");
+        }
 
         return new(lower, match.Groups[2].Value is "<=", upper, match.Groups[3].Value is "<=");
     }

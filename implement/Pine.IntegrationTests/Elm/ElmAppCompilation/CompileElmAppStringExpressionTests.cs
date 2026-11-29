@@ -24,7 +24,8 @@ public class CompileElmAppStringExpressionTests
     private static readonly DeclQualifiedName s_functionName =
         DeclQualifiedName.Create(["CompileElmApp"], "stringExpressionFromString");
 
-    private static readonly IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration> s_noDeclarations =
+    private static readonly IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration>
+        s_noDeclarations =
         new Dictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration>();
 
     private static string StringExpressionFromString(string input)

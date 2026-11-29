@@ -194,7 +194,8 @@ public class StaticExpressionDisplayTests
                         InterfaceFromParamCount(0),
                         StaticExpression.ListInstance(
                             [
-                            StaticExpression.LiteralInstance(ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(41))),
+                            StaticExpression.LiteralInstance(
+                                ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(41))),
                             FunctionApplicationInstance(
                                 functionName: "test",
                                 arguments:
@@ -235,7 +236,8 @@ public class StaticExpressionDisplayTests
                         InterfaceFromParamCount(0),
                         StaticExpression.ListInstance(
                             [
-                            StaticExpression.LiteralInstance(ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(41))),
+                            StaticExpression.LiteralInstance(
+                                ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(41))),
                             StaticExpression.ListInstance(
                                 [
                                 StaticExpression.LiteralInstance(
@@ -267,7 +269,8 @@ public class StaticExpressionDisplayTests
                         InterfaceFromParamCount(0),
                         StaticExpression.ListInstance(
                             [
-                            StaticExpression.LiteralInstance(ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(41))),
+                            StaticExpression.LiteralInstance(
+                                ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(41))),
                             StaticExpression.ListInstance(
                                 [
                                 StaticExpression.LiteralInstance(
@@ -451,7 +454,8 @@ public class StaticExpressionDisplayTests
                                     Param_1_0()
                                     ])),
                             trueBranch:
-                            StaticExpression.LiteralInstance(ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(1)))),
+                            StaticExpression.LiteralInstance(
+                                ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(1)))),
                         PineValueClass.Create([])))
                     .SetItem(
                         DeclQualifiedName.FromString("decl_b"),
@@ -630,7 +634,8 @@ public class StaticExpressionDisplayTests
                                 StaticExpression.LiteralInstance(
                                     ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(1)))),
                             trueBranch:
-                            StaticExpression.LiteralInstance(ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(0)))),
+                            StaticExpression.LiteralInstance(
+                                ElmValueEncoding.ElmValueAsPineValue(ElmValue.Integer(0)))),
                         PineValueClass.Create([]))),
 
                     Expected =

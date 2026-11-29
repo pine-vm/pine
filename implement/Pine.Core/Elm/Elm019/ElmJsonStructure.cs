@@ -288,7 +288,10 @@ public class ExposedModulesConverter : JsonConverter<IReadOnlyList<string>>
                 JsonSerializer.Deserialize<Dictionary<string, List<string>>>(ref reader, options);
 
             if (sections?.Values.Any(value => value is null) is true)
-                throw new JsonException("Each exposed-modules section must be an array of module-name strings, not null.");
+            {
+                throw new JsonException(
+                    "Each exposed-modules section must be an array of module-name strings, not null.");
+            }
 
             return sections?.Values.SelectMany(v => v).ToList() ?? [];
         }
@@ -339,7 +342,10 @@ public class DependenciesConverter : JsonConverter<ElmJsonStructure.Dependencies
             if (hasDirect)
             {
                 if (directElement.ValueKind != JsonValueKind.Object)
-                    throw new JsonException("Dependency section 'direct' must be an object, not null or a version string.");
+                {
+                    throw new JsonException(
+                        "Dependency section 'direct' must be an object, not null or a version string.");
+                }
 
                 direct =
                     JsonSerializer.Deserialize<Dictionary<string, string>>(directElement.GetRawText(), options) ?? [];
@@ -348,7 +354,10 @@ public class DependenciesConverter : JsonConverter<ElmJsonStructure.Dependencies
             if (hasIndirect)
             {
                 if (indirectElement.ValueKind != JsonValueKind.Object)
-                    throw new JsonException("Dependency section 'indirect' must be an object, not null or a version string.");
+                {
+                    throw new JsonException(
+                        "Dependency section 'indirect' must be an object, not null or a version string.");
+                }
 
                 indirect =
                     JsonSerializer.Deserialize<Dictionary<string, string>>(indirectElement.GetRawText(), options) ?? [];

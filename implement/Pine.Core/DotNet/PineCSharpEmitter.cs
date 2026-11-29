@@ -205,7 +205,11 @@ internal sealed partial class PineCSharpEmitter
         methods.AppendLine("}");
 
         var source =
-            PineCSharpSourceSimplification.Format(methods.ToString(), _retainedLocals, _options.LiteralsTypeName);
+            PineCSharpSourceSimplification.Format(
+                methods.ToString(),
+                _retainedLocals,
+                _options.LiteralsTypeName,
+                _literalValues.Keys.ToHashSet(StringComparer.Ordinal));
 
         var literalsSource = EmitLiterals();
 
@@ -434,7 +438,8 @@ internal sealed partial class PineCSharpEmitter
             foreach (var function in group)
             {
                 text.AppendLine(
-                    "if (entry == " + function.Identity.Index + ") goto " + Label(function, function.Graph.Entry) + ";");
+                    "if (entry == " + function.Identity.Index + ") goto " + Label(function, function.Graph.Entry) +
+                    ";");
             }
 
             text.AppendLine("throw new global::System.ArgumentOutOfRangeException(nameof(entry));");
@@ -479,8 +484,11 @@ internal sealed partial class PineCSharpEmitter
                     stack.AddRange(operation.Results.Select(value => Value(function, value)));
                 }
 
-                if (!block.Operations.Any(operation => operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const))
+                if (!block.Operations.Any(
+                    operation => operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const))
+                {
                     EmitTerminator(text, function, block, stack, branchCondition?.Code, exactSlice);
+                }
 
                 text.AppendLine("}");
             }
@@ -916,15 +924,18 @@ internal sealed partial class PineCSharpEmitter
         }
     }
 
-    private void WriteValue(StringBuilder text, string destination, string source, LocalType type = LocalType.Pine)
+    private void WriteValue(StringBuilder text, string destination, string source, LocalType type = LocalType.Pine) =>
+        WriteValue(text, destination, new TypedValue(source, type));
+
+    private void WriteValue(StringBuilder text, string destination, TypedValue source)
     {
-        var constant = ConstantValue(source);
+        var constant = source.PresenceCondition is null ? ConstantValue(source.Code) : null;
         _constantValues.Remove(destination);
 
         if (constant is not null)
             _constantValues[destination] = constant;
 
-        text.AppendLine(destination + " = " + ConvertValue(destination, source, type) + ";");
+        text.AppendLine(destination + " = " + ConvertValue(Storage(destination), source) + ";");
     }
 
     private PineValue? ConstantValue(string expression) =>
@@ -961,12 +972,14 @@ internal sealed partial class PineCSharpEmitter
             "(" + input + ".Original is null ? " + CompareNumber(input + ".Number", optional: true) +
             " : " + Structural(input + ".Original") + ")",
 
-            LocalType.Boolean or LocalType.OptionalBoolean =>
+            LocalType.Boolean => matchTrue || matchFalse ? (matchTrue != negated ? input : "!" + input) : mismatch,
+
+            LocalType.OptionalBoolean =>
             matchTrue || matchFalse
             ?
             input + op + (matchTrue ? "true" : "false")
             :
-            empty && type == LocalType.OptionalBoolean ? input + op + "null" : mismatch,
+            empty ? input + op + "null" : mismatch,
 
             _ =>
             Structural(input)
@@ -975,19 +988,34 @@ internal sealed partial class PineCSharpEmitter
 
     private void EmitContract(StringBuilder text, Function function)
     {
-        text.AppendLine(
-            "/// <summary>Function " + function.Identity.Index + "; " +
+        var description =
+            "Function " + function.Identity.Index + "; " +
             (function.Identity.EnvironmentConstraint is null
             ?
             "unconstrained environment."
             :
-            "specialized environment.") +
-            " Arguments: " +
-            string.Join(
-                "; ",
-                function.Prepared.Parameters.ParamsPaths.Select(
-                    (path, index) =>
-                    index + " = [" + string.Join(", ", path) + "]")) + ".</summary>");
+            "specialized environment.");
+
+        var arguments =
+            function.Prepared.Parameters.ParamsPaths.Select(
+                (path, index) => index + " = [" + string.Join(", ", path) + "]").ToArray();
+
+        var summary = "/// <summary>" + description + " Arguments: " + string.Join("; ", arguments) + ".</summary>";
+
+        if (summary.Length + 4 <= FormatCSharpFile.MaximumLineLength)
+        {
+            text.AppendLine(summary);
+            return;
+        }
+
+        text.AppendLine("/// <summary>");
+        text.AppendLine("/// " + description);
+        text.AppendLine("/// Arguments:");
+
+        for (var i = 0; i < arguments.Length; i++)
+            text.AppendLine("/// " + arguments[i] + (i == arguments.Length - 1 ? "." : ";"));
+
+        text.AppendLine("/// </summary>");
     }
 
     private Function ForwardTarget(Function root)
@@ -1002,7 +1030,8 @@ internal sealed partial class PineCSharpEmitter
                 plan.Blocks[0].Terminator is not PineControlFlowTerminator.Invoke invoke ||
                 !_tailCalls[root].Contains(plan.Blocks[0].Id) ||
                 invoke.Instruction.Kind == StackInstructionKind.Eval_Const ||
-                !plan.Blocks[0].Operations.All(operation => operation.Instruction.Kind == StackInstructionKind.Local_Get))
+                !plan.Blocks[0].Operations.All(
+                    operation => operation.Instruction.Kind == StackInstructionKind.Local_Get))
             {
                 break;
             }
@@ -1044,7 +1073,8 @@ internal sealed partial class PineCSharpEmitter
                 Assign(
                     text,
                     instruction.LocalIndices.Select(index => Local(function, index)),
-                    Enumerable.Range(0, instruction.LocalIndices.Length).Select(index => stack[stack.Count - index - 1]));
+                    Enumerable.Range(0, instruction.LocalIndices.Length).Select(
+                        index => stack[stack.Count - index - 1]));
 
                 return;
 
@@ -1170,7 +1200,7 @@ internal sealed partial class PineCSharpEmitter
                     throw new InvalidOperationException("Ordinary operation must produce one value.");
 
                 if (ScalarExpression(instruction, inputs, results[0]) is { } scalar)
-                    WriteValue(text, results[0], scalar.Code, scalar.Type);
+                    WriteValue(text, results[0], scalar);
 
                 else
                     WriteValue(text, results[0], OperationExpression(instruction, inputs, results[0]));
@@ -1198,7 +1228,7 @@ internal sealed partial class PineCSharpEmitter
         :
         Integer(integer);
 
-    private (string Code, LocalType Type)? ScalarExpression(
+    private TypedValue? ScalarExpression(
         StackInstruction instruction,
         string[] inputs,
         string result)
@@ -1208,10 +1238,10 @@ internal sealed partial class PineCSharpEmitter
         (string Code, LocalType Type) Constant() =>
             (BigIntegerConstant(instruction.IntegerLiteral!.Value), LocalType.Integer);
 
-        (string, LocalType) Boolean(string expression) => (expression, LocalType.Boolean);
+        TypedValue Boolean(string expression) => new(expression, LocalType.Boolean);
 
-        (string, LocalType) Math(string op, (string Code, LocalType Type) right, string? multiplier = null) =>
-            (IntegerOperation(op, Input(0), right, result, multiplier: multiplier), LocalType.OptionalInteger);
+        TypedValue Math(string op, (string Code, LocalType Type) right, string? multiplier = null) =>
+            IntegerOperation(op, Input(0), right, result, multiplier: multiplier);
 
         if (IntegerComparison(instruction, inputs, result) is { } comparison)
             return comparison;
@@ -1223,7 +1253,9 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Int_Mul_Binary => Math("*", Input(1)),
 
             StackInstructionKind.Int_Mul_Const when instruction.IntegerLiteral == BigInteger.MinusOne =>
-            ("-" + Numeric(inputs[0]), LocalType.OptionalInteger),
+            new(
+                "-" + Numeric(inputs[0]),
+                Storage(inputs[0]) == LocalType.Integer ? LocalType.Integer : LocalType.OptionalInteger),
 
             StackInstructionKind.Int_Mul_Const => Math("*", Constant()),
 
@@ -1255,7 +1287,7 @@ internal sealed partial class PineCSharpEmitter
             Boolean("(" + Truth(inputs[0]) + ") && (" + Truth(inputs[1]) + ")"),
 
             StackInstructionKind.Negate when Storage(inputs[0]) is LocalType.Boolean or LocalType.OptionalBoolean =>
-            ("!" + inputs[0], Storage(inputs[0])),
+            new("!" + inputs[0], Storage(inputs[0])),
 
             _ =>
             null
@@ -1824,12 +1856,12 @@ internal sealed partial class PineCSharpEmitter
         string.Concat(
             _functions.Select(function => function.Prepared.Returns.SlotCount).Where(count => count > 1)
             .Distinct().Order().Select(
-                count => "using Return_" + count + " = (" +
+                count => "using Return_" + count + " = (\n" +
                     string.Join(
-                        ", ",
+                        ",\n",
                         Enumerable.Range(0, count).Select(
                             index =>
-                            "global::Pine.Core.Internal.PineValueInProcess item" + index)) + ");\n"));
+                            "    global::Pine.Core.Internal.PineValueInProcess item" + index)) + ");\n"));
 
     private void Cancellation(StringBuilder text)
     {

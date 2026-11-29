@@ -20,7 +20,7 @@ public static class CompiledPine
     public static PineValueInProcess Expr_8cc9e8192d_constraint_bf86f48563(PineValueInProcess argument_0)
     {
         BigInteger? value_0_1 = (argument_0).AsInteger() + new BigInteger(4);
-        return (value_0_1 is { } scalar_0 ? PineValueInProcess.CreateInteger(scalar_0) : PineValueInProcess.EmptyList);
+        return PineValueInProcess.CreateIntegerOrEmpty(value_0_1);
     }
 
     /// <summary>Function 1; unconstrained environment. Arguments: 0 = [0]; 1 = [1].</summary>
@@ -35,6 +35,6 @@ public static class CompiledPine
             :
             null);
 
-        return (value_1_2 is { } scalar_1 ? PineValueInProcess.CreateInteger(scalar_1) : PineValueInProcess.EmptyList);
+        return PineValueInProcess.CreateIntegerOrEmpty(value_1_2);
     }
 }

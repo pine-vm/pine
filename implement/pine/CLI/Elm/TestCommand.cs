@@ -719,7 +719,8 @@ public static class TestCommand
                         },
                         onReady:
                         () => console.Profile.Out.Writer.WriteLine(
-                            "Watching all files in " + Path.GetFullPath(source) + " recursively. Press Ctrl+C to stop."),
+                            "Watching all files in " + Path.GetFullPath(source) +
+                            " recursively. Press Ctrl+C to stop."),
                         onError:
                         exception => errorConsole.Profile.Out.Writer.WriteLine(
                             "Error: Cannot watch project directory '" + source + "': " + exception.Message),

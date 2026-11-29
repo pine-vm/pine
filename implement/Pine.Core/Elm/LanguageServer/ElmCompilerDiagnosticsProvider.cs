@@ -181,7 +181,8 @@ public sealed class ElmCompilerDiagnosticsProvider(
                 FileTree.FromSetOfFilesWithStringPath(
                     files.Select(
                         file =>
-                        ((IReadOnlyList<string>)file.Key.Split('/'), (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.Value))));
+                        ((IReadOnlyList<string>)file.Key.Split('/'),
+                        (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.Value))));
 
             var build =
                 await prepareApplication(

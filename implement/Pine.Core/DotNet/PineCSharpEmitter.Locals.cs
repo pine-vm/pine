@@ -228,34 +228,49 @@ internal sealed partial class PineCSharpEmitter
     private string Empty(string variable) =>
         Storage(variable) == LocalType.Pine ? "PineValueInProcess.EmptyList" : "default";
 
-    private string Pine(string variable) => AsPine(variable, Storage(variable));
+    // Keep an optional computation's guard separate until we know the required representation.
+    private readonly record struct TypedValue(string Code, LocalType Type, string? PresenceCondition = null)
+    {
+        public string Render() =>
+            PresenceCondition is { } condition
+            ?
+            ConditionalValue(condition, "(" + TypeName(Type) + ")(" + Code + ")", "null")
+            :
+            Code;
+    }
 
-    private string AsPine(string code, LocalType type)
+    private static string ConditionalValue(string condition, string present, string absent) =>
+        "(" + condition + " ? " + present + " : " + absent + ")";
+
+    private string Pine(string variable) => AsPine(new(variable, Storage(variable)));
+
+    private string AsPine(TypedValue value)
     {
         string Construct(string factory, string argument) => "PineValueInProcess." + factory + "(" + argument + ")";
 
-        string Optional(string factory, string argument)
-        {
-            var value = "scalar_" + _lookupIndex++;
+        string Optional(string factory, TypedValue scalar) =>
+            scalar.PresenceCondition is { } condition
+            ?
+            ConditionalValue(condition, Construct(factory, scalar.Code), "PineValueInProcess.EmptyList")
+            :
+            Construct(factory + "OrEmpty", scalar.Code);
 
-            return
-                "(" + argument + " is { } " + value + " ? " + Construct(factory, value) +
-                " : PineValueInProcess.EmptyList)";
-        }
+        var code = value.Code;
 
-        return type switch
+        return value.Type switch
         {
             LocalType.Pine => code,
             LocalType.Integer => Construct("CreateInteger", code),
-            LocalType.OptionalInteger => Optional("CreateInteger", code),
+            LocalType.OptionalInteger => Optional("CreateInteger", value),
             LocalType.Boolean => Construct("CreateBool", code),
-            LocalType.OptionalBoolean => Optional("CreateBool", code),
+            LocalType.OptionalBoolean => Optional("CreateBool", value),
 
             LocalType.IntegerWithOriginal =>
-            "(" + code + ".Original ?? " + Optional("CreateInteger", code + ".Number") + ")",
+            "(" + code + ".Original ?? " + Optional("CreateInteger", new(code + ".Number", LocalType.OptionalInteger)) +
+            ")",
 
             _ =>
-            throw new ArgumentOutOfRangeException(nameof(type))
+            throw new ArgumentOutOfRangeException(nameof(value))
         };
     }
 
@@ -276,19 +291,26 @@ internal sealed partial class PineCSharpEmitter
     private string ConvertValue(string destination, string code, LocalType type) =>
         ConvertValue(Storage(destination), code, type);
 
-    private string ConvertValue(LocalType destination, string code, LocalType type)
+    private string ConvertValue(LocalType destination, string code, LocalType type) =>
+        ConvertValue(destination, new TypedValue(code, type));
+
+    private string ConvertValue(LocalType destination, TypedValue value)
     {
+        if (destination == LocalType.Pine)
+            return AsPine(value);
+
+        var type = value.Type;
+        var code = value.Render();
+
         if (destination == type)
             return code;
 
         return destination switch
         {
-            LocalType.Pine => AsPine(code, type),
-
             LocalType.IntegerWithOriginal when type is LocalType.Integer or LocalType.OptionalInteger =>
             "(null, " + code + ")",
 
-            LocalType.IntegerWithOriginal => "(" + AsPine(code, type) + ", null)",
+            LocalType.IntegerWithOriginal => "(" + AsPine(value) + ", null)",
             LocalType.OptionalInteger => AsNumber(code, type),
             LocalType.OptionalBoolean when type == LocalType.Boolean => code,
             LocalType.OptionalBoolean when code == "PineValueInProcess.EmptyList" => "null",
@@ -336,7 +358,7 @@ internal sealed partial class PineCSharpEmitter
             Equal(variable, PineKernelValues.TrueValue)
         };
 
-    private (string Code, LocalType Type)? IntegerComparison(
+    private TypedValue? IntegerComparison(
         StackInstruction instruction, string[] inputs, string result, bool? matchFalse = null)
     {
         var (op, complement) =
@@ -366,21 +388,16 @@ internal sealed partial class PineCSharpEmitter
             (inputs[1], Storage(inputs[1]));
 
         return
-            (IntegerOperation(
+            IntegerOperation(
                 matchFalse == true ? complement! : op,
                 left,
                 right,
                 result,
                 comparison: true,
-                branch: matchFalse is not null),
-            left.Item2 == LocalType.Integer && right.Item2 == LocalType.Integer || matchFalse is not null
-            ?
-            LocalType.Boolean
-            :
-            LocalType.OptionalBoolean);
+                branch: matchFalse is not null);
     }
 
-    private static string IntegerOperation(
+    private static TypedValue IntegerOperation(
         string operation,
         (string Code, LocalType Type) left,
         (string Code, LocalType Type) right,
@@ -396,13 +413,13 @@ internal sealed partial class PineCSharpEmitter
             first + " " + operation + " " + (multiplier is null ? second : "(" + multiplier + " * " + second + ")");
 
         if (left.Type == LocalType.Integer && right.Type == LocalType.Integer)
-            return Apply(a, b);
+            return new(Apply(a, b), comparison ? LocalType.Boolean : LocalType.Integer);
 
         // Lift arithmetic and branch tests when the right operand is already a scalar.
         // A lifted relational test is false on null, including when matching kernel False
         // via the complementary operator. Otherwise decode the right only after the left succeeds.
         if ((!comparison || branch) && right.Type is LocalType.Integer or LocalType.OptionalInteger)
-            return Apply(a, b);
+            return new(Apply(a, b), comparison ? LocalType.Boolean : LocalType.OptionalInteger);
 
         var lhs = "left_" + suffix;
         var rhs = "right_" + suffix;
@@ -420,11 +437,14 @@ internal sealed partial class PineCSharpEmitter
         else
             rhs = b;
 
-        if (branch)
-            return string.Join(" && ", checks.Append(Apply(lhs, rhs)));
+        var guard = string.Join(" && ", checks);
+        var present = Apply(lhs, rhs);
 
         return
-            "(" + string.Join(" && ", checks) + " ? (" + (comparison ? "bool?" : "BigInteger?") + ")(" +
-            Apply(lhs, rhs) + ") : null)";
+            branch
+            ?
+            new(guard + " && " + present, LocalType.Boolean)
+            :
+            new(present, comparison ? LocalType.OptionalBoolean : LocalType.OptionalInteger, guard);
     }
 }

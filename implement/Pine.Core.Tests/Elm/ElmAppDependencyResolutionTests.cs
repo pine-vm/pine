@@ -566,7 +566,9 @@ public class ElmAppDependencyResolutionTests
             build.CompilerModuleSourcePaths[name].Should().Be(path);
 
         build.ImportDiagnostics.Should().ContainSingle();
-        build.ImportDiagnostics[0].Message.Should().Contain("ambiguous").And.Contain("author/a").And.Contain("author/b");
+
+        build.ImportDiagnostics[0].Message.Should().Contain("ambiguous").And.Contain("author/a").And.Contain(
+            "author/b");
 
         var importedName =
             string.Join(".", PreparedSource(build, ["src", "Main.elm"]).Imports.Single().Value.ModuleName.Value);
@@ -1656,7 +1658,12 @@ public class ElmAppDependencyResolutionTests
     private static FileTree Source(string name, string declarations) =>
         FileTree.FromSetOfFilesWithStringPath(
             [
-            (new[] { "src", name + ".elm" }, (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes($"module {name} exposing (..)\n{declarations}\n"))
+            (new[]
+            {
+                "src",
+                name + ".elm"
+            },
+            (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes($"module {name} exposing (..)\n{declarations}\n"))
             ]);
 
     private sealed class Provider : IElmPackageProvider

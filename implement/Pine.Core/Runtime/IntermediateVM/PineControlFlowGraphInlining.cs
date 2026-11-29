@@ -105,7 +105,8 @@ public sealed partial record PineControlFlowGraph
 
                     if (stack.Count != returned.ValueCount)
                     {
-                        throw new InvalidOperationException("Inlined callee return stack does not match its return count.");
+                        throw new InvalidOperationException(
+                            "Inlined callee return stack does not match its return count.");
                     }
 
                     terminator =

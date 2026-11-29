@@ -444,7 +444,10 @@ public partial class ElmCompiler
                     functionTypes);
 
             var declared =
-                TypeInference.ExpandTypeAliases(TypeInference.GetFunctionReturnType(function), aliases, name.Namespaces);
+                TypeInference.ExpandTypeAliases(
+                    TypeInference.GetFunctionReturnType(function),
+                    aliases,
+                    name.Namespaces);
 
             if (TypeInference.TryUnify(
                 declared,
@@ -675,7 +678,13 @@ public partial class ElmCompiler
                 }
 
                 if (item.Import?.Range is { } importRange)
-                    related.Add(new(referencePath, importRange, "Import providing the referenced declaration's scope."));
+                {
+                    related.Add(
+                        new(
+                            referencePath,
+                            importRange,
+                            "Import providing the referenced declaration's scope."));
+                }
             }
         }
 

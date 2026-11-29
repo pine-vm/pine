@@ -95,7 +95,9 @@ public static class InteractiveCommand
     public static Command Create()
     {
         var command =
-            new Command("interactive", "Enter environment for interactive exploration and composition of Elm programs.")
+            new Command(
+                "interactive",
+                "Enter environment for interactive exploration and composition of Elm programs.")
             {
                 Aliases = { "repl" }
             };
@@ -368,7 +370,10 @@ public static class InteractiveCommand
                             tree =>
                             {
                                 if (!tree.EnumerateFilesTransitive().Take(1).Any())
-                                    throw new Exception("Found no files under context app path '" + contextAppPath + "'.");
+                                {
+                                    throw new Exception(
+                                        "Found no files under context app path '" + contextAppPath + "'.");
+                                }
 
                                 return tree;
                             });
@@ -427,7 +432,10 @@ public static class InteractiveCommand
                             treeNode =>
                             {
                                 if (!treeNode.EnumerateFilesTransitive().Take(1).Any())
-                                    throw new Exception("Found no files under context app path '" + initStepsPath + "'.");
+                                {
+                                    throw new Exception(
+                                        "Found no files under context app path '" + initStepsPath + "'.");
+                                }
 
                                 return
                                     treeNode

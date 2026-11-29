@@ -212,7 +212,17 @@ public class ElmMakeEcmascriptErrorTests
             ElmValue.RecordInstance(
                 [
                     ("location", ElmValue.TagInstance("Source", [file, region])),
-                    ("kind", ElmValue.TagInstance("NamingProblem", [ElmValue.TagInstance("UnknownValue", [ElmValue.ListInstance([]), ElmValue.StringInstance("missing")])]))
+                    ("kind",
+                    ElmValue.TagInstance(
+                        "NamingProblem",
+                        [
+                        ElmValue.TagInstance(
+                            "UnknownValue",
+                            [
+                            ElmValue.ListInstance([]),
+                            ElmValue.StringInstance("missing")
+                            ])
+                        ]))
                 ]);
 
         var project =

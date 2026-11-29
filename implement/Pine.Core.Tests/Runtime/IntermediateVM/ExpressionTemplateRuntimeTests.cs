@@ -794,7 +794,8 @@ public class ExpressionTemplateRuntimeTests
         partial.EvaluatedOrNull.Should().BeNull();
 
         partial.Evaluate().Should().Be(
-            EvaluateWithDirectInterpreter(BuildEvalChain(BuildTemplateValue(3), IntegerEncoding.EncodeSignedInteger(37))));
+            EvaluateWithDirectInterpreter(
+                BuildEvalChain(BuildTemplateValue(3), IntegerEncoding.EncodeSignedInteger(37))));
 
         partial.DeferredTemplateValueOrNull.Should().NotBeNull();
     }
@@ -916,7 +917,8 @@ public class ExpressionTemplateRuntimeTests
             return
                 () =>
                 {
-                    environment.Evaluate().Should().Be(PineValue.List([first, second, PineValue.List([second, first])]));
+                    environment.Evaluate().Should().Be(
+                        PineValue.List([first, second, PineValue.List([second, first])]));
 
                     return
                         new PrecompiledResult.FinalValue(

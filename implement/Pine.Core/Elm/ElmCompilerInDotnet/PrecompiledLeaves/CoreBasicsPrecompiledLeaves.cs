@@ -619,8 +619,8 @@ public static class CoreBasicsPrecompiledLeaves
         List<PineValueInProcess> pairs)
     {
         if (!PineValueInProcess.AreEqual(
-                dict.ValueInProcessFromPathOrEmptyList([1]),
-                ElmValue.ElmDictNotEmptyTagNameAsValue))
+            dict.ValueInProcessFromPathOrEmptyList([1]),
+            ElmValue.ElmDictNotEmptyTagNameAsValue))
         {
             return;
         }
@@ -652,8 +652,8 @@ public static class CoreBasicsPrecompiledLeaves
         List<PineValueInProcess> keys)
     {
         if (!PineValueInProcess.AreEqual(
-                dict.ValueInProcessFromPathOrEmptyList([1]),
-                ElmValue.ElmDictNotEmptyTagNameAsValue))
+            dict.ValueInProcessFromPathOrEmptyList([1]),
+            ElmValue.ElmDictNotEmptyTagNameAsValue))
         {
             return;
         }

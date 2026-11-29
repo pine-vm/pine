@@ -430,7 +430,11 @@ public static class OperatorLowering
                                 function.Declaration with
                                 {
                                     Expression =
-                                    RewriteExpression(function.Declaration.Expression, context, config, expectedType: null)
+                                    RewriteExpression(
+                                        function.Declaration.Expression,
+                                        context,
+                                        config,
+                                        expectedType: null)
                                 }
                             });
                 }

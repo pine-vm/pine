@@ -860,7 +860,8 @@ public record FunctionRecord(
                     }
                 }
 
-                return "Expected environment to be concat([envFuncs], fullArgs) or List([envFuncs, args]) at innermost level";
+                return
+                    "Expected environment to be concat([envFuncs], fullArgs) or List([envFuncs, args]) at innermost level";
             }
             else if (nextParseResult.IsOkOrNull() is Expression.List)
             {

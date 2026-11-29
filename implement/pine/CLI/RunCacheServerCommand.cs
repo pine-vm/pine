@@ -53,7 +53,8 @@ public static class RunCacheServerCommand
                         gitCloneUrlPrefixes: gitCloneUrlPrefixes,
                         fileCacheDirectory: fileCacheDirectory);
 
-                Console.WriteLine("Completed starting HTTP server with git cache at '" + string.Join(", ", urls) + "'.");
+                Console.WriteLine(
+                    "Completed starting HTTP server with git cache at '" + string.Join(", ", urls) + "'.");
 
                 serverTask.Wait();
 

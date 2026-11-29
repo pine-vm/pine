@@ -289,8 +289,10 @@ public class StackInstructionTraceRendererTests
                 (StackInstruction.Local_Set([3, 1]), "Local_Set ([ 3, 1 ])"),
                 (StackInstruction.Local_Set([3, 1], popCount: 2), "Local_Set ([ 3, 1 ]), Pop(2)"),
                 (StackInstruction.Local_Set([1], popCount: 1), "Local_Set ([ 1 ]), Pop(1)"),
-                (StackInstruction.Local_Get_Skip_Head_Const([2, 1, 2], 0), "Local_Get_Skip_Head_Const ([ 2, 1, 2 ], 0)"),
-                (StackInstruction.Local_Set_Literal(3, IntegerEncoding.EncodeSignedInteger(3)), "Local_Set_Literal ([ 3 ], Blob [2] (int 3))"),
+                (StackInstruction.Local_Get_Skip_Head_Const([2, 1, 2], 0),
+                "Local_Get_Skip_Head_Const ([ 2, 1, 2 ], 0)"),
+                (StackInstruction.Local_Set_Literal(3, IntegerEncoding.EncodeSignedInteger(3)),
+                "Local_Set_Literal ([ 3 ], Blob [2] (int 3))"),
                 (StackInstruction.Local_Int_Add_Const([2, 1], 4), "Local_Int_Add_Const ([ 2, 1 ], 4)")
             };
 

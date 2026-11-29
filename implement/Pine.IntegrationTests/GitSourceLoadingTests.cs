@@ -52,7 +52,10 @@ public sealed class GitSourceLoadingTests : IDisposable
 
         var cached =
             FileTreeExtensions.ToFlatDictionaryWithPathComparer(
-                new[] { ((IReadOnlyList<string>)["src", "A.elm"], (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("cached")) });
+                new[]
+                {
+                    ((IReadOnlyList<string>)["src", "A.elm"], (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("cached"))
+                });
 
         var result = Load(fixture, "tree", "src", cached);
         result.IsErrOrNull().Should().BeNull();
@@ -99,7 +102,10 @@ public sealed class GitSourceLoadingTests : IDisposable
 
         var cached =
             FileTreeExtensions.ToFlatDictionaryWithPathComparer(
-                new[] { ((IReadOnlyList<string>)["selected.txt"], (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("corrupt")) });
+                new[]
+                {
+                    ((IReadOnlyList<string>)["selected.txt"], (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("corrupt"))
+                });
 
         Load(fixture, "blob", "selected.txt", cached).IsErrOrNull().Should().Contain("integrity check failed");
         fixture.Requests.Should().BeEmpty();
@@ -129,7 +135,8 @@ public sealed class GitSourceLoadingTests : IDisposable
         var tree =
             Tree(
                 ("project/elm.json", Manifest),
-                ("project/src/Main.elm", "module Main exposing (main)\nimport Helper\nmain : String -> Int\nmain text = Helper.size text\n"),
+                ("project/src/Main.elm",
+                "module Main exposing (main)\nimport Helper\nmain : String -> Int\nmain text = Helper.size text\n"),
                 ("project/src/Helper.elm", "module Helper exposing (size)\nsize text = String.length text\n"),
                 ("project/examples/Unrelated.elm", "module Unrelated exposing (value)\nvalue = 42\n"),
                 ("project/src/nested/elm.json", Manifest),
@@ -162,7 +169,8 @@ public sealed class GitSourceLoadingTests : IDisposable
         var fixture =
             new GitRepositoryFixture(
                 Tree(
-                    ("sources/nested/Main.elm", "module Main exposing (main)\nimport Helper\nmain text = Helper.size text\n"),
+                    ("sources/nested/Main.elm",
+                    "module Main exposing (main)\nimport Helper\nmain text = Helper.size text\n"),
                     ("sources/Helper.elm", "module Helper exposing (size)\nsize text = String.length text\n"),
                     ("unrelated/Unused.elm", "module Unused exposing (value)\nvalue = 42\n"),
                     ("sources/large.bin", "not Elm source")));
@@ -188,9 +196,12 @@ public sealed class GitSourceLoadingTests : IDisposable
         var fixture =
             new GitRepositoryFixture(
                 Tree(
-                    ("project/elm.json", Manifest.Replace("[\"src\"]", "[\"src\",\"../shared\"]", StringComparison.Ordinal)),
-                    ("project/src/Main.elm", "module Main exposing (main)\nimport Helper\nmain : String -> Int\nmain text = Helper.size text\n"),
-                    ("shared/Helper.elm", "module Helper exposing (size)\nsize : String -> Int\nsize text = String.length text\n"),
+                    ("project/elm.json",
+                    Manifest.Replace("[\"src\"]", "[\"src\",\"../shared\"]", StringComparison.Ordinal)),
+                    ("project/src/Main.elm",
+                    "module Main exposing (main)\nimport Helper\nmain : String -> Int\nmain text = Helper.size text\n"),
+                    ("shared/Helper.elm",
+                    "module Helper exposing (size)\nsize : String -> Int\nsize text = String.length text\n"),
                     ("other/Other.elm", "module Other exposing (value)\nvalue = 42\n")));
 
         using var output = new StringWriter();
@@ -239,7 +250,8 @@ public sealed class GitSourceLoadingTests : IDisposable
         FileTree.FromSetOfFilesWithStringPath(
             files.Select(
                 file =>
-                ((IReadOnlyList<string>)file.Path.Split('/'), (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.Text))));
+                ((IReadOnlyList<string>)file.Path.Split('/'),
+                (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.Text))));
 
     private static Result<string, LoadFromGitHubOrGitLab.LoadFromUrlSuccess> Load(
         GitRepositoryFixture fixture,

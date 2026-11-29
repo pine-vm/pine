@@ -251,10 +251,12 @@ public sealed class ElmTestInstrumentation : IDisposable
 
     private readonly Queue<CapturedSample> _samples = [];
 
-    private readonly Dictionary<(Expression Expression, StackFrameInstructions Instructions, int Pointer), long> _loopSites =
+    private readonly Dictionary<(Expression Expression, StackFrameInstructions Instructions, int Pointer), long>
+        _loopSites =
         new(new FrameKeyComparer());
 
-    private readonly Dictionary<(Expression Expression, StackFrameInstructions Instructions), string> _compiledFrameIds =
+    private readonly Dictionary<(Expression Expression, StackFrameInstructions Instructions), string>
+        _compiledFrameIds =
         new(new FrameKeyComparer());
 
     private long _droppedSamples;

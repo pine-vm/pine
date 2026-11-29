@@ -33,7 +33,10 @@ public static class PreparedExpressionRendering
             literal =>
             {
                 var text = renderLiteral(literal.Value);
-                return (text, text.StartsWith('-') || ElmSyntaxInterpreter.RenderAsElmExpression(literal.Value).needsParens);
+
+                return
+                    (text,
+                    text.StartsWith('-') || ElmSyntaxInterpreter.RenderAsElmExpression(literal.Value).needsParens);
             }).Text;
 
     private static (string Text, bool NeedsParens) RenderLiteral(PreparedExpr.ValueLiteral literal)
@@ -82,7 +85,9 @@ public static class PreparedExpressionRendering
             ("-" + RenderOperand(negation.Expression, renderLiteral), true),
 
             PreparedExpr.ListExpr list =>
-            ("[" + string.Join(", ", list.Elements.Select(element => RenderExpression(element, renderLiteral).Text)) + "]", false),
+            ("[" + string.Join(", ", list.Elements.Select(element => RenderExpression(element, renderLiteral).Text)) +
+            "]",
+            false),
 
             PreparedExpr.Identifier identifier =>
             (identifier.QualifiedName.FullName, false),
@@ -111,7 +116,9 @@ public static class PreparedExpressionRendering
             true),
 
             PreparedExpr.TupledExpression tuple =>
-            ("(" + string.Join(", ", tuple.Elements.Select(element => RenderExpression(element, renderLiteral).Text)) + ")", false),
+            ("(" + string.Join(", ", tuple.Elements.Select(element => RenderExpression(element, renderLiteral).Text)) +
+            ")",
+            false),
 
             PreparedExpr.LambdaExpression lambda =>
             ("\\" + string.Join(" ", lambda.Arguments.Select(argument => RenderPattern(argument, inArgument: true))) +
@@ -252,7 +259,8 @@ public static class PreparedExpressionRendering
                 ("{" + string.Join(", ", record.Fields.Select(field => field.FieldName)) + "}", false),
 
                 Pattern.UnConsPattern cons =>
-                (RenderPattern(cons.Head, inArgument: true) + " :: " + RenderPattern(cons.Tail, inArgument: true), true),
+                (RenderPattern(cons.Head, inArgument: true) + " :: " + RenderPattern(cons.Tail, inArgument: true),
+                true),
 
                 Pattern.ListPattern list =>
                 ("[" + string.Join(", ", list.Elements.Select(item => RenderPattern(item))) + "]", false),

@@ -630,7 +630,9 @@ public static partial class ElmSyntaxAbstractBinary
 
             case Constructor.Application:
                 Arity(ref reader, count, 1, minimum: true);
-                return new Expression.Application(Read<Expression>(ref reader), Array<Expression>(ref reader, count - 1));
+
+                return
+                    new Expression.Application(Read<Expression>(ref reader), Array<Expression>(ref reader, count - 1));
 
             case Constructor.OperatorApplication:
                 Arity(ref reader, count, 4);

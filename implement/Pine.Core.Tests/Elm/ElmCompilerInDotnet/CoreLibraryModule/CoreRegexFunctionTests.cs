@@ -232,7 +232,26 @@ public class CoreRegexFunctionTests
                 "Regex values serialize and can be reused",
                 """Regex.fromString "(a)" |> Maybe.map (\r -> (Regex.find r "a" == Regex.find r "a", Regex.contains r "b"))""",
                 "Just (True, False)"),
-            .. new[] { "(", ")", "[", "[z-a]", "\\", "*a", "a**", "^*", "a{3}", "(?=a)", "(?!a)", "(?<=a)", "(a)\\1", "\\b", "\\x41", "\\u0041", "\\01" }
+            .. new[]
+            {
+                "(",
+                ")",
+                "[",
+                "[z-a]",
+                "\\",
+                "*a",
+                "a**",
+                "^*",
+                "a{3}",
+                "(?=a)",
+                "(?!a)",
+                "(?<=a)",
+                "(a)\\1",
+                "\\b",
+                "\\x41",
+                "\\u0041",
+                "\\01"
+            }
             .Select(
                 pattern =>
                 new Scenario(
@@ -299,7 +318,18 @@ public class CoreRegexFunctionTests
         new(
             () => InterpreterTestHelper.PrepareModulesFromSources(
                 [
-                    .. new[] { "Basics.elm", "List.elm", "Maybe.elm", "String.elm", "Char.elm", "Dict.elm", "Set.elm", "Tuple.elm", "Regex.elm" }
+                    .. new[]
+                    {
+                        "Basics.elm",
+                        "List.elm",
+                        "Maybe.elm",
+                        "String.elm",
+                        "Char.elm",
+                        "Dict.elm",
+                        "Set.elm",
+                        "Tuple.elm",
+                        "Regex.elm"
+                    }
                     .Select(InterpreterTestHelper.LoadKernelModuleSource),
                     ModuleSource,
                 ]));

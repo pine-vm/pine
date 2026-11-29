@@ -138,7 +138,9 @@ public static partial class ElmSyntaxInterpreterPreparedBinary
 
             case Constructor.FunctionDeclaration:
                 Ast.Arity(ref reader, count, 1);
-                return new Engine.PreparedDeclaration.FunctionDeclaration(Read<Engine.PreparedFunctionStruct>(ref reader));
+
+                return
+                    new Engine.PreparedDeclaration.FunctionDeclaration(Read<Engine.PreparedFunctionStruct>(ref reader));
 
             case Constructor.ChoiceTypeDeclaration:
                 Ast.Arity(ref reader, count, 1);
@@ -231,7 +233,8 @@ public static partial class ElmSyntaxInterpreterPreparedBinary
                         Read<Engine.PreparedExpression>(ref reader));
 
             case Constructor.TupledExpression:
-                return new Engine.PreparedExpression.TupledExpression(Array<Engine.PreparedExpression>(ref reader, count));
+                return
+                    new Engine.PreparedExpression.TupledExpression(Array<Engine.PreparedExpression>(ref reader, count));
 
             case Constructor.LambdaExpression:
                 {

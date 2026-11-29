@@ -1918,8 +1918,13 @@ public class ElmSyntaxParser
 
                 var moduleNameParts = new List<Token>();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.ModuleName), out var firstModuleNamePart, out var firstNameErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.ModuleName),
+                    out var firstModuleNamePart,
+                    out var firstNameErr))
+                {
                     return firstNameErr;
+                }
 
                 moduleNameParts.Add(firstModuleNamePart);
 
@@ -1929,8 +1934,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart), out var moduleNamePart, out var namePartErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart),
+                        out var moduleNamePart,
+                        out var namePartErr))
+                    {
                         return namePartErr;
+                    }
 
                     moduleNameParts.Add(moduleNamePart);
                 }
@@ -2058,8 +2068,13 @@ public class ElmSyntaxParser
                 // Parse module name (e.g. Main)
                 var moduleNameParts = new List<Token>();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.ModuleName), out var firstModuleNamePart, out var firstNameErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.ModuleName),
+                    out var firstModuleNamePart,
+                    out var firstNameErr))
+                {
                     return firstNameErr;
+                }
 
                 moduleNameParts.Add(firstModuleNamePart);
 
@@ -2069,8 +2084,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart), out var moduleNamePart, out var namePartErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart),
+                        out var moduleNamePart,
+                        out var namePartErr))
+                    {
                         return namePartErr;
+                    }
 
                     moduleNameParts.Add(moduleNamePart);
                 }
@@ -2124,8 +2144,13 @@ public class ElmSyntaxParser
                 // Parse module name (e.g. CompilationInterface.ElmMake.Generated_ElmMake)
                 var moduleNameParts = new List<Token>();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.ModuleName), out var firstModuleNamePart, out var firstNameErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.ModuleName),
+                    out var firstModuleNamePart,
+                    out var firstNameErr))
+                {
                     return firstNameErr;
+                }
 
                 moduleNameParts.Add(firstModuleNamePart);
 
@@ -2135,8 +2160,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart), out var moduleNamePart, out var namePartErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart),
+                        out var moduleNamePart,
+                        out var namePartErr))
+                    {
                         return namePartErr;
+                    }
 
                     moduleNameParts.Add(moduleNamePart);
                 }
@@ -2203,8 +2233,13 @@ public class ElmSyntaxParser
                         SyntaxErrorBranch.ImportIncomplete);
             }
 
-            if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.ModuleName), out var firstModuleNamePart, out var firstNameErr))
+            if (!TryUnwrap(
+                ConsumeAnyIdentifier(IdentifierRole.ModuleName),
+                out var firstModuleNamePart,
+                out var firstNameErr))
+            {
                 return firstNameErr;
+            }
 
             var moduleNameParts = new List<Token> { firstModuleNamePart };
 
@@ -2214,8 +2249,13 @@ public class ElmSyntaxParser
                 if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                     return dotErr;
 
-                if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart), out var moduleNamePart, out var namePartErr))
+                if (!TryUnwrap(
+                    ConsumeAdjacentIdentifier(dotToken, IdentifierRole.ModuleNamePart),
+                    out var moduleNamePart,
+                    out var namePartErr))
+                {
                     return namePartErr;
+                }
 
                 moduleNameParts.Add(moduleNamePart);
             }
@@ -2607,8 +2647,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.InfixDirection), out var infixDirectionToken, out var infixDirectionTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.InfixDirection),
+                    out var infixDirectionToken,
+                    out var infixDirectionTokenErr))
+                {
                     return infixDirectionTokenErr;
+                }
 
                 InfixDirection infixDirection;
 
@@ -2652,8 +2697,13 @@ public class ElmSyntaxParser
                 if (!TryUnwrap(Consume(TokenType.Operator), out var operatorToken, out var operatorTokenErr))
                     return operatorTokenErr;
 
-                if (!TryUnwrap(Consume(TokenType.CloseParen), out var operatorCloseParen, out var operatorCloseParenErr))
+                if (!TryUnwrap(
+                    Consume(TokenType.CloseParen),
+                    out var operatorCloseParen,
+                    out var operatorCloseParenErr))
+                {
                     return operatorCloseParenErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -2662,8 +2712,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.FunctionName), out var functionNameToken, out var functionNameTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.FunctionName),
+                    out var functionNameToken,
+                    out var functionNameTokenErr))
+                {
                     return functionNameTokenErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -2775,8 +2830,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.TypeAlias), out var typeAliasToken, out var typeAliasTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.TypeAlias),
+                    out var typeAliasToken,
+                    out var typeAliasTokenErr))
+                {
                     return typeAliasTokenErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -2784,8 +2844,13 @@ public class ElmSyntaxParser
 
                 while (Peek.Type is TokenType.Identifier)
                 {
-                    if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.GenericTypeParameter), out var genericToken, out var genericTokenErr))
+                    if (!TryUnwrap(
+                        ConsumeAnyIdentifier(IdentifierRole.GenericTypeParameter),
+                        out var genericToken,
+                        out var genericTokenErr))
+                    {
                         return genericTokenErr;
+                    }
 
                     generics.Add(
                         new Node<string>(
@@ -2800,8 +2865,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ParseTypeAnnotation(indentMin: 0), out var typeAliasTypeAnnotation, out var typeAliasTypeAnnotationErr))
+                if (!TryUnwrap(
+                    ParseTypeAnnotation(indentMin: 0),
+                    out var typeAliasTypeAnnotation,
+                    out var typeAliasTypeAnnotationErr))
+                {
                     return typeAliasTypeAnnotationErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -2839,8 +2909,13 @@ public class ElmSyntaxParser
             {
                 // Parse type name
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.TypeName), out var typeNameToken, out var typeNameTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.TypeName),
+                    out var typeNameToken,
+                    out var typeNameTokenErr))
+                {
                     return typeNameTokenErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -2863,8 +2938,13 @@ public class ElmSyntaxParser
 
                     while (Peek.Type is TokenType.Identifier)
                     {
-                        if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.TypeParameter), out var typeParameterToken, out var typeParameterErr))
+                        if (!TryUnwrap(
+                            ConsumeAnyIdentifier(IdentifierRole.TypeParameter),
+                            out var typeParameterToken,
+                            out var typeParameterErr))
+                        {
                             return typeParameterErr;
+                        }
 
                         typeParameters.Add(
                             new Node<string>(
@@ -2891,8 +2971,13 @@ public class ElmSyntaxParser
                 {
                     ConsumeAllTrivia();
 
-                    if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.ConstructorName), out var constructorNameToken, out var constructorNameErr))
+                    if (!TryUnwrap(
+                        ConsumeAnyIdentifier(IdentifierRole.ConstructorName),
+                        out var constructorNameToken,
+                        out var constructorNameErr))
+                    {
                         return constructorNameErr;
+                    }
 
                     ConsumeAllTrivia();
 
@@ -2996,8 +3081,13 @@ public class ElmSyntaxParser
         private ParseResult<Node<SyntaxTypes.Declaration.FunctionDeclaration>> ParseFunctionDeclaration(
             Token? docComment)
         {
-            if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.FunctionFirstIdentifier), out var functionFirstNameToken, out var functionFirstNameErr))
+            if (!TryUnwrap(
+                ConsumeAnyIdentifier(IdentifierRole.FunctionFirstIdentifier),
+                out var functionFirstNameToken,
+                out var functionFirstNameErr))
+            {
                 return functionFirstNameErr;
+            }
 
             var functionLastNameToken = functionFirstNameToken;
 
@@ -3037,8 +3127,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.FunctionName), out var declNameAgain, out var declNameAgainErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.FunctionName),
+                    out var declNameAgain,
+                    out var declNameAgainErr))
+                {
                     return declNameAgainErr;
+                }
 
                 if (declNameAgain.Lexeme != functionFirstNameToken.Lexeme)
                 {
@@ -3186,8 +3281,13 @@ public class ElmSyntaxParser
         private ParseResult<Node<SyntaxTypes.TypeAnnotation>> ParseTypeAnnotation(
             int indentMin)
         {
-            if (!TryUnwrap(ParseTypeAnnotationFunctionParam(indentMin: indentMin), out var paramType, out var paramTypeErr))
+            if (!TryUnwrap(
+                ParseTypeAnnotationFunctionParam(indentMin: indentMin),
+                out var paramType,
+                out var paramTypeErr))
+            {
                 return paramTypeErr;
+            }
 
             ConsumeAllTrivia();
 
@@ -3198,8 +3298,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ParseTypeAnnotation(paramType.Range.Start.Column), out var returnType, out var returnTypeErr))
+                if (!TryUnwrap(
+                    ParseTypeAnnotation(paramType.Range.Start.Column),
+                    out var returnType,
+                    out var returnTypeErr))
+                {
                     return returnTypeErr;
+                }
 
                 var range =
                     MakeRange(
@@ -3238,8 +3343,13 @@ public class ElmSyntaxParser
                     indentMin < Peek.Start.Column &&
                     CanStartTypeAnnotation(Peek))
                 {
-                    if (!TryUnwrap(ParseTypeAnnotationTypedArg(indentMin: indentMin), out var typeArgument, out var typeArgumentErr))
+                    if (!TryUnwrap(
+                        ParseTypeAnnotationTypedArg(indentMin: indentMin),
+                        out var typeArgument,
+                        out var typeArgumentErr))
+                    {
                         return typeArgumentErr;
+                    }
 
                     typeArguments.Add(typeArgument);
 
@@ -3294,8 +3404,13 @@ public class ElmSyntaxParser
                             new SyntaxTypes.TypeAnnotation.Unit());
                 }
 
-                if (!TryUnwrap(ParseTypeAnnotation(indentMin: indentMin), out var firstTypeAnnotation, out var firstTypeAnnotationErr))
+                if (!TryUnwrap(
+                    ParseTypeAnnotation(indentMin: indentMin),
+                    out var firstTypeAnnotation,
+                    out var firstTypeAnnotationErr))
+                {
                     return firstTypeAnnotationErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -3312,8 +3427,13 @@ public class ElmSyntaxParser
 
                     while (true)
                     {
-                        if (!TryUnwrap(ParseTypeAnnotation(indentMin: indentMin), out var typeAnnotation, out var typeAnnotationErr))
+                        if (!TryUnwrap(
+                            ParseTypeAnnotation(indentMin: indentMin),
+                            out var typeAnnotation,
+                            out var typeAnnotationErr))
+                        {
                             return typeAnnotationErr;
+                        }
 
                         restItems.Add((firstCommaToken.Start, typeAnnotation));
 
@@ -3441,8 +3561,13 @@ public class ElmSyntaxParser
 
                             ConsumeAllTrivia();
 
-                            if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var nextFieldNameToken, out var nextFieldNameErr))
+                            if (!TryUnwrap(
+                                ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                                out var nextFieldNameToken,
+                                out var nextFieldNameErr))
+                            {
                                 return nextFieldNameErr;
+                            }
 
                             ConsumeAllTrivia();
 
@@ -3485,8 +3610,13 @@ public class ElmSyntaxParser
                 {
                     if (!IsAtEnd() && Peek.Type is not TokenType.CloseBrace)
                     {
-                        if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var fieldNameToken, out var fieldNameErr))
+                        if (!TryUnwrap(
+                            ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                            out var fieldNameToken,
+                            out var fieldNameErr))
+                        {
                             return fieldNameErr;
+                        }
 
                         ConsumeAllTrivia();
 
@@ -3527,8 +3657,13 @@ public class ElmSyntaxParser
 
                             ConsumeAllTrivia();
 
-                            if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var nextFieldNameToken, out var nextFieldNameErr))
+                            if (!TryUnwrap(
+                                ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                                out var nextFieldNameToken,
+                                out var nextFieldNameErr))
+                            {
                                 return nextFieldNameErr;
+                            }
 
                             ConsumeAllTrivia();
 
@@ -3618,8 +3753,13 @@ public class ElmSyntaxParser
 
             if (start.Type is TokenType.Identifier)
             {
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.FirstIdentifier), out var firstIdentifierToken, out var firstIdentifierTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.FirstIdentifier),
+                    out var firstIdentifierToken,
+                    out var firstIdentifierTokenErr))
+                {
                     return firstIdentifierTokenErr;
+                }
 
                 if (char.IsLower(firstIdentifierToken.Lexeme[0]))
                 {
@@ -3646,8 +3786,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.NamespaceItem), out var namespaceToken, out var namespaceErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentIdentifier(dotToken, IdentifierRole.NamespaceItem),
+                        out var namespaceToken,
+                        out var namespaceErr))
+                    {
                         return namespaceErr;
+                    }
 
                     namespaces.Add(namespaceToken);
                     lastNameToken = namespaceToken;
@@ -3873,8 +4018,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentLowerIdentifier(dotToken, IdentifierRole.RecordField), out var recordFieldToken, out var recordFieldErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentLowerIdentifier(dotToken, IdentifierRole.RecordField),
+                        out var recordFieldToken,
+                        out var recordFieldErr))
+                    {
                         return recordFieldErr;
+                    }
 
                     var recordAccessRange =
                         MakeRange(
@@ -3920,8 +4070,13 @@ public class ElmSyntaxParser
 
             if (start.Type is TokenType.TripleQuotedStringLiteral)
             {
-                if (!TryUnwrap(Consume(TokenType.TripleQuotedStringLiteral), out var stringLiteral, out var stringLiteralErr))
+                if (!TryUnwrap(
+                    Consume(TokenType.TripleQuotedStringLiteral),
+                    out var stringLiteral,
+                    out var stringLiteralErr))
+                {
                     return stringLiteralErr;
+                }
 
                 var literalExpr =
                     new SyntaxTypes.Expression.MultilineStringLiteral(
@@ -3963,8 +4118,13 @@ public class ElmSyntaxParser
 
             if (start.Type is TokenType.Identifier)
             {
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.FirstIdentifier), out var firstIdentifierToken, out var firstIdentifierErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.FirstIdentifier),
+                    out var firstIdentifierToken,
+                    out var firstIdentifierErr))
+                {
                     return firstIdentifierErr;
+                }
 
                 // | FunctionOrValue ModuleName String
                 // | Application (List (Node Expression))
@@ -4014,8 +4174,13 @@ public class ElmSyntaxParser
                         letDeclIndentCheck < Peek.Start.Column &&
                         Peek.Lexeme is not "in")
                     {
-                        if (!TryUnwrap(ParseLetDeclaration(indentMin: letDeclIndentCheck + 1), out var letDecl, out var letDeclErr))
+                        if (!TryUnwrap(
+                            ParseLetDeclaration(indentMin: letDeclIndentCheck + 1),
+                            out var letDecl,
+                            out var letDeclErr))
+                        {
                             return letDeclErr;
+                        }
 
                         letDecls.Add(letDecl);
 
@@ -4060,8 +4225,13 @@ public class ElmSyntaxParser
 
                     ConsumeAllTrivia();
 
-                    if (!TryUnwrap(ParseExpression(indentMin: ifBranchIndentMin), out var condition, out var conditionErr))
+                    if (!TryUnwrap(
+                        ParseExpression(indentMin: ifBranchIndentMin),
+                        out var condition,
+                        out var conditionErr))
+                    {
                         return conditionErr;
+                    }
 
                     ConsumeAllTrivia();
 
@@ -4070,8 +4240,13 @@ public class ElmSyntaxParser
 
                     ConsumeAllTrivia();
 
-                    if (!TryUnwrap(ParseExpression(indentMin: ifBranchIndentMin), out var thenBranch, out var thenBranchErr))
+                    if (!TryUnwrap(
+                        ParseExpression(indentMin: ifBranchIndentMin),
+                        out var thenBranch,
+                        out var thenBranchErr))
+                    {
                         return thenBranchErr;
+                    }
 
                     ConsumeAllTrivia();
 
@@ -4080,8 +4255,13 @@ public class ElmSyntaxParser
 
                     ConsumeAllTrivia();
 
-                    if (!TryUnwrap(ParseExpression(indentMin: ifBranchIndentMin), out var elseBranch, out var elseBranchErr))
+                    if (!TryUnwrap(
+                        ParseExpression(indentMin: ifBranchIndentMin),
+                        out var elseBranch,
+                        out var elseBranchErr))
+                    {
                         return elseBranchErr;
+                    }
 
                     var ifBlockRange =
                         MakeRange(
@@ -4199,8 +4379,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.FunctionOrValueNamePart), out var furtherNamePart, out var furtherNamePartErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentIdentifier(dotToken, IdentifierRole.FunctionOrValueNamePart),
+                        out var furtherNamePart,
+                        out var furtherNamePartErr))
+                    {
                         return furtherNamePartErr;
+                    }
 
                     identifiers.Add(furtherNamePart);
                 }
@@ -4429,8 +4614,13 @@ public class ElmSyntaxParser
                 if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                     return dotErr;
 
-                if (!TryUnwrap(ConsumeAdjacentLowerIdentifier(dotToken, IdentifierRole.RecordField), out var recordFieldToken, out var recordFieldErr))
+                if (!TryUnwrap(
+                    ConsumeAdjacentLowerIdentifier(dotToken, IdentifierRole.RecordField),
+                    out var recordFieldToken,
+                    out var recordFieldErr))
+                {
                     return recordFieldErr;
+                }
 
                 var recordAccessRange =
                     MakeRange(dotToken.Start, recordFieldToken.End);
@@ -4668,8 +4858,13 @@ public class ElmSyntaxParser
                     lessUncons.Range.Start.Column <= Peek.Start.Column &&
                     CanStartNamedPatternArgument(Peek))
                 {
-                    if (!TryUnwrap(ParsePatternLessUncons(indentMin), out var patternArgument, out var patternArgumentErr))
+                    if (!TryUnwrap(
+                        ParsePatternLessUncons(indentMin),
+                        out var patternArgument,
+                        out var patternArgumentErr))
+                    {
                         return patternArgumentErr;
+                    }
 
                     patternArguments.Add(patternArgument);
 
@@ -4705,8 +4900,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ParsePattern(indentMin: unconsSymbol.End.Column), out var tailPattern, out var tailPatternErr))
+                if (!TryUnwrap(
+                    ParsePattern(indentMin: unconsSymbol.End.Column),
+                    out var tailPattern,
+                    out var tailPatternErr))
+                {
                     return tailPatternErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -4728,8 +4928,13 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.PatternName), out var nameToken, out var nameTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.PatternName),
+                    out var nameToken,
+                    out var nameTokenErr))
+                {
                     return nameTokenErr;
+                }
 
                 var asPattern =
                     new SyntaxTypes.Pattern.AsPattern(
@@ -4756,8 +4961,13 @@ public class ElmSyntaxParser
 
             if (start.Type is TokenType.Identifier)
             {
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.PatternIdentifier), out var identifierToken, out var identifierErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.PatternIdentifier),
+                    out var identifierToken,
+                    out var identifierErr))
+                {
                     return identifierErr;
+                }
 
                 if (identifierToken.Lexeme is "_")
                 {
@@ -4798,8 +5008,13 @@ public class ElmSyntaxParser
                     if (!TryUnwrap(Consume(TokenType.Dot), out var dotToken, out var dotErr))
                         return dotErr;
 
-                    if (!TryUnwrap(ConsumeAdjacentIdentifier(dotToken, IdentifierRole.NamespaceItem), out var namespaceToken, out var namespaceErr))
+                    if (!TryUnwrap(
+                        ConsumeAdjacentIdentifier(dotToken, IdentifierRole.NamespaceItem),
+                        out var namespaceToken,
+                        out var namespaceErr))
+                    {
                         return namespaceErr;
+                    }
 
                     namespaces.Add(namespaceToken);
                 }
@@ -4964,10 +5179,10 @@ public class ElmSyntaxParser
 
                     if (literalToken.Lexeme.Length <= 2 ||
                         !System.Numerics.BigInteger.TryParse(
-                        "0" + literalToken.Lexeme[2..],
-                        System.Globalization.NumberStyles.HexNumber,
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        out _))
+                            "0" + literalToken.Lexeme[2..],
+                            System.Globalization.NumberStyles.HexNumber,
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            out _))
                     {
                         return
                             new ParseError(
@@ -5081,8 +5296,13 @@ public class ElmSyntaxParser
                 // Parse first field if any
                 if (Peek.Type is not TokenType.CloseBrace)
                 {
-                    if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var fieldName, out var fieldNameErr))
+                    if (!TryUnwrap(
+                        ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                        out var fieldName,
+                        out var fieldNameErr))
+                    {
                         return fieldNameErr;
+                    }
 
                     firstField = new Node<string>(fieldName.Range, fieldName.Lexeme);
                     ConsumeAllTrivia();
@@ -5097,8 +5317,13 @@ public class ElmSyntaxParser
 
                         if (Peek.Type is not TokenType.CloseBrace)
                         {
-                            if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var nextFieldName, out var nextFieldNameErr))
+                            if (!TryUnwrap(
+                                ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                                out var nextFieldName,
+                                out var nextFieldNameErr))
+                            {
                                 return nextFieldNameErr;
+                            }
 
                             var nextFieldNode = new Node<string>(nextFieldName.Range, nextFieldName.Lexeme);
                             restFields.Add((commaToken.Start, nextFieldNode));
@@ -5204,8 +5429,13 @@ public class ElmSyntaxParser
             // Check for record update syntax: { name | field = value }
             if (Peek.Type is TokenType.Identifier)
             {
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordOrField), out var nameToken, out var nameTokenErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.RecordOrField),
+                    out var nameToken,
+                    out var nameTokenErr))
+                {
                     return nameTokenErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -5250,8 +5480,13 @@ public class ElmSyntaxParser
 
                         ConsumeAllTrivia();
 
-                        if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var nextFieldName, out var nextFieldNameErr))
+                        if (!TryUnwrap(
+                            ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                            out var nextFieldName,
+                            out var nextFieldNameErr))
+                        {
                             return nextFieldNameErr;
+                        }
 
                         ConsumeAllTrivia();
 
@@ -5316,8 +5551,13 @@ public class ElmSyntaxParser
             if (Peek.Type is not TokenType.CloseBrace)
             {
                 // Parse first field
-                if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var fieldName, out var fieldNameErr))
+                if (!TryUnwrap(
+                    ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                    out var fieldName,
+                    out var fieldNameErr))
+                {
                     return fieldNameErr;
+                }
 
                 ConsumeAllTrivia();
 
@@ -5345,8 +5585,13 @@ public class ElmSyntaxParser
 
                     ConsumeAllTrivia();
 
-                    if (!TryUnwrap(ConsumeAnyIdentifier(IdentifierRole.RecordField), out var nextFieldName, out var nextFieldNameErr))
+                    if (!TryUnwrap(
+                        ConsumeAnyIdentifier(IdentifierRole.RecordField),
+                        out var nextFieldName,
+                        out var nextFieldNameErr))
+                    {
                         return nextFieldNameErr;
+                    }
 
                     ConsumeAllTrivia();
 

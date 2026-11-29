@@ -192,7 +192,8 @@ public record LanguageServerRpcTarget(
 
         Server.Workspace_didChangeWorkspaceFolders(workspaceFoldersChangeEvent);
 
-        Log($"RPC method workspace/didChangeWorkspaceFolders {callSequence} completed in {clock.ElapsedMilliseconds} ms");
+        Log(
+            $"RPC method workspace/didChangeWorkspaceFolders {callSequence} completed in {clock.ElapsedMilliseconds} ms");
     }
 
     /// <summary>
@@ -204,7 +205,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/didOpen {callSequence} invoked for {textDocument.Uri} version {textDocument.Version}");
+        Log(
+            $"RPC method textDocument/didOpen {callSequence} invoked for {textDocument.Uri} version {textDocument.Version}");
 
         var task = Server.TextDocument_didOpenAsync(textDocument);
 
@@ -233,7 +235,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/didChange {callSequence} invoked for {textDocument.Uri} version {textDocument.Version}");
+        Log(
+            $"RPC method textDocument/didChange {callSequence} invoked for {textDocument.Uri} version {textDocument.Version}");
 
         var task = Server.TextDocument_didChangeAsync(textDocument, contentChanges);
 
@@ -296,11 +299,15 @@ public record LanguageServerRpcTarget(
         try
         {
             await task;
-            Log($"RPC method workspace/didChangeWatchedFiles {callSequence} completed in {clock.ElapsedMilliseconds} ms");
+
+            Log(
+                $"RPC method workspace/didChangeWatchedFiles {callSequence} completed in {clock.ElapsedMilliseconds} ms");
         }
         catch (Exception ex)
         {
-            Log($"RPC method workspace/didChangeWatchedFiles {callSequence} failed after {clock.ElapsedMilliseconds} ms: {ex}");
+            Log(
+                $"RPC method workspace/didChangeWatchedFiles {callSequence} failed after {clock.ElapsedMilliseconds} ms: {ex}");
+
             throw;
         }
     }
@@ -330,7 +337,10 @@ public record LanguageServerRpcTarget(
         try
         {
             var result = await task;
-            Log($"RPC method textDocument/formatting {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} edits");
+
+            Log(
+                $"RPC method textDocument/formatting {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} edits");
+
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -356,7 +366,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/hover {callSequence} invoked for {positionParams.TextDocument.Uri} at {positionParams.Position}");
+        Log(
+            $"RPC method textDocument/hover {callSequence} invoked for {positionParams.TextDocument.Uri} at {positionParams.Position}");
 
         Log($"RPC method textDocument/hover {callSequence} yielding ingress lane");
         await Task.Yield();
@@ -391,7 +402,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/completion {callSequence} invoked for {positionParams.TextDocument.Uri} at {positionParams.Position}");
+        Log(
+            $"RPC method textDocument/completion {callSequence} invoked for {positionParams.TextDocument.Uri} at {positionParams.Position}");
 
         Log($"RPC method textDocument/completion {callSequence} yielding ingress lane");
         await Task.Yield();
@@ -400,7 +412,10 @@ public record LanguageServerRpcTarget(
         try
         {
             var result = Server.TextDocument_completion(positionParams, cancellationToken);
-            Log($"RPC method textDocument/completion {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Length} items");
+
+            Log(
+                $"RPC method textDocument/completion {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Length} items");
+
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -426,7 +441,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/definition {callSequence} invoked for {positionParams.TextDocument.Uri} at {positionParams.Position}");
+        Log(
+            $"RPC method textDocument/definition {callSequence} invoked for {positionParams.TextDocument.Uri} at {positionParams.Position}");
 
         Log($"RPC method textDocument/definition {callSequence} yielding ingress lane");
         await Task.Yield();
@@ -435,7 +451,10 @@ public record LanguageServerRpcTarget(
         try
         {
             var result = Server.TextDocument_definition(positionParams, cancellationToken);
-            Log($"RPC method textDocument/definition {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} locations");
+
+            Log(
+                $"RPC method textDocument/definition {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} locations");
+
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -470,7 +489,10 @@ public record LanguageServerRpcTarget(
         try
         {
             var result = Server.TextDocument_documentSymbol(textDocument, cancellationToken);
-            Log($"RPC method textDocument/documentSymbol {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} symbols");
+
+            Log(
+                $"RPC method textDocument/documentSymbol {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} symbols");
+
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -480,7 +502,9 @@ public record LanguageServerRpcTarget(
         }
         catch (Exception ex)
         {
-            Log($"RPC method textDocument/documentSymbol {callSequence} failed after {clock.ElapsedMilliseconds} ms: {ex}");
+            Log(
+                $"RPC method textDocument/documentSymbol {callSequence} failed after {clock.ElapsedMilliseconds} ms: {ex}");
+
             throw;
         }
     }
@@ -516,7 +540,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/references {callSequence} invoked for {referenceParams.TextDocument.Uri} at {referenceParams.Position}");
+        Log(
+            $"RPC method textDocument/references {callSequence} invoked for {referenceParams.TextDocument.Uri} at {referenceParams.Position}");
 
         Log($"RPC method textDocument/references {callSequence} yielding ingress lane");
         await Task.Yield();
@@ -525,7 +550,10 @@ public record LanguageServerRpcTarget(
         try
         {
             var result = Server.TextDocument_references(referenceParams, cancellationToken);
-            Log($"RPC method textDocument/references {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} locations");
+
+            Log(
+                $"RPC method textDocument/references {callSequence} completed in {clock.ElapsedMilliseconds} ms, returning {result.Count} locations");
+
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -548,7 +576,8 @@ public record LanguageServerRpcTarget(
         var callSequence = Interlocked.Increment(ref _rpcCallSequence);
         var clock = Stopwatch.StartNew();
 
-        Log($"RPC method textDocument/rename {callSequence} invoked for {renameParams.TextDocument.Uri} at {renameParams.Position}");
+        Log(
+            $"RPC method textDocument/rename {callSequence} invoked for {renameParams.TextDocument.Uri} at {renameParams.Position}");
 
         Log($"RPC method textDocument/rename {callSequence} yielding ingress lane");
         await Task.Yield();
@@ -561,7 +590,10 @@ public record LanguageServerRpcTarget(
             if (renameResult.IsErrOrNull() is { } err)
             {
                 Log($"Rename failed: {err}");
-                Log($"RPC method textDocument/rename {callSequence} completed in {clock.ElapsedMilliseconds} ms with failure");
+
+                Log(
+                    $"RPC method textDocument/rename {callSequence} completed in {clock.ElapsedMilliseconds} ms with failure");
+
                 return null;
             }
 

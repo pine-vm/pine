@@ -58,7 +58,9 @@ internal static class ReturnShapeInference
 
                         case Expression.List list:
                             var items = list.Items.Select(Analyze).ToImmutableArray();
-                            return items.Any(value => value is Shape.Bottom) ? new Shape.Bottom() : new Shape.Items(items);
+
+                            return
+                                items.Any(value => value is Shape.Bottom) ? new Shape.Bottom() : new Shape.Items(items);
 
                         case Expression.Conditional conditional:
                             return Join(Analyze(conditional.FalseBranch), Analyze(conditional.TrueBranch));
@@ -115,7 +117,8 @@ internal static class ReturnShapeInference
                             throw Expression.UnloweredFunctionBindings();
 
                         default:
-                            throw new NotImplementedException("Infer does not handle expression: " + item.GetType().Name);
+                            throw new NotImplementedException(
+                                "Infer does not handle expression: " + item.GetType().Name);
                     }
                 }
 

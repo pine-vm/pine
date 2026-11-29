@@ -117,7 +117,8 @@ public sealed class PineCSharpAssembly : IDisposable
                 evaluate = (environment, _) => withoutToken(environment);
             }
 
-            return Result<IReadOnlyList<Diagnostic>, PineCSharpAssembly>.ok(new(context, assembly, evaluate, compilation));
+            return
+                Result<IReadOnlyList<Diagnostic>, PineCSharpAssembly>.ok(new(context, assembly, evaluate, compilation));
         }
         catch
         {

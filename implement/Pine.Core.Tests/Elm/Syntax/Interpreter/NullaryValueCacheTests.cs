@@ -48,7 +48,10 @@ public class NullaryValueCacheTests
                 declaration => (Engine.PreparedDeclaration)new Engine.PreparedDeclaration.FunctionDeclaration(
                     new Engine.PreparedFunctionStruct(
                         null,
-                        new Engine.PreparedFunctionImplementation(Name(declaration.Name).DeclName, [], declaration.Body)))));
+                        new Engine.PreparedFunctionImplementation(
+                            Name(declaration.Name).DeclName,
+                            [],
+                            declaration.Body)))));
 
     private static (Result<ElmInterpretationError, PineValueInProcess> Result, FunctionStepCountingInvocationLogger Logger)
         Run(

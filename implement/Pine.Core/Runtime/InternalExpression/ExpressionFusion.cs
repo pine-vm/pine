@@ -150,7 +150,9 @@ internal static class ExpressionFusion
 
             case Expression.Builtin builtin:
                 var input = child(builtin.Input);
-                return ReferenceEquals(input, builtin.Input) ? builtin : Expression.BuiltinInst(builtin.Function, input);
+
+                return
+                    ReferenceEquals(input, builtin.Input) ? builtin : Expression.BuiltinInst(builtin.Function, input);
 
             case Expression.Eval eval:
                 var encoded = child(eval.Encoded);
@@ -212,7 +214,9 @@ internal static class ExpressionFusion
 
             case Expression.Call call:
                 var argument = child(call.Environment);
-                return ReferenceEquals(argument, call.Environment) ? call : new Expression.Call(call.FunctionId, argument);
+
+                return
+                    ReferenceEquals(argument, call.Environment) ? call : new Expression.Call(call.FunctionId, argument);
 
             case Expression.LetFunctions block:
                 return block.MapChildren(child);

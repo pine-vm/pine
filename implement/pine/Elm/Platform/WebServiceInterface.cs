@@ -2376,7 +2376,8 @@ type alias LoadDependencyStruct =
                 if (!resolvedBuild.CompilerModuleNames.TryGetValue(packagePath, out var compilerModuleName))
                 {
                     throw new Exception(
-                        "The selected elm/json implementation does not provide host module '" + publicModuleName + "'.");
+                        "The selected elm/json implementation does not provide host module '" + publicModuleName +
+                        "'.");
                 }
 
                 jsonExportNames.Add(compilerModuleName, publicModuleName);

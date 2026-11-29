@@ -495,7 +495,9 @@ public class ElmTestRunCacheSessionTests(ITestOutputHelper output)
 
         // Cost-based admission can add different completed frames after inner calls become cache hits.
         invocations.Count.Should().BeGreaterThanOrEqualTo(invocationCount);
-        secondBudget.GetSummary().Counters.InstructionCount.Should().BeLessThan(firstCounters.Counters.InstructionCount);
+
+        secondBudget.GetSummary().Counters.InstructionCount.Should().BeLessThan(
+            firstCounters.Counters.InstructionCount);
 
         secondBudget.GetSummary().CountersByPhase["discovery"].Total.InstructionCount
             .Should().BeLessThan(firstCounters.CountersByPhase["discovery"].Total.InstructionCount);

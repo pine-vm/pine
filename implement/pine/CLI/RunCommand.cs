@@ -53,7 +53,11 @@ public static class RunCommand
             "Elm declaration (.elm/name or .elm#Lnumber), or a module to choose a declaration interactively. No default names.";
 
         var inputDirectoryOption =
-            new Option<string?>("--input-directory") { Description = "Source directory for a relative local entry point." };
+            new Option<string?>("--input-directory")
+            {
+                Description =
+                "Source directory for a relative local entry point."
+            };
 
         var inputOption =
             new Option<string[]>("--input")
@@ -74,7 +78,11 @@ public static class RunCommand
             };
 
         var outputFileOption =
-            new Option<string?>("--output-file") { Description = "Write the result to this local file instead of stdout; overwrite an existing file." };
+            new Option<string?>("--output-file")
+            {
+                Description =
+                "Write the result to this local file instead of stdout; overwrite an existing file."
+            };
 
         var transformFileOption =
             new Option<string?>("--transform-file") { Description = "Read and replace the same local file." };
@@ -89,10 +97,18 @@ public static class RunCommand
         var colorOption = FormatCommandShared.CreateColorOption();
 
         var durationsOption =
-            new Option<bool>("--report-durations") { Description = "Report source loading, resolution/compilation, and execution durations on stderr." };
+            new Option<bool>("--report-durations")
+            {
+                Description =
+                "Report source loading, resolution/compilation, and execution durations on stderr."
+            };
 
         var timeoutOption =
-            new Option<double?>("--timeout") { Description = "Cooperative whole-command timeout; default unit is seconds." };
+            new Option<double?>("--timeout")
+            {
+                Description =
+                "Cooperative whole-command timeout; default unit is seconds."
+            };
 
         NumericOptionParsing.SetTimeParser(
             timeoutOption,
@@ -106,7 +122,18 @@ public static class RunCommand
 
         command.Add(entryPointArgument);
 
-        foreach (var option in new Option[] { inputDirectoryOption, inputOption, inputFileOption, outputFileOption, transformFileOption, watchOption, colorOption, durationsOption, timeoutOption })
+        foreach (var option in new Option[]
+        {
+            inputDirectoryOption,
+            inputOption,
+            inputFileOption,
+            outputFileOption,
+            transformFileOption,
+            watchOption,
+            colorOption,
+            durationsOption,
+            timeoutOption
+        })
         {
             command.Add(option);
 

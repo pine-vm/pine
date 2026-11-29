@@ -3773,7 +3773,8 @@ public static class PineLiterals
     }
 
     public static readonly PineValue Materialized_Value_f2b67e5ce9 =
-        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Failed to parse expression: Unexpected token '->'.");
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString(
+            "Failed to parse expression: Unexpected token '->'.");
 
     public static PineValueInProcess Value_f2b67e5ce9 => Literal_Value_f2b67e5ce9.Value;
 
@@ -3784,7 +3785,8 @@ public static class PineLiterals
     }
 
     public static readonly PineValue Materialized_Value_3a958f049e =
-        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Failed to parse expression: Unexpected token '..'.");
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString(
+            "Failed to parse expression: Unexpected token '..'.");
 
     public static PineValueInProcess Value_3a958f049e => Literal_Value_3a958f049e.Value;
 
@@ -5395,7 +5397,8 @@ public static class PineLiterals
                 ]);
     }
 
-    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess> Map_239039d06d =
+    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess>
+        Map_239039d06d =
         global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(
             new global::System.Collections.Generic.Dictionary<PineValue, PineValueInProcess>
             {
@@ -5406,7 +5409,8 @@ public static class PineLiterals
                 [Materialized_Value_int_pos_4] = Value_eb4be2bc39,
             });
 
-    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess> Map_97f63fb0e8 =
+    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess>
+        Map_97f63fb0e8 =
         global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(
             new global::System.Collections.Generic.Dictionary<PineValue, PineValueInProcess>
             {
@@ -5417,7 +5421,8 @@ public static class PineLiterals
                 [Materialized_Value_int_pos_4] = Value_9426d42647,
             });
 
-    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess> Map_ab7e83cc28 =
+    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess>
+        Map_ab7e83cc28 =
         global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(
             new global::System.Collections.Generic.Dictionary<PineValue, PineValueInProcess>
             {

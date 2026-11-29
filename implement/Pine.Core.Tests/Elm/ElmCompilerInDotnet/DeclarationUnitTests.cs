@@ -1113,7 +1113,8 @@ public class DeclarationUnitTests
             () => new ValueSccModel(
                 ImmutableDictionary<string, ValueDeclaration>.Empty.Add(
                     "value",
-                    new ValueDeclaration.FunctionDeclaration(((AST.Declaration.FunctionDeclaration)syntax[1]).Function)),
+                    new ValueDeclaration.FunctionDeclaration(
+                        ((AST.Declaration.FunctionDeclaration)syntax[1]).Function)),
                 ImmutableDictionary<DeclQualifiedName, SccModel>.Empty.Add(Name("M", "Item"), type),
                 []);
 

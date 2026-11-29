@@ -45,7 +45,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("type", "CYAN", false, false),
                     T(" "),
                     S("alias", "CYAN", false, false),
-                    T(" Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
+                    T(
+                        " Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
                 ]),
 
             ReferenceMessage.AliasEquals =>
@@ -63,7 +64,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("type", "CYAN", false, false),
                     T(" "),
                     S("alias", "CYAN", false, false),
-                    T(" Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
+                    T(
+                        " Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
                 ]),
 
             ReferenceMessage.AliasIndentEquals =>
@@ -81,7 +83,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("type", "CYAN", false, false),
                     T(" "),
                     S("alias", "CYAN", false, false),
-                    T(" Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
+                    T(
+                        " Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
                 ]),
 
             ReferenceMessage.AliasName =>
@@ -103,7 +106,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("type", "CYAN", false, false),
                     T(" "),
                     S("alias", "CYAN", false, false),
-                    T(" Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
+                    T(
+                        " Person =\n      { name : String\n      , age : Int\n      , height : Float\n      }\n\nThis would let us use `Person` as a shorthand for that record type. Using this\nshorthand makes type annotations much easier to read, and makes changing code\neasier if you decide later that there is more to a person than age and height!"),
                 ]),
 
             ReferenceMessage.CaseArrow or ReferenceMessage.CaseArrowColon or ReferenceMessage.CaseOperator =>
@@ -113,11 +117,13 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(
                         static context =>
-                        "I am partway through parsing a `case` expression, but I got stuck here:\n\n" + context.Snippet),
+                        "I am partway through parsing a `case` expression, but I got stuck here:\n\n" +
+                        context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
                     T("\nI was expecting to see an arrow next.\n\n"),
                     S("Note", null, false, true),
-                    T(": Sometimes I get confused by indentation, so try to make your `case` look\nsomething like this:\n\n    "),
+                    T(
+                        ": Sometimes I get confused by indentation, so try to make your `case` look\nsomething like this:\n\n    "),
                     S("case", "CYAN", false, false),
                     T(" maybeWidth "),
                     S("of", "CYAN", false, false),
@@ -129,7 +135,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Nothing", "BLUE", false, false),
                     T(" ->\n        "),
                     S("400", "yellow", false, false),
-                    T("\n\nNotice the indentation! Patterns are aligned with each other. Same indentation.\nThe expressions after each arrow are all indented a bit more than the patterns.\nThat is important!"),
+                    T(
+                        "\n\nNotice the indentation! Patterns are aligned with each other. Same indentation.\nThe expressions after each arrow are all indented a bit more than the patterns.\nThat is important!"),
                 ]),
 
             ReferenceMessage.CaseBranch =>
@@ -142,7 +149,8 @@ public static partial class ElmSyntaxErrorRenderer
                         "I was partway through parsing a `case` expression, but I got stuck here:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see an expression next. What should I do when I run into this\nparticular pattern?\n\n"),
+                    T(
+                        "\nI was expecting to see an expression next. What should I do when I run into this\nparticular pattern?\n\n"),
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `case` expression for reference.\n\n    "),
                     S("case", "CYAN", false, false),
@@ -156,7 +164,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Nothing", "BLUE", false, false),
                     T(" ->\n        "),
                     S("400", "yellow", false, false),
-                    T("\n\nNotice the indentation. Each pattern is aligned, and each branch is indented a\nbit more than the corresponding pattern. That is important!"),
+                    T(
+                        "\n\nNotice the indentation. Each pattern is aligned, and each branch is indented a\nbit more than the corresponding pattern. That is important!"),
                 ]),
 
             ReferenceMessage.CaseOf =>
@@ -185,7 +194,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Nothing", "BLUE", false, false),
                     T(" ->\n        "),
                     S("400", "yellow", false, false),
-                    T("\n\nNotice the indentation. Each pattern is aligned, and each branch is indented a\nbit more than the corresponding pattern. That is important!"),
+                    T(
+                        "\n\nNotice the indentation. Each pattern is aligned, and each branch is indented a\nbit more than the corresponding pattern. That is important!"),
                 ]),
 
             ReferenceMessage.CasePattern or ReferenceMessage.CaseReservedPattern or ReferenceMessage.CaseUnexpectedOperator or ReferenceMessage.FuncArg or ReferenceMessage.MissingArgument or ReferenceMessage.PlistExpr or ReferenceMessage.PtupleExpr =>
@@ -197,7 +207,8 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I wanted to parse a pattern next, but I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI am not sure why I am getting stuck exactly. I just know that I want a pattern\nnext. Something as simple as "),
+                    T(
+                        "\nI am not sure why I am getting stuck exactly. I just know that I want a pattern\nnext. Something as simple as "),
                     S("maybeHeight", "yellow", false, false),
                     T(" or "),
                     S("result", "yellow", false, false),
@@ -231,7 +242,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("    \\n\n    \\r\n    \\t\n    \\\"\n    \\'\n    \\\\\n    \\u{003D}", "yellow", false, false),
                     T("\n\nDo you want one of those instead? Maybe you need \\\\ to escape a backslash?\n\n"),
                     S("Note", null, false, true),
-                    T(": The last style lets encode ANY character by its Unicode code point. That\nmeans \\u{0009} and \\t are the same. You can use that style for anything not\ncovered by the other six escapes!"),
+                    T(
+                        ": The last style lets encode ANY character by its Unicode code point. That\nmeans \\u{0009} and \\t are the same. You can use that style for anything not\ncovered by the other six escapes!"),
                 ]),
 
             ReferenceMessage.CharNotString =>
@@ -247,7 +259,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"this\"", "GREEN", false, false),
                     T("\n\n"),
                     S("Note", null, false, true),
-                    T(": Elm uses double quotes for strings like \"hello\", whereas it uses single\nquotes for individual characters like 'a' and 'ø'. This distinction helps with\ncode like (String.any (\\c -> c == 'X') \"90210\") where you are inspecting\nindividual characters."),
+                    T(
+                        ": Elm uses double quotes for strings like \"hello\", whereas it uses single\nquotes for individual characters like 'a' and 'ø'. This distinction helps with\ncode like (String.any (\\c -> c == 'X') \"90210\") where you are inspecting\nindividual characters."),
                 ]),
 
             ReferenceMessage.CustomBar or ReferenceMessage.CustomIndentAfterBar =>
@@ -263,7 +276,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `type` declaration for reference:\n\n    "),
                     S("type", "CYAN", false, false),
-                    T(" Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
+                    T(
+                        " Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
                 ]),
 
             ReferenceMessage.CustomEquals =>
@@ -279,7 +293,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `type` declaration for reference:\n\n    "),
                     S("type", "CYAN", false, false),
-                    T(" Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
+                    T(
+                        " Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
                 ]),
 
             ReferenceMessage.CustomIndentAfterEquals =>
@@ -295,7 +310,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `type` declaration for reference:\n\n    "),
                     S("type", "CYAN", false, false),
-                    T(" Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
+                    T(
+                        " Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
                 ]),
 
             ReferenceMessage.CustomIndentEquals =>
@@ -311,7 +327,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `type` declaration for reference:\n\n    "),
                     S("type", "CYAN", false, false),
-                    T(" Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
+                    T(
+                        " Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
                 ]),
 
             ReferenceMessage.CustomName =>
@@ -331,7 +348,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `type` declaration for reference:\n\n    "),
                     S("type", "CYAN", false, false),
-                    T(" Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
+                    T(
+                        " Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
                 ]),
 
             ReferenceMessage.CustomVariant =>
@@ -351,7 +369,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Note", null, false, true),
                     T(": Here is an example of a valid `type` declaration for reference:\n\n    "),
                     S("type", "CYAN", false, false),
-                    T(" Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
+                    T(
+                        " Status\n      = Failure\n      | Waiting\n      | Success String\n\nThis defines a new `Status` type with three variants. This could be useful if we\nare waiting for an HTTP request. Maybe we start with `Waiting` and then switch\nto `Failure` or `Success \"message from server\"` depending on how things go.\nNotice that the Success variant has some associated data, allowing us to store a\nString if the request goes well!"),
                 ]),
 
             ReferenceMessage.CustomVariantArg =>
@@ -368,7 +387,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("{ name : String, age : Int }", "yellow", false, false),
                     T(" here. Try defining\nsome fields of your own?\n\n"),
                     S("Note", null, false, true),
-                    T(": I may be confused by indentation. For example, if you are trying to define\na record type across multiple lines, I recommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        ": I may be confused by indentation. For example, if you are trying to define\na record type across multiple lines, I recommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.DeclExpecting =>
@@ -380,13 +400,15 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I am trying to parse a declaration, but I am getting stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nWhen a line has no spaces at the beginning, I expect it to be a declaration like\none of these:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nWhen a line has no spaces at the beginning, I expect it to be a declaration like\none of these:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
                     T("\n    \n    "),
                     S("type", "CYAN", false, false),
-                    T(" User = Anonymous | LoggedIn String\n\nTry to make your declaration look like one of those? Or if this is not supposed\nto be a declaration, try adding some spaces before it?"),
+                    T(
+                        " User = Anonymous | LoggedIn String\n\nTry to make your declaration look like one of those? Or if this is not supposed\nto be a declaration, try adding some spaces before it?"),
                 ]),
 
             ReferenceMessage.DeclImportIndent or ReferenceMessage.DocCommentFresh or ReferenceMessage.FreshModule or ReferenceMessage.FreshType =>
@@ -396,11 +418,13 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(static context => "I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI am not sure what is going on, but I recommend starting an Elm file with the\nfollowing lines:\n\n    "),
+                    T(
+                        "\nI am not sure what is going on, but I recommend starting an Elm file with the\nfollowing lines:\n\n    "),
                     S("import", "CYAN", false, false),
                     T(" Html\n    \n    main =\n      Html.text "),
                     S("\"Hello!\"", "yellow", false, false),
-                    T("\n\nYou should be able to copy those lines directly into your file. Check out the\nexamples at <https://elm-lang.org/examples> for more help getting started!\n\n"),
+                    T(
+                        "\n\nYou should be able to copy those lines directly into your file. Check out the\nexamples at <https://elm-lang.org/examples> for more help getting started!\n\n"),
                     S("Note", null, false, true),
                     T(": This can also happen when something is indented too much!"),
                 ]),
@@ -448,13 +472,15 @@ public static partial class ElmSyntaxErrorRenderer
                         "I am getting stuck because this line starts with the " + context.Found + " symbol:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nWhen a line has no spaces at the beginning, I expect it to be a declaration like\none of these:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nWhen a line has no spaces at the beginning, I expect it to be a declaration like\none of these:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
                     T("\n    \n    "),
                     S("type", "CYAN", false, false),
-                    T(" User = Anonymous | LoggedIn String\n\nIf this is not supposed to be a declaration, try adding some spaces before it?"),
+                    T(
+                        " User = Anonymous | LoggedIn String\n\nIf this is not supposed to be a declaration, try adding some spaces before it?"),
                 ]),
 
             ReferenceMessage.DeclUpper =>
@@ -471,13 +497,15 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.LowerName, "GREEN", false, false),
                     T(" instead?\n\n"),
                     S("Note", null, false, true),
-                    T(": Here are a couple valid declarations for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        ": Here are a couple valid declarations for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
                     T("\n    \n    "),
                     S("type", "CYAN", false, false),
-                    T(" User = Anonymous | LoggedIn String\n\nNotice that they always start with a lower-case letter. Capitalization matters!"),
+                    T(
+                        " User = Anonymous | LoggedIn String\n\nNotice that they always start with a lower-case letter. Capitalization matters!"),
                 ]),
 
             ReferenceMessage.DefBody or ReferenceMessage.DefIndentBody =>
@@ -489,11 +517,13 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I got stuck while parsing the `" + context.Definition + "` definition:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see an expression next. What is it equal to?\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nI was expecting to see an expression next. What is it equal to?\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
-                    T("\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
+                    T(
+                        "\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
                 ]),
 
             ReferenceMessage.DefEquals or ReferenceMessage.DefIndentEquals or ReferenceMessage.LetDefEquals =>
@@ -505,11 +535,13 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I got stuck while parsing the `" + context.Definition + "` definition:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see an argument or an equals sign next.\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nI was expecting to see an argument or an equals sign next.\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
-                    T("\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
+                    T(
+                        "\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
                 ]),
 
             ReferenceMessage.DefEqualsArrow or ReferenceMessage.DefEqualsAs or ReferenceMessage.DefNameRepeat =>
@@ -521,7 +553,8 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I got stuck while parsing the `" + context.Definition + "` definition:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI am not sure what is going wrong exactly, so here is a valid definition (with\nan optional type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nI am not sure what is going wrong exactly, so here is a valid definition (with\nan optional type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
@@ -553,7 +586,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.Carets, "RED", false, false),
                     T("\nAdd a -} somewhere after this to end the comment.\n\n"),
                     S("Hint", null, false, true),
-                    T(": Multi-line comments can be nested in Elm, so {- {- -} -} is a comment that\nhappens to contain another comment. Like parentheses and curly braces, the start\nand end markers must always be balanced. Maybe that is the problem?"),
+                    T(
+                        ": Multi-line comments can be nested in Elm, so {- {- -} -} is a comment that\nhappens to contain another comment. Like parentheses and curly braces, the start\nand end markers must always be balanced. Maybe that is the problem?"),
                 ]),
 
             ReferenceMessage.ExpectingDefinition =>
@@ -567,11 +601,13 @@ public static partial class ElmSyntaxErrorRenderer
                         "` so I was expecting to see its\ndefinition here:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nType annotations always appear directly above the relevant definition, without\nanything else in between. (Not even doc comments!)\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nType annotations always appear directly above the relevant definition, without\nanything else in between. (Not even doc comments!)\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
-                    T("\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
+                    T(
+                        "\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
                 ]),
 
             ReferenceMessage.ExposingEnd or ReferenceMessage.ExposingOperatorClose =>
@@ -623,7 +659,8 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(static context => "I got stuck while parsing these exposed values:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI do not have an exact recommendation, so here are some valid examples of\n`exposing` for reference:\n\n    "),
+                    T(
+                        "\nI do not have an exact recommendation, so here are some valid examples of\n`exposing` for reference:\n\n    "),
                     S("import", "CYAN", false, false),
                     T(" Html "),
                     S("exposing", "CYAN", false, false),
@@ -631,7 +668,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("import", "CYAN", false, false),
                     T(" Basics "),
                     S("exposing", "CYAN", false, false),
-                    T(" (Int, Float, Bool(..), (+), not, sqrt)\n\nThese examples show how to expose types, variants, operators, and functions.\nEverything should be some permutation of these examples, just with different\nnames."),
+                    T(
+                        " (Int, Float, Bool(..), (+), not, sqrt)\n\nThese examples show how to expose types, variants, operators, and functions.\nEverything should be some permutation of these examples, just with different\nnames."),
                 ]),
 
             ReferenceMessage.ExposingTypePrivacy =>
@@ -647,9 +685,11 @@ public static partial class ElmSyntaxErrorRenderer
                     S("Status(..)", "yellow", false, false),
                     T(" or "),
                     S("Entity(..)", "yellow", false, false),
-                    T(" though. It is all or\nnothing, otherwise `case` expressions could miss a variant and crash!\n\n"),
+                    T(
+                        " though. It is all or\nnothing, otherwise `case` expressions could miss a variant and crash!\n\n"),
                     S("Note", null, false, true),
-                    T(": It is often best to keep the variants hidden! If someone pattern matches\non the variants, it is a MAJOR change if any new variants are added. Suddenly\ntheir `case` expressions do not cover all variants! So if you do not need people\nto pattern match, keep the variants hidden and expose functions to construct\nvalues of this type. This way you can add new variants as a MINOR change!"),
+                    T(
+                        ": It is often best to keep the variants hidden! If someone pattern matches\non the variants, it is a MAJOR change if any new variants are added. Suddenly\ntheir `case` expressions do not cover all variants! So if you do not need people\nto pattern match, keep the variants hidden and expose functions to construct\nvalues of this type. This way you can add new variants as a MINOR change!"),
                 ]),
 
             ReferenceMessage.ExprAccess or ReferenceMessage.ExprBadDot or ReferenceMessage.ExprDot =>
@@ -678,9 +718,11 @@ public static partial class ElmSyntaxErrorRenderer
                         "I was partway through parsing an expression when I got stuck on this arrow:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nArrows should only appear in `case` expressions and anonymous functions.\nMaybe it was supposed to be a > sign instead?\n\n"),
+                    T(
+                        "\nArrows should only appear in `case` expressions and anonymous functions.\nMaybe it was supposed to be a > sign instead?\n\n"),
                     S("Note", null, false, true),
-                    T(": The syntax for anonymous functions is (\\x -> x + 1) so the arguments all\nappear after the backslash and before the arrow. Maybe a backslash is missing\nearlier?"),
+                    T(
+                        ": The syntax for anonymous functions is (\\x -> x + 1) so the arguments all\nappear after the backslash and before the arrow. Maybe a backslash is missing\nearlier?"),
                 ]),
 
             ReferenceMessage.ExprBadColon =>
@@ -750,7 +792,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"hello\"", "yellow", false, false),
                     T(". Once there is something\nthere, I can probably give a more specific hint!\n\n"),
                     S("Note", null, false, true),
-                    T(": I may be getting confused by your indentation? The easiest way to make\nsure this is not an indentation problem is to put the expression on the right of\nthe + operator on the same line."),
+                    T(
+                        ": I may be getting confused by your indentation? The easiest way to make\nsure this is not an indentation problem is to put the expression on the right of\nthe + operator on the same line."),
                 ]),
 
             ReferenceMessage.FuncArrow =>
@@ -767,7 +810,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("(\\x -> x + 1)", "yellow", false, false),
                     T(" so I am missing the arrow\nand the body of the function.\n\n"),
                     S("Note", null, false, true),
-                    T(": It is possible that I am confused about indetation! I generally recommend\nswitching to named functions if the definition cannot fit inline nicely, so\neither (1) try to fit the whole anonymous function on one line or (2) break the\nwhole thing out into a named function. Things tend to be clearer that way!"),
+                    T(
+                        ": It is possible that I am confused about indetation! I generally recommend\nswitching to named functions if the definition cannot fit inline nicely, so\neither (1) try to fit the whole anonymous function on one line or (2) break the\nwhole thing out into a named function. Things tend to be clearer that way!"),
                 ]),
 
             ReferenceMessage.FuncBody =>
@@ -783,7 +827,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("(\\x -> x + 1)", "yellow", false, false),
                     T(" so I am missing all the\nstuff after the arrow!\n\n"),
                     S("Note", null, false, true),
-                    T(": It is possible that I am confused about indetation! I generally recommend\nswitching to named functions if the definition cannot fit inline nicely, so\neither (1) try to fit the whole anonymous function on one line or (2) break the\nwhole thing out into a named function. Things tend to be clearer that way!"),
+                    T(
+                        ": It is possible that I am confused about indetation! I generally recommend\nswitching to named functions if the definition cannot fit inline nicely, so\neither (1) try to fit the whole anonymous function on one line or (2) break the\nwhole thing out into a named function. Things tend to be clearer that way!"),
                 ]),
 
             ReferenceMessage.IfCondition or ReferenceMessage.IfThenBranch or ReferenceMessage.ListExpr =>
@@ -801,7 +846,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"hello\"", "yellow", false, false),
                     T(". Once there is something\nthere, I can probably give a more specific hint!\n\n"),
                     S("Note", null, false, true),
-                    T(": This can also happen if I run into reserved words like `let` or `as`\nunexpectedly. Or if I run into operators in unexpected spots. Point is, there\nare a couple ways I can get confused and give sort of weird advice!"),
+                    T(
+                        ": This can also happen if I run into reserved words like `let` or `as`\nunexpectedly. Or if I run into operators in unexpected spots. Point is, there\nare a couple ways I can get confused and give sort of weird advice!"),
                 ]),
 
             ReferenceMessage.IfElse =>
@@ -825,7 +871,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.Carets, "RED", false, false),
                     T("\nI was expecting to see an expression next. Maybe it is not filled in yet?\n\n"),
                     S("Note", null, false, true),
-                    T(": I can be confused by indentation, so if the `else` branch is already\npresent, it may not be indented enough for me to recognize it."),
+                    T(
+                        ": I can be confused by indentation, so if the `else` branch is already\npresent, it may not be indented enough for me to recognize it."),
                 ]),
 
             ReferenceMessage.IfThen =>
@@ -862,7 +909,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("import", "CYAN", false, false),
                     T(" Json.Decode "),
                     S("as", "CYAN", false, false),
-                    T(" D\n\nNotice that the alias always starts with a capital letter. That is required!\n\nRead <https://elm-lang.org/0.19.2/imports> to learn more."),
+                    T(
+                        " D\n\nNotice that the alias always starts with a capital letter. That is required!\n\nRead <https://elm-lang.org/0.19.2/imports> to learn more."),
                 ]),
 
             ReferenceMessage.ImportEnd =>
@@ -890,7 +938,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("import", "CYAN", false, false),
                     T(" Html "),
                     S("exposing", "CYAN", false, false),
-                    T(" (Html, div, text)\n\nYou are probably trying to import a different module, but try to make it look\nlike one of these examples!\n\nRead <https://elm-lang.org/0.19.2/imports> to learn more."),
+                    T(
+                        " (Html, div, text)\n\nYou are probably trying to import a different module, but try to make it look\nlike one of these examples!\n\nRead <https://elm-lang.org/0.19.2/imports> to learn more."),
                 ]),
 
             ReferenceMessage.ImportExposing =>
@@ -900,7 +949,8 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(static context => "I was parsing an `import` until I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see the list of exposed values next. For example, here are\ntwo ways to expose values from the `Html` module:\n\n    "),
+                    T(
+                        "\nI was expecting to see the list of exposed values next. For example, here are\ntwo ways to expose values from the `Html` module:\n\n    "),
                     S("import", "CYAN", false, false),
                     T(" Html "),
                     S("exposing", "CYAN", false, false),
@@ -908,7 +958,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("import", "CYAN", false, false),
                     T(" Html "),
                     S("exposing", "CYAN", false, false),
-                    T(" (Html, div, text)\n\nI generally recommend the second style. It is more explicit, making it much\neasier to figure out where values are coming from in large projects!"),
+                    T(
+                        " (Html, div, text)\n\nI generally recommend the second style. It is more explicit, making it much\neasier to figure out where values are coming from in large projects!"),
                 ]),
 
             ReferenceMessage.ImportName =>
@@ -930,7 +981,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("import", "CYAN", false, false),
                     T(" Json.Decode "),
                     S("exposing", "CYAN", false, false),
-                    T(" (..)\n\nNotice that the module names all start with capital letters. That is required!\n\nRead <https://elm-lang.org/0.19.2/imports> to learn more."),
+                    T(
+                        " (..)\n\nNotice that the module names all start with capital letters. That is required!\n\nRead <https://elm-lang.org/0.19.2/imports> to learn more."),
                 ]),
 
             ReferenceMessage.LetBody =>
@@ -940,17 +992,21 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(
                         static context =>
-                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" + context.Snippet),
+                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" +
+                        context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting an expression next. Tell me what should happen with the value\nyou just defined!\n\n"),
+                    T(
+                        "\nI was expecting an expression next. Tell me what should happen with the value\nyou just defined!\n\n"),
                     S("Note", null, false, true),
-                    T(": Here is an example with a valid `let` expression for reference:\n\n    viewPerson person =\n      "),
+                    T(
+                        ": Here is an example with a valid `let` expression for reference:\n\n    viewPerson person =\n      "),
                     S("let", "CYAN", false, false),
                     T("\n        fullName =\n          person.firstName ++ "),
                     S("\" \"", "yellow", false, false),
                     T(" ++ person.lastName\n      "),
                     S("in", "CYAN", false, false),
-                    T("\n      div [] [ text fullName ]\n\nHere we defined a `viewPerson` function that turns a person into some HTML. We\nuse a `let` expression to define the `fullName` we want to show. Notice the\nindentation! The `fullName` is indented more than the `let` keyword, and the\nactual value of `fullName` is indented a bit more than that. That is important!"),
+                    T(
+                        "\n      div [] [ text fullName ]\n\nHere we defined a `viewPerson` function that turns a person into some HTML. We\nuse a `let` expression to define the `fullName` we want to show. Notice the\nindentation! The `fullName` is indented more than the `let` keyword, and the\nactual value of `fullName` is indented a bit more than that. That is important!"),
                 ]),
 
             ReferenceMessage.LetDefName or ReferenceMessage.LetProblem =>
@@ -960,17 +1016,20 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(
                         static context =>
-                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" + context.Snippet),
+                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" +
+                        context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
                     T("\nI was expecting the name of a definition next.\n\n"),
                     S("Note", null, false, true),
-                    T(": Here is an example with a valid `let` expression for reference:\n\n    viewPerson person =\n      "),
+                    T(
+                        ": Here is an example with a valid `let` expression for reference:\n\n    viewPerson person =\n      "),
                     S("let", "CYAN", false, false),
                     T("\n        fullName =\n          person.firstName ++ "),
                     S("\" \"", "yellow", false, false),
                     T(" ++ person.lastName\n      "),
                     S("in", "CYAN", false, false),
-                    T("\n      div [] [ text fullName ]\n\nHere we defined a `viewPerson` function that turns a person into some HTML. We\nuse a `let` expression to define the `fullName` we want to show. Notice the\nindentation! The `fullName` is indented more than the `let` keyword, and the\nactual value of `fullName` is indented a bit more than that. That is important!"),
+                    T(
+                        "\n      div [] [ text fullName ]\n\nHere we defined a `viewPerson` function that turns a person into some HTML. We\nuse a `let` expression to define the `fullName` we want to show. Notice the\nindentation! The `fullName` is indented more than the `let` keyword, and the\nactual value of `fullName` is indented a bit more than that. That is important!"),
                 ]),
 
             ReferenceMessage.LetIn =>
@@ -980,19 +1039,22 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(
                         static context =>
-                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" + context.Snippet),
+                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" +
+                        context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
                     T("\nI was expecting to see the "),
                     S("in", "CYAN", false, false),
                     T(" keyword next. Or maybe more of that expression?\n\n"),
                     S("Note", null, false, true),
-                    T(": Here is an example with a valid `let` expression for reference:\n\n    viewPerson person =\n      "),
+                    T(
+                        ": Here is an example with a valid `let` expression for reference:\n\n    viewPerson person =\n      "),
                     S("let", "CYAN", false, false),
                     T("\n        fullName =\n          person.firstName ++ "),
                     S("\" \"", "yellow", false, false),
                     T(" ++ person.lastName\n      "),
                     S("in", "CYAN", false, false),
-                    T("\n      div [] [ text fullName ]\n\nHere we defined a `viewPerson` function that turns a person into some HTML. We\nuse a `let` expression to define the `fullName` we want to show. Notice the\nindentation! The `fullName` is indented more than the `let` keyword, and the\nactual value of `fullName` is indented a bit more than that. That is important!"),
+                    T(
+                        "\n      div [] [ text fullName ]\n\nHere we defined a `viewPerson` function that turns a person into some HTML. We\nuse a `let` expression to define the `fullName` we want to show. Notice the\nindentation! The `fullName` is indented more than the `let` keyword, and the\nactual value of `fullName` is indented a bit more than that. That is important!"),
                 ]),
 
             ReferenceMessage.ListEnd =>
@@ -1006,13 +1068,15 @@ public static partial class ElmSyntaxErrorRenderer
                     S("]", "yellow", false, false),
                     T(" right here, and I will be all set!\n\n"),
                     S("Note", null, false, true),
-                    T(": I may be confused by indentation. For example, if you are trying to define\na list across multiple lines, I recommend using this format:\n\n    [ "),
+                    T(
+                        ": I may be confused by indentation. For example, if you are trying to define\na list across multiple lines, I recommend using this format:\n\n    [ "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , "),
                     S("\"Bob\"", "yellow", false, false),
                     T("\n    , "),
                     S("\"Chuck\"", "yellow", false, false),
-                    T("\n    ]\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    ]\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.ListOpen =>
@@ -1028,7 +1092,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("]", "yellow", false, false),
                     T("\nand see if that helps?\n\n"),
                     S("Note", null, false, true),
-                    T(": When I get stuck like this, it usually means that there is a missing\nparenthesis or bracket somewhere earlier. It could also be a stray keyword or\noperator."),
+                    T(
+                        ": When I get stuck like this, it usually means that there is a missing\nparenthesis or bracket somewhere earlier. It could also be a stray keyword or\noperator."),
                 ]),
 
             ReferenceMessage.ListTrailingComma =>
@@ -1048,7 +1113,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"Bob\"", "yellow", false, false),
                     T("\n    , "),
                     S("\"Chuck\"", "yellow", false, false),
-                    T("\n    ]\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    ]\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.MissingColon =>
@@ -1061,11 +1127,13 @@ public static partial class ElmSyntaxErrorRenderer
                         "I got stuck while parsing the `" + context.Definition + "` type annotation:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI just saw a colon, so I am expecting to see a type next.\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nI just saw a colon, so I am expecting to see a type next.\n\nHere is a valid definition (with a type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
-                    T("\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
+                    T(
+                        "\n\nThe top line (called a \"type annotation\") is optional. You can leave it off if\nyou want. As you get more comfortable with Elm and as your project grows, it\nbecomes more and more valuable to add them though! They work great as\ncompiler-verified documentation, and they often improve error messages!"),
                 ]),
 
             ReferenceMessage.ModuleBadBacktick or ReferenceMessage.ModuleBadComma or ReferenceMessage.ModuleBadDollar or ReferenceMessage.ModuleBadSemicolon =>
@@ -1075,7 +1143,8 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(static context => "I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nWhatever I am running into is confusing me a lot! Normally I can give fairly\nspecific hints, but something is really tripping me up this time."),
+                    T(
+                        "\nWhatever I am running into is confusing me a lot! Normally I can give fairly\nspecific hints, but something is really tripping me up this time."),
                 ]),
 
             ReferenceMessage.ModuleBadChar =>
@@ -1093,7 +1162,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"hello\"", "yellow", false, false),
                     T(". Once there is something\nthere, I can probably give a more specific hint!\n\n"),
                     S("Note", null, false, true),
-                    T(": I may be getting confused by your indentation? The easiest way to make\nsure this is not an indentation problem is to put the expression on the right of\nthe ? operator on the same line."),
+                    T(
+                        ": I may be getting confused by your indentation? The easiest way to make\nsure this is not an indentation problem is to put the expression on the right of\nthe ? operator on the same line."),
                 ]),
 
             ReferenceMessage.ModuleEndClose =>
@@ -1115,13 +1185,15 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I am trying to parse a declaration, but I am getting stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nWhen a line has no spaces at the beginning, I expect it to be a declaration like\none of these:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nWhen a line has no spaces at the beginning, I expect it to be a declaration like\none of these:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
                     T("\n    \n    "),
                     S("type", "CYAN", false, false),
-                    T(" User = Anonymous | LoggedIn String\n\nTry to make your declaration look like one of those? Or if this is not supposed\nto be a declaration, try adding some spaces before it?"),
+                    T(
+                        " User = Anonymous | LoggedIn String\n\nTry to make your declaration look like one of those? Or if this is not supposed\nto be a declaration, try adding some spaces before it?"),
                 ]),
 
             ReferenceMessage.ModuleExposingStart or ReferenceMessage.ModuleProblem =>
@@ -1141,7 +1213,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("module", "CYAN", false, false),
                     T(" Dict "),
                     S("exposing", "CYAN", false, false),
-                    T(" (Dict, empty, get)\n\nI generally recommend using an explicit exposing list. I can skip compiling a\nbunch of files when the public interface of a module stays the same, so exposing\nfewer values can help improve compile times!"),
+                    T(
+                        " (Dict, empty, get)\n\nI generally recommend using an explicit exposing list. I can skip compiling a\nbunch of files when the public interface of a module stays the same, so exposing\nfewer values can help improve compile times!"),
                 ]),
 
             ReferenceMessage.ModuleName =>
@@ -1188,7 +1261,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.ExpectedModule, "GREEN", false, false),
                     T("\n\n"),
                     S("Note", null, false, true),
-                    T(": I require that module names correspond to file paths. This makes it much\neasier to explore unfamiliar codebases! So if you want to keep the current\nmodule name, try renaming the file instead."),
+                    T(
+                        ": I require that module names correspond to file paths. This makes it much\neasier to explore unfamiliar codebases! So if you want to keep the current\nmodule name, try renaming the file instead."),
                 ]),
 
             ReferenceMessage.ModuleNameMissing =>
@@ -1202,7 +1276,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("exposing", "CYAN", false, false),
                     T(" (..)\n\nTry adding that as the first line of your file!\n\n"),
                     S("Note", null, false, true),
-                    T(": It is best to replace (..) with an explicit list of types and functions\nyou want to expose. When you know a value is only used within this module, you\ncan refactor without worrying about uses elsewhere. Limiting exposed values can\nalso speed up compilation because I can skip a bunch of work if I see that the\nexposed API has not changed."),
+                    T(
+                        ": It is best to replace (..) with an explicit list of types and functions\nyou want to expose. When you know a value is only used within this module, you\ncan refactor without worrying about uses elsewhere. Limiting exposed values can\nalso speed up compilation because I can skip a bunch of work if I see that the\nexposed API has not changed."),
                 ]),
 
             ReferenceMessage.MultistringEndless =>
@@ -1234,13 +1309,15 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.Carets, "RED", false, false),
                     T("\nI need this curly brace to be indented more. Try adding some spaces before it!\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
+                    T(
+                        ": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , age = "),
                     S("42", "yellow", false, false),
                     T("\n    , height = "),
                     S("1.75", "yellow", false, false),
-                    T("\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.NeedIndentRecordType =>
@@ -1254,7 +1331,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.Carets, "RED", false, false),
                     T("\nI need this curly brace to be indented more. Try adding some spaces before it!\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        ": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.NoPorts =>
@@ -1292,9 +1370,11 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(
                         static context =>
-                        "I thought I was reading a number, but I ran into some weird stuff here:\n\n" + context.Snippet),
+                        "I thought I was reading a number, but I ran into some weird stuff here:\n\n" +
+                        context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI recognize numbers in the following formats:\n\n    42\n    3.14\n    6.022e23\n    0x002B\n\nSo is there a way to write it like one of those?"),
+                    T(
+                        "\nI recognize numbers in the following formats:\n\n    42\n    3.14\n    6.022e23\n    0x002B\n\nSo is there a way to write it like one of those?"),
                 ]),
 
             ReferenceMessage.NumberHex =>
@@ -1306,7 +1386,8 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I thought I was reading a hexidecimal number until I got here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nValid hexidecimal digits include 0123456789abcdefABCDEF, so I can only recognize\nthings like this:\n\n    0x2B\n    0x002B\n    0x00ffb3"),
+                    T(
+                        "\nValid hexidecimal digits include 0123456789abcdefABCDEF, so I can only recognize\nthings like this:\n\n    0x2B\n    0x002B\n    0x00ffb3"),
                 ]),
 
             ReferenceMessage.NumberLeadingZero =>
@@ -1318,7 +1399,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.Carets, "RED", false, false),
                     T("\nJust delete the leading zeros and it should work!\n\n"),
                     S("Note", null, false, true),
-                    T(": Some languages let you to specify octal numbers by adding a leading zero.\nSo in C, writing 0111 is the same as writing 73. Some people are used to that,\nbut others probably want it to equal 111. Either path is going to surprise\npeople from certain backgrounds, so Elm tries to avoid this whole situation."),
+                    T(
+                        ": Some languages let you to specify octal numbers by adding a leading zero.\nSo in C, writing 0111 is the same as writing 73. Some people are used to that,\nbut others probably want it to equal 111. Either path is going to surprise\npeople from certain backgrounds, so Elm tries to avoid this whole situation."),
                 ]),
 
             ReferenceMessage.PatternAlias =>
@@ -1344,7 +1426,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("y", "yellow", false, false),
                     T(" or you refer to the whole thing\nwith "),
                     S("point", "yellow", false, false),
-                    T(".\n\nSo I was expecting to see a variable name after the `as` keyword here. Sometimes\npeople just want to use `as` as a variable name though. Try using a different\nname in that case!"),
+                    T(
+                        ".\n\nSo I was expecting to see a variable name after the `as` keyword here. Sometimes\npeople just want to use `as` as a variable name though. Try using a different\nname in that case!"),
                 ]),
 
             ReferenceMessage.PatternFloat =>
@@ -1354,7 +1437,8 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(static context => "I cannot pattern match with floating point numbers:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nEquality on floats can be unreliable, so you usually want to check that they are\nnearby with some sort of "),
+                    T(
+                        "\nEquality on floats can be unreliable, so you usually want to check that they are\nnearby with some sort of "),
                     S("(abs (actual - expected) < 0.001)", "yellow", false, false),
                     T(" check."),
                 ]),
@@ -1368,7 +1452,8 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I got stuck while parsing the `" + context.Definition + "` definition:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI am not sure what is going wrong exactly, so here is a valid definition (with\nan optional type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
+                    T(
+                        "\nI am not sure what is going wrong exactly, so here is a valid definition (with\nan optional type annotation) for reference:\n\n    greet : String -> String\n    greet name =\n      "),
                     S("\"Hello \"", "yellow", false, false),
                     T(" ++ name ++ "),
                     S("\"!\"", "yellow", false, false),
@@ -1429,13 +1514,15 @@ public static partial class ElmSyntaxErrorRenderer
                         "I just saw the start of a `port` declaration, but then I got stuck here:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see a colon next. And then a type that tells me what type of\nvalues are going to flow through.\n\n"),
+                    T(
+                        "\nI was expecting to see a colon next. And then a type that tells me what type of\nvalues are going to flow through.\n\n"),
                     S("Note", null, false, true),
                     T(": Here are some example `port` declarations for reference:\n\n    "),
                     S("port", "CYAN", false, false),
                     T(" send : String -> Cmd msg\n    "),
                     S("port", "CYAN", false, false),
-                    T(" receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
+                    T(
+                        " receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
                 ]),
 
             ReferenceMessage.PortIndentColon =>
@@ -1448,13 +1535,15 @@ public static partial class ElmSyntaxErrorRenderer
                         "I just saw the start of a `port` declaration, but then I got stuck here:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see a colon next. And then a type that tells me what type of\nvalues are going to flow through.\n\n"),
+                    T(
+                        "\nI was expecting to see a colon next. And then a type that tells me what type of\nvalues are going to flow through.\n\n"),
                     S("Note", null, false, true),
                     T(": Here are some example `port` declarations for reference:\n\n    "),
                     S("port", "CYAN", false, false),
                     T(" send : String -> Cmd msg\n    "),
                     S("port", "CYAN", false, false),
-                    T(" receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
+                    T(
+                        " receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
                 ]),
 
             ReferenceMessage.PortIndentName =>
@@ -1477,7 +1566,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("port", "CYAN", false, false),
                     T(" send : String -> Cmd msg\n    "),
                     S("port", "CYAN", false, false),
-                    T(" receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
+                    T(
+                        " receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
                 ]),
 
             ReferenceMessage.PortIndentType or ReferenceMessage.PortType =>
@@ -1490,11 +1580,13 @@ public static partial class ElmSyntaxErrorRenderer
                         "I just saw the start of a `port` declaration, but then I got stuck here:\n\n" +
                         context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see a type next. Here are examples of outgoing and incoming\nports for reference:\n\n    "),
+                    T(
+                        "\nI was expecting to see a type next. Here are examples of outgoing and incoming\nports for reference:\n\n    "),
                     S("port", "CYAN", false, false),
                     T(" send : String -> Cmd msg\n    "),
                     S("port", "CYAN", false, false),
-                    T(" receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when an entry in\nIndexedDB changes for some external reason."),
+                    T(
+                        " receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when an entry in\nIndexedDB changes for some external reason."),
                 ]),
 
             ReferenceMessage.PortModuleExposing or ReferenceMessage.PortModuleProblem =>
@@ -1544,7 +1636,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("module", "CYAN", false, false),
                     T(" Maps "),
                     S("exposing", "CYAN", false, false),
-                    T(" (Location, goto)\n\nNotice that the module names start with capital letters. That is required!"),
+                    T(
+                        " (Location, goto)\n\nNotice that the module names start with capital letters. That is required!"),
                 ]),
 
             ReferenceMessage.PortName =>
@@ -1567,7 +1660,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("port", "CYAN", false, false),
                     T(" send : String -> Cmd msg\n    "),
                     S("port", "CYAN", false, false),
-                    T(" receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
+                    T(
+                        " receive : (String -> msg) -> Sub msg\n\nThe first line defines a `send` port so you can send strings out to JavaScript.\nMaybe you send them on a WebSocket or put them into IndexedDB. The second line\ndefines a `receive` port so you can receive strings from JavaScript. Maybe you\nget receive messages when new WebSocket messages come in or when the IndexedDB\nis changed for some external reason."),
                 ]),
 
             ReferenceMessage.PrecordEnd =>
@@ -1649,13 +1743,15 @@ public static partial class ElmSyntaxErrorRenderer
                     S("}", "GREEN", false, false),
                     T(" next and see\nif that helps?\n\n"),
                     S("Note", null, false, true),
-                    T(": I may be confused by indentation. For example, if you are trying to define\na record across multiple lines, I recommend using this format:\n\n    { name = "),
+                    T(
+                        ": I may be confused by indentation. For example, if you are trying to define\na record across multiple lines, I recommend using this format:\n\n    { name = "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , age = "),
                     S("42", "yellow", false, false),
                     T("\n    , height = "),
                     S("1.75", "yellow", false, false),
-                    T("\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem!"),
+                    T(
+                        "\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem!"),
                 ]),
 
             ReferenceMessage.RecordEquals =>
@@ -1671,13 +1767,15 @@ public static partial class ElmSyntaxErrorRenderer
                     S("=", "GREEN", false, false),
                     T(" sign here?\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
+                    T(
+                        ": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , age = "),
                     S("42", "yellow", false, false),
                     T("\n    , height = "),
                     S("1.75", "yellow", false, false),
-                    T("\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.RecordExpr =>
@@ -1695,7 +1793,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"hello\"", "yellow", false, false),
                     T(". Once there is something\nthere, I can probably give a more specific hint!\n\n"),
                     S("Note", null, false, true),
-                    T(": This can also happen if I run into reserved words like `let` or `as`\nunexpectedly. Or if I run into operators in unexpected spots. Point is, there\nare a couple ways I can get confused and give sort of weird advice!"),
+                    T(
+                        ": This can also happen if I run into reserved words like `let` or `as`\nunexpectedly. Or if I run into operators in unexpected spots. Point is, there\nare a couple ways I can get confused and give sort of weird advice!"),
                 ]),
 
             ReferenceMessage.RecordExtraComma =>
@@ -1707,15 +1806,18 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I am partway through parsing a record, but I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI am seeing two commas in a row. This is the second one!\n\nJust delete one of the commas and you should be all set!\n\n"),
+                    T(
+                        "\nI am seeing two commas in a row. This is the second one!\n\nJust delete one of the commas and you should be all set!\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
+                    T(
+                        ": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , age = "),
                     S("42", "yellow", false, false),
                     T("\n    , height = "),
                     S("1.75", "yellow", false, false),
-                    T("\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.RecordFieldKeyword or ReferenceMessage.RecordTrailingComma =>
@@ -1733,15 +1835,18 @@ public static partial class ElmSyntaxErrorRenderer
                     S("plantHeight", "yellow", false, false),
                     T(".\n\n"),
                     S("Note", null, false, true),
-                    T(": Field names must start with a lower-case letter. After that, you can use\nany sequence of letters, numbers, and underscores.\n\n"),
+                    T(
+                        ": Field names must start with a lower-case letter. After that, you can use\nany sequence of letters, numbers, and underscores.\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
+                    T(
+                        ": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , age = "),
                     S("42", "yellow", false, false),
                     T("\n    , height = "),
                     S("1.75", "yellow", false, false),
-                    T("\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.RecordOpen =>
@@ -1757,15 +1862,18 @@ public static partial class ElmSyntaxErrorRenderer
                     S("plantHeight", "yellow", false, false),
                     T(".\n\n"),
                     S("Note", null, false, true),
-                    T(": Field names must start with a lower-case letter. After that, you can use\nany sequence of letters, numbers, and underscores.\n\n"),
+                    T(
+                        ": Field names must start with a lower-case letter. After that, you can use\nany sequence of letters, numbers, and underscores.\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
+                    T(
+                        ": If you are trying to define a record across multiple lines, I recommend\nusing this format:\n\n    { name = "),
                     S("\"Alice\"", "yellow", false, false),
                     T("\n    , age = "),
                     S("42", "yellow", false, false),
                     T("\n    , height = "),
                     S("1.75", "yellow", false, false),
-                    T("\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        "\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.ShaderEndless =>
@@ -1804,7 +1912,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"this\"", "GREEN", false, false),
                     T(" with double quotes on each end. Is the closing double\nquote missing in your code?\n\n"),
                     S("Note", null, false, true),
-                    T(": For a string that spans multiple lines, you can use the multi-line string\nsyntax like this:\n\n"),
+                    T(
+                        ": For a string that spans multiple lines, you can use the multi-line string\nsyntax like this:\n\n"),
                     S(
                         "    \"\"\"\n    # Multi-line Strings\n    \n    - start with triple double quotes\n    - write whatever you want\n    - no need to escape newlines or double quotes\n    - end with triple double quotes\n    \"\"\"",
                         "yellow",
@@ -1832,7 +1941,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(static context => context.Carets, "RED", false, false),
                     T("\nHere are some examples of valid Unicode escapes:\n\n"),
                     S("    \\u{0041}\n    \\u{03BB}\n    \\u{6728}\n    \\u{1F60A}", "yellow", false, false),
-                    T("\n\nNotice that the code point is always surrounded by curly braces. Maybe you are\nmissing the opening or closing curly brace?"),
+                    T(
+                        "\n\nNotice that the code point is always surrounded by curly braces. Maybe you are\nmissing the opening or closing curly brace?"),
                 ]),
 
             ReferenceMessage.StringUnicodeShort =>
@@ -1872,7 +1982,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(":", "GREEN", false, false),
                     T(" sign here?\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        ": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.TrecordEnd =>
@@ -1888,7 +1999,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("}", "GREEN", false, false),
                     T(" next and see\nif that helps?\n\n"),
                     S("Note", null, false, true),
-                    T(": I may be confused by indentation. For example, if you are trying to define\na record type across multiple lines, I recommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        ": I may be confused by indentation. For example, if you are trying to define\na record type across multiple lines, I recommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.TrecordExtraComma =>
@@ -1900,9 +2012,11 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I am partway through parsing a record type, but I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI am seeing two commas in a row. This is the second one!\n\nJust delete one of the commas and you should be all set!\n\n"),
+                    T(
+                        "\nI am seeing two commas in a row. This is the second one!\n\nJust delete one of the commas and you should be all set!\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        ": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.TrecordField or ReferenceMessage.TrecordTrailingComma =>
@@ -1920,7 +2034,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("plantHeight", "yellow", false, false),
                     T(".\n\n"),
                     S("Note", null, false, true),
-                    T(": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
+                    T(
+                        ": If you are trying to define a record type across multiple lines, I\nrecommend using this format:\n\n    { name : String\n    , age : Int\n    , height : Float\n    }\n\nNotice that each line starts with some indentation. Usually two or four spaces.\nThis is the stylistic convention in the Elm ecosystem."),
                 ]),
 
             ReferenceMessage.TrecordOpen =>
@@ -1964,7 +2079,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(")", "yellow", false, false),
                     T(" to see if that helps!\n\n"),
                     S("Note", null, false, true),
-                    T(": I can get confused by indentation in cases like this, so maybe you have a\nclosing parenthesis but it is not indented enough?"),
+                    T(
+                        ": I can get confused by indentation in cases like this, so maybe you have a\nclosing parenthesis but it is not indented enough?"),
                 ]),
 
             ReferenceMessage.TupleExpr =>
@@ -1982,7 +2098,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("\"hello\"", "yellow", false, false),
                     T(". Once there is something\nthere, I can probably give a more specific hint!\n\n"),
                     S("Note", null, false, true),
-                    T(": This can also happen if I run into reserved words like `let` or `as`\nunexpectedly. Or if I run into operators in unexpected spots. Point is, there\nare a couple ways I can get confused and give sort of weird advice!"),
+                    T(
+                        ": This can also happen if I run into reserved words like `let` or `as`\nunexpectedly. Or if I run into operators in unexpected spots. Point is, there\nare a couple ways I can get confused and give sort of weird advice!"),
                 ]),
 
             ReferenceMessage.TupleOpReserved =>
@@ -2008,7 +2125,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S(")", "yellow", false, false),
                     T(" to see if that helps!\n\n"),
                     S("Note", null, false, true),
-                    T(": I think I am parsing an operator function right now, so I am expecting to\nsee something like (+) or (&&) where an operator is surrounded by parentheses\nwith no extra spaces."),
+                    T(
+                        ": I think I am parsing an operator function right now, so I am expecting to\nsee something like (+) or (&&) where an operator is surrounded by parentheses\nwith no extra spaces."),
                 ]),
 
             ReferenceMessage.TypeStart =>
@@ -2040,7 +2158,8 @@ public static partial class ElmSyntaxErrorRenderer
                     S("port module", "CYAN", false, false),
                     T(" instead, marking that this module contains port\ndeclarations.\n\n"),
                     S("Note", null, false, true),
-                    T(": Ports are not a traditional FFI for calling JS functions directly. They\nneed a different mindset! Read <https://elm-lang.org/0.19.2/ports> to learn the\nsyntax and how to use it effectively."),
+                    T(
+                        ": Ports are not a traditional FFI for calling JS functions directly. They\nneed a different mindset! Read <https://elm-lang.org/0.19.2/ports> to learn the\nsyntax and how to use it effectively."),
                 ]),
 
             ReferenceMessage.WeirdElse =>
@@ -2087,7 +2206,8 @@ public static partial class ElmSyntaxErrorRenderer
                 [
                     T(
                         static context =>
-                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" + context.Snippet),
+                        "I was partway through parsing a `let` expression, but I got stuck here:\n\n" +
+                        context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
                     T("\nBased on the indentation, I was expecting to see the "),
                     S("in", "CYAN", false, false),
@@ -2146,7 +2266,8 @@ public static partial class ElmSyntaxErrorRenderer
                         static context =>
                         "I am partway through parsing a tuple pattern, but I got stuck here:\n\n" + context.Snippet),
                     S(static context => context.Carets, "RED", false, false),
-                    T("\nI was expecting to see a pattern next. I am expecting the final result to be\nsomething like "),
+                    T(
+                        "\nI was expecting to see a pattern next. I am expecting the final result to be\nsomething like "),
                     S("(x,y)", "yellow", false, false),
                     T(" or "),
                     S("(name, _)", "yellow", false, false),

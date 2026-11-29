@@ -201,7 +201,9 @@ public sealed partial record PineControlFlowGraph
                         if (fromLocal)
                         {
                             input = new PineVirtualValueId(nextValue++);
-                            operations.Add(operation with { Instruction = source!.Key, Inputs = [], Results = [input] });
+
+                            operations.Add(
+                                operation with { Instruction = source!.Key, Inputs = [], Results = [input] });
                         }
 
                         if (conditional is not null)

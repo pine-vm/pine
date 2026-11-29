@@ -353,7 +353,9 @@ public class DeclarationCanonicalizationCacheTests
         Run(cache, true, Main, Hidden).Transformations[s_root].Should().NotBeSameAs(changed.Transformations[s_root]);
         await cache.TrimAsync(0, _ => new CacheRetention.Remove());
         cache.Count.Should().Be(0);
-        Run(cache, true, Main, Available).Transformations[s_root].Should().NotBeSameAs(original.Transformations[s_root]);
+
+        Run(cache, true, Main, Available).Transformations[s_root].Should().NotBeSameAs(
+            original.Transformations[s_root]);
     }
 
     [Fact]

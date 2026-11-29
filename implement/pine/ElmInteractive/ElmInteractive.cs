@@ -57,7 +57,8 @@ public class ElmInteractive
             if (parent is null)
                 return selfHash;
 
-            return PineValueHashTree.ComputeHash(PineValue.List([PineValue.Blob(selfHash), PineValue.Blob(parent.Hash)]));
+            return
+                PineValueHashTree.ComputeHash(PineValue.List([PineValue.Blob(selfHash), PineValue.Blob(parent.Hash)]));
         }
 
         public virtual bool Equals(CompileInteractiveEnvironmentResult? other)

@@ -2775,7 +2775,8 @@ public static partial class OptimizationOpportunityFinder
                     }
                     else if (head is Expression.RecordAccess recordAccessHead &&
                         TryRenderRecordAccessChainRootedAtParam(
-                                 recordAccessHead, paramNames) is { } chainPath)
+                            recordAccessHead,
+                            paramNames) is { } chainPath)
                     {
                         found.Add(chainPath);
                     }

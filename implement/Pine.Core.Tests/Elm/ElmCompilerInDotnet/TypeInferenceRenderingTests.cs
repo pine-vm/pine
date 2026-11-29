@@ -30,7 +30,8 @@ public class TypeInferenceRenderingTests
             (new Type.RecordType([("name", new Type.StringType())]), "{ name : String }"),
             (new Type.OpenRecordType("r", [("name", new Type.StringType())]), "{ r | name : String }"),
             (new Type.ListType(new Type.ListType(new Type.IntType())), "List (List Int)"),
-            (new Type.ListType(new Type.FunctionType(new Type.IntType(), new Type.StringType())), "List (Int -> String)"),
+            (new Type.ListType(new Type.FunctionType(new Type.IntType(), new Type.StringType())),
+            "List (Int -> String)"),
             (new Type.FunctionType(
                 new Type.FunctionType(new Type.StringType(), new Type.IntType()),
                 new Type.FunctionType(new Type.IntType(), new Type.StringType())),

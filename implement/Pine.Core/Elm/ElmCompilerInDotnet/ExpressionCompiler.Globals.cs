@@ -168,6 +168,8 @@ public partial class ExpressionCompiler
             return compiled.Count is 2 ? cons : CompileGenericFunctionApplication(cons, [.. compiled.Skip(2)]);
         }
 
-        return CompileGlobalReference(name, context).Map(function => CompileGenericFunctionApplication(function, compiled));
+        return
+            CompileGlobalReference(name, context).Map(
+                function => CompileGenericFunctionApplication(function, compiled));
     }
 }

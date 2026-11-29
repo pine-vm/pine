@@ -18,7 +18,8 @@ namespace Pine;
 
 public class BlobLibrary
 {
-    public static Func<Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>, Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>>? OverrideGetBlobWithSHA256;
+    public static Func<Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>, Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>>?
+        OverrideGetBlobWithSHA256;
 
     private static readonly string s_cacheDirectory = Path.Combine(Filesystem.CacheDirectory, "blob-library");
 
@@ -56,7 +57,8 @@ public class BlobLibrary
                 return null;
 
             if (!(PineValueHashTree.ComputeHash(PineValue.Blob(blobCandidate.Value)).Span.SequenceEqual(sha256.Span) ||
-                  System.Security.Cryptography.SHA256.HashData(blobCandidate.Value.Span).AsSpan().SequenceEqual(sha256.Span)))
+                System.Security.Cryptography.SHA256.HashData(blobCandidate.Value.Span).AsSpan().SequenceEqual(
+                    sha256.Span)))
             {
                 return null;
             }

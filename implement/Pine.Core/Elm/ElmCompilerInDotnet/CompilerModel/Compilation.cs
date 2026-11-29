@@ -305,7 +305,11 @@ public static class Compilation
                 id,
                 ReducePineExpression.ReduceExpressionBottomUp(
                     result.Extract(error => throw new InvalidOperationException(error.ToString())),
-                    ReductionConfig.Default with { DisableGenericApplicationChainConsolidation = input.DisableGenericApplicationChainConsolidation },
+                    ReductionConfig.Default with
+                    {
+                        DisableGenericApplicationChainConsolidation =
+                        input.DisableGenericApplicationChainConsolidation
+                    },
                     parseCache,
                     reducedExpressionCache: reductions));
         }

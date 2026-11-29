@@ -68,8 +68,8 @@ public static class KernelJsonDecodePrecompiledLeaves
     public static PineValueInProcess? ParseValueLeafDelegate(PineValueInProcess environment)
     {
         if (!PineValueInProcess.AreEqual(
-                environment.GetElementAt(0),
-                s_parseValueLeafInfo.Value.envFunctionsValue))
+            environment.GetElementAt(0),
+            s_parseValueLeafInfo.Value.envFunctionsValue))
         {
             return null;
         }

@@ -2542,7 +2542,14 @@ public class Avh4Format
             var range = MakeRange(context.CurrentLocation(), contextAfterExposing.CurrentLocation());
             var moduleNameNode = MakeNode(range, moduleNameValue);
 
-            return (range, moduleTokenLoc, prefixTokenLoc, moduleNameNode, exposingTokenLoc, formattedExposing, contextAfterExposing);
+            return
+                (range,
+                moduleTokenLoc,
+                prefixTokenLoc,
+                moduleNameNode,
+                exposingTokenLoc,
+                formattedExposing,
+                contextAfterExposing);
         }
 
         private static (Node<Module>, FormattingContext) FormatNormalModule(
@@ -2563,7 +2570,9 @@ public class Avh4Format
                     ExposingTokenLocation: exposingTokenLoc,
                     ExposingList: formattedExposing);
 
-            return (MakeNode<Module>(range, new Module.NormalModule(moduleTokenLoc, formattedModuleData)), contextAfterExposing);
+            return
+                (MakeNode<Module>(range, new Module.NormalModule(moduleTokenLoc, formattedModuleData)),
+                contextAfterExposing);
         }
 
         private static (Node<Module>, FormattingContext) FormatPortModule(
@@ -2585,7 +2594,11 @@ public class Avh4Format
                     ExposingTokenLocation: exposingTokenLoc,
                     ExposingList: formattedExposing);
 
-            return (MakeNode<Module>(range, new Module.PortModule(prefixTokenLoc!.Value, moduleTokenLoc, formattedModuleData)), contextAfterExposing);
+            return
+                (MakeNode<Module>(
+                    range,
+                    new Module.PortModule(prefixTokenLoc!.Value, moduleTokenLoc, formattedModuleData)),
+                contextAfterExposing);
         }
 
         private static (Node<Module>, FormattingContext) FormatEffectModule(
@@ -2609,7 +2622,11 @@ public class Avh4Format
                     Command: module.ModuleData.Command,
                     Subscription: module.ModuleData.Subscription);
 
-            return (MakeNode<Module>(range, new Module.EffectModule(prefixTokenLoc!.Value, moduleTokenLoc, formattedModuleData)), contextAfterExposing);
+            return
+                (MakeNode<Module>(
+                    range,
+                    new Module.EffectModule(prefixTokenLoc!.Value, moduleTokenLoc, formattedModuleData)),
+                contextAfterExposing);
         }
 
         private static (Node<Exposing>, FormattingContext) FormatExposing(
@@ -2717,7 +2734,11 @@ public class Avh4Format
                                 OpenParenLocation: context.CurrentLocation(),
                                 Nodes: new SeparatedSyntaxList<Node<TopLevelExpose>>.Empty(),
                                 CloseParenLocation:
-                                closeContext.CurrentLocation() with { Column = closeContext.CurrentLocation().Column - 1 })),
+                                closeContext.CurrentLocation() with
+                                {
+                                    Column =
+                                    closeContext.CurrentLocation().Column - 1
+                                })),
                         closeContext);
                 }
 
@@ -4182,7 +4203,12 @@ public class Avh4Format
             var startLoc = context.CurrentLocation();
 
             var typeResult =
-                FormatTypeAnnotationValue(typeAnnot.Value, typeAnnot.Range, context, arrowBaseRef, forceMultilineArrows);
+                FormatTypeAnnotationValue(
+                    typeAnnot.Value,
+                    typeAnnot.Range,
+                    context,
+                    arrowBaseRef,
+                    forceMultilineArrows);
 
             return
                 FormattingResult<Node<TypeAnnotation>>.Create(
@@ -4203,7 +4229,8 @@ public class Avh4Format
             switch (typeAnnot)
             {
                 case TypeAnnotation.GenericType genericType:
-                    return FormattingResult<TypeAnnotation>.Create(genericType, context.Advance(genericType.Name.Length));
+                    return
+                        FormattingResult<TypeAnnotation>.Create(genericType, context.Advance(genericType.Name.Length));
 
                 case TypeAnnotation.Typed typed:
                     {
@@ -4348,7 +4375,11 @@ public class Avh4Format
                         var effectiveArrowBaseRef = arrowBaseRef ?? context.SetIndentToCurrentColumn();
 
                         var argTypeResult =
-                            FormatTypeAnnotation(funcType.ArgumentType, context, effectiveArrowBaseRef, propagateMultiline);
+                            FormatTypeAnnotation(
+                                funcType.ArgumentType,
+                                context,
+                                effectiveArrowBaseRef,
+                                propagateMultiline);
 
                         Location arrowLocation;
                         FormattingResult<Node<TypeAnnotation>> returnTypeResult;
@@ -4371,7 +4402,11 @@ public class Avh4Format
                                 var resultTypeCtx = afterArrow.ReturnToIndent(resultTypeRef).NextRowToIndent();
                                 // Pass effectiveArrowBaseRef so nested function type arrows align properly
                                 returnTypeResult =
-                                    FormatTypeAnnotation(funcType.ReturnType, resultTypeCtx, effectiveArrowBaseRef, propagateMultiline);
+                                    FormatTypeAnnotation(
+                                        funcType.ReturnType,
+                                        resultTypeCtx,
+                                        effectiveArrowBaseRef,
+                                        propagateMultiline);
                             }
                             else
                             {
@@ -4379,7 +4414,11 @@ public class Avh4Format
                                 var arrowCtx = newLineCtx.Advance(3); // "-> "
 
                                 returnTypeResult =
-                                    FormatTypeAnnotation(funcType.ReturnType, arrowCtx, effectiveArrowBaseRef, propagateMultiline);
+                                    FormatTypeAnnotation(
+                                        funcType.ReturnType,
+                                        arrowCtx,
+                                        effectiveArrowBaseRef,
+                                        propagateMultiline);
                             }
                         }
                         else
@@ -4390,7 +4429,11 @@ public class Avh4Format
                             var afterArrow = arrowCtx.Advance(3); // "-> "
 
                             returnTypeResult =
-                                FormatTypeAnnotation(funcType.ReturnType, afterArrow, effectiveArrowBaseRef, propagateMultiline);
+                                FormatTypeAnnotation(
+                                    funcType.ReturnType,
+                                    afterArrow,
+                                    effectiveArrowBaseRef,
+                                    propagateMultiline);
                         }
 
                         var formattedFuncType =
@@ -4601,7 +4644,11 @@ public class Avh4Format
                         var formattedGenericName =
                             MakeNode(
                                 genericNameStartLoc,
-                                genericNameStartLoc with { Column = genericNameStartLoc.Column + genericRecord.GenericName.Value.Length },
+                                genericNameStartLoc with
+                                {
+                                    Column =
+                                    genericNameStartLoc.Column + genericRecord.GenericName.Value.Length
+                                },
                                 genericRecord.GenericName.Value);
 
                         var formattedRecordDef = new RecordDefinition(formattedList);
@@ -5003,7 +5050,8 @@ public class Avh4Format
                             context.Advance(Rendering.RenderCharLiteral(charLit.Value).Length));
 
                 case ExpressionSyntax.IntegerLiteral intLit:
-                    return FormattingResult<ExpressionSyntax>.Create(intLit, context.Advance(intLit.LiteralText.Length));
+                    return
+                        FormattingResult<ExpressionSyntax>.Create(intLit, context.Advance(intLit.LiteralText.Length));
 
                 case ExpressionSyntax.FloatLiteral floatLit:
                     return

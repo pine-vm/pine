@@ -576,7 +576,10 @@ public partial class ElmSyntaxInterpreter
                                                             List(
                                                                 constants.Cases.Select(
                                                                     branch =>
-                                                                    Node("branch", branch.Value, Scope(branch.Expression, [branch.Pattern])))));
+                                                                    Node(
+                                                                        "branch",
+                                                                        branch.Value,
+                                                                        Scope(branch.Expression, [branch.Pattern])))));
 
                                                 case PreparedCaseDispatchSegment.PatternCase branch:
                                                     return
@@ -637,8 +640,14 @@ public partial class ElmSyntaxInterpreter
                                                         Node(
                                                             "binding",
                                                             Text(function.Function.Declaration.Name),
-                                                            List(function.Function.Declaration.Arguments.Select(PatternValue)),
-                                                            Expression(function.Function.Declaration.Expression, functionLocals, owner, edges));
+                                                            List(
+                                                                function.Function.Declaration.Arguments.Select(
+                                                                    PatternValue)),
+                                                            Expression(
+                                                                function.Function.Declaration.Expression,
+                                                                functionLocals,
+                                                                owner,
+                                                                edges));
 
                                                 case PreparedLetDeclaration.LetDestructuring destructuring:
                                                     return
@@ -662,7 +671,11 @@ public partial class ElmSyntaxInterpreter
                                 List(
                                     record.Fields.Select(
                                         field =>
-                                        Node("field", Text(field.FieldName), field.FieldNameValue, Child(field.Value)))));
+                                        Node(
+                                            "field",
+                                            Text(field.FieldName),
+                                            field.FieldNameValue,
+                                            Child(field.Value)))));
 
                     case PreparedExpression.RecordAccess access:
                         return Node("access", Child(access.Record), Text(access.FieldName), access.FieldNameValue);
@@ -678,7 +691,11 @@ public partial class ElmSyntaxInterpreter
                                 List(
                                     update.Fields.Select(
                                         field =>
-                                        Node("field", Text(field.FieldName), field.FieldNameValue, Child(field.Value)))));
+                                        Node(
+                                            "field",
+                                            Text(field.FieldName),
+                                            field.FieldNameValue,
+                                            Child(field.Value)))));
 
                     case PreparedExpression.GLSLExpression glsl:
                         return Node("glsl", Text(glsl.Code));
@@ -747,7 +764,9 @@ public partial class ElmSyntaxInterpreter
                         StringComparer.Ordinal).ToArray();
 
                 var labelColors =
-                    labels.Select((label, index) => (label, index)).ToDictionary(item => item.label, item => item.index);
+                    labels.Select((label, index) => (label, index)).ToDictionary(
+                        item => item.label,
+                        item => item.index);
 
                 var colors = _nodes.Select(node => labelColors[node!.Label]).ToArray();
                 var count = labels.Length;
@@ -759,7 +778,9 @@ public partial class ElmSyntaxInterpreter
                     var shapes =
                         _nodes.Select(
                             (node, index) =>
-                            (Index: index, Old: colors[index], Edges: node!.Edges.Select(edge => colors[edge]).ToArray()))
+                            (Index: index,
+                            Old: colors[index],
+                            Edges: node!.Edges.Select(edge => colors[edge]).ToArray()))
                         .OrderBy(shape => shape.Old).ThenBy(shape => shape.Edges, IntegerSequenceComparer.Instance).ToArray();
 
                     var next = new int[_nodes.Count];

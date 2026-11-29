@@ -578,5 +578,6 @@ public class ReducePineExpression
         ?
         ValueEvalResult.Ok(value)
         :
-        ValueEvalResult.Err(result.Error ?? throw new InvalidOperationException("Empty independent evaluation result."));
+        ValueEvalResult.Err(
+            result.Error ?? throw new InvalidOperationException("Empty independent evaluation result."));
 }

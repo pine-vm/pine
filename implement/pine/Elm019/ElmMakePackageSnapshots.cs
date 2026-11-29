@@ -40,7 +40,8 @@ public sealed class ElmMakePackageSnapshots(string testDataDirectory)
         if (expectation.Kind is ElmMakeExpectationKind.Output &&
             scenario.AppFiles.GetNodeAtPath(sourcePath) is not FileTree.FileNode)
         {
-            throw new InvalidDataException($"Scenario '{scenario.Name}' is missing entry point '{expectation.SourcePath}'.");
+            throw new InvalidDataException(
+                $"Scenario '{scenario.Name}' is missing entry point '{expectation.SourcePath}'.");
         }
 
         var manifestPath = FindManifestPath(scenario.AppFiles, sourcePath);
@@ -87,7 +88,15 @@ public sealed class ElmMakePackageSnapshots(string testDataDirectory)
             await ElmDependencyResolver.ResolveAsync(
                 scenario.AppFiles,
                 manifestPath,
-                new() { IncludeTests = true, Offline = !acquireMissing, CompilerImplementationId = "elm-0.19.1-reference" },
+                new()
+                {
+                    IncludeTests =
+                    true,
+                    Offline =
+                    !acquireMissing,
+                    CompilerImplementationId =
+                    "elm-0.19.1-reference"
+                },
                 provider,
                 cancellationToken);
 
@@ -296,8 +305,11 @@ public sealed class ElmMakePackageSnapshots(string testDataDirectory)
                 throw new InvalidDataException("Archive manifest does not match package identity " + identity);
             }
 
-            if (!files.Keys.Any(file => file.Count > 1 && file[0] == "src" && file[^1].EndsWith(".elm", StringComparison.Ordinal)))
+            if (!files.Keys.Any(
+                file => file.Count > 1 && file[0] == "src" && file[^1].EndsWith(".elm", StringComparison.Ordinal)))
+            {
                 throw new InvalidDataException("Archive contains no Elm sources under src.");
+            }
 
             return files;
         }

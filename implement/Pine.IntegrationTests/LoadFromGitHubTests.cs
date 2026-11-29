@@ -25,9 +25,11 @@ public class LoadFromGitHubTests
                 ("elm-app/elm.json", "f6d1d18ccceb520cf43f27e5bc30060553c580e44151dbb0a32e3ded0763b209"),
 
                 ("elm-app/src/Backend/Main.elm", "61ff36d96ea01dd1572c2f35c1c085dd23f1225fbebfbd4b3c71a69f3daa204a"),
-                ("elm-app/src/Backend/InterfaceToHost.elm", "7c263cc27f29148a0ca2db1cdef5f7a17a5c0357839dec02f04c45cf8a491116"),
+                ("elm-app/src/Backend/InterfaceToHost.elm",
+                "7c263cc27f29148a0ca2db1cdef5f7a17a5c0357839dec02f04c45cf8a491116"),
 
-                ("elm-app/src/FrontendWeb/Main.elm", "6e82dcde8a9dc45ef65b27724903770d1bed74da458571811840687b4c790705"),
+                ("elm-app/src/FrontendWeb/Main.elm",
+                "6e82dcde8a9dc45ef65b27724903770d1bed74da458571811840687b4c790705"),
             };
 
         var loadFromGithubResult =

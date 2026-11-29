@@ -644,6 +644,12 @@ public class PineValueInProcess
             _integerIsStrict = true
         };
 
+    /// <summary>
+    /// Represents a nullable kernel integer result, using the empty list when there is no integer.
+    /// </summary>
+    public static PineValueInProcess CreateIntegerOrEmpty(BigInteger? integer) =>
+        integer is { } value ? CreateInteger(value) : EmptyList;
+
     private static PineValueInProcess? ReusedInstanceForInteger(BigInteger integer)
     {
         if (0 <= integer)
@@ -747,6 +753,12 @@ public class PineValueInProcess
     {
         return boolean ? KernelTrueValue : KernelFalseValue;
     }
+
+    /// <summary>
+    /// Represents a nullable kernel predicate result, using the empty list when there is no Boolean.
+    /// </summary>
+    public static PineValueInProcess CreateBoolOrEmpty(bool? boolean) =>
+        boolean is { } value ? CreateBool(value) : EmptyList;
 
     /// <summary>
     /// Parameterless constructor. Marked <see langword="protected"/> so that specialized

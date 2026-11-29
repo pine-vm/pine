@@ -191,7 +191,8 @@ public record NamesFromCompiledEnv
     /// </summary>
     public ElmInteractiveEnvironment.ParsedInteractiveEnvironment ParsedEnv { get; }
 
-    private readonly FrozenDictionary<PineValue, ImmutableList<(DeclQualifiedName declName, PineValueClass envClass)>> _namesFromCompiledEnv;
+    private readonly FrozenDictionary<PineValue, ImmutableList<(DeclQualifiedName declName, PineValueClass envClass)>>
+        _namesFromCompiledEnv;
 
     /// <summary>
     /// Resolves the declaration names whose encoded value matches <paramref name="pineValue"/> under the

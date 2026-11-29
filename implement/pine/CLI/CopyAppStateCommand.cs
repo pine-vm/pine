@@ -163,7 +163,9 @@ public static class CopyAppStateCommand
 
         if (destination is null)
         {
-            return ReturnWithErrorMessage("I got no argument for the destination. To copy the app state to a file or a live process, Run the copy command with an argument for the destination.");
+            return
+                ReturnWithErrorMessage(
+                    "I got no argument for the destination. To copy the app state to a file or a live process, Run the copy command with an argument for the destination.");
         }
 
         if (PineCliCommand.LooksLikeLocalSite(destination))
@@ -220,7 +222,8 @@ public static class CopyAppStateCommand
                             Method = System.Net.Http.HttpMethod.Post,
                             RequestUri =
                             PineCliCommand.MapUriForForAdminInterface(
-                                site.TrimEnd('/') + ElmTimePlatform.WebService.StartupAdminInterface.PathApiElmAppState),
+                                site.TrimEnd('/') +
+                                ElmTimePlatform.WebService.StartupAdminInterface.PathApiElmAppState),
                             Content = httpContent,
                         };
                 },
@@ -266,7 +269,8 @@ public static class CopyAppStateCommand
                             Method = System.Net.Http.HttpMethod.Get,
                             RequestUri =
                             PineCliCommand.MapUriForForAdminInterface(
-                                site.TrimEnd('/') + ElmTimePlatform.WebService.StartupAdminInterface.PathApiElmAppState),
+                                site.TrimEnd('/') +
+                                ElmTimePlatform.WebService.StartupAdminInterface.PathApiElmAppState),
                         };
                 },
                 defaultPassword: siteDefaultPassword,

@@ -229,7 +229,15 @@ public static class CompileCommand
                 Console.WriteLine(
                     "\n" + ElmAppCompilation.CompileCompilationErrorsDisplayText(compilationErrors) + "\n");
 
-                return (report with { compilationErrors = compilationErrors, totalTimeSpentMilli = (int)totalStopwatch.ElapsedMilliseconds }, null);
+                return
+                    (report with
+                    {
+                        compilationErrors =
+                        compilationErrors,
+                        totalTimeSpentMilli =
+                        (int)totalStopwatch.ElapsedMilliseconds
+                    },
+                    null);
             }
 
             if (compilationResult.IsOkOrNull() is not { } compilationOk)
@@ -269,7 +277,13 @@ public static class CompileCommand
             Console.WriteLine("Compilation failed with runtime exception: " + e);
 
             return
-                (report with { compilationException = e.ToString(), totalTimeSpentMilli = (int)totalStopwatch.ElapsedMilliseconds },
+                (report with
+                {
+                    compilationException =
+                    e.ToString(),
+                    totalTimeSpentMilli =
+                    (int)totalStopwatch.ElapsedMilliseconds
+                },
                 null);
         }
     }

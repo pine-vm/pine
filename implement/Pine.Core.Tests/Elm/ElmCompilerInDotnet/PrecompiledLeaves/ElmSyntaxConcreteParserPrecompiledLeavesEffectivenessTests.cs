@@ -211,7 +211,8 @@ public class ElmSyntaxConcreteParserPrecompiledLeavesEffectivenessTests
             {
                 ("skipWhitespaceAt", ElmSyntaxConcreteParserPrecompiledLeaves.SkipWhitespaceAtLeafKey),
                 ("skipToIdentifierEnd", ElmSyntaxConcreteParserPrecompiledLeaves.SkipToIdentifierEndLeafKey),
-                ("skipToAsciiDecimalDigitEnd", ElmSyntaxConcreteParserPrecompiledLeaves.SkipToAsciiDecimalDigitEndLeafKey),
+                ("skipToAsciiDecimalDigitEnd",
+                ElmSyntaxConcreteParserPrecompiledLeaves.SkipToAsciiDecimalDigitEndLeafKey),
                 ("skipToAsciiHexDigitEnd", ElmSyntaxConcreteParserPrecompiledLeaves.SkipToAsciiHexDigitEndLeafKey),
                 ("numberEndDecimal", ElmSyntaxConcreteParserPrecompiledLeaves.NumberEndDecimalLeafKey),
                 ("isFloatLiteralAt", ElmSyntaxConcreteParserPrecompiledLeaves.IsFloatLiteralAtLeafKey),

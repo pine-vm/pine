@@ -21,7 +21,8 @@ namespace Pine.Core.Tests.Elm.Syntax.Interpreter;
 /// </summary>
 public class CoreBitwiseTests
 {
-    private static readonly Lazy<IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration>> s_declarations =
+    private static readonly Lazy<IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration>>
+        s_declarations =
         new(LoadBitwiseDeclarations);
 
     private static IReadOnlyDictionary<DeclQualifiedName, Core.Elm.Syntax.Concrete.Declaration>

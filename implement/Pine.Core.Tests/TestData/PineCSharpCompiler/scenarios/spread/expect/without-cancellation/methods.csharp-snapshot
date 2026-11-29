@@ -1,6 +1,8 @@
 #nullable enable
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
-using Return_2 = (global::Pine.Core.Internal.PineValueInProcess item0, global::Pine.Core.Internal.PineValueInProcess item1);
+using Return_2 = (
+    global::Pine.Core.Internal.PineValueInProcess item0,
+    global::Pine.Core.Internal.PineValueInProcess item1);
 
 public static class CompiledPine
 {

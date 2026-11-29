@@ -267,7 +267,10 @@ public class IndexedSyntaxTraversalTests
         for (var i = 0; i < rest.Length; i++)
             rest[i] = (s_location, nodes[i + 1]);
 
-        return new SeparatedSyntaxList<T>.NonEmpty(nodes[0], new IndexOnlyList<(Location SeparatorLocation, T Node)>(rest));
+        return
+            new SeparatedSyntaxList<T>.NonEmpty(
+                nodes[0],
+                new IndexOnlyList<(Location SeparatorLocation, T Node)>(rest));
     }
 
     private sealed class IndexOnlyList<T>(IReadOnlyList<T> items) : IReadOnlyList<T>

@@ -767,7 +767,13 @@ internal class InternalPineIRCompiler
                 }
 
                 var binding = bound.ReturnValues[call];
-                return bound with { Fragment = bound.Fragment.Append(binding.Layout.Reconstruct(binding.FirstLocal, path)) };
+
+                return
+                    bound with
+                    {
+                        Fragment =
+                        bound.Fragment.Append(binding.Layout.Reconstruct(binding.FirstLocal, path))
+                    };
             }
         }
 
@@ -836,7 +842,10 @@ internal class InternalPineIRCompiler
                     projectionIndex = storedIndex;
 
                 if (projectionIndex is { } availableIndex)
-                    return prior.AppendInstruction(StackInstruction.Local_Get_Skip_Head_Const(availableIndex, head.Count));
+                {
+                    return
+                        prior.AppendInstruction(StackInstruction.Local_Get_Skip_Head_Const(availableIndex, head.Count));
+                }
 
                 return
                     CompileExpressionTransitive(head.Input, context, prior, parseCache)
@@ -1418,7 +1427,9 @@ internal class InternalPineIRCompiler
 
         if (context.RequireStaticClosure && evalExpr.Encoded is Expression.List && evalExpr.Encoded.EvalCount == 0 &&
             ExpressionReduction.TryDecodeApplicationOfConstructedEncoding(
-                evalExpr.Encoded, evalExpr.Environment, parseCache) is
+                evalExpr.Encoded,
+                evalExpr.Environment,
+                parseCache) is
             Expression.Eval { Encoded: Expression.Literal } decodedCall)
         {
             var (bound, _) =
@@ -1619,7 +1630,11 @@ internal class InternalPineIRCompiler
                     ?
                     call
                     :
-                    call with { Fragment = call.Fragment.Append(resolvedInvocation.ReturnLayout.Reconstruct(firstLocal)) };
+                    call with
+                    {
+                        Fragment =
+                        call.Fragment.Append(resolvedInvocation.ReturnLayout.Reconstruct(firstLocal))
+                    };
             }
 
             return

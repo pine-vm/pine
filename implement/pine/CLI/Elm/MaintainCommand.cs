@@ -162,7 +162,11 @@ public static class MaintainCommand
         var scenarioArgument = new Argument<string[]>("scenarios") { Arity = ArgumentArity.ZeroOrMore };
 
         var referenceOption =
-            new Option<bool>("--reference") { Description = "Check reference reproducibility using classic Elm 0.19.1 instead of the implementation under test." };
+            new Option<bool>("--reference")
+            {
+                Description =
+                "Check reference reproducibility using classic Elm 0.19.1 instead of the implementation under test."
+            };
 
         var executionPathOption =
             new Option<ElmMakeExecutionPath>("--execution-path")
@@ -175,7 +179,13 @@ public static class MaintainCommand
         var skipOptimizeOption = new Option<bool>("--skip-expect-optimize");
 
         var hunksOption =
-            new Option<int>("--max-diff-hunks") { DefaultValueFactory = _ => 3, Description = "Maximum differing hunks rendered per expectation (nonnegative)." };
+            new Option<int>("--max-diff-hunks")
+            {
+                DefaultValueFactory =
+                _ => 3,
+                Description =
+                "Maximum differing hunks rendered per expectation (nonnegative)."
+            };
 
         run.Add(scenarioArgument);
         run.Add(referenceOption);
@@ -222,7 +232,8 @@ public static class MaintainCommand
                         selected.Sum(
                             scenario => scenario.Expectations.Count(
                                 expectation => !expectation.Skipped &&
-                                    (parseResult.GetValue(skipDebugOption) && expectation.Flavor is ElmMakeFlavor.Debug ||
+                                    (parseResult.GetValue(skipDebugOption) &&
+                                    expectation.Flavor is ElmMakeFlavor.Debug ||
                                     parseResult.GetValue(skipOptimizeOption) &&
                                     expectation.Flavor is ElmMakeFlavor.Optimize))));
 

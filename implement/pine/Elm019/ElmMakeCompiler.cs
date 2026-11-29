@@ -39,7 +39,13 @@ public static class ElmMakeCompiler
     private static readonly ElmMakeCompilationCache s_compilationCache = new();
 
     private static readonly Core.Runtime.IntermediateVM.PineVM.EvaluationConfig s_compilationBudget =
-        Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Default with { InvocationCountLimit = 100_000_000, LoopIterationCountLimit = 100_000_000 };
+        Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Default with
+        {
+            InvocationCountLimit =
+            100_000_000,
+            LoopIterationCountLimit =
+            100_000_000
+        };
 
     private static readonly MemoryCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue, int>
         s_parseCache = new(0);
@@ -491,7 +497,8 @@ public static class ElmMakeCompiler
                 file => ElmValue.RecordInstance(
                     [
                         ("path", EncodePath(file.path)),
-                        ("content", ElmValue.StringInstance(new UTF8Encoding(false, true).GetString(file.fileContent.Span))),
+                        ("content",
+                        ElmValue.StringInstance(new UTF8Encoding(false, true).GetString(file.fileContent.Span))),
                     ]))
             ]);
 

@@ -470,7 +470,9 @@ public sealed class LanguageServerTestingService(
         }
         catch (DecoderFallbackException)
         {
-            throw new PineTestingProtocolException("invalidSource", "Requested source is not valid UTF-8: " + parameters.Path);
+            throw new PineTestingProtocolException(
+                "invalidSource",
+                "Requested source is not valid UTF-8: " + parameters.Path);
         }
     }
 
@@ -579,7 +581,11 @@ public sealed class LanguageServerTestingService(
             else
             {
                 if (!version.StartsWith("file-tree-", StringComparison.Ordinal))
-                    throw new PineTestingProtocolException("invalidSource", "Explicit files require a file-tree version.");
+                {
+                    throw new PineTestingProtocolException(
+                        "invalidSource",
+                        "Explicit files require a file-tree version.");
+                }
 
                 var paths = new HashSet<string>(StringComparer.Ordinal);
                 var directories = new HashSet<string>(StringComparer.Ordinal);
@@ -638,7 +644,9 @@ public sealed class LanguageServerTestingService(
                     }
                     catch (ArgumentNullException)
                     {
-                        throw new PineTestingProtocolException("invalidSource", "Source contentBase64 must not be null.");
+                        throw new PineTestingProtocolException(
+                            "invalidSource",
+                            "Source contentBase64 must not be null.");
                     }
 
                     size += bytes.Length;
@@ -666,7 +674,11 @@ public sealed class LanguageServerTestingService(
         else
         {
             if (parameters.Files is not null || parameters.SourceRootUri is not null)
-                throw new PineTestingProtocolException("invalidSource", "Explicit source trees require a file-tree version.");
+            {
+                throw new PineTestingProtocolException(
+                    "invalidSource",
+                    "Explicit source trees require a file-tree version.");
+            }
 
             source = await captureWorkspace(project, token).ConfigureAwait(false);
         }
@@ -676,7 +688,11 @@ public sealed class LanguageServerTestingService(
         var manifestPath = RelativePath(root, project).Append("elm.json").ToArray();
 
         if (source.Files.GetNodeAtPath(manifestPath) is not FileTree.FileNode)
-            throw new PineTestingProtocolException("projectUnavailable", "Version does not contain the project's elm.json.");
+        {
+            throw new PineTestingProtocolException(
+                "projectUnavailable",
+                "Version does not contain the project's elm.json.");
+        }
 
         long totalBytes = 0;
 
@@ -812,7 +828,11 @@ public sealed class LanguageServerTestingService(
         foreach (var id in (include ?? []).Concat(exclude ?? []))
         {
             if (!byId.ContainsKey(id))
-                throw new PineTestingProtocolException("unknownTest", "Unknown test ID in the requested version: " + id);
+            {
+                throw new PineTestingProtocolException(
+                    "unknownTest",
+                    "Unknown test ID in the requested version: " + id);
+            }
         }
 
         if (included is { Count: 0 })
@@ -1002,7 +1022,11 @@ public sealed class LanguageServerTestingService(
         var documentUri = WorkspaceDocumentUri.Normalize(new Uri(uri));
 
         if (!rootUri.IsBaseOf(documentUri))
-            throw new PineTestingProtocolException("invalidSource", "Project or document is outside its source root: " + uri);
+        {
+            throw new PineTestingProtocolException(
+                "invalidSource",
+                "Project or document is outside its source root: " + uri);
+        }
 
         var path =
             rootUri.MakeRelativeUri(documentUri).OriginalString.Split('/', StringSplitOptions.RemoveEmptyEntries)
