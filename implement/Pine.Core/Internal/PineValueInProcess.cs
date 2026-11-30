@@ -284,7 +284,7 @@ public class PineValueInProcess
 
     private readonly static IReadOnlyList<PineValueInProcess> s_integersPositive =
         [
-        .. Enumerable.Range(0, 10_000).Select(
+        .. Enumerable.Range(0, 60_000).Select(
             i =>
             {
                 var v = CreateInteger(i);
@@ -296,7 +296,7 @@ public class PineValueInProcess
 
     private readonly static IReadOnlyList<PineValueInProcess> s_integersNegative =
         [
-        .. Enumerable.Range(1, 5_000).Select(
+        .. Enumerable.Range(1, 10_000).Select(
             i =>
             {
                 var v = CreateInteger(-i);

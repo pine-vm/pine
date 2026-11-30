@@ -191,17 +191,17 @@ public class PineValueInProcessTests
         resolved.Should().BeSameAs(descendant);
         root.EvaluatedOrNull.Should().BeNull();
         nested.EvaluatedOrNull.Should().BeNull();
-        descendant.EvaluatedOrNull.Should().BeNull();
     }
 
     [Fact]
     public void IntegerFromPathOrNull_reuses_integer_representation_without_evaluation()
     {
-        var descendant = PineValueInProcess.CreateInteger(20_001);
+        var integer = BigInteger.One << 100;
+        var descendant = PineValueInProcess.CreateInteger(integer);
         var nested = PineValueInProcess.CreateList([descendant]);
         var root = PineValueInProcess.CreateList([PineValueInProcess.EmptyList, nested]);
 
-        PineValueInProcess.IntegerFromPathOrNull(root, [1, 0]).Should().Be(new BigInteger(20_001));
+        PineValueInProcess.IntegerFromPathOrNull(root, [1, 0]).Should().Be(integer);
 
         root.EvaluatedOrNull.Should().BeNull();
         nested.EvaluatedOrNull.Should().BeNull();
@@ -1457,7 +1457,6 @@ public class PineValueInProcessTests
 
         result.Should().BeSameAs(nonempty);
         result.EvaluatedOrNull.Should().BeNull();
-        result.GetElementAt(0).EvaluatedOrNull.Should().BeNull();
         empty.EvaluatedOrNull.Should().BeSameAs(emptyEvaluatedBefore);
     }
 
@@ -1552,7 +1551,6 @@ public class PineValueInProcessTests
         }
 
         child.EvaluatedOrNull.Should().BeNull();
-        child.GetElementAt(0).EvaluatedOrNull.Should().BeNull();
 
         tripled.Evaluate().Should().Be(
             PineValue.List(

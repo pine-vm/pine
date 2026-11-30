@@ -344,8 +344,8 @@ public class DictBuiltinTests
     [Fact]
     public void Get_compares_integer_keys_without_materializing_them()
     {
-        var targetKey = PineValueInProcess.CreateInteger(20_001);
-        var nodeKey = PineValueInProcess.CreateInteger(20_002);
+        var targetKey = PineValueInProcess.CreateInteger(3_000_000_001);
+        var nodeKey = PineValueInProcess.CreateInteger(3_000_000_002);
 
         var dict =
             Node(

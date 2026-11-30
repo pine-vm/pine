@@ -39,6 +39,9 @@ namespace Pine.Core.Tests.Elm.Syntax.Interpreter;
 /// </summary>
 public class BasicsEqualityAndArithmeticBuiltinTests
 {
+    // Beyond the range of an int-indexed cache, so these operands exercise deferred encoding.
+    private const long UnencodedInteger = 3_000_000_001;
+
     private static readonly Lazy<ElmInterpreter.Prepared> s_prepared =
         new(
             () => InterpreterTestHelper.PrepareKernelModules(
@@ -165,14 +168,13 @@ public class BasicsEqualityAndArithmeticBuiltinTests
 
         equal.Should().BeTrue();
         value.EvaluatedOrNull.Should().BeNull();
-        value.GetElementAt(0).EvaluatedOrNull.Should().BeNull();
     }
 
     [Fact]
     public void Compare_and_equality_recurse_through_direct_list_items_without_materializing()
     {
-        var leftItem = PineValueInProcess.CreateInteger(20_001);
-        var rightItem = PineValueInProcess.CreateInteger(20_002);
+        var leftItem = PineValueInProcess.CreateInteger(UnencodedInteger);
+        var rightItem = PineValueInProcess.CreateInteger(UnencodedInteger + 1);
         var left = PineValueInProcess.CreateList([leftItem]);
         var right = PineValueInProcess.CreateList([rightItem]);
 
@@ -190,10 +192,10 @@ public class BasicsEqualityAndArithmeticBuiltinTests
     }
 
     [Fact]
-    public void Basics_resolvers_preserve_cached_integer_operands()
+    public void Basics_comparison_resolvers_do_not_materialize_integer_operands()
     {
-        var left = PineValueInProcess.CreateInteger(20_001);
-        var right = PineValueInProcess.CreateInteger(20_002);
+        var left = PineValueInProcess.CreateInteger(UnencodedInteger);
+        var right = PineValueInProcess.CreateInteger(UnencodedInteger + 1);
 
         ElmInterpreter.ResolveBasicsCompare([left, right])!
             .Evaluate()
@@ -214,7 +216,7 @@ public class BasicsEqualityAndArithmeticBuiltinTests
 
     [Theory]
     [MemberData(nameof(IntegerBuiltinFastPathCases))]
-    public void Integer_builtins_reuse_cached_representations_without_materializing_operands(
+    public void Integer_builtins_use_integer_representations_without_materializing_operands(
         Func<IReadOnlyList<PineValueInProcess>, PineValueInProcess?> resolver,
         BigInteger leftInteger,
         BigInteger rightInteger,
@@ -238,11 +240,11 @@ public class BasicsEqualityAndArithmeticBuiltinTests
         BigInteger> IntegerBuiltinFastPathCases =>
         new()
         {
-            { ElmInterpreter.ResolveBasicsIdiv, 20_002, 10_001, 2 },
-            { ElmInterpreter.ResolveBasicsMul, 10_001, 10_002, 100_030_002 },
-            { ElmInterpreter.ResolveBasicsAdd, 10_001, 10_002, 20_003 },
-            { ElmInterpreter.ResolveBasicsSub, 20_003, 10_002, 10_001 },
-            { ElmInterpreter.ResolveBasicsModBy, 10_001, 20_003, 1 },
+            { ElmInterpreter.ResolveBasicsIdiv, 2 * UnencodedInteger, UnencodedInteger, 2 },
+            { ElmInterpreter.ResolveBasicsMul, UnencodedInteger, UnencodedInteger + 1, 9_000_000_009_000_000_002 },
+            { ElmInterpreter.ResolveBasicsAdd, UnencodedInteger, UnencodedInteger + 1, 6_000_000_003 },
+            { ElmInterpreter.ResolveBasicsSub, 6_000_000_003, UnencodedInteger + 1, UnencodedInteger },
+            { ElmInterpreter.ResolveBasicsModBy, UnencodedInteger, 2 * UnencodedInteger + 1, 1 },
         };
 
     // ============================================================
