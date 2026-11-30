@@ -34,7 +34,7 @@ public static class CompiledPine
         global::System.Threading.CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        BigInteger? value_0_1 = (argument_0).AsInteger() + new BigInteger(4);
+        BigInteger? value_0_1 = (argument_0).AsInteger() + (BigInteger)4;
         return PineValueInProcess.CreateIntegerOrEmpty(value_0_1);
     }
 

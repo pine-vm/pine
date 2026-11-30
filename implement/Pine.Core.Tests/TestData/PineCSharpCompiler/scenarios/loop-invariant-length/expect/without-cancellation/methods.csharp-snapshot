@@ -31,7 +31,7 @@ public static class CompiledPine
     {
         (PineValueInProcess? Original, BigInteger? Number) state_0 = (argument_0, null);
         (PineValueInProcess? Original, BigInteger? Number) state_2 = (argument_2, null);
-        BigInteger value_1_1 = new BigInteger(argument_1.GetLength());
+        BigInteger value_1_1 = (BigInteger)argument_1.GetLength();
 
         if (value_1_1 <= BigInteger.Zero)
         {

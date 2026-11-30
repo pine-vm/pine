@@ -1091,7 +1091,7 @@ internal sealed partial class PineCSharpEmitter
                 return;
 
             case StackInstructionKind.Length:
-                WriteValue(text, results[0], "new BigInteger(" + Pine(inputs[0]) + ".GetLength())", LocalType.Integer);
+                WriteValue(text, results[0], "(BigInteger)" + Pine(inputs[0]) + ".GetLength()", LocalType.Integer);
                 return;
 
             case StackInstructionKind.Local_Get:
@@ -1222,11 +1222,26 @@ internal sealed partial class PineCSharpEmitter
         ?
         "BigInteger.MinusOne"
         :
-        integer >= int.MinValue && integer <= int.MaxValue
+        TryIntegralLiteral(integer) is { } literal
         ?
-        "new BigInteger(" + Integer(integer) + ")"
+        "(BigInteger)" + (integer.Sign < 0 ? "(" + literal + ")" : literal)
         :
         Integer(integer);
+
+    private static string? TryIntegralLiteral(BigInteger value) =>
+        value >= int.MinValue && value <= int.MaxValue
+        ?
+        value.ToString(CultureInfo.InvariantCulture)
+        :
+        value >= long.MinValue && value <= long.MaxValue
+        ?
+        value.ToString(CultureInfo.InvariantCulture) + "L"
+        :
+        value >= 0 && value <= ulong.MaxValue
+        ?
+        value.ToString(CultureInfo.InvariantCulture) + "UL"
+        :
+        null;
 
     private TypedValue? ScalarExpression(
         StackInstruction instruction,
@@ -1468,10 +1483,7 @@ internal sealed partial class PineCSharpEmitter
         "(integer_" + suffix + " " + op + " " + Integer(value) + ") : PineValueInProcess.EmptyList";
 
     private string Integer(BigInteger value) =>
-        value >= int.MinValue && value <= int.MaxValue
-        ?
-        value.ToString(CultureInfo.InvariantCulture)
-        :
+        TryIntegralLiteral(value) ??
         Literal(Encodings.IntegerEncoding.EncodeSignedInteger(value)) + ".AsInteger()!.Value";
 
     private void EmitReconstructedReturn(StringBuilder text, ReturnValueLayout layout, Func<int, string> component)

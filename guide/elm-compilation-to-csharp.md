@@ -9,6 +9,12 @@ The intermediate representation in C# is used mostly for:
 + Better human-readable representations for inspection, debugging, and profiling.
 + Modelling snapshot tests for the implementation of the compilation from Elm source code.
 
+The emitter turns eligible forward branches into `if`/`else` blocks that share a
+continuation. It uses control-flow liveness to narrow local declarations and remove
+overwritten initializers without skipping evaluations that may throw. `BigInteger`
+constants use C# integral literals when representable (with a conversion where
+required); larger constants use the generated literal table.
+
 ## Usage and Interoperability
 
 The compiled Elm types offer a public API that supports easy construction, so function invocations from .NET into the Elm side are not restricted to primitive types.

@@ -23,11 +23,9 @@ public static class CompiledPine
         PineValueInProcess argument_1,
         PineValueInProcess argument_2)
     {
-        PineValueInProcess value_0_5 = PineValueInProcess.EmptyList;
-        PineValueInProcess value_0_6 = PineValueInProcess.EmptyList;
         Return_2 call_0_0 = Expr_5a24b10275_constraint_424840098c(argument_0, argument_1, argument_2);
-        value_0_5 = call_0_0.item0;
-        value_0_6 = call_0_0.item1;
+        PineValueInProcess value_0_5 = call_0_0.item0;
+        PineValueInProcess value_0_6 = call_0_0.item1;
 
         BigInteger? value_0_9 =
             ((value_0_5).AsInteger() is { } left_value_0_9 && (value_0_6).AsInteger() is { } right_value_0_9
@@ -51,9 +49,7 @@ public static class CompiledPine
         {
             if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
             {
-                PineValueInProcess state_1 = argument_1;
-                PineValueInProcess state_2 = argument_2;
-                return (state_1, state_2);
+                return (argument_1, argument_2);
             }
 
             state_0 = (null, (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne);
