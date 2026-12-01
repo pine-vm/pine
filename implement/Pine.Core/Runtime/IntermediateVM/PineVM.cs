@@ -2367,6 +2367,17 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case StackInstructionKind.Local_Set_Sparse:
+                        {
+                            foreach (var write in currentInstruction.SparseLocalWrites)
+                                currentFrame.LocalSet(write.LocalIndex, currentFrame.PeekFromStack(write.Depth));
+
+                            currentFrame.PopFromStack(currentInstruction.PopCount!.Value);
+                            currentFrame.InstructionPointer++;
+
+                            continue;
+                        }
+
                     case StackInstructionKind.Local_Get:
                         {
                             if (currentInstruction.LocalIndices.IsDefaultOrEmpty)

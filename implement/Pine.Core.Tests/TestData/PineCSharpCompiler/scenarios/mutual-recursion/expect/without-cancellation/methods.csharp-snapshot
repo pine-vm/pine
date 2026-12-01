@@ -23,8 +23,6 @@ public static class CompiledPine
         PineValueInProcess argument_0,
         PineValueInProcess argument_1)
     {
-        PineValueInProcess value_1_7 = PineValueInProcess.EmptyList;
-
         if ((argument_0).AsInteger() <= BigInteger.Zero)
         {
             return argument_1;
@@ -36,8 +34,8 @@ public static class CompiledPine
         PineValueInProcess value_1_5 =
             PineValueInProcess.CreateIntegerOrEmpty((argument_1).AsInteger() + BigInteger.One);
 
-        value_1_7 = Expr_e808cf0dee_constraint_fdf930c12f(value_1_3, value_1_5);
-        BigInteger? value_1_8 = (value_1_7).AsInteger() + new BigInteger(3);
+        PineValueInProcess call_1_1 = Expr_e808cf0dee_constraint_fdf930c12f(value_1_3, value_1_5);
+        BigInteger? value_1_8 = (call_1_1).AsInteger() + (BigInteger)3;
         return PineValueInProcess.CreateIntegerOrEmpty(value_1_8);
     }
 
@@ -46,8 +44,6 @@ public static class CompiledPine
         PineValueInProcess argument_0,
         PineValueInProcess argument_1)
     {
-        PineValueInProcess value_2_7 = PineValueInProcess.EmptyList;
-
         if ((argument_0).AsInteger() <= BigInteger.Zero)
         {
             return argument_1;
@@ -57,10 +53,10 @@ public static class CompiledPine
             PineValueInProcess.CreateIntegerOrEmpty((argument_0).AsInteger() + BigInteger.MinusOne);
 
         PineValueInProcess value_2_5 =
-            PineValueInProcess.CreateIntegerOrEmpty((argument_1).AsInteger() + new BigInteger(2));
+            PineValueInProcess.CreateIntegerOrEmpty((argument_1).AsInteger() + (BigInteger)2);
 
-        value_2_7 = Expr_a0c121d063_constraint_fdf930c12f(value_2_3, value_2_5);
-        BigInteger? value_2_8 = (value_2_7).AsInteger() + new BigInteger(3);
+        PineValueInProcess call_2_1 = Expr_a0c121d063_constraint_fdf930c12f(value_2_3, value_2_5);
+        BigInteger? value_2_8 = (call_2_1).AsInteger() + (BigInteger)3;
         return PineValueInProcess.CreateIntegerOrEmpty(value_2_8);
     }
 }

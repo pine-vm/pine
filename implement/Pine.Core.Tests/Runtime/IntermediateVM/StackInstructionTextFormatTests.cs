@@ -72,6 +72,7 @@ public partial class StackInstructionTextFormatTests
                 .Add(PineValue.EmptyBlob, -1),
                 SliceSwitchCases: [new(literal, 3), new(PineValue.EmptyList, -1)])
             {
+                SparseLocalWrites = [new(4, 2), new(4, 0), new(17, 3)],
                 TemplatePlan = PlanWithEveryRecipeVariant(),
                 TemplateProducer = true
             };
@@ -1051,6 +1052,11 @@ public partial class StackInstructionTextFormatTests
 
         if (!expected.LocalIndices.IsDefault)
             actual.LocalIndices.Should().Equal(expected.LocalIndices);
+
+        actual.SparseLocalWrites.IsDefault.Should().Be(expected.SparseLocalWrites.IsDefault);
+
+        if (!expected.SparseLocalWrites.IsDefault)
+            actual.SparseLocalWrites.Should().Equal(expected.SparseLocalWrites);
 
         actual.TemplateProducer.Should().Be(expected.TemplateProducer);
         (actual.TemplatePlan is null).Should().Be(expected.TemplatePlan is null);

@@ -86,7 +86,7 @@ function_2_block_0:
         }
 
         BigInteger? value_2_3 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;
-        BigInteger? value_2_5 = (state_1.Original?.AsInteger() ?? state_1.Number) + new BigInteger(2);
+        BigInteger? value_2_5 = (state_1.Original?.AsInteger() ?? state_1.Number) + (BigInteger)2;
         state_0 = (null, value_2_3);
         state_1 = (null, value_2_5);
         goto function_1_block_0;

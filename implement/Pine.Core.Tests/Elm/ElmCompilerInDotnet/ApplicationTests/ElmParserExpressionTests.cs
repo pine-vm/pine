@@ -217,7 +217,7 @@ public class ElmParserExpressionTests
             BuildListCount: 23
             BuildListItemCount: 116
             LoopIterationCount: 2
-            InstructionCount: 459
+            InstructionCount: 446
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -253,7 +253,7 @@ public class ElmParserExpressionTests
             BuildListCount: 30
             BuildListItemCount: 141
             LoopIterationCount: 5
-            InstructionCount: 577
+            InstructionCount: 569
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -282,7 +282,7 @@ public class ElmParserExpressionTests
             BuildListCount: 29
             BuildListItemCount: 137
             LoopIterationCount: 1
-            InstructionCount: 540
+            InstructionCount: 532
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -333,7 +333,7 @@ public class ElmParserExpressionTests
             BuildListCount: 21
             BuildListItemCount: 118
             LoopIterationCount: 0
-            InstructionCount: 383
+            InstructionCount: 373
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -365,7 +365,7 @@ public class ElmParserExpressionTests
             BuildListCount: 46
             BuildListItemCount: 240
             LoopIterationCount: 0
-            InstructionCount: 813
+            InstructionCount: 790
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -412,7 +412,7 @@ public class ElmParserExpressionTests
             BuildListCount: 379
             BuildListItemCount: 1_878
             LoopIterationCount: 0
-            InstructionCount: 4_813
+            InstructionCount: 4_673
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -449,7 +449,7 @@ public class ElmParserExpressionTests
             BuildListCount: 290
             BuildListItemCount: 1_403
             LoopIterationCount: 23
-            InstructionCount: 3_778
+            InstructionCount: 3_700
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -488,7 +488,7 @@ public class ElmParserExpressionTests
             BuildListCount: 1_489
             BuildListItemCount: 7_338
             LoopIterationCount: 20
-            InstructionCount: 18_603
+            InstructionCount: 18_073
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -533,7 +533,7 @@ public class ElmParserExpressionTests
             BuildListCount: 1_623
             BuildListItemCount: 8_005
             LoopIterationCount: 20
-            InstructionCount: 21_226
+            InstructionCount: 20_656
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

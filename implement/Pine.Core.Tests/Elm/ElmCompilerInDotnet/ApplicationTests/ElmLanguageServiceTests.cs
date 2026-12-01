@@ -988,7 +988,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 953
             BuildListItemCount: 4_358
             LoopIterationCount: 171
-            InstructionCount: 19_094
+            InstructionCount: 18_903
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 8
             DeferredTemplateValueMaterializationCount: 0
@@ -1543,7 +1543,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 2_511
             BuildListItemCount: 11_841
             LoopIterationCount: 579
-            InstructionCount: 50_346
+            InstructionCount: 49_783
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 22
             DeferredTemplateValueMaterializationCount: 0
@@ -1687,7 +1687,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 2_522
             BuildListItemCount: 11_890
             LoopIterationCount: 579
-            InstructionCount: 50_398
+            InstructionCount: 49_835
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 23
             DeferredTemplateValueMaterializationCount: 0
@@ -1894,7 +1894,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 4_530
             BuildListItemCount: 22_100
             LoopIterationCount: 1_928
-            InstructionCount: 104_652
+            InstructionCount: 103_551
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 41
             DeferredTemplateValueMaterializationCount: 0

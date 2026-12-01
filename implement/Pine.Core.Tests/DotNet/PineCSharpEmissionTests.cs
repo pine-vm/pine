@@ -356,6 +356,103 @@ public class PineCSharpEmissionTests
     }
 
     [Fact]
+    public void Pine_CSharp_structures_a_branch_when_the_taken_arm_spans_several_fallthrough_blocks()
+    {
+        var source =
+            TestMethod(
+                """
+                long number = 0;
+                if (source.LengthEqual(0)) goto taken;
+                number = 9;
+                goto join;
+                taken:
+                {
+                    Bump(ref number);
+                }
+                next:
+                {
+                    Bump(ref number);
+                }
+                join:
+                {
+                    Bump(ref number);
+                    return PineValueInProcess.CreateInteger(number);
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+        optimized.Should().Contain("else").And.NotContain("goto ").And.NotContain("taken:");
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_removes_dead_initializers_and_discards_without_dropping_evaluation()
+    {
+        var source =
+            TestMethod(
+                """
+                long answer = 7;
+                long local = 8;
+                BigInteger unused = (BigInteger)42;
+                _ = BigInteger.One;
+                _ = (BigInteger)(-5);
+                _ = source.GetLength();
+                if (source.LengthEqual(0))
+                {
+                    local = source.GetLength();
+                    Bump(ref local);
+                    answer = local;
+                }
+                else
+                {
+                    answer = 9;
+                }
+                return PineValueInProcess.CreateInteger(answer);
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+
+        optimized.Should().Contain("long answer;").And.Contain("long local = source.GetLength();")
+            .And.Contain("_ = source.GetLength();").And.NotContain("unused")
+            .And.NotContain("_ = BigInteger.One;").And.NotContain("_ = (BigInteger)(-5);");
+
+        var thenBranch =
+            SyntaxFactory.ParseCompilationUnit(optimized).DescendantNodes()
+            .OfType<IfStatementSyntax>().Single().Statement;
+
+        thenBranch.DescendantNodes().OfType<VariableDeclaratorSyntax>().Should().ContainSingle()
+            .Which.Identifier.ValueText.Should().Be("local");
+
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+        AssertEquivalent(source, optimized, PineValueInProcess.Create(PineValue.Blob([1])));
+    }
+
+    [Fact]
+    public void Pine_CSharp_does_not_move_a_live_initializer_into_a_loop()
+    {
+        var source =
+            TestMethod(
+                """
+                long number = 2;
+                while (true)
+                {
+                    if (number == 0) return source;
+                    number--;
+                }
+                """);
+
+        var optimized = PineCSharpSourceSimplification.Format(source, new HashSet<string>());
+
+        var declaration =
+            SyntaxFactory.ParseCompilationUnit(optimized).DescendantNodes()
+            .OfType<LocalDeclarationStatementSyntax>().Should().ContainSingle().Subject;
+
+        declaration.Ancestors().OfType<WhileStatementSyntax>().Should().BeEmpty();
+        AssertEquivalent(source, optimized, PineValueInProcess.EmptyList);
+    }
+
+    [Fact]
     public void Pine_CSharp_branch_structuring_preserves_locals_used_after_the_join()
     {
         var source =

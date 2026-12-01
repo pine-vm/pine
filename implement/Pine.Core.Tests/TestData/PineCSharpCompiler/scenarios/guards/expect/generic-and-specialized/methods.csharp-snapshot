@@ -19,7 +19,7 @@ public static class CompiledPine
     /// <summary>Function 0; specialized environment. Arguments: 0 = [1].</summary>
     public static PineValueInProcess Expr_8cc9e8192d_constraint_bf86f48563(PineValueInProcess argument_0)
     {
-        BigInteger? value_0_1 = (argument_0).AsInteger() + new BigInteger(4);
+        BigInteger? value_0_1 = (argument_0).AsInteger() + (BigInteger)4;
         return PineValueInProcess.CreateIntegerOrEmpty(value_0_1);
     }
 

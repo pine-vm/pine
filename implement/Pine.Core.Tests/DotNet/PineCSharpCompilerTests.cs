@@ -536,6 +536,9 @@ public class PineCSharpCompilerTests
                 (StackInstruction.Slice_Skip_Var_Take_Const(2), [list, PineValue.EmptyBlob]),
                 (StackInstruction.Int_Mul_Const_Add_Binary(3), [NumberValue(4), NumberValue(5)]),
                 (StackInstruction.Int_Mul_Const_Add_Binary(3), [NumberValue(4), PineValue.EmptyList]),
+                (StackInstruction.Int_Add_Const(-4), [NumberValue(4)]),
+                (StackInstruction.Int_Add_Const(long.MinValue), [NumberValue(4)]),
+                (StackInstruction.Int_Add_Const(ulong.MaxValue), [NumberValue(4)]),
                 (StackInstruction.Int_Add_Const(BigInteger.One << 80), [NumberValue(4)]),
                 (StackInstruction.Int_Unsigned_Add_Const(2), [blob]),
                 (StackInstruction.Int_Mul_Binary, [PineValue.EmptyList, NumberValue(2)]),
@@ -1350,10 +1353,11 @@ public class PineCSharpCompilerTests
                 compilation.MethodsSource.Should().Contain(".LengthEqual(");
 
                 SyntaxFactory.ParseCompilationUnit(compilation.MethodsSource).DescendantNodes()
-                    .OfType<IfStatementSyntax>().Any(
-                    branch =>
-                    branch.Condition is InvocationExpressionSyntax
-                    { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "LengthEqual" } }).Should().BeTrue();
+                    .OfType<IfStatementSyntax>().SelectMany(branch => branch.Condition.DescendantNodesAndSelf())
+                    .OfType<InvocationExpressionSyntax>().Any(
+                    predicate =>
+                    predicate.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "LengthEqual" })
+                    .Should().BeTrue();
             }
 
             using var assembly = Load(compilation);

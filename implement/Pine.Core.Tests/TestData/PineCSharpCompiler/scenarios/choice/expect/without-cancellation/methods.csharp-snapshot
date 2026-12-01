@@ -43,18 +43,16 @@ public static class CompiledPine
         PineValueInProcess argument_1,
         PineValueInProcess argument_2)
     {
-        BigInteger value_0_6 = default;
-        BigInteger value_0_16 = default;
-
-        if (PineValueInProcess.AreEqual(argument_2, PineValueInProcess.KernelTrueValue))
+        if (!PineValueInProcess.AreEqual(argument_2, PineValueInProcess.KernelTrueValue))
         {
-            return (PineValueInProcess.CreateInteger(BigInteger.One), argument_0, argument_1);
+            BigInteger value_0_3 = BigInteger.Zero;
+            BigInteger value_0_6 = value_0_3;
+            BigInteger value_0_16 = value_0_6;
+            PineValueInProcess value_0_17 = PineValueInProcess.EmptyList;
+            return (PineValueInProcess.CreateInteger(value_0_16), value_0_17, PineValueInProcess.EmptyList);
         }
 
-        value_0_6 = BigInteger.Zero;
-        value_0_16 = value_0_6;
-
-        return
-            (PineValueInProcess.CreateInteger(value_0_16), PineValueInProcess.EmptyList, PineValueInProcess.EmptyList);
+        BigInteger value_0_27 = BigInteger.One;
+        return (PineValueInProcess.CreateInteger(value_0_27), argument_0, argument_1);
     }
 }

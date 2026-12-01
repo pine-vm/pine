@@ -177,6 +177,18 @@ public record StackFrameInstructions
             if (inDepth < stackEffect.PopCount)
                 throw new InvalidOperationException($"Stack under-flow at instruction {instructionIndex}.");
 
+            if (instructions[instructionIndex] is { Kind: StackInstructionKind.Local_Set_Sparse } transfer)
+            {
+                foreach (var write in transfer.SparseLocalWrites)
+                {
+                    if (write.Depth >= inDepth)
+                    {
+                        throw new InvalidOperationException(
+                            $"Sparse local write beyond stack depth at {instructionIndex}.");
+                    }
+                }
+            }
+
             maxDepth = Math.Max(maxDepth, outDepth);
 
             foreach (var (successorIndex, pushCount) in GetSuccessors(instructionIndex))
@@ -220,7 +232,20 @@ public record StackFrameInstructions
         {
             var inst = instructions[i];
 
-            if (inst.Kind is StackInstructionKind.Local_Get or
+            if (inst.Kind is StackInstructionKind.Local_Set_Sparse)
+            {
+                if (inst.SparseLocalWrites.IsDefaultOrEmpty || inst.PopCount is not >= 0)
+                    throw new InvalidOperationException($"Invalid sparse local transfer at {i}.");
+
+                foreach (var write in inst.SparseLocalWrites)
+                {
+                    if (write.LocalIndex < 0 || write.Depth < 0)
+                        throw new InvalidOperationException($"Invalid sparse local write at {i}.");
+
+                    aggregateMax = Math.Max(aggregateMax, checked(write.LocalIndex + 1));
+                }
+            }
+            else if (inst.Kind is StackInstructionKind.Local_Get or
                 StackInstructionKind.Local_Get_Skip_Head_Const or
                 StackInstructionKind.Local_Set or
                 StackInstructionKind.Local_Set_Literal or

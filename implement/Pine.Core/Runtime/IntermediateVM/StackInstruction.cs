@@ -519,6 +519,12 @@ public enum StackInstructionKind
     /// Exactly one of these fallback fields must be present.
     /// </summary>
     Select_Value_Const,
+
+    /// <summary>
+    /// Copies selected stack depths to locals in order, then pops a fixed number of values.
+    /// This instruction is produced by VM lowering, not used as a control-flow graph operation.
+    /// </summary>
+    Local_Set_Sparse,
 }
 
 /// <summary>
@@ -700,6 +706,16 @@ public record StackInstruction(
 {
     internal const int MaxInlineSwitchCases = 32;
 
+    internal readonly record struct LocalStackWrite(int LocalIndex, int Depth);
+
+    internal ImmutableArray<LocalStackWrite> SparseLocalWrites { get; init; }
+
+    internal static StackInstruction Local_Set_Sparse(ImmutableArray<LocalStackWrite> writes, int popCount) =>
+        new(StackInstructionKind.Local_Set_Sparse, PopCount: popCount)
+        {
+            SparseLocalWrites = writes
+        };
+
     internal ExpressionTemplatePlan? TemplatePlan { get; init; }
 
     internal bool TemplateProducer { get; init; }
@@ -733,6 +749,7 @@ public record StackInstruction(
             Kind != other.Kind ||
             IntegerLiteral != other.IntegerLiteral ||
             !LocalIndices.AsSpan().SequenceEqual(other.LocalIndices.AsSpan()) ||
+            !SparseLocalWrites.AsSpan().SequenceEqual(other.SparseLocalWrites.AsSpan()) ||
             PopCount != other.PopCount ||
             SkipCount != other.SkipCount ||
             TakeCount != other.TakeCount ||
@@ -772,6 +789,12 @@ public record StackInstruction(
         {
             foreach (var localIndex in LocalIndices)
                 hashCode.Add(localIndex);
+        }
+
+        if (!SparseLocalWrites.IsDefault)
+        {
+            foreach (var write in SparseLocalWrites)
+                hashCode.Add(write);
         }
 
         hashCode.Add(SkipCount);
@@ -1586,7 +1609,8 @@ public record StackInstruction(
         var headerText =
             instructionName + argumentsText +
             (displayOverride is null &&
-            instruction.Kind is StackInstructionKind.Local_Set && instruction.PopCount is > 0
+            instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse &&
+            instruction.PopCount is > 0
             ?
             ", Pop(" + instruction.PopCount + ")"
             :
@@ -1734,7 +1758,7 @@ public record StackInstruction(
             StackInstructionKind.Push_Literal =>
             new(PopCount: 0, PushCount: 1),
 
-            StackInstructionKind.Local_Set =>
+            StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse =>
             new(PopCount: instruction.PopCount ?? 0, PushCount: 0),
 
             StackInstructionKind.Local_Set_Literal
@@ -1934,6 +1958,16 @@ public record StackInstruction(
             or StackInstructionKind.Local_Get =>
             InstructionDisplay.WithoutDetailLines(
                 [RenderLocalIndices(instruction.LocalIndices, literalDisplayString)]),
+
+            StackInstructionKind.Local_Set_Sparse =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                    "[ " +
+                    string.Join(
+                        ", ",
+                        instruction.SparseLocalWrites.Select(
+                            write => $"{write.LocalIndex} <- depth {write.Depth}")) + " ]"
+                ]),
 
             StackInstructionKind.Local_Set_Literal =>
             InstructionDisplay.WithoutDetailLines(

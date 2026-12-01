@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace Pine.Core.DotNet;
 
-internal static class PineCSharpSourceSimplification
+internal static partial class PineCSharpSourceSimplification
 {
     public static string Format(
         string source,
@@ -128,94 +128,35 @@ internal static class PineCSharpSourceSimplification
 
             body = (BlockSyntax)new CopyRewriter(types).Visit(body)!;
 
-            var declarations =
-                body.Statements.OfType<LocalDeclarationStatementSyntax>()
-                .Where(
-                    statement => statement.Declaration.Type is
-                    IdentifierNameSyntax { Identifier.ValueText: "PineValueInProcess" or "BigInteger" } or
-                    NullableTypeSyntax { ElementType: IdentifierNameSyntax { Identifier.ValueText: "BigInteger" } } or
-                    NullableTypeSyntax { ElementType: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.BoolKeyword } } or
-                    PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.BoolKeyword or (int)SyntaxKind.LongKeyword } or
-                    TupleTypeSyntax)
-                .ToDictionary(statement => statement.Declaration.Variables.Single().Identifier.ValueText);
-
-            var scopes = new Dictionary<string, BlockSyntax>();
-
-            foreach (var identifier in body.DescendantNodes().OfType<IdentifierNameSyntax>())
-            {
-                var name = identifier.Identifier.ValueText;
-
-                if (!declarations.ContainsKey(name) || !IsValueReference(identifier))
-                {
-                    continue;
-                }
-
-                var scope = identifier.Ancestors().OfType<BlockSyntax>().First();
-
-                if (scopes.TryGetValue(name, out var previous))
-                {
-                    var ancestors = scope.AncestorsAndSelf().OfType<BlockSyntax>().ToHashSet();
-                    scope = previous.AncestorsAndSelf().OfType<BlockSyntax>().First(ancestors.Contains);
-                }
-
-                scopes[name] = scope;
-            }
-
-            var removed = new HashSet<string>();
-            var moved = new Dictionary<BlockSyntax, List<LocalDeclarationStatementSyntax>>();
-
-            var writes =
-                body.DescendantNodes().OfType<IdentifierNameSyntax>().Where(IsWrite)
-                .Select(identifier => identifier.Identifier.ValueText).ToHashSet();
-
-            foreach (var (name, declaration) in declarations)
-            {
-                if (retainedLocals.Contains(name))
-                    continue;
-
-                var initial = declaration.Declaration.Variables.Single().Initializer?.Value;
-
-                if (initial is not null &&
-                    (initial is not DefaultExpressionSyntax and not LiteralExpressionSyntax && !IsCopy(initial) ||
-                    initial.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
-                    .Any(identifier => writes.Contains(identifier.Identifier.ValueText))))
-                {
-                    continue;
-                }
-
-                if (!scopes.TryGetValue(name, out var scope))
-                    removed.Add(name);
-
-                else if (scope != body)
-                {
-                    removed.Add(name);
-
-                    if (!moved.TryGetValue(scope, out var items))
-                        moved.Add(scope, items = []);
-
-                    items.Add(declaration);
-                }
-            }
-
-            var scopeRewriter = new BlockRewriter(body, removed, moved, retainedLocals);
-            var rewritten = (BlockSyntax)scopeRewriter.Visit(body)!;
-            rewritten = (BlockSyntax)new DeadCopyRewriter(scopeRewriter.DeadCopies).Visit(rewritten)!;
-            rewritten = StructureBranches(SimplifyFlow(rewritten));
-
-            rewritten =
-                (BlockSyntax)new ForwardingLocalRewriter(rewritten, types, node.ReturnType, retainedLocals).Visit(
-                    rewritten)!;
-
-            while (new BooleanJoinRewriter(rewritten, retainedLocals).Rewrite() is { } folded)
-                rewritten = StructureBranches(folded);
-
+            var rewritten = StructureBranches(SimplifyFlow((BlockSyntax)new FallThroughRewriter().Visit(body)!));
             rewritten = StructureLoops(rewritten);
+            rewritten = CleanUp(rewritten);
             rewritten = ForwardInvariantCopies(rewritten, node.ParameterList.Parameters, types);
             rewritten = HoistInvariantLoopExits(rewritten, types);
-
+            rewritten = CleanUp(rewritten);
             rewritten = InlineSingleUseLiterals(rewritten, retainedLocals, literalReferences);
+            rewritten = SimplifyLocals(rewritten, node.ParameterList.Parameters, retainedLocals, literalReferences);
 
             return node.WithBody(rewritten);
+
+            BlockSyntax CleanUp(BlockSyntax current)
+            {
+                while (true)
+                {
+                    var previous = current;
+                    current = StructureBranches(SimplifyFlow(current));
+                    current = SimplifyLocals(current, node.ParameterList.Parameters, retainedLocals, literalReferences);
+
+                    current =
+                        (BlockSyntax)new ForwardingLocalRewriter(current, types, node.ReturnType, retainedLocals)
+                        .Visit(current)!;
+
+                    current = new BooleanJoinRewriter(current, retainedLocals).Rewrite() ?? current;
+
+                    if (current.IsEquivalentTo(previous))
+                        return current;
+                }
+            }
         }
     }
 
@@ -276,94 +217,12 @@ internal static class PineCSharpSourceSimplification
         }
     }
 
-    private sealed class BlockRewriter(
-        BlockSyntax methodBody,
-        IReadOnlySet<string> removed,
-        IReadOnlyDictionary<BlockSyntax, List<LocalDeclarationStatementSyntax>> moved,
-        IReadOnlySet<string> retained) : CSharpSyntaxRewriter
+    private sealed class FallThroughRewriter : CSharpSyntaxRewriter
     {
-        public HashSet<string> DeadCopies { get; } = [];
-
         public override SyntaxNode? VisitBlock(BlockSyntax node)
         {
             var rewritten = (BlockSyntax)base.VisitBlock(node)!;
             var statements = rewritten.Statements;
-
-            if (node == methodBody)
-            {
-                statements =
-                    SyntaxFactory.List(
-                        statements.Where(
-                            statement =>
-                            statement is not LocalDeclarationStatementSyntax declaration ||
-                            !removed.Contains(declaration.Declaration.Variables.Single().Identifier.ValueText)));
-            }
-
-            if (moved.TryGetValue(node, out var declarations))
-                statements = statements.InsertRange(0, declarations);
-
-            foreach (var declarationName in statements.OfType<LocalDeclarationStatementSyntax>()
-                .Select(item => item.Declaration.Variables.Single().Identifier.ValueText).ToArray())
-            {
-                var declaration =
-                    statements.OfType<LocalDeclarationStatementSyntax>()
-                    .Single(item => item.Declaration.Variables.Single().Identifier.ValueText == declarationName);
-
-                var variable = declaration.Declaration.Variables.Single();
-
-                if (variable.Initializer is null || retained.Contains(variable.Identifier.ValueText))
-                    continue;
-
-                var initial = variable.Initializer.Value;
-
-                if (initial is not DefaultExpressionSyntax && !IsCopy(initial) &&
-                    !(initial is LiteralExpressionSyntax literal && literal.Token.ValueText == "0"))
-                {
-                    continue;
-                }
-
-                var name = variable.Identifier.ValueText;
-
-                var reads =
-                    statements.Where(statement => statement != declaration)
-                    .SelectMany(statement => statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-                    .Where(identifier => identifier.Identifier.ValueText == name && !IsWrite(identifier)).ToArray();
-
-                if (reads.Length == 0)
-                {
-                    DeadCopies.Add(name);
-
-                    statements =
-                        SyntaxFactory.List(
-                            statements.Where(
-                                statement => statement != declaration &&
-                                    !(statement is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment } &&
-                                    assignment.Left.ToString() == name && IsCopy(assignment.Right))));
-
-                    continue;
-                }
-
-                var first =
-                    statements.First(
-                        statement => statement != declaration &&
-                            statement.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
-                            .Any(identifier => identifier.Identifier.ValueText == name));
-
-                if (first is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax definition } &&
-                    definition.Left.ToString() == name && !statements.OfType<LabeledStatementSyntax>().Any())
-                {
-                    var initialized =
-                        declaration.WithDeclaration(
-                            declaration.Declaration.WithVariables(
-                                SyntaxFactory.SingletonSeparatedList(
-                                    variable.WithInitializer(SyntaxFactory.EqualsValueClause(definition.Right)))));
-
-                    statements =
-                        SyntaxFactory.List(
-                            statements.Where(item => item != declaration)
-                            .Select(item => item == first ? initialized : item));
-                }
-            }
 
             for (var index = statements.Count - 2; index >= 0; --index)
             {
@@ -382,25 +241,6 @@ internal static class PineCSharpSourceSimplification
 
             return rewritten.WithStatements(statements);
         }
-    }
-
-    private sealed class DeadCopyRewriter(IReadOnlySet<string> removed) : CSharpSyntaxRewriter
-    {
-        public override SyntaxNode? VisitExpressionStatement(ExpressionStatementSyntax node) =>
-            node.Expression is AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } assignment &&
-            removed.Contains(target.Identifier.ValueText) &&
-            IsCopy(assignment.Right)
-            ?
-            null
-            :
-            base.VisitExpressionStatement(node);
-
-        public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node) =>
-            removed.Contains(node.Identifier.ValueText) && IsWrite(node)
-            ?
-            SyntaxFactory.IdentifierName("_").WithTriviaFrom(node)
-            :
-            node;
     }
 
     private static bool IsValueReference(IdentifierNameSyntax identifier) =>
@@ -604,21 +444,24 @@ internal static class PineCSharpSourceSimplification
         foreach (var statement in prefix)
         {
             if (statement is LocalDeclarationStatementSyntax declaration && declaration.Modifiers.Count == 0 &&
-                declaration.Declaration.Variables.Count == 1 &&
-                declaration.Declaration.Variables[0] is { Initializer.Value: { } initializer } variable)
+                declaration.Declaration.Variables is [var variable])
             {
                 var name = variable.Identifier.ValueText;
+                var initializer = variable.Initializer?.Value;
 
-                if (!writes.Contains(name))
+                if (initializer is IdentifierNameSyntax source && Source(name, source) is { } replacement &&
+                    WritesSameValue(name, replacement))
                 {
-                    if (initializer is IdentifierNameSyntax source && Source(name, source) is { } replacement)
-                        copies.Add(name, replacement);
-
-                    else
-                        stable.Add(name);
+                    copies.Add(name, replacement);
                 }
-                else if (IsCopy(initializer) || initializer is DefaultExpressionSyntax)
+                else if (!writes.Contains(name) && initializer is not null)
+                {
+                    stable.Add(name);
+                }
+                else if (initializer is null or DefaultExpressionSyntax || IsCopy(initializer))
+                {
                     pending.Add(name);
+                }
             }
 
             if (statement is ExpressionStatementSyntax
@@ -629,12 +472,7 @@ internal static class PineCSharpSourceSimplification
                 // The first assignment must dominate every read, including paths that enter a loop.
                 if (pending.Remove(name) && firstUse[name].FirstOrDefault() == statement &&
                     Source(name, input) is { } replacement &&
-                    writes[name].All(
-                        write =>
-                        write.Parent is AssignmentExpressionSyntax { Right: IdentifierNameSyntax other } assignment &&
-                        assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Left == write &&
-                        assignment.Parent is ExpressionStatementSyntax { Parent: BlockSyntax } &&
-                        Source(name, other)?.ToString() == replacement.ToString()))
+                    WritesSameValue(name, replacement))
                 {
                     copies.Add(name, replacement);
                 }
@@ -647,6 +485,14 @@ internal static class PineCSharpSourceSimplification
             body
             :
             (BlockSyntax)new InvariantCopyRewriter(copies).Visit(body)!;
+
+        bool WritesSameValue(string name, ExpressionSyntax value) =>
+            writes[name].All(
+                write =>
+                write.Parent is AssignmentExpressionSyntax { Right: IdentifierNameSyntax input } assignment &&
+                assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Left == write &&
+                assignment.Parent is ExpressionStatementSyntax { Parent: BlockSyntax } &&
+                Source(name, input) is { } replacement && replacement.IsEquivalentTo(value));
 
         ExpressionSyntax? Source(string target, IdentifierNameSyntax source) =>
             types.TryGetValue(target, out var type) && type is not "var" &&
@@ -1001,6 +847,15 @@ internal static class PineCSharpSourceSimplification
         if (statement is IfStatementSyntax branch)
             return FallsThrough(branch.Statement) || branch.Else is null || FallsThrough(branch.Else.Statement);
 
+        if (statement is WhileStatementSyntax loop && loop.Condition.IsKind(SyntaxKind.TrueLiteralExpression))
+        {
+            return
+                loop.Statement.DescendantNodesAndSelf().OfType<BreakStatementSyntax>().Any(
+                    exit => exit.Ancestors().First(
+                        node => node is WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax or
+                        CommonForEachStatementSyntax or SwitchStatementSyntax) == loop);
+        }
+
         if (statement is SwitchStatementSyntax choice)
         {
             return
@@ -1079,16 +934,41 @@ internal static class PineCSharpSourceSimplification
 
     private static BlockSyntax StructureBranches(BlockSyntax body)
     {
-        var statements = body.Statements.ToList();
+        while (true)
+        {
+            var rewritten = (BlockSyntax)new BranchRewriter(body).Visit(body)!;
 
-        var jumps =
-            body.DescendantNodes().OfType<GotoStatementSyntax>().Select(GotoTarget).OfType<string>()
-            .ToLookup(name => name);
+            if (rewritten.IsEquivalentTo(body))
+                return body;
+
+            body = SimplifyFlow(rewritten);
+        }
+    }
+
+    private sealed class BranchRewriter(BlockSyntax body) : CSharpSyntaxRewriter
+    {
+        private readonly ILookup<string, GotoStatementSyntax> _jumps =
+            body.DescendantNodes().OfType<GotoStatementSyntax>()
+            .Where(jump => GotoTarget(jump) is not null).ToLookup(jump => GotoTarget(jump)!);
+
+        private readonly ILookup<string, IdentifierNameSyntax> _references =
+            body.DescendantNodes().OfType<IdentifierNameSyntax>().Where(IsValueReference)
+            .ToLookup(node => node.Identifier.ValueText);
+
+        public override SyntaxNode? VisitBlock(BlockSyntax node) =>
+            StructureBranchRegions((BlockSyntax)base.VisitBlock(node)!, _jumps, _references);
+    }
+
+    private static BlockSyntax StructureBranchRegions(
+        BlockSyntax body,
+        ILookup<string, GotoStatementSyntax> jumps,
+        ILookup<string, IdentifierNameSyntax> references)
+    {
+        var statements = body.Statements.ToList();
 
         if (jumps.Count == 0)
             return body;
 
-        ILookup<string, IdentifierNameSyntax>? references = null;
         var changed = false;
 
         for (var index = statements.Count - 1; index >= 0; --index)
@@ -1121,36 +1001,47 @@ internal static class PineCSharpSourceSimplification
             var fallThrough = statements.GetRange(index + 1, targetIndex - index - 1);
             var takenWork = taken.RemoveAt(taken.Count - 1);
 
-            if (fallThrough[^1] is GotoStatementSyntax skip)
+            if (TrailingGoto(fallThrough[^1]) is { } joinName)
             {
-                if (targetIndex + 1 >= statements.Count ||
-                    statements[targetIndex + 1] is not LabeledStatementSyntax join ||
-                    GotoTarget(skip) != join.Identifier.ValueText ||
+                var joinIndex = targetIndex + 1;
+
+                while (joinIndex < statements.Count && statements[joinIndex] is not LabeledStatementSyntax)
+                    joinIndex++;
+
+                if (joinIndex == statements.Count ||
+                    ((LabeledStatementSyntax)statements[joinIndex]).Identifier.ValueText != joinName ||
                     jumps[target].Count() != 1 ||
-                    !CanMove(takenWork) ||
-                    !CanMove([alternative.Statement]))
+                    !CanMove(takenWork))
                 {
                     continue;
                 }
 
-                fallThrough.RemoveAt(fallThrough.Count - 1);
+                var takenRegion = statements.GetRange(targetIndex, joinIndex - targetIndex);
+                takenRegion[0] = alternative.Statement;
+                StripTrailingGoto(fallThrough, joinName);
+                StripTrailingGoto(takenRegion, joinName);
 
-                if (!CanMove(fallThrough))
+                if (!CanMove(fallThrough) || !CanMove(takenRegion))
                     continue;
 
                 var alternativeBody =
-                    alternative.Statement is BlockSyntax alternativeBlock && takenWork.Count == 0
+                    takenRegion is [BlockSyntax alternativeBlock] && takenWork.Count == 0
                     ?
                     alternativeBlock
                     :
-                    SyntaxFactory.Block(takenWork.Add(alternative.Statement));
+                    SyntaxFactory.Block(
+                        takenWork.Count == 0
+                        ?
+                        takenRegion
+                        :
+                        takenRegion.Prepend(SyntaxFactory.Block(takenWork)));
 
                 statements[index] =
                     branch.WithStatement(alternativeBody)
                     .WithElse(SyntaxFactory.ElseClause(SyntaxFactory.Block(fallThrough)));
 
                 // Leave the common continuation at its original position, even if another edge also reaches it.
-                statements.RemoveRange(index + 1, targetIndex - index);
+                statements.RemoveRange(index + 1, joinIndex - index - 1);
             }
             else
             {
@@ -1173,7 +1064,7 @@ internal static class PineCSharpSourceSimplification
             changed = true;
         }
 
-        return changed ? SimplifyFlow(body.WithStatements(SyntaxFactory.List(statements))) : body;
+        return changed ? body.WithStatements(SyntaxFactory.List(statements)) : body;
 
         bool CanMove(IReadOnlyList<StatementSyntax> region)
         {
@@ -1195,22 +1086,44 @@ internal static class PineCSharpSourceSimplification
             if (names.Count == 0)
                 return true;
 
+            var inside =
+                nodes.OfType<IdentifierNameSyntax>().Where(IsValueReference)
+                .ToLookup(node => node.Identifier.ValueText);
+
             // Adding a block must not hide a local that the continuation or the other arm reads or writes.
-            references ??=
-                body.DescendantNodes().OfType<IdentifierNameSyntax>().ToLookup(node => node.Identifier.ValueText);
-
-            var inside = nodes.OfType<IdentifierNameSyntax>().ToLookup(node => node.Identifier.ValueText);
-
             return names.All(name => inside[name].Count() == references[name].Count());
         }
 
-        static string? GotoTarget(GotoStatementSyntax jump) =>
-            jump.IsKind(SyntaxKind.GotoStatement) && jump.Expression is IdentifierNameSyntax identifier
+        static string? TrailingGoto(StatementSyntax statement) =>
+            statement is GotoStatementSyntax jump
             ?
-            identifier.Identifier.ValueText
+            GotoTarget(jump)
+            :
+            statement is BlockSyntax { Statements.Count: > 0 } block
+            ?
+            TrailingGoto(block.Statements[^1])
             :
             null;
+
+        static void StripTrailingGoto(List<StatementSyntax> region, string target)
+        {
+            if (TrailingGoto(region[^1]) != target)
+                return;
+
+            if (RemoveTrailingGoto(region[^1], target) is { } remaining)
+                region[^1] = remaining;
+
+            else
+                region.RemoveAt(region.Count - 1);
+        }
     }
+
+    private static string? GotoTarget(GotoStatementSyntax jump) =>
+        jump.IsKind(SyntaxKind.GotoStatement) && jump.Expression is IdentifierNameSyntax identifier
+        ?
+        identifier.Identifier.ValueText
+        :
+        null;
 
     private static ExpressionSyntax Negate(ExpressionSyntax condition) =>
         condition is PrefixUnaryExpressionSyntax negation && negation.IsKind(SyntaxKind.LogicalNotExpression)
