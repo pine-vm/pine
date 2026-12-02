@@ -200,7 +200,7 @@ public static class RunCommand
     {
         output ??= Console.Out;
         error ??= Console.Error;
-        cacheDirectory ??= Filesystem.CacheDirectory;
+        cacheDirectory ??= Filesystem.PineDataCacheDirectory;
         canonicalizationCache ??= new();
 
         var sourceParseCache =

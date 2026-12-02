@@ -14,7 +14,7 @@ namespace Pine.IntermediateVM;
 public static class SetupVM
 {
     private static readonly IFileStore s_cacheFileStoreDefault =
-        new FileStoreFromSystemIOFile(Path.Combine(Filesystem.CacheDirectory, "eval"));
+        new FileStoreFromSystemIOFile(Path.Combine(Filesystem.PineDataCacheDirectory, "eval"));
 
     /// <summary>
     /// Handwritten in-process leaves used by <see cref="Create"/> when no explicit

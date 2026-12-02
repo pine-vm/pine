@@ -82,7 +82,7 @@ internal sealed class GitRemoteRepository
                         .ToDictionary(item => item.SHA1base16, item => item.Data, StringComparer.Ordinal);
                 },
                 cachedFiles,
-                blobCacheDirectory ?? Path.Combine(Filesystem.CacheDirectory, "git", "blobs"));
+                blobCacheDirectory ?? Path.Combine(Filesystem.PineDataCacheDirectory, "git", "blobs"));
     }
 
     public Node? Find(IReadOnlyList<string> path)

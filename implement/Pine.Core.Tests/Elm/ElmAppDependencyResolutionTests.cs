@@ -7,6 +7,7 @@ using Pine.Core.Elm.Testing;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.Functional;
+using Pine.Core.IO;
 using Pine.Core.Runtime;
 using System;
 using System.Collections.Generic;
@@ -1492,6 +1493,43 @@ public class ElmAppDependencyResolutionTests
         {
             if (Directory.Exists(directory))
                 Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Offline_registry_finds_packages_in_the_former_Pine_cache()
+    {
+        var directory = Filesystem.CreateRandomDirectoryInTempDirectory();
+        var current = Path.Combine(directory, "current");
+        var legacy = Path.Combine(directory, "legacy");
+        var manifestDirectory = Path.Combine(legacy, "author", "a", "1.0.0");
+
+        try
+        {
+            Directory.CreateDirectory(current);
+            Directory.CreateDirectory(manifestDirectory);
+            File.WriteAllText(Path.Combine(legacy, "all-packages.json"), """{"author/a":["2.0.0"]}""");
+            File.WriteAllText(Path.Combine(manifestDirectory, "elm.json"), Package(Deps(), name: "author/a"));
+
+            var provider =
+                new ElmRegistryPackageProvider(
+                    [current, legacy],
+                    offline: true,
+                    sourceCacheDirectories: [],
+                    elmHome: Path.Combine(directory, "elm-home"));
+
+            var versions = await provider.GetVersionsAsync("author/a", CancellationToken.None);
+            versions.Versions.Should().Equal(ElmPackageVersion.Parse("1.0.0"), ElmPackageVersion.Parse("2.0.0"));
+            versions.IsComplete.Should().BeFalse();
+
+            var identity = new ElmPackageIdentity("author/a", ElmPackageVersion.Parse("1.0.0"));
+            var metadata = await provider.GetMetadataAsync(identity, CancellationToken.None);
+            metadata.ManifestText.Should().Be(Package(Deps(), name: "author/a"));
+            Directory.EnumerateFileSystemEntries(current).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
         }
     }
 

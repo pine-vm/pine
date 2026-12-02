@@ -25,13 +25,23 @@ namespace Pine.Core.Elm;
 public class ElmPackageSource
 {
     /// <summary>
-    /// Default local cache directories (example: ~/.cache/elm-package).
-    /// You can add more directories if you want a search path.
+    /// Default package cache directories, with the current write location searched first.
     /// </summary>
     public static IReadOnlyList<string> LocalCacheDirectoriesDefault =>
-        [
-        Path.Combine(Filesystem.CacheDirectory, "elm-package"),
-        ];
+        GetCacheDirectories("elm-package");
+
+    internal static IReadOnlyList<string> GetCacheDirectories(string subdirectory)
+    {
+        var current = Path.Combine(Filesystem.PineDataCacheDirectory, subdirectory);
+
+        if (Filesystem.LegacyPineCacheDirectory is not { } legacyRoot)
+            return [current];
+
+        var legacy = Path.Combine(legacyRoot, subdirectory);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        return string.Equals(current, legacy, comparison) ? [current] : [current, legacy];
+    }
 
     /// <summary>
     /// Public entry point that uses the default cache directories.

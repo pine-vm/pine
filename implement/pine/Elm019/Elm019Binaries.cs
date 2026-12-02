@@ -27,11 +27,14 @@ public static class Elm019Binaries
     private static string? _elmHomeDirectory;
 
     public static string ElmMakeHomeDirectoryPathInit =>
-        Path.Combine(Filesystem.CacheDirectory, "elm-make-home");
+        Path.Combine(Filesystem.PineDataCacheDirectory, "elm-make-home");
 
     public static IFileStore ElmMakeResultCacheFileStoreDefaultInit =>
         new FileStoreFromSystemIOFile(
-            Path.Combine(Filesystem.CacheDirectory, "elm-make-result-cache", Pine.CLI.PineCliCommand.AppVersionId));
+            Path.Combine(
+                Filesystem.PineDataCacheDirectory,
+                "elm-make-result-cache",
+                Pine.CLI.PineCliCommand.AppVersionId));
 
     public record ElmMakeOk(FileTree ProducedFiles);
 

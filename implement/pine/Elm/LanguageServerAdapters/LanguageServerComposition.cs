@@ -43,7 +43,7 @@ public static class LanguageServerComposition
     public static IFileStore CreateDefaultCompilationCache(string pineAppVersionId) =>
         new FileStoreFromSystemIOFile(
             Path.Combine(
-                Filesystem.CacheDirectory,
+                Filesystem.PineDataCacheDirectory,
                 "lang-service-compile",
                 pineAppVersionId));
 

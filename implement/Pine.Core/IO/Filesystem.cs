@@ -13,15 +13,79 @@ namespace Pine.Core.IO;
 public static class Filesystem
 {
     /// <summary>
-    /// Gets the platform-specific cache directory path for this application.
-    /// Uses <c>LOCALAPPDATA</c> on Windows and <c>HOME</c> on Unix-like systems and appends <c>pine/.cache</c>.
+    /// Gets the platform-specific directory for durable, machine-local Pine state.
     /// </summary>
-    public static string CacheDirectory =>
-        //  https://stackoverflow.com/questions/39224518/path-to-localappdata-in-asp-net-core-application#comment83608153_39225227
-        Path.Combine(
-            Environment.GetEnvironmentVariable(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "LOCALAPPDATA" : "HOME")!,
-            "pine",
-            ".cache");
+    public static string PineStateDirectory => GetPineDirectory(cache: false);
+
+    /// <summary>
+    /// Gets the platform-specific directory for rebuildable Pine data.
+    /// </summary>
+    public static string PineDataCacheDirectory => GetPineDirectory(cache: true);
+
+    /// <summary>
+    /// Gets the former Pine cache directory for reading or migrating existing files, if its base path is absolute.
+    /// </summary>
+    public static string? LegacyPineCacheDirectory =>
+        Environment.GetEnvironmentVariable(OperatingSystem.IsWindows() ? "LOCALAPPDATA" : "HOME") is { } root &&
+        Path.IsPathFullyQualified(root)
+        ?
+        Path.Combine(root, "pine", ".cache")
+        :
+        null;
+
+    private static string GetPineDirectory(bool cache) =>
+        ResolvePineDirectory(
+            OperatingSystem.IsWindows()
+            ?
+            OSPlatform.Windows
+            :
+            OperatingSystem.IsMacOS()
+            ?
+            OSPlatform.OSX
+            :
+            OSPlatform.Linux,
+            cache,
+            Environment.GetEnvironmentVariable,
+            folder => Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify));
+
+    internal static string ResolvePineDirectory(
+        OSPlatform platform,
+        bool cache,
+        Func<string, string?> getEnvironmentVariable,
+        Func<Environment.SpecialFolder, string> getFolderPath)
+    {
+        if (platform == OSPlatform.Windows)
+        {
+            var local = RequireAbsolute(getFolderPath(Environment.SpecialFolder.LocalApplicationData), "Local AppData");
+            return cache ? Path.Combine(local, "pine", ".cache") : Path.Combine(local, "pine");
+        }
+
+        if (platform != OSPlatform.OSX &&
+            getEnvironmentVariable(cache ? "XDG_CACHE_HOME" : "XDG_STATE_HOME") is { } xdg &&
+            Path.IsPathFullyQualified(xdg))
+        {
+            return Path.Combine(xdg, "pine");
+        }
+
+        var home = getEnvironmentVariable("HOME");
+
+        if (home is null || !Path.IsPathFullyQualified(home))
+            home = RequireAbsolute(getFolderPath(Environment.SpecialFolder.UserProfile), "home directory");
+
+        return
+            platform == OSPlatform.OSX
+            ?
+            Path.Combine(home, "Library", cache ? "Caches" : "Application Support", "Pine")
+            :
+            cache ? Path.Combine(home, ".cache", "pine") : Path.Combine(home, ".local", "state", "pine");
+
+        static string RequireAbsolute(string path, string folder) =>
+            Path.IsPathFullyQualified(path)
+            ?
+            path
+            :
+            throw new IOException($"Could not resolve an absolute {folder} for Pine storage.");
+    }
 
     /// <summary>
     /// Recursively reads all files from <paramref name="directoryPath"/> returning relative paths and contents.

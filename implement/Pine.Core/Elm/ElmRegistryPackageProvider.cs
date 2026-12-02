@@ -18,32 +18,56 @@ namespace Pine.Core.Elm;
 /// Discovers published versions and package manifests independently of source archives. Offline mode
 /// performs no HTTP requests and never treats an incomplete local registry as proof of unsatisfiability.
 /// </summary>
-/// <remarks>Configures registry/cache access, including the compiler-specific ELM_HOME package directory.</remarks>
-public sealed class ElmRegistryPackageProvider(
-    bool offline = false,
-    string? cacheDirectory = null,
-    IReadOnlyList<string>? sourceCacheDirectories = null,
-    string? elmHome = null,
-    ElmPackageVersion? compilerVersion = null) : IElmPackageProvider
+public sealed class ElmRegistryPackageProvider : IElmPackageProvider
 {
     private static readonly HttpClient s_httpClient = new();
 
-    private readonly bool _offline = offline;
+    private readonly bool _offline;
 
-    private readonly string _cacheDirectory =
-        cacheDirectory ?? Path.Combine(Filesystem.CacheDirectory, "elm-package-metadata");
+    private readonly IReadOnlyList<string> _metadataCacheDirectories;
 
-    private readonly IReadOnlyList<string> _sourceCacheDirectories =
-        sourceCacheDirectories ?? ElmPackageSource.LocalCacheDirectoriesDefault;
+    private readonly IReadOnlyList<string> _sourceCacheDirectories;
 
-    private readonly string _elmHome =
-        elmHome ??
-        Environment.GetEnvironmentVariable("ELM_HOME") ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "elm");
+    private readonly string _elmHome;
 
-    private readonly string _compilerVersion = (compilerVersion ?? ElmPackageVersion.Parse("0.19.1")).ToString();
+    private readonly string _compilerVersion;
 
     private Dictionary<string, string[]>? _registry;
+
+    /// <summary>Configures registry/cache access, including the compiler-specific ELM_HOME package directory.</summary>
+    public ElmRegistryPackageProvider(
+        bool offline = false,
+        string? cacheDirectory = null,
+        IReadOnlyList<string>? sourceCacheDirectories = null,
+        string? elmHome = null,
+        ElmPackageVersion? compilerVersion = null)
+        : this(
+            cacheDirectory is null ? ElmPackageSource.GetCacheDirectories("elm-package-metadata") : [cacheDirectory],
+            offline,
+            sourceCacheDirectories,
+            elmHome,
+            compilerVersion)
+    {
+    }
+
+    internal ElmRegistryPackageProvider(
+        IReadOnlyList<string> metadataCacheDirectories,
+        bool offline,
+        IReadOnlyList<string>? sourceCacheDirectories,
+        string? elmHome,
+        ElmPackageVersion? compilerVersion = null)
+    {
+        _offline = offline;
+        _metadataCacheDirectories = metadataCacheDirectories;
+        _sourceCacheDirectories = sourceCacheDirectories ?? ElmPackageSource.LocalCacheDirectoriesDefault;
+
+        _elmHome =
+            elmHome ??
+            Environment.GetEnvironmentVariable("ELM_HOME") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "elm");
+
+        _compilerVersion = (compilerVersion ?? ElmPackageVersion.Parse("0.19.1")).ToString();
+    }
 
     /// <inheritdoc/>
     public async Task<ElmPackageVersionListing> GetVersionsAsync(
@@ -51,17 +75,20 @@ public sealed class ElmRegistryPackageProvider(
         CancellationToken cancellationToken)
     {
         ElmDependencyResolver.ValidatePackageName(packageName);
-        var registryPath = Path.Combine(_cacheDirectory, "all-packages.json");
-        const string url = "https://package.elm-lang.org/all-packages";
+        const string RegistryFile = "all-packages.json";
+        var registryPath = Path.Combine(_metadataCacheDirectories[0], RegistryFile);
+        const string Url = "https://package.elm-lang.org/all-packages";
 
         if (_registry is null)
         {
+            var cachedRegistry = _offline ? FindCachedMetadata(RegistryFile) : null;
+
             var bytes =
                 _offline
                 ?
-                File.Exists(registryPath) ? await ReadAsync(registryPath, cancellationToken) : "{}"u8.ToArray()
+                cachedRegistry is not null ? await ReadAsync(cachedRegistry, cancellationToken) : "{}"u8.ToArray()
                 :
-                await DownloadAsync(url, cancellationToken);
+                await DownloadAsync(Url, cancellationToken);
 
             try
             {
@@ -73,7 +100,7 @@ public sealed class ElmRegistryPackageProvider(
             {
                 throw new ElmPackageProviderException(
                     ElmResolutionFailureKind.ProviderFailure,
-                    _offline ? registryPath : url,
+                    cachedRegistry ?? Url,
                     "Invalid Elm package registry: " + exception.Message,
                     exception);
             }
@@ -85,10 +112,9 @@ public sealed class ElmRegistryPackageProvider(
         try
         {
             var versions = (_registry.GetValueOrDefault(packageName) ?? []).Select(ElmPackageVersion.Parse).ToList();
-            var metadataDirectory = PackageDirectory(_cacheDirectory, packageName);
             var elmDirectory = PackageDirectory(Path.Combine(_elmHome, _compilerVersion, "packages"), packageName);
 
-            foreach (var directory in new[] { metadataDirectory, elmDirectory })
+            foreach (var directory in _metadataCacheDirectories.Select(root => PackageDirectory(root, packageName)).Append(elmDirectory))
             {
                 if (Directory.Exists(directory))
                 {
@@ -114,13 +140,13 @@ public sealed class ElmRegistryPackageProvider(
                 }
             }
 
-            return new([.. versions.Distinct().OrderBy(version => version)], _offline ? registryPath : url, !_offline);
+            return new([.. versions.Distinct().OrderBy(version => version)], _offline ? registryPath : Url, !_offline);
         }
         catch (Exception exception) when (exception is FormatException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             throw new ElmPackageProviderException(
                 ElmResolutionFailureKind.ProviderFailure,
-                _offline ? registryPath : url,
+                _offline ? registryPath : Url,
                 $"Cannot enumerate versions of '{packageName}': {exception.Message}",
                 exception);
         }
@@ -133,8 +159,11 @@ public sealed class ElmRegistryPackageProvider(
     {
         ElmDependencyResolver.ValidatePackageName(identity.Name);
 
-        var cachePath =
-            Path.Combine(PackageDirectory(_cacheDirectory, identity.Name), identity.Version.ToString(), "elm.json");
+        var relativePath =
+            Path.Combine(PackageDirectory("", identity.Name), identity.Version.ToString(), "elm.json");
+
+        var cachePath = Path.Combine(_metadataCacheDirectories[0], relativePath);
+        var cachedMetadata = FindCachedMetadata(relativePath);
 
         var elmPath =
             Path.Combine(
@@ -145,9 +174,9 @@ public sealed class ElmRegistryPackageProvider(
         byte[] bytes;
         string origin;
 
-        if (File.Exists(cachePath) || File.Exists(elmPath))
+        if (cachedMetadata is not null || File.Exists(elmPath))
         {
-            origin = File.Exists(cachePath) ? cachePath : elmPath;
+            origin = cachedMetadata ?? elmPath;
             bytes = await ReadAsync(origin, cancellationToken);
         }
         else if (_sourceCacheDirectories.Any(
@@ -256,6 +285,9 @@ public sealed class ElmRegistryPackageProvider(
 
     private static string PackageDirectory(string directory, string name) =>
         Path.Combine(directory, name.Split('/')[0], name.Split('/')[1]);
+
+    private string? FindCachedMetadata(string relativePath) =>
+        _metadataCacheDirectories.Select(root => Path.Combine(root, relativePath)).FirstOrDefault(File.Exists);
 
     private static async Task<byte[]> DownloadAsync(
         string url,

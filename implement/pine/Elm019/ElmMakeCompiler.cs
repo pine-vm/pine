@@ -54,7 +54,8 @@ public static class ElmMakeCompiler
         new LayeredCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>(
             s_parseCache,
             new FileStoreCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>(
-                new FileStoreFromSystemIOFile(System.IO.Path.Combine(Filesystem.CacheDirectory, "elm-make-ecmascript")),
+                new FileStoreFromSystemIOFile(
+                    System.IO.Path.Combine(Filesystem.PineDataCacheDirectory, "elm-make-ecmascript")),
                 ["parse-module"],
                 input => input.ComputeHash(),
                 ElmSyntaxInterpreter.ApplicationResultCodec));

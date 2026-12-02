@@ -25,7 +25,7 @@ internal sealed class GitBranchResolutionCache(
     internal static GitBranchResolutionCache? Active => s_current.Value;
 
     internal static GitBranchResolutionCache Current =>
-        Active ?? new(Filesystem.CacheDirectory);
+        Active ?? new(Filesystem.PineDataCacheDirectory);
 
     internal static IDisposable BeginScope(GitBranchResolutionCache? cache = null)
     {

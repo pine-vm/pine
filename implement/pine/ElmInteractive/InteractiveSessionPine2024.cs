@@ -57,7 +57,7 @@ public class InteractiveSessionPine2024(
             new PineVMWithPersistentCache(
                 new FileStoreFromSystemIOFile(
                     System.IO.Path.Combine(
-                        Filesystem.CacheDirectory,
+                        Filesystem.PineDataCacheDirectory,
                         "elm-compiler-vm",
                         Pine.CLI.PineCliCommand.AppVersionId))));
 

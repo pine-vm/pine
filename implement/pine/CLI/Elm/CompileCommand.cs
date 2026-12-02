@@ -78,7 +78,8 @@ public static class CompileCommand
 
         try
         {
-            var source = new RunSource.Loader(Filesystem.CacheDirectory, error).Read(entryPoint, inputDirectory, token);
+            var source =
+                new RunSource.Loader(Filesystem.PineDataCacheDirectory, error).Read(entryPoint, inputDirectory, token);
 
             var file =
                 source.Tree.GetNodeAtPath(source.FilePath) as FileTree.FileNode

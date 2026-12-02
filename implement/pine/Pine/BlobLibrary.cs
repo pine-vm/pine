@@ -21,7 +21,7 @@ public class BlobLibrary
     public static Func<Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>, Func<ReadOnlyMemory<byte>, ReadOnlyMemory<byte>?>>?
         OverrideGetBlobWithSHA256;
 
-    private static readonly string s_cacheDirectory = Path.Combine(Filesystem.CacheDirectory, "blob-library");
+    private static readonly string s_cacheDirectory = Path.Combine(Filesystem.PineDataCacheDirectory, "blob-library");
 
     private static string ContainerUrl => "https://kalmit.blob.core.windows.net/blob-library";
 
