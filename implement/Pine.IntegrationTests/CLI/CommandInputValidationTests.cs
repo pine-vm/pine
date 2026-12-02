@@ -52,6 +52,28 @@ public class CommandInputValidationTests
         command.Parse(["--env-source", "source.zip"]).Errors.Should().BeEmpty();
     }
 
+    [Fact]
+    public void Ssh_info_does_not_require_a_host_key_pin()
+    {
+        SshInfoCommand.Create().Parse(["--hostname", "worker.example", "--username", "oldworld"])
+            .Errors.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("65_536")]
+    public void Ssh_info_rejects_ports_outside_the_tcp_range(string port)
+    {
+        SshInfoCommand.Create().Parse(
+            [
+                "--host", "worker.example",
+                "--username", "oldworld",
+                "--host-key-sha256", "SHA256:ohD8VZEXGWo6Ez8GSEJQ9WpafgLFsOfLOtGGQCQo6Og",
+                "--port", port
+            ])
+            .Errors.Should().ContainSingle(error => error.Message.Contains("between 1 and 65535"));
+    }
+
     [Theory]
     [InlineData("8_080", 8080)]
     [InlineData("1__234", 1234)]

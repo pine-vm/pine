@@ -75,20 +75,20 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
         CancellationToken cancellationToken)
     {
         ElmDependencyResolver.ValidatePackageName(packageName);
-        const string RegistryFile = "all-packages.json";
-        var registryPath = Path.Combine(_metadataCacheDirectories[0], RegistryFile);
-        const string Url = "https://package.elm-lang.org/all-packages";
+        const string registryFile = "all-packages.json";
+        var registryPath = Path.Combine(_metadataCacheDirectories[0], registryFile);
+        const string url = "https://package.elm-lang.org/all-packages";
 
         if (_registry is null)
         {
-            var cachedRegistry = _offline ? FindCachedMetadata(RegistryFile) : null;
+            var cachedRegistry = _offline ? FindCachedMetadata(registryFile) : null;
 
             var bytes =
                 _offline
                 ?
                 cachedRegistry is not null ? await ReadAsync(cachedRegistry, cancellationToken) : "{}"u8.ToArray()
                 :
-                await DownloadAsync(Url, cancellationToken);
+                await DownloadAsync(url, cancellationToken);
 
             try
             {
@@ -100,7 +100,7 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
             {
                 throw new ElmPackageProviderException(
                     ElmResolutionFailureKind.ProviderFailure,
-                    cachedRegistry ?? Url,
+                    cachedRegistry ?? url,
                     "Invalid Elm package registry: " + exception.Message,
                     exception);
             }
@@ -140,13 +140,13 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
                 }
             }
 
-            return new([.. versions.Distinct().OrderBy(version => version)], _offline ? registryPath : Url, !_offline);
+            return new([.. versions.Distinct().OrderBy(version => version)], _offline ? registryPath : url, !_offline);
         }
         catch (Exception exception) when (exception is FormatException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             throw new ElmPackageProviderException(
                 ElmResolutionFailureKind.ProviderFailure,
-                _offline ? registryPath : Url,
+                _offline ? registryPath : url,
                 $"Cannot enumerate versions of '{packageName}': {exception.Message}",
                 exception);
         }

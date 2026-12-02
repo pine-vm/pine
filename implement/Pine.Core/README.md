@@ -47,6 +47,30 @@ or mismatched values, and malformed metadata raise `FormatException`; storage-de
 propagate unchanged. Parsing restores fields without validating executable stack behavior.
 These APIs perform no file I/O and do not yet enable a persisted compilation cache in PineVM.
 
+## SSH
+
+`Pine.Core.IO.SshConnection` connects with password authentication and verifies
+an independently trusted SHA-256 fingerprint before authenticating. Reuse a
+connection for multiple commands, disposing each command and then the connection.
+
+```csharp
+using var connection = await SshConnection.ConnectAsync(host, user, password, trustedFingerprint);
+using var command = connection.StartCommand("cat", commandTimeout: TimeSpan.FromSeconds(30));
+
+var copy = command.StandardOutput.CopyToAsync(output);
+var errors = command.StandardError.CopyToAsync(errorOutput);
+
+using (var stdin = command.OpenStandardInput())
+    await input.CopyToAsync(stdin);
+
+await Task.WhenAll(copy, errors);
+var status = await command.WaitForExitAsync();
+```
+
+Disposing stdin signals EOF while leaving the output streams open. The
+remote login shell interprets the command text. Cancellation and timeouts
+request termination; they do not prove that the remote command stopped.
+
 ## Resources
 
 + Website: <https://pine.build>

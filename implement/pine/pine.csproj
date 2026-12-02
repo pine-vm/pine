@@ -45,6 +45,7 @@
   <ItemGroup>
     <PackageReference Include="GitCore" Version="0.2.7" />
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0" />
+    <PackageReference Include="OpenAI" Version="2.15.0" />
     <PackageReference Include="ReadLine" Version="2.0.1" />
     <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />

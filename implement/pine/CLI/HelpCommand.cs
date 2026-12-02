@@ -117,6 +117,8 @@ public static class HelpCommand
                 "apply-function",
                 "truncate-process-history",
                 "run-file-server",
+                "sessions",
+                "ssh",
             };
 
         Console.WriteLine(rootCommand.Description);

@@ -102,6 +102,8 @@ public partial class PineCliCommand
         rootCommand.Add(CompileInteractiveEnvCommand.Create());
         rootCommand.Add(LangServerCommand.Create());
         rootCommand.Add(UserSecretsCommand.Create());
+        rootCommand.Add(Agent.SessionsCommand.Create());
+        rootCommand.Add(new Command("ssh", "Inspect remote machines over SSH.") { SshInfoCommand.Create() });
         rootCommand.Add(HelpCommand.Create(rootCommand));
 
         // Root command handler (show help when no command specified)

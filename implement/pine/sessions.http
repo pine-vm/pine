@@ -1,0 +1,240 @@
+@base = http://127.0.0.1:5179
+@session = 00000000-0000-0000-0000-000000000000
+@object = REPLACE_WITH_AN_ARTIFACT_HASH
+@snapshot = REPLACE_WITH_A_SNAPSHOT_HASH
+@fingerprint = SHA256:REPLACE_WITH_VERIFIED_FINGERPRINT
+@profile = 00000000-0000-0000-0000-000000000000
+@provider = 00000000-0000-0000-0000-000000000000
+@attachment = 00000000-0000-0000-0000-000000000000
+@commit = REPLACE_WITH_FULL_COMMIT_SHA
+@checkpoint = REPLACE_WITH_SNAPSHOT_ROOT_HASH
+
+### Discover Git repositories below a configured workspace root
+GET {{base}}/api/workspaces/local/0/repositories
+
+### List ten recent commits starting at HEAD (empty repository means the root itself)
+GET {{base}}/api/workspaces/local/0/commits?repository=project
+
+### Expand the commit list on demand (maximum 100)
+GET {{base}}/api/workspaces/local/0/commits?repository=project&limit=20
+
+### Start a session from a commit without reading its working checkout
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":"Inspect this commit.","workerProfileId":"{{profile}}","gitWorkspace":{"rootId":0,"repositoryPath":"project","commit":"{{commit}}"}}
+
+### List remaining processes in a live container
+GET {{base}}/api/sessions/{{session}}/processes
+
+### Capture a directory in a live container (409 if a workload is still present)
+POST {{base}}/api/sessions/{{session}}/snapshots
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"path":"results"}
+
+### Download a stored checkpoint using its root hash
+GET {{base}}/api/sessions/{{session}}/snapshots/{{checkpoint}}
+
+### Upload a pasted screenshot globally (no filename required)
+POST {{base}}/api/attachments?source=paste
+Content-Type: image/png
+X-Pine-Agent: 1
+
+< ./screenshot.png
+
+### Upload a dropped file with a session as its origin
+POST {{base}}/api/attachments?sessionId={{session}}&source=drop&originalFilename=notes.txt
+Content-Type: text/plain
+X-Pine-Agent: 1
+
+Follow up on these notes.
+
+### List global pasted attachments
+GET {{base}}/api/attachments?globalOnly=true&source=paste
+
+### List uploads originating in this session
+GET {{base}}/api/attachments?sessionId={{session}}
+
+### Read attachment metadata or download the original bytes
+GET {{base}}/api/attachments/{{attachment}}
+
+###
+GET {{base}}/api/attachments/{{attachment}}/content
+
+### Start a session referencing an existing attachment
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":"Review the attached screenshot.","workerProfileId":"{{profile}}","attachmentIds":["{{attachment}}"]}
+
+### Queue a task in an already running session
+POST {{base}}/api/sessions/{{session}}/tasks
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":"Review this new attachment next.","attachmentIds":["{{attachment}}"]}
+
+### List controller directories allowed by --workspace-root
+GET {{base}}/api/workspaces/local/
+
+### Browse a configured root; omit path to list the root's children
+GET {{base}}/api/workspaces/local/0?path=implement
+
+### Start a session from a controller subdirectory instead of a snapshot hash
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":"Inspect this project.","workerProfileId":"{{profile}}","localWorkspace":{"rootId":0,"relativePath":"implement"}}
+
+### Connection settings page
+GET {{base}}/connections
+
+### List saved connections
+GET {{base}}/api/connections/
+
+### Save an SSH worker (set PINE_WORKER_PASSWORD before launching Pine)
+POST {{base}}/api/connections/
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"name":"Ubuntu worker","kind":"ssh","target":"worker.example","username":"pine","credentialEnvironment":"PINE_WORKER_PASSWORD"}
+
+### Read a saved connection without its secret
+GET {{base}}/api/connections/{{profile}}
+
+### Update a saved connection
+PUT {{base}}/api/connections/{{profile}}
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"name":"Ubuntu worker","kind":"ssh","target":"worker.example","username":"pine","fingerprint":"{{fingerprint}}","credentialEnvironment":"PINE_WORKER_PASSWORD"}
+
+### Test a model connection without starting a session (omit id to test a draft)
+POST {{base}}/api/connections/test
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"name":"OpenAI","kind":"model","target":"https://api.openai.com/v1/","modelId":"gpt-5-mini"}
+
+### Start a session using saved connections and a model chosen for this call
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":"Inspect this project.","workerProfileId":"{{profile}}","providerProfileId":"{{provider}}","modelId":"gpt-5-mini"}
+
+### Record browser intent before uploading files (use the returned ID below)
+POST {{base}}/api/sessions/attempts
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{
+  "request": {"task":"Inspect this checkout.","worker":{"hostname":"worker.example","username":"oldworld","password":"REPLACE_LOCALLY"}},
+  "snapshot": {"name":"workspace.tar","size":1024}
+}
+
+### Start a recorded attempt once its uploads are ready
+POST {{base}}/api/sessions/{{session}}/start
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{
+  "task": "Inspect this checkout.",
+  "worker": {"hostname":"worker.example","username":"oldworld","password":"REPLACE_LOCALLY"},
+  "snapshotHash": "{{snapshot}}"
+}
+
+### Report a browser-side error before sending the start request
+POST {{base}}/api/sessions/{{session}}/preparation-failure
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"stage":"snapshot_upload"}
+
+### Pine Sessions GUI
+GET {{base}}/
+
+### Upload a workspace snapshot; use the returned hash as snapshotHash
+POST {{base}}/api/workspaces/snapshots
+Content-Type: application/x-tar
+X-Pine-Agent: 1
+
+< ./workspace.tar
+
+### Upload a Git bundle; use the returned hash as gitBundleHash
+POST {{base}}/api/workspaces/git-bundles
+Content-Type: application/octet-stream
+X-Pine-Agent: 1
+
+< ./source.bundle
+
+### Start a session with a supplied snapshot and no Git bundle
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{
+  "task": "Build a Release workload, capture a dotnet-trace profile in /artifacts, and export it.",
+  "worker": {"hostname":"worker.example","username":"oldworld","password":"REPLACE_LOCALLY"},
+  "snapshotHash": "{{snapshot}}"
+}
+
+### Start a session with an empty workspace
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":"Create a small sample application.","worker":{"hostname":"worker.example","username":"oldworld","password":"REPLACE_LOCALLY"}}
+
+### Start a session with a custom endpoint and a model offered by that endpoint
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{
+  "task": "Create a small sample application.",
+  "worker": {"hostname":"worker.example","username":"oldworld","password":"REPLACE_LOCALLY"},
+  "model": {"endpoint":"http://127.0.0.1:8080/v1/","id":"your-local-model"}
+}
+
+### List durable sessions
+GET {{base}}/api/sessions
+
+### Long-poll the list using the ETag returned above (304 after ten seconds without changes)
+GET {{base}}/api/sessions
+If-None-Match: "REPLACE_WITH_PREVIOUS_ETAG"
+
+### Read new journal events (use the ID from the start response)
+GET {{base}}/api/sessions/{{session}}?after=0
+
+### Wait up to ten seconds for new events after sequence 1
+GET {{base}}/api/sessions/{{session}}?after=1&wait=true
+
+### Confirm an unknown worker only after independently verifying its fingerprint
+POST {{base}}/api/sessions/{{session}}/trust-worker
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"fingerprint":"{{fingerprint}}"}
+
+### Download an artifact from the journal
+GET {{base}}/api/sessions/{{session}}/artifacts/{{object}}
+
+### Download the final workspace snapshot for controller-side review
+GET {{base}}/api/sessions/{{session}}/workspace
+
+### Stop a running session
+POST {{base}}/api/sessions/{{session}}/stop
+X-Pine-Agent: 1
+
+### Blank task returns 400
+POST {{base}}/api/sessions
+Content-Type: application/json
+X-Pine-Agent: 1
+
+{"task":""}
