@@ -576,8 +576,8 @@ public class LanguageServerDocumentSyncTests
     [Fact]
     public async Task Initialize_loads_files_from_all_roots_starting_with_elm_json()
     {
-        var storeWorkspace = new IO.FileStoreFromConcurrentDictionary();
-        var storeOther = new IO.FileStoreFromConcurrentDictionary();
+        var storeWorkspace = new Core.IO.FileStoreFromConcurrentDictionary();
+        var storeOther = new Core.IO.FileStoreFromConcurrentDictionary();
 
         VirtualWorkspace.SetFile(storeWorkspace, ["elm.json"], """{"type":"application"}""");
         VirtualWorkspace.SetFile(storeWorkspace, ["src", "Main.elm"], "module Main exposing (..)\n");
@@ -610,8 +610,8 @@ public class LanguageServerDocumentSyncTests
     [Fact]
     public async Task Initialize_loads_the_exposed_modules_of_direct_dependencies()
     {
-        var storeWorkspace = new IO.FileStoreFromConcurrentDictionary();
-        var storePackages = new IO.FileStoreFromConcurrentDictionary();
+        var storeWorkspace = new Core.IO.FileStoreFromConcurrentDictionary();
+        var storePackages = new Core.IO.FileStoreFromConcurrentDictionary();
 
         VirtualWorkspace.SetFile(
             storeWorkspace,
