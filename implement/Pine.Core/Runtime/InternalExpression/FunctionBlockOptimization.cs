@@ -6,8 +6,13 @@ using System.Linq;
 
 namespace Pine.Core.Runtime.InternalExpression;
 
+/// <summary>Optimizes retained Pine function blocks without changing their externally observable results.</summary>
 public static class FunctionBlockOptimization
 {
+    /// <summary>Controls the analysis budget and optional return-prefix pruning.</summary>
+    /// <param name="MaximumAnalysisSteps">Maximum number of work units charged to analysis.</param>
+    /// <param name="MaximumExpressionDepth">Maximum expression depth the analysis may inspect.</param>
+    /// <param name="PruneReturnPrefixes">Whether to remove literal return prefixes when all affected callers can use the shortened layout.</param>
     public sealed record Policy(
         int MaximumAnalysisSteps = 4096,
         int MaximumExpressionDepth = 128,
@@ -19,6 +24,10 @@ public static class FunctionBlockOptimization
     /// </summary>
     public sealed record ReturnPrefixProof(ImmutableArray<int> Functions, int Producers, int Projections);
 
+    /// <summary>The result of optimizing a function block.</summary>
+    /// <param name="Block">The optimized block, or the original block if no rewrite was applied.</param>
+    /// <param name="Proofs">The proofs supporting return-prefix rewrites that were applied.</param>
+    /// <param name="BudgetExhausted">Whether an analysis limit was reached, leaving the original block unchanged.</param>
     public sealed record Optimization(
         Expression.LetFunctions Block, ImmutableArray<ReturnPrefixProof> Proofs, bool BudgetExhausted);
 

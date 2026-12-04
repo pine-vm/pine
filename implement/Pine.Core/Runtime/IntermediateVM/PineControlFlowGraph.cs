@@ -547,7 +547,7 @@ public sealed partial record PineControlFlowGraph(
                 } &&
                 arguments.SequenceEqual(block.Parameters))
             {
-                (forwardTargets ??= new()).Add(
+                (forwardTargets ??= []).Add(
                     block.Id,
                     forwardTargets.TryGetValue(target, out var transitiveTarget) ? transitiveTarget : target);
             }

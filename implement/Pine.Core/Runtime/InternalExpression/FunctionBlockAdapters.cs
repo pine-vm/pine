@@ -10,6 +10,7 @@ using Layout = Pine.Core.Runtime.InternalExpression.FunctionBlockLowering.Enviro
 
 namespace Pine.Core.Runtime.InternalExpression;
 
+/// <summary>Imports frontend body tables and lifts statically known Pine calls into explicit function blocks.</summary>
 public static class FunctionBlockAdapters
 {
     /// <summary>

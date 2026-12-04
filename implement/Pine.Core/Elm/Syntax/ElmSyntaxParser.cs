@@ -858,7 +858,7 @@ public class ElmSyntaxParser
                 tokens.Add(token);
             }
 
-            return tokens.ToArray();
+            return [.. tokens];
         }
 
         private void SkipWhitespace()

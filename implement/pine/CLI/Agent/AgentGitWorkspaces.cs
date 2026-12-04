@@ -50,7 +50,7 @@ internal static class AgentGitWorkspaces
         }
 
         matches.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
-        return matches.ToArray();
+        return [.. matches];
     }
 
     public static async Task<AgentWorkspaceCommit[]> CommitsAsync(

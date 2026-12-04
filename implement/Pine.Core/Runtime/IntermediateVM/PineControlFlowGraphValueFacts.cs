@@ -3,7 +3,6 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 
 namespace Pine.Core.Runtime.IntermediateVM;
 
@@ -266,7 +265,7 @@ public sealed partial record PineControlFlowGraph
 
         public Dictionary<int, FlowValue> Locals { get; } = new(state.Locals);
 
-        public List<PineVirtualValueId> Stack { get; } = block.Parameters.ToList();
+        public List<PineVirtualValueId> Stack { get; } = [.. block.Parameters];
 
         public FlowValue NewValue(ValueFacts facts) => new(_nextIdentity++, facts);
 

@@ -175,7 +175,7 @@ public class PineCSharpCompilerTests
                     one, zero, negative
                 ]);
 
-        var backward = PineValue.List(forward.Items.ToArray().Reverse().ToArray());
+        var backward = PineValue.List([.. forward.Items.ToArray().Reverse()]);
 
         static PineCSharpCompilation CompileChoices(PineValue whenTrue, PineValue whenFalse) =>
             Compile(

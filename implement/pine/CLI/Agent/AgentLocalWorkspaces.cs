@@ -68,7 +68,7 @@ internal sealed class AgentLocalWorkspaces : IAgentLocalWorkspaces
         }
 
         children.Sort(StringComparer.Ordinal);
-        return new(children.ToArray());
+        return new([.. children]);
     }
 
     public async Task<FileTree> ReadAsync(AgentLocalWorkspace source, CancellationToken token)
