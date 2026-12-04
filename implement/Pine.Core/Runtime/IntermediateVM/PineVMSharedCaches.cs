@@ -7,13 +7,13 @@ namespace Pine.Core.Runtime.IntermediateVM;
 
 /// <summary>
 /// Thread-safe caches that can be retained while creating short-lived PineVM instances.
-/// Share one instance only among VMs with identical compilation configuration.
+/// Compiled bodies are partitioned by compilation configuration.
 /// </summary>
 public sealed class PineVMSharedCaches
 {
     /// <summary>
     /// Root compilations, static callee contracts/bodies and template entry points,
-    /// shared by compatible VM instances.
+    /// shared by VMs with compatible compilation configurations.
     /// </summary>
     public ConcurrentExpressionCompilationCache ExpressionCompilations { get; } = new();
 

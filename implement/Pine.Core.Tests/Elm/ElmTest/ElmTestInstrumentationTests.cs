@@ -39,13 +39,11 @@ public class ElmTestInstrumentationTests
                 ],
                 null);
 
-        var caches = new PineVMSharedCaches();
-
-        caches.ExpressionCompilations.GetOrAdd(
-            expression,
-            () => new(new(instructions, []), ExpressionIdentity.FromCanonical(expression)));
-
-        var vm = profile.CreateVm(new ConcurrentInvocationCache(), caches);
+        var vm =
+            profile.CreateVm(
+                new ConcurrentInvocationCache(),
+                new PineVMSharedCaches(),
+                Override(expression, instructions));
 
         using (profile.EnterScope("discovery", "suite"))
             vm.EvaluateExpression(expression, PineValue.EmptyList).IsOkOrNull().Should().NotBeNull();
@@ -98,8 +96,6 @@ public class ElmTestInstrumentationTests
                 Expression.LitralInst(function),
                 Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(11)));
 
-        var caches = new PineVMSharedCaches();
-
         var instructions =
             new StackFrameInstructions(
                 StaticFunctionInterface.Generic,
@@ -111,13 +107,12 @@ public class ElmTestInstrumentationTests
                 ],
                 null);
 
-        caches.ExpressionCompilations.GetOrAdd(
-            intermediateExpression,
-            () => new(new(instructions, []), ExpressionIdentity.FromCanonical(intermediateExpression)));
-
         using (profile.EnterScope("discovery", "deferred template"))
         {
-            profile.CreateVm(new ConcurrentInvocationCache(), caches)
+            profile.CreateVm(
+                new ConcurrentInvocationCache(),
+                new PineVMSharedCaches(),
+                Override(intermediateExpression, instructions))
                 .EvaluateExpression(intermediateExpression, PineValue.EmptyList).IsOkOrNull().Should().NotBeNull();
         }
 
@@ -208,10 +203,11 @@ public class ElmTestInstrumentationTests
                     new Dictionary<string, PineValue>()))
                 ]));
 
-        var caches = LoopCaches(expression);
-
         Action evaluate =
-            () => profile.CreateVm(new ConcurrentInvocationCache(), caches)
+            () => profile.CreateVm(
+                new ConcurrentInvocationCache(),
+                new PineVMSharedCaches(),
+                Override(expression, new UnhashableFrameInstructions()))
             .EvaluateExpression(expression, PineValue.EmptyList);
 
         evaluate.Should().Throw<ElmTestInstrumentationStoppedException>();
@@ -260,7 +256,10 @@ public class ElmTestInstrumentationTests
         var expression = Expression.EnvironmentInstance;
 
         Action evaluate =
-            () => profile.CreateVm(new ConcurrentInvocationCache(), LoopCaches(expression))
+            () => profile.CreateVm(
+                new ConcurrentInvocationCache(),
+                new PineVMSharedCaches(),
+                Override(expression, new UnhashableFrameInstructions()))
             .EvaluateExpression(expression, PineValue.EmptyList);
 
         evaluate.Should().Throw<ElmTestInstrumentationStoppedException>();
@@ -294,15 +293,10 @@ public class ElmTestInstrumentationTests
                 ],
                 null);
 
-        var caches = new PineVMSharedCaches();
-
-        caches.ExpressionCompilations.GetOrAdd(
-            expression,
-            () => new(new(instructions, []), ExpressionIdentity.FromCanonical(expression)));
-
         using var profile = new ElmTestInstrumentation(new() { DisablePrecompiledLeaves = true });
 
-        profile.CreateVm(new ConcurrentInvocationCache(), caches).EvaluateExpression(expression, PineValue.EmptyList)
+        profile.CreateVm(new ConcurrentInvocationCache(), new PineVMSharedCaches(), Override(expression, instructions))
+            .EvaluateExpression(expression, PineValue.EmptyList)
             .IsOkOrNull().Should().NotBeNull();
 
         var report = profile.GetReport();
@@ -310,17 +304,13 @@ public class ElmTestInstrumentationTests
         report.Expressions.Single().Instructions.Should().Be(report.Summary.Counters.InstructionCount);
     }
 
-    private static PineVMSharedCaches LoopCaches(Expression expression)
-    {
-        var caches = new PineVMSharedCaches();
-        var instructions = new UnhashableFrameInstructions();
-
-        caches.ExpressionCompilations.GetOrAdd(
-            expression,
-            () => new(new(instructions, []), ExpressionIdentity.FromCanonical(expression)));
-
-        return caches;
-    }
+    private static IReadOnlyDictionary<Core.Runtime.InternalExpression.Expression, ExpressionCompilation> Override(
+        Expression expression, StackFrameInstructions instructions) =>
+        new Dictionary<Core.Runtime.InternalExpression.Expression, ExpressionCompilation>
+        {
+            [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(expression)] =
+            new(instructions, []),
+        };
 
     private sealed record UnhashableFrameInstructions() : StackFrameInstructions(
         StaticFunctionInterface.Generic,
@@ -354,12 +344,6 @@ public class ElmTestInstrumentationTests
                 ],
                 null);
 
-        var caches = new PineVMSharedCaches();
-
-        caches.ExpressionCompilations.GetOrAdd(
-            expression,
-            () => new(new(instructions, []), ExpressionIdentity.FromCanonical(expression)));
-
         using var profile =
             new ElmTestInstrumentation(
                 new()
@@ -371,7 +355,10 @@ public class ElmTestInstrumentationTests
                 });
 
         Action evaluate =
-            () => profile.CreateVm(new ConcurrentInvocationCache(), caches)
+            () => profile.CreateVm(
+                new ConcurrentInvocationCache(),
+                new PineVMSharedCaches(),
+                Override(expression, instructions))
             .EvaluateExpression(expression, PineValue.EmptyList);
 
         evaluate.Should().Throw<ElmTestInstrumentationStoppedException>();

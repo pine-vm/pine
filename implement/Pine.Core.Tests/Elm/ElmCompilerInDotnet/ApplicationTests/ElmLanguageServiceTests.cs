@@ -23,6 +23,8 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.ApplicationTests;
 /// </summary>
 public class ElmLanguageServiceTests
 {
+    private static readonly ConcurrentExpressionCompilationCache s_expressionCompilationCache = new();
+
     [Fact]
     public void Work_profile_language_service_repeated_request_exports_numeric_report()
     {
@@ -56,7 +58,6 @@ public class ElmLanguageServiceTests
 
         var path = Environment.GetEnvironmentVariable("PINE_WORK_PROFILE_LANGUAGE_SERVICE");
         using var profile = path is null ? new PineVMWorkProfile() : PineVMWorkProfile.Open(path);
-        using var cancellation = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
 
         foreach (var scenario in scenarios)
         {
@@ -64,6 +65,7 @@ public class ElmLanguageServiceTests
 
             foreach (var enabled in new[] { false, true })
             {
+                // Each measured mode must warm its own template entries.
                 var vm =
                     ElmCompilerTestHelper.PineVMForProfiling(
                         _ => { },
@@ -72,7 +74,7 @@ public class ElmLanguageServiceTests
 
                 profile.SetScenario(enabled ? "instrumented-warmup" : "baseline-warmup", scenario.Name);
                 var factoriesBefore = profile[PineVMWorkProfile.Metric.TemplateCacheFactoryRuns];
-                Run();
+                Run(warmup: true);
                 var warmFactories = profile[PineVMWorkProfile.Metric.TemplateCacheFactoryRuns];
 
                 if (enabled)
@@ -86,8 +88,13 @@ public class ElmLanguageServiceTests
                 profile[PineVMWorkProfile.Metric.TemplateCacheFactoryRuns].Should().Be(warmFactories);
                 profile.WriteSnapshot("phase-completed");
 
-                void Run()
+                void Run(bool warmup = false)
                 {
+                    // First-use compilation is part of warmup, not the repeated-request workload.
+                    using var cancellation =
+                        new System.Threading.CancellationTokenSource(
+                            warmup ? TimeSpan.FromMinutes(2) : TimeSpan.FromSeconds(30));
+
                     var report =
                         vm.EvaluateExpressionOnCustomStack(
                             scenario.Invocation.expression,
@@ -491,7 +498,8 @@ public class ElmLanguageServiceTests
     private readonly Core.Runtime.IntermediateVM.PineVM _vm =
         ElmCompilerTestHelper.PineVMForProfiling(
             reportFunctionApplication: _ => { },
-            enableTailRecursionOptimization: true);
+            enableTailRecursionOptimization: true,
+            expressionCompilationCache: s_expressionCompilationCache);
 
     private static ElmValue ElmString(string s) =>
         ElmValue.StringInstance(s);
@@ -984,11 +992,11 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 609
+            InvocationCount: 552
             BuildListCount: 953
             BuildListItemCount: 4_358
-            LoopIterationCount: 171
-            InstructionCount: 18_903
+            LoopIterationCount: 323
+            InstructionCount: 19_103
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 8
             DeferredTemplateValueMaterializationCount: 0
@@ -1005,8 +1013,8 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 154
-            InvocationCountTotal: 612
+            CompiledExpressionCount: 153
+            InvocationCountTotal: 555
             InvocationCountAverage: 4
             InvocationCountPercentile10: 1
             InvocationCountMedian: 2
@@ -1539,11 +1547,11 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 1_670
+            InvocationCount: 1_492
             BuildListCount: 2_511
             BuildListItemCount: 11_841
-            LoopIterationCount: 579
-            InstructionCount: 49_783
+            LoopIterationCount: 1_075
+            InstructionCount: 50_363
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 22
             DeferredTemplateValueMaterializationCount: 0
@@ -1560,9 +1568,9 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 208
-            InvocationCountTotal: 1_674
-            InvocationCountAverage: 8
+            CompiledExpressionCount: 207
+            InvocationCountTotal: 1_496
+            InvocationCountAverage: 7
             InvocationCountPercentile10: 1
             InvocationCountMedian: 4
             InvocationCountPercentile90: 14
@@ -1683,11 +1691,11 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 1_675
+            InvocationCount: 1_497
             BuildListCount: 2_522
             BuildListItemCount: 11_890
-            LoopIterationCount: 579
-            InstructionCount: 49_835
+            LoopIterationCount: 1_075
+            InstructionCount: 50_415
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 23
             DeferredTemplateValueMaterializationCount: 0
@@ -1704,9 +1712,9 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 208
-            InvocationCountTotal: 1_679
-            InvocationCountAverage: 8
+            CompiledExpressionCount: 207
+            InvocationCountTotal: 1_501
+            InvocationCountAverage: 7
             InvocationCountPercentile10: 1
             InvocationCountMedian: 4
             InvocationCountPercentile90: 14
@@ -1890,11 +1898,11 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 3_393
+            InvocationCount: 2_984
             BuildListCount: 4_530
             BuildListItemCount: 22_100
-            LoopIterationCount: 1_928
-            InstructionCount: 103_551
+            LoopIterationCount: 3_891
+            InstructionCount: 104_532
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 41
             DeferredTemplateValueMaterializationCount: 0
@@ -1911,12 +1919,12 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 231
-            InvocationCountTotal: 3_395
-            InvocationCountAverage: 15
+            CompiledExpressionCount: 230
+            InvocationCountTotal: 2_986
+            InvocationCountAverage: 13
             InvocationCountPercentile10: 1
             InvocationCountMedian: 4
-            InvocationCountPercentile90: 31
+            InvocationCountPercentile90: 30
             """);
     }
 

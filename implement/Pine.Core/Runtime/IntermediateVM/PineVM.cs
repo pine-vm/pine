@@ -8,6 +8,7 @@ using Pine.Core.PineVM;
 using Pine.Core.Runtime.InternalExpression;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -29,6 +30,8 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// </remarks>
 public partial class PineVM : ICancellablePineVM
 {
+    internal const int DefaultInlineCallRegionBudget = 8_192;
+
     private readonly IInvocationCacheAccess? _invocationCache;
 
     private readonly InvocationCacheConfiguration _invocationCacheConfiguration;
@@ -45,25 +48,11 @@ public partial class PineVM : ICancellablePineVM
 
     private readonly ReportEvaluationEvent? _reportEvaluationEvent;
 
-    private readonly IReadOnlyDictionary<Retained, IReadOnlyList<PineValueClass>>? _compilationEnvClasses;
-
-    private readonly bool _disableReductionInCompilation;
+    internal ExpressionCompilationConfiguration CompilationConfiguration { get; }
 
     private readonly Func<ExpressionIdentity, PineValueInProcess, PineVMParseCache, Func<PrecompiledResult>?>?
         _selectPrecompiled =
         null;
-
-    private readonly Func<Retained, bool>? _skipInlineForExpression;
-
-    private readonly bool _enableTailRecursionOptimization;
-
-    private readonly int _pathMaxLowExclusive;
-
-    private readonly int _pathMaxHighInclusive;
-
-    private readonly bool _disableGenericApplicationChainConsolidation;
-
-    private readonly bool _disableDirectInvocation;
 
     /// <summary>
     /// Caches parsed expressions so repeated decode-and-evaluate steps can reuse expression objects.
@@ -80,15 +69,19 @@ public partial class PineVM : ICancellablePineVM
 
     private readonly IReadOnlyDictionary<Retained, ExpressionCompilation>? _expressionCompilationOverrides;
 
-    private readonly TryGetExpressionCompilation _tryGetExpressionCompilation;
+    private readonly ConcurrentExpressionCompilationCache _expressionCompilationCache;
 
-    private readonly GetOrAddExpressionCompilation _getOrAddExpressionCompilation;
+    private readonly TryGetExpressionCompilation? _tryGetLegacyCompilation;
+
+    private readonly GetOrAddExpressionCompilation? _getOrAddLegacyCompilation;
 
     private readonly IDictionary<(Retained, ReductionConfig), Retained> _reducedExpressionCache;
 
     private readonly bool _disableDirectContinueForSimpleEval;
 
     private readonly bool _disableDirectEvalForSimpleTemplate;
+
+    private readonly bool _disableDirectInvocation;
 
     private readonly PineVMExpressionTemplatePlanCache _expressionTemplatePlanCache;
 
@@ -229,9 +222,87 @@ public partial class PineVM : ICancellablePineVM
         ReportEvaluationEvent? reportEvaluationEvent = null,
         bool disableDirectInvocation = false,
         PineVMWorkProfile? workProfile = null,
+        ConcurrentExpressionCompilationCache? expressionCompilationCache = null) =>
+        CreateCustom(
+            expressionTemplatePlanCache,
+            inlineCallRegionBudget: DefaultInlineCallRegionBudget,
+            evalCache,
+            evaluationConfigDefault,
+            reportFunctionApplication,
+            compilationEnvClasses,
+            disableReductionInCompilation,
+            selectPrecompiled,
+            skipInlineForExpression,
+            enableTailRecursionOptimization,
+            parseCache,
+            precompiledLeaves,
+            reportEnterPrecompiledLeaf,
+            reportExitPrecompiledLeaf,
+            optimizationParametersSerial,
+            cacheFileStore,
+            reportExecutedStackInstruction,
+            expressionCompilationOverrides,
+            pathMaxLowExclusive,
+            pathMaxHighInclusive,
+            disableGenericApplicationChainConsolidation,
+            disableDirectContinueForSimpleEval,
+            disableDirectEvalForSimpleTemplate,
+            reportTailLoopIteration,
+            reportExpressionCompiled,
+            invocationCache,
+            invocationCacheConfiguration,
+            tryGetExpressionCompilation,
+            getOrAddExpressionCompilation,
+            expressionEncodingCache,
+            reducedExpressionCache,
+            reportEvaluationEvent,
+            disableDirectInvocation,
+            workProfile,
+            expressionCompilationCache);
+
+    /// <summary>
+    /// Creates a VM that can close statically resolved call regions on demand, within the given instruction budget.
+    /// Zero disables region inlining. A custom skip-inlining predicate must return stable decisions for the VM's lifetime.
+    /// </summary>
+    public static PineVM CreateCustom(
+        PineVMExpressionTemplatePlanCache expressionTemplatePlanCache,
+        int inlineCallRegionBudget,
+        IDictionary<EvalCacheEntryKey, PineValue>? evalCache,
+        EvaluationConfig? evaluationConfigDefault,
+        Action<EvaluationReport>? reportFunctionApplication,
+        IReadOnlyDictionary<Retained, IReadOnlyList<PineValueClass>>? compilationEnvClasses,
+        bool disableReductionInCompilation,
+        Func<ExpressionIdentity, PineValueInProcess, PineVMParseCache, Func<PrecompiledResult>?>? selectPrecompiled,
+        Func<ExpressionIdentity, bool>? skipInlineForExpression,
+        bool enableTailRecursionOptimization,
+        PineVMParseCache? parseCache,
+        IReadOnlyDictionary<PineValue, PrecompiledLeaf>? precompiledLeaves,
+        Action<PineValue, PineValueInProcess>? reportEnterPrecompiledLeaf,
+        Action<PineValue, PineValueInProcess, PineValueInProcess?>? reportExitPrecompiledLeaf,
+        OptimizationParametersSerial? optimizationParametersSerial,
+        IFileStore? cacheFileStore,
+        ReportExecutedStackInstruction? reportExecutedStackInstruction = null,
+        IReadOnlyDictionary<Retained, ExpressionCompilation>? expressionCompilationOverrides = null,
+        int pathMaxLowExclusive = ExpressionCompilation.DefaultPathMaxLowExclusive,
+        int pathMaxHighInclusive = ExpressionCompilation.DefaultPathMaxHighInclusive,
+        bool disableGenericApplicationChainConsolidation = false,
+        bool disableDirectContinueForSimpleEval = false,
+        bool disableDirectEvalForSimpleTemplate = false,
+        ReportTailLoopIteration? reportTailLoopIteration = null,
+        ReportExpressionCompiled? reportExpressionCompiled = null,
+        IInvocationCacheAccess? invocationCache = null,
+        InvocationCacheConfiguration? invocationCacheConfiguration = null,
+        TryGetExpressionCompilation? tryGetExpressionCompilation = null,
+        GetOrAddExpressionCompilation? getOrAddExpressionCompilation = null,
+        PineVMExpressionEncodingCache? expressionEncodingCache = null,
+        IDictionary<(Retained, ReductionConfig), Retained>? reducedExpressionCache = null,
+        ReportEvaluationEvent? reportEvaluationEvent = null,
+        bool disableDirectInvocation = false,
+        PineVMWorkProfile? workProfile = null,
         ConcurrentExpressionCompilationCache? expressionCompilationCache = null)
     {
         ArgumentNullException.ThrowIfNull(expressionTemplatePlanCache);
+        ArgumentOutOfRangeException.ThrowIfNegative(inlineCallRegionBudget);
 
         if (expressionCompilationCache is not null &&
             (tryGetExpressionCompilation is not null || getOrAddExpressionCompilation is not null))
@@ -244,14 +315,6 @@ public partial class PineVM : ICancellablePineVM
         {
             throw new ArgumentException(
                 "Configure both expression-compilation cache delegates or neither.");
-        }
-
-        if (tryGetExpressionCompilation is null)
-        {
-            expressionCompilationCache ??= new ConcurrentExpressionCompilationCache();
-
-            tryGetExpressionCompilation = expressionCompilationCache.TryGet;
-            getOrAddExpressionCompilation = expressionCompilationCache.GetOrAdd;
         }
 
         return
@@ -284,13 +347,14 @@ public partial class PineVM : ICancellablePineVM
                 invocationCache: invocationCache,
                 invocationCacheConfiguration: invocationCacheConfiguration,
                 tryGetExpressionCompilation: tryGetExpressionCompilation,
-                getOrAddExpressionCompilation: getOrAddExpressionCompilation!,
+                getOrAddExpressionCompilation: getOrAddExpressionCompilation,
                 expressionEncodingCache:
                 expressionEncodingCache ??
                 new PineVMExpressionEncodingCache(),
                 reportEvaluationEvent: reportEvaluationEvent,
                 workProfile: workProfile,
-                expressionCompilationCache: expressionCompilationCache,
+                expressionCompilationCache: expressionCompilationCache ?? new ConcurrentExpressionCompilationCache(),
+                inlineCallRegionBudget: inlineCallRegionBudget,
                 reducedExpressionCache:
                 reducedExpressionCache);
 
@@ -314,10 +378,12 @@ public partial class PineVM : ICancellablePineVM
         IFileStore? cacheFileStore,
         ReportExecutedStackInstruction? reportExecutedStackInstruction,
         IReadOnlyDictionary<Retained, ExpressionCompilation>? expressionCompilationOverrides,
-        TryGetExpressionCompilation tryGetExpressionCompilation,
-        GetOrAddExpressionCompilation getOrAddExpressionCompilation,
+        TryGetExpressionCompilation? tryGetExpressionCompilation,
+        GetOrAddExpressionCompilation? getOrAddExpressionCompilation,
         PineVMExpressionEncodingCache expressionEncodingCache,
         IDictionary<(Retained, ReductionConfig), Retained>? reducedExpressionCache,
+        ConcurrentExpressionCompilationCache expressionCompilationCache,
+        int inlineCallRegionBudget,
         int pathMaxLowExclusive = ExpressionCompilation.DefaultPathMaxLowExclusive,
         int pathMaxHighInclusive = ExpressionCompilation.DefaultPathMaxHighInclusive,
         bool disableGenericApplicationChainConsolidation = false,
@@ -329,13 +395,39 @@ public partial class PineVM : ICancellablePineVM
         InvocationCacheConfiguration? invocationCacheConfiguration = null,
         ReportEvaluationEvent? reportEvaluationEvent = null,
         bool disableDirectInvocation = false,
-        PineVMWorkProfile? workProfile = null,
-        ConcurrentExpressionCompilationCache? expressionCompilationCache = null)
+        PineVMWorkProfile? workProfile = null)
     {
         _expressionTemplatePlanCache = expressionTemplatePlanCache;
 
-        _staticDispatchCache =
-            expressionCompilationCache?.StaticDispatch ?? new InternalExpressionCompilation.StaticDispatchCache();
+        _expressionCompilationCache = expressionCompilationCache;
+        _tryGetLegacyCompilation = tryGetExpressionCompilation;
+        _getOrAddLegacyCompilation = getOrAddExpressionCompilation;
+
+        _precompiledLeaves = precompiledLeaves?.ToFrozenDictionary();
+        _expressionCompilationOverrides = expressionCompilationOverrides?.ToFrozenDictionary();
+
+        CompilationConfiguration =
+            new(
+                new(
+                    disableReductionInCompilation,
+                    enableTailRecursionOptimization,
+                    pathMaxLowExclusive,
+                    pathMaxHighInclusive,
+                    disableGenericApplicationChainConsolidation,
+                    !disableDirectInvocation && selectPrecompiled is null,
+                    inlineCallRegionBudget),
+                compilationEnvClasses,
+                _expressionCompilationOverrides?.Keys,
+                _precompiledLeaves?.Keys,
+                skipInlineForExpression,
+                inlineCallRegionBudget > 0
+                ?
+                _precompiledLeaves?.Where(pair => !Core.IntermediateVM.SetupVM.IsDefaultPrecompiledLeaf(pair.Key, pair.Value))
+                        .Select(pair => pair.Key)
+                :
+                null);
+
+        _staticDispatchCache = expressionCompilationCache.GetStaticDispatch(CompilationConfiguration);
 
         _workProfile = workProfile;
 
@@ -380,49 +472,24 @@ public partial class PineVM : ICancellablePineVM
         _reportExpressionCompiled = reportExpressionCompiled;
         _reportEvaluationEvent = reportEvaluationEvent;
 
-        _compilationEnvClasses = compilationEnvClasses;
-
-        _disableReductionInCompilation = disableReductionInCompilation;
-
         _selectPrecompiled = selectPrecompiled;
 
         _expressionEncodingCache = expressionEncodingCache;
-
-        _skipInlineForExpression =
-            skipInlineForExpression is null
-            ?
-            null
-            :
-            expression => skipInlineForExpression(expressionEncodingCache.GetIdentity(expression));
-
-        _enableTailRecursionOptimization = enableTailRecursionOptimization;
 
         ParseCache =
             parseCache
             ??
             new PineVMParseCache();
 
-        _precompiledLeaves = precompiledLeaves;
         _reportEnterPrecompiledLeaf = reportEnterPrecompiledLeaf;
         _reportExitPrecompiledLeaf = reportExitPrecompiledLeaf;
-
-        _expressionCompilationOverrides = expressionCompilationOverrides;
-
-        _tryGetExpressionCompilation = tryGetExpressionCompilation;
-        _getOrAddExpressionCompilation = getOrAddExpressionCompilation;
 
         _reducedExpressionCache =
             reducedExpressionCache ?? new ConcurrentDictionary<(Retained, ReductionConfig), Retained>();
 
-        _pathMaxLowExclusive = pathMaxLowExclusive;
-
-        _pathMaxHighInclusive = pathMaxHighInclusive;
-
-        _disableGenericApplicationChainConsolidation = disableGenericApplicationChainConsolidation;
-        _disableDirectInvocation = disableDirectInvocation;
-
         _disableDirectContinueForSimpleEval = disableDirectContinueForSimpleEval;
         _disableDirectEvalForSimpleTemplate = disableDirectEvalForSimpleTemplate;
+        _disableDirectInvocation = disableDirectInvocation;
     }
 
     /// <inheritdoc/>
@@ -501,74 +568,84 @@ public partial class PineVM : ICancellablePineVM
                 Specialization: null);
     }
 
-    private ExpressionCompilationCacheEntry GetExpressionEntry(
-        Retained rootExpression)
+    private ExpressionCompilationCacheKey CompilationKey(Retained expression) =>
+        _expressionCompilationOverrides?.GetValueOrDefault(expression) is { } overrideCompilation
+        ?
+        new(expression, configuration: null, overrideCompilation)
+        :
+        new(expression, CompilationConfiguration);
+
+    private bool TryGetExpressionEntry(ExpressionCompilationCacheKey key, out ExpressionCompilationCacheEntry entry) =>
+        _expressionCompilationCache.TryGet(key, out entry) ||
+        (_tryGetLegacyCompilation?.Invoke(key.Expression, out entry) is true && entry.CacheKey is { } stored &&
+        stored.Equals(key));
+
+    private ExpressionCompilationCacheEntry GetExpressionEntry(Retained rootExpression)
     {
-        if (_tryGetExpressionCompilation(rootExpression, out var cachedCompilation))
-        {
+        var key = CompilationKey(rootExpression);
+
+        if (TryGetExpressionEntry(key, out var cachedCompilation))
             return cachedCompilation;
+
+        ExpressionCompilationCacheEntry Compile()
+        {
+            var compilation = ExpressionEntryLessCache(key);
+
+            if (_reportExpressionCompiled is { } reportExpressionCompiled)
+            {
+                var compiledNotification = new ExpressionCompiled(compilation.Identity, compilation.Compilation);
+                reportExpressionCompiled(in compiledNotification);
+            }
+
+            return compilation;
         }
 
         return
-            _getOrAddExpressionCompilation(
-                rootExpression,
+            _expressionCompilationCache.GetOrAdd(
+                key,
                 () =>
                 {
-                    var compilation = ExpressionEntryLessCache(rootExpression);
-
-                    if (_reportExpressionCompiled is { } reportExpressionCompiled)
-                    {
-                        var compiledNotification =
-                            new ExpressionCompiled(
-                                Identity: compilation.Identity,
-                                Compilation: compilation.Compilation);
-
-                        reportExpressionCompiled(in compiledNotification);
-                    }
-
-                    return compilation;
+                    // Expression-only callbacks may be backed by another VM's cache. Never trust an
+                    // entry they return unless we can verify its compilation inputs.
+                    var legacy = _getOrAddLegacyCompilation?.Invoke(rootExpression, Compile);
+                    return legacy is { CacheKey: { } legacyKey } && legacyKey.Equals(key) ? legacy.Value : Compile();
                 });
     }
 
-    private ExpressionCompilationCacheEntry ExpressionEntryLessCache(Retained rootExpression)
+    private ExpressionCompilationCacheEntry ExpressionEntryLessCache(ExpressionCompilationCacheKey key)
     {
-        if (_expressionCompilationOverrides?.TryGetValue(rootExpression, out var overrideCompilation) is true)
-        {
-            return
-                new ExpressionCompilationCacheEntry(
-                    Compilation: overrideCompilation,
-                    Identity: _expressionEncodingCache.GetIdentity(rootExpression));
-        }
+        var rootExpression = key.Expression;
 
-        IReadOnlyList<PineValueClass>? specializations = null;
+        var compilation =
+            key.Override ??
+            CreateStaticDispatchCompilation(
+                rootExpression,
+                CompilationConfiguration.EnvironmentClasses.GetValueOrDefault(rootExpression) ?? [])
+            .CompileExpression();
 
-        _compilationEnvClasses?.TryGetValue(rootExpression, out specializations);
-
-        return
-            new ExpressionCompilationCacheEntry(
-                Compilation: CreateStaticDispatchCompilation(rootExpression, specializations ?? []).CompileExpression(),
-                Identity: _expressionEncodingCache.GetIdentity(rootExpression));
+        return new(compilation, _expressionEncodingCache.GetIdentity(rootExpression)) { CacheKey = key };
     }
 
     private InternalExpressionCompilation.StaticDispatchCompilation CreateStaticDispatchCompilation(
         Retained rootExpression,
         IReadOnlyList<PineValueClass> specializations)
     {
-        var skipInlineForExpression = _skipInlineForExpression;
-        var expressionCompilationOverrides = _expressionCompilationOverrides;
-        var compilationEnvClasses = _compilationEnvClasses;
-        var precompiledLeaves = _precompiledLeaves;
+        var configuration = CompilationConfiguration;
+        var options = configuration.CompilerOptions;
+        var compilationEnvClasses = configuration.EnvironmentClasses;
+        var overrideTargets = configuration.OverrideTargets;
         var parseCache = ParseCache;
+        var encodings = _expressionEncodingCache;
 
         bool SkipInlining(Retained expr, PineValueClass? envConstraintId)
         {
-            if (skipInlineForExpression?.Invoke(expr) is true ||
-                expressionCompilationOverrides?.ContainsKey(expr) is true)
+            if (configuration.SkipInlining?.Invoke(encodings.GetIdentity(expr)) is true ||
+                overrideTargets.Contains(expr))
             {
                 return true;
             }
 
-            if (envConstraintId is null && (compilationEnvClasses?.ContainsKey(expr) ?? false))
+            if (envConstraintId is null && compilationEnvClasses.ContainsKey(expr))
             {
                 return true;
             }
@@ -581,28 +658,116 @@ public partial class PineVM : ICancellablePineVM
                 rootExpression,
                 specializations,
                 parseCache: parseCache,
-                disableReduction: _disableReductionInCompilation,
+                disableReduction: options.DisableReduction,
                 skipInlining:
-                skipInlineForExpression is null && expressionCompilationOverrides is null &&
-                compilationEnvClasses is null
+                configuration.SkipInlining is null && overrideTargets.Count == 0 &&
+                compilationEnvClasses.Count == 0
                 ?
                 static (_, _) => false
                 :
                 SkipInlining,
-                enableTailRecursionOptimization: _enableTailRecursionOptimization,
+                enableTailRecursionOptimization: options.EnableTailRecursionOptimization,
                 reducedExpressionCache: _reducedExpressionCache,
-                pathMaxLowExclusive: _pathMaxLowExclusive,
-                pathMaxHighInclusive: _pathMaxHighInclusive,
-                disableGenericApplicationChainConsolidation: _disableGenericApplicationChainConsolidation,
-                enableDirectInvocation: !_disableDirectInvocation && _selectPrecompiled is null,
+                pathMaxLowExclusive: options.PathMaxLowExclusive,
+                pathMaxHighInclusive: options.PathMaxHighInclusive,
+                disableGenericApplicationChainConsolidation: options.DisableGenericApplicationChainConsolidation,
+                enableDirectInvocation: options.EnableDirectInvocation,
                 skipDirectInvocation:
                 expressionValue =>
-                precompiledLeaves?.ContainsKey(expressionValue) is true ||
-                (expressionCompilationOverrides is not null &&
+                configuration.NativeLeafTargets.Contains(expressionValue) ||
+                (overrideTargets.Count > 0 &&
                 parseCache.ParseInternalExpression(expressionValue).IsOkOrNull() is { } overridden &&
-                expressionCompilationOverrides.ContainsKey(overridden)),
+                overrideTargets.Contains(overridden)),
                 compilationEnvClasses: compilationEnvClasses,
-                sharedCache: _staticDispatchCache);
+                sharedCache: _staticDispatchCache,
+                trySpecializedCallRegion:
+                options.InlineCallRegionBudget > 0 && options.EnableDirectInvocation &&
+                options.EnableTailRecursionOptimization && !options.DisableReduction
+                ?
+                (target, constraint) => TryCompileCallRegion(target, constraint, configuration, parseCache, encodings)
+                :
+                null);
+    }
+
+    private static InternalExpressionCompilation.StaticFunction? TryCompileCallRegion(
+        Retained expression,
+        PineValueClass constraint,
+        ExpressionCompilationConfiguration configuration,
+        PineVMParseCache parseCache,
+        PineVMExpressionEncodingCache encodings)
+    {
+        // Small recursive helpers generally already lower to local loops in the ordinary path.
+        // Speculative compilation is reserved for bodies with enough calls to amortize it.
+        if (expression.EvalCount < 12 ||
+            !ClosureReferencesCode(constraint, encodings.GetIdentity(expression).EncodedValue))
+        {
+            return null;
+        }
+
+        var options = configuration.CompilerOptions;
+
+        var dispatch =
+            new InternalExpressionCompilation.StaticDispatchCompilation(
+                expression,
+                [constraint],
+                parseCache,
+                disableReduction: false,
+                enableTailRecursionOptimization: true,
+                skipInlining: static (_, _) => true,
+                reducedExpressionCache: null,
+                pathMaxLowExclusive: options.PathMaxLowExclusive,
+                pathMaxHighInclusive: options.PathMaxHighInclusive,
+                disableGenericApplicationChainConsolidation: options.DisableGenericApplicationChainConsolidation,
+                enableDirectInvocation: true,
+                skipDirectInvocation:
+                encoded =>
+                configuration.ProtectedNativeLeafTargets.Contains(encoded) ||
+                (configuration.OverrideTargets.Count != 0 &&
+                parseCache.ParseInternalExpression(encoded).IsOkOrNull() is { } parsed &&
+                configuration.OverrideTargets.Contains(parsed)),
+                compilationEnvClasses: configuration.EnvironmentClasses,
+                requireStaticClosure: true,
+                inlineCallRegionBudget: options.InlineCallRegionBudget,
+                // Return-shape inference can traverse callees beyond the CFG region's budget.
+                // Internal jumps don't need an inter-frame return layout.
+                useCanonicalReturns: true);
+
+        var candidate = dispatch.GetFunction(expression, constraint);
+
+        if (candidate.TryCreateClosedGraph?.Invoke(true) is not { } graph)
+            return null;
+
+        var parameters = candidate.Parameters;
+        var returns = candidate.Returns;
+
+        return
+            new(
+                candidate.PreparedExpression,
+                parameters,
+                returns,
+                () => graph,
+                new(
+                    () => new StackFrameInstructions(parameters, graph.LowerToStackInstructions(), constraint, returns)));
+    }
+
+    private static bool ClosureReferencesCode(PineValueClass constraint, PineValue code)
+    {
+        foreach (var item in constraint.ParsedItems)
+        {
+            if (item.Value.Equals(code))
+                return true;
+
+            if (item.Value is PineValue.ListValue table)
+            {
+                foreach (var entry in table.Items.Span)
+                {
+                    if (entry.Equals(code))
+                        return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static Lazy<StackFrameInstructions?> PrepareTemplateCompilation(
@@ -1039,7 +1204,7 @@ public partial class PineVM : ICancellablePineVM
                         }
                     }
 
-                    if (!_tryGetExpressionCompilation(expression, out _) &&
+                    if (!TryGetExpressionEntry(CompilationKey(expression), out _) &&
                         !(_expressionCompilationOverrides?.ContainsKey(expression) ?? false))
                     {
                         if (!_disableDirectContinueForSimpleEval &&

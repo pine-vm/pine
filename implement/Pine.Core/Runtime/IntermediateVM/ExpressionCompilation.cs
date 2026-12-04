@@ -218,6 +218,7 @@ public record ExpressionCompilation(
     /// <param name="disableGenericApplicationChainConsolidation">Whether generic application-chain consolidation should be disabled.</param>
     /// <param name="enableDirectInvocation">Whether direct invocation should be enabled.</param>
     /// <param name="skipDirectInvocation">Optional predicate identifying values that should skip direct invocation.</param>
+    /// <param name="inlineCallRegionBudget">Instruction budget for closing a specialized static call region in one frame. Zero disables it.</param>
     public static ExpressionCompilation CompileExpression(
         Expression rootExpression,
         IReadOnlyList<PineValueClass> specializations,
@@ -230,7 +231,8 @@ public record ExpressionCompilation(
         int pathMaxHighInclusive = DefaultPathMaxHighInclusive,
         bool disableGenericApplicationChainConsolidation = false,
         bool enableDirectInvocation = true,
-        Func<PineValue, bool>? skipDirectInvocation = null) =>
+        Func<PineValue, bool>? skipDirectInvocation = null,
+        int inlineCallRegionBudget = 0) =>
         InternalExpressionCompilation.CompileExpression(
             ToInternal(rootExpression),
             specializations,
@@ -243,7 +245,8 @@ public record ExpressionCompilation(
             pathMaxHighInclusive,
             disableGenericApplicationChainConsolidation,
             enableDirectInvocation,
-            skipDirectInvocation);
+            skipDirectInvocation,
+            inlineCallRegionBudget: inlineCallRegionBudget);
 
     /// <summary>
     /// Compiles an expression into intermediate VM instructions, applying transitive inlining and reduction decisions as configured.

@@ -349,14 +349,15 @@ public class ElmCompilerTestHelper
     }
 
     /// <summary>
-    /// Create a VM with all optimizations disabled, to support repeatable profiling.
+    /// Create a profiling VM without precompiled leaves or evaluation-result caching.
     /// </summary>
     public static Core.Runtime.IntermediateVM.PineVM PineVMForProfiling(
         Action<EvaluationReport> reportFunctionApplication,
         bool enableTailRecursionOptimization = false,
         ReportExecutedStackInstruction? reportExecutedStackInstruction = null,
         Func<PineExpression, bool>? skipInlineForExpression = null,
-        PineVMWorkProfile? workProfile = null)
+        PineVMWorkProfile? workProfile = null,
+        ConcurrentExpressionCompilationCache? expressionCompilationCache = null)
     {
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
@@ -380,7 +381,8 @@ public class ElmCompilerTestHelper
                 optimizationParametersSerial: null,
                 cacheFileStore: null,
                 reportExecutedStackInstruction: reportExecutedStackInstruction,
-                workProfile: workProfile);
+                workProfile: workProfile,
+                expressionCompilationCache: expressionCompilationCache);
 
         return vm;
     }

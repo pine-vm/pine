@@ -77,17 +77,7 @@ public sealed partial record PineControlFlowGraph
             ImmutableArray<PineVirtualValueId> EdgeArguments(ImmutableArray<PineVirtualValueId> arguments) =>
                 [.. prefix, .. RemapValues(arguments)];
 
-            var operations =
-                block.Operations
-                .Select(
-                    operation =>
-                    operation with
-                    {
-                        Instruction = ShiftLocal(operation.Instruction, localBase),
-                        Inputs = RemapValues(operation.Inputs),
-                        Results = RemapValues(operation.Results)
-                    })
-                .ToImmutableArray();
+            var operations = RelocateOperations(block.Operations, localBase, RemapValues);
 
             PineControlFlowTerminator terminator;
 
@@ -117,56 +107,6 @@ public sealed partial record PineControlFlowGraph
 
                     break;
 
-                case PineControlFlowTerminator.Jump jump:
-                    terminator =
-                        jump with
-                        {
-                            Target = oldToNew[jump.Target],
-                            Arguments = EdgeArguments(jump.Arguments)
-                        };
-
-                    break;
-
-                case PineControlFlowTerminator.ConditionalJump conditional:
-                    terminator =
-                        conditional with
-                        {
-                            FallThrough = oldToNew[conditional.FallThrough],
-                            Branch = oldToNew[conditional.Branch],
-                            FallThroughArguments = EdgeArguments(conditional.FallThroughArguments),
-                            BranchArguments = EdgeArguments(conditional.BranchArguments)
-                        };
-
-                    break;
-
-                case PineControlFlowTerminator.Switch switchTerminator:
-                    terminator =
-                        switchTerminator with
-                        {
-                            FallThrough = oldToNew[switchTerminator.FallThrough],
-                            Cases =
-                            [
-                            .. switchTerminator.Cases.Select(
-                                switchCase => switchCase with { Target = oldToNew[switchCase.Target] })
-                            ],
-                            Arguments = EdgeArguments(switchTerminator.Arguments)
-                        };
-
-                    break;
-
-                case PineControlFlowTerminator.ValueMap valueMap:
-                    terminator =
-                        valueMap with
-                        {
-                            FallThrough = oldToNew[valueMap.FallThrough],
-                            Fallback = oldToNew[valueMap.Fallback],
-                            Arguments = EdgeArguments(valueMap.Arguments),
-                            Input = RemapValue(valueMap.Input),
-                            Result = RemapValue(valueMap.Result)
-                        };
-
-                    break;
-
                 case PineControlFlowTerminator.Invoke invoke:
                     terminator =
                         invoke with
@@ -182,8 +122,8 @@ public sealed partial record PineControlFlowGraph
                     throw new InvalidOperationException("A tail invocation cannot be inlined.");
 
                 default:
-                    throw new NotImplementedException(
-                        "InlineInvocation does not handle terminator variant: " + block.Terminator.GetType().Name);
+                    terminator = RelocateBranch(block.Terminator, id => oldToNew[id], EdgeArguments, RemapValue);
+                    break;
             }
 
             inserted.Add(
@@ -250,6 +190,61 @@ public sealed partial record PineControlFlowGraph
         StackInstructionKind.Local_Set or
         StackInstructionKind.Local_Set_Literal or
         StackInstructionKind.Local_Int_Add_Const;
+
+    private static ImmutableArray<PineControlFlowOperation> RelocateOperations(
+        ImmutableArray<PineControlFlowOperation> operations,
+        int localOffset,
+        Func<ImmutableArray<PineVirtualValueId>, ImmutableArray<PineVirtualValueId>> mapValues) =>
+        [
+        .. operations.Select(
+            operation => operation with
+            {
+                Instruction = ShiftLocal(operation.Instruction, localOffset),
+                Inputs = mapValues(operation.Inputs),
+                Results = mapValues(operation.Results)
+            })
+        ];
+
+    private static PineControlFlowTerminator RelocateBranch(
+        PineControlFlowTerminator terminator,
+        Func<PineBlockId, PineBlockId> mapBlock,
+        Func<ImmutableArray<PineVirtualValueId>, ImmutableArray<PineVirtualValueId>> mapEdge,
+        Func<PineVirtualValueId, PineVirtualValueId> mapValue) =>
+        terminator switch
+        {
+            PineControlFlowTerminator.Jump jump =>
+            jump with { Target = mapBlock(jump.Target), Arguments = mapEdge(jump.Arguments) },
+
+            PineControlFlowTerminator.ConditionalJump branch =>
+            branch with
+            {
+                FallThrough = mapBlock(branch.FallThrough),
+                Branch = mapBlock(branch.Branch),
+                FallThroughArguments = mapEdge(branch.FallThroughArguments),
+                BranchArguments = mapEdge(branch.BranchArguments)
+            },
+
+            PineControlFlowTerminator.Switch branches =>
+            branches with
+            {
+                FallThrough = mapBlock(branches.FallThrough),
+                Cases = [.. branches.Cases.Select(item => item with { Target = mapBlock(item.Target) })],
+                Arguments = mapEdge(branches.Arguments)
+            },
+
+            PineControlFlowTerminator.ValueMap map =>
+            map with
+            {
+                FallThrough = mapBlock(map.FallThrough),
+                Fallback = mapBlock(map.Fallback),
+                Arguments = mapEdge(map.Arguments),
+                Input = mapValue(map.Input),
+                Result = mapValue(map.Result)
+            },
+
+            _ =>
+            throw new ArgumentException("Expected a branch, not " + terminator.GetType().Name, nameof(terminator)),
+        };
 
     private static StackInstruction ShiftLocal(StackInstruction instruction, int offset) =>
         IsLocalInstruction(instruction.Kind)

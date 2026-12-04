@@ -125,6 +125,49 @@ public class PineControlFlowGraphInliningTests
             1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mutual_call_region_reuses_a_continuation_only_for_tail_calls(bool forwardsResult)
+    {
+        var callFirst = StackInstruction.Invoke_StackFrame_Const(Number(1), StaticFunctionInterface.Generic);
+        var callSecond = StackInstruction.Invoke_StackFrame_Const(Number(2), StaticFunctionInterface.Generic);
+        var firstGraph = PineControlFlowGraph.FromFragment(Ops(StackInstruction.Local_Get(0), callSecond));
+        var secondBody = Ops(StackInstruction.Local_Get(0), callFirst);
+
+        if (!forwardsResult)
+            secondBody = secondBody.Append(Ops(StackInstruction.Build_List(1)));
+
+        var secondGraph = PineControlFlowGraph.FromFragment(secondBody);
+        var first = new PineControlFlowGraph.CallRegionFunction(firstGraph, 1, ReturnValueLayout.Canonical);
+        var second = new PineControlFlowGraph.CallRegionFunction(secondGraph, 1, ReturnValueLayout.Canonical);
+
+        var firstKey =
+            new PineControlFlowGraph.CallRegionKey(
+                Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(Number(1)),
+                null);
+
+        var linked =
+            PineControlFlowGraph.TryInlineCallRegion(
+                firstKey,
+                first,
+                call => call.InternalExpression.Equals(firstKey.Expression) ? first : second,
+                100);
+
+        if (!forwardsResult)
+        {
+            linked.Should().BeNull("a non-tail cycle would need an unbounded number of continuations");
+        }
+        else
+        {
+            var graph = linked.Should().BeOfType<PineControlFlowGraph>().Which;
+            graph.AnalyzeLoops().HasCycles.Should().BeTrue();
+
+            graph.LowerToStackInstructions().Should().NotContain(
+                instruction => PineControlFlowGraph.IsInvocation(instruction.Kind));
+        }
+    }
+
     [Fact]
     public void Nested_known_callees_inline_transitively_and_preserve_results()
     {

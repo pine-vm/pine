@@ -15,11 +15,13 @@ public sealed partial record PineControlFlowGraph
 
     private PineControlFlowGraph EliminateDeadLocalStores(OptimizationContext? context)
     {
-        var liveOut = context?.GetLiveness(this) ?? AnalyzeLocalLiveness(null);
-        return RewriteDeadLocalStores(liveOut, context);
+        var liveness = context?.GetLiveness(this) ?? AnalyzeLocalLiveness(null);
+        return RewriteDeadLocalStores(liveness.LiveOut, context);
     }
 
-    private LocalSet[] AnalyzeLocalLiveness(OptimizationContext? context)
+    private sealed record LocalLiveness(LocalSet[] LiveIn, LocalSet[] LiveOut);
+
+    private LocalLiveness AnalyzeLocalLiveness(OptimizationContext? context, System.Action<long>? spend = null)
     {
         var uses = new LocalSet[Blocks.Length];
         var definitions = new LocalSet[Blocks.Length];
@@ -30,6 +32,8 @@ public sealed partial record PineControlFlowGraph
 
         foreach (var block in Blocks)
         {
+            spend?.Invoke(1L + block.Operations.Length);
+
             if (summary is not null)
             {
                 uses[block.Id.Value] = summary.Blocks[block.Id.Value].Uses;
@@ -67,6 +71,8 @@ public sealed partial record PineControlFlowGraph
 
         while (pending.TryDequeue(out var blockId))
         {
+            spend?.Invoke(1);
+
             queued[blockId.Value] = false;
             var index = blockId.Value;
             ref var successorLive = ref liveOut[index];
@@ -74,6 +80,7 @@ public sealed partial record PineControlFlowGraph
 
             foreach (var (target, _) in Successors(Blocks[index].Terminator))
             {
+                spend?.Invoke(1);
                 successorLive.UnionWith(liveIn[target.Value]);
             }
 
@@ -101,7 +108,7 @@ public sealed partial record PineControlFlowGraph
             }
         }
 
-        return liveOut;
+        return new(liveIn, liveOut);
     }
 
     private PineControlFlowGraph RewriteDeadLocalStores(LocalSet[] liveOut, OptimizationContext? context)

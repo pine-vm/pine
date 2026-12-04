@@ -2,7 +2,10 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
+
+using Retained = Pine.Core.Runtime.InternalExpression.Expression;
 
 namespace Pine.Core.Runtime.IntermediateVM;
 
@@ -11,33 +14,64 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// </summary>
 public readonly record struct ExpressionCompilationCacheEntry(
     ExpressionCompilation Compilation,
-    ExpressionIdentity Identity);
+    ExpressionIdentity Identity)
+{
+    internal ExpressionCompilationCacheKey? CacheKey { get; init; }
+}
+
+internal readonly struct ExpressionCompilationCacheKey(
+    Retained expression,
+    ExpressionCompilationConfiguration? configuration,
+    ExpressionCompilation? overrideCompilation = null) : IEquatable<ExpressionCompilationCacheKey>
+{
+    internal Retained Expression { get; } = expression;
+
+    internal ExpressionCompilationConfiguration? Configuration { get; } = configuration;
+
+    internal ExpressionCompilation? Override { get; } = overrideCompilation;
+
+    public bool Equals(ExpressionCompilationCacheKey other) =>
+        Expression == other.Expression &&
+        Equals(Configuration, other.Configuration) &&
+        ReferenceEquals(Override, other.Override);
+
+    public override bool Equals(object? obj) => obj is ExpressionCompilationCacheKey other && Equals(other);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Expression, Configuration, Override is null ? 0 : RuntimeHelpers.GetHashCode(Override));
+}
 
 /// <summary>
-/// Looks up an expression compilation in a caller-owned cache.
+/// Looks up an expression compilation in a caller-owned cache. PineVM only accepts
+/// entries produced for matching compilation inputs.
 /// </summary>
 public delegate bool TryGetExpressionCompilation(
     InternalExpression.Expression expression,
     out ExpressionCompilationCacheEntry compilation);
 
 /// <summary>
-/// Gets an existing expression compilation or builds and inserts one.
+/// Gets an existing expression compilation or builds and inserts one. An incompatible
+/// entry is ignored and compiled into PineVM's configuration-aware cache instead.
 /// </summary>
 public delegate ExpressionCompilationCacheEntry GetOrAddExpressionCompilation(
     InternalExpression.Expression expression,
     Func<ExpressionCompilationCacheEntry> buildCompilation);
 
 /// <summary>
-/// Thread-safe compilation cache for compatible VM instances, including static callee
-/// contracts, instruction bodies and template entry points. Share only with identical
-/// compilation configuration; invocation results and VM execution state are not retained.
+/// Thread-safe cache of compiled bodies and template entry points. VMs with different
+/// compilation configurations use separate entries. Invocation results and execution state are not retained.
 /// </summary>
 public sealed class ConcurrentExpressionCompilationCache
 {
-    internal InternalExpressionCompilation.StaticDispatchCache StaticDispatch { get; } = new();
+    private readonly ConcurrentDictionary<ExpressionCompilationConfiguration, InternalExpressionCompilation.StaticDispatchCache>
+        _staticDispatch = [];
+
+    internal InternalExpressionCompilation.StaticDispatchCache GetStaticDispatch(
+        ExpressionCompilationConfiguration configuration) =>
+        _staticDispatch.GetOrAdd(configuration, static _ => new());
 
     private readonly ConcurrentDictionary<
-        InternalExpression.Expression,
+        ExpressionCompilationCacheKey,
         Lazy<ExpressionCompilationCacheEntry>>
         _entries = [];
 
@@ -45,56 +79,64 @@ public sealed class ConcurrentExpressionCompilationCache
     public int Count => _entries.Count;
 
     /// <summary>
-    /// Looks up an expression compilation, waiting for an in-progress compilation of the same expression.
+    /// Looks up an entry inserted through the caller-managed, expression-only cache API.
     /// </summary>
     public bool TryGet(
         Expression expression,
         out ExpressionCompilationCacheEntry compilation)
         => TryGet(InternalExpression.ExpressionConversion.FromCanonicalCached(expression), out compilation);
 
-    /// <summary>Looks up retained syntax without constructing a canonical view or content hash.</summary>
+    /// <summary>Looks up entries inserted through the caller-managed, expression-only cache API.</summary>
     public bool TryGet(
         InternalExpression.Expression expression,
         out ExpressionCompilationCacheEntry compilation)
+        => TryGet(new ExpressionCompilationCacheKey(expression, null), out compilation);
+
+    internal bool TryGet(ExpressionCompilationCacheKey key, out ExpressionCompilationCacheEntry compilation)
     {
-        if (!_entries.TryGetValue(expression, out var lazyCompilation))
+        if (!_entries.TryGetValue(key, out var lazyCompilation))
         {
             compilation = default;
             return false;
         }
 
-        compilation = GetValue(expression, lazyCompilation);
+        compilation = GetValue(key, lazyCompilation);
         return true;
     }
 
     /// <summary>
-    /// Gets or compiles an expression. Concurrent misses for the same expression share one compilation.
+    /// Stores an entry in the caller-managed, expression-only cache namespace, separate from VM-managed entries.
     /// </summary>
     public ExpressionCompilationCacheEntry GetOrAdd(
         Expression expression,
         Func<ExpressionCompilationCacheEntry> buildCompilation)
         => GetOrAdd(InternalExpression.ExpressionConversion.FromCanonicalCached(expression), buildCompilation);
 
-    /// <summary>Compiles retained syntax without requiring canonical metadata.</summary>
+    /// <summary>Stores an entry in the caller-managed, expression-only cache namespace, separate from VM-managed entries.</summary>
     public ExpressionCompilationCacheEntry GetOrAdd(
         InternalExpression.Expression expression,
+        Func<ExpressionCompilationCacheEntry> buildCompilation)
+        => GetOrAdd(new ExpressionCompilationCacheKey(expression, null), buildCompilation);
+
+    internal ExpressionCompilationCacheEntry GetOrAdd(
+        ExpressionCompilationCacheKey key,
         Func<ExpressionCompilationCacheEntry> buildCompilation)
     {
         ArgumentNullException.ThrowIfNull(buildCompilation);
 
         var lazyCompilation =
             _entries.GetOrAdd(
-                expression,
+                key,
                 _ =>
                 new Lazy<ExpressionCompilationCacheEntry>(
                     buildCompilation,
                     LazyThreadSafetyMode.ExecutionAndPublication));
 
-        return GetValue(expression, lazyCompilation);
+        return GetValue(key, lazyCompilation);
     }
 
     private ExpressionCompilationCacheEntry GetValue(
-        InternalExpression.Expression expression,
+        ExpressionCompilationCacheKey key,
         Lazy<ExpressionCompilationCacheEntry> lazyCompilation)
     {
         try
@@ -103,8 +145,8 @@ public sealed class ConcurrentExpressionCompilationCache
         }
         catch
         {
-            ((ICollection<KeyValuePair<InternalExpression.Expression, Lazy<ExpressionCompilationCacheEntry>>>)_entries)
-                .Remove(new(expression, lazyCompilation));
+            ((ICollection<KeyValuePair<ExpressionCompilationCacheKey, Lazy<ExpressionCompilationCacheEntry>>>)_entries)
+                .Remove(new(key, lazyCompilation));
 
             throw;
         }

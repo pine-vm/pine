@@ -43,9 +43,11 @@ internal static partial class InternalExpressionCompilation
         bool enableDirectInvocation = true,
         Func<PineValue, bool>? skipDirectInvocation = null,
         IReadOnlyDictionary<Expression, IReadOnlyList<PineValueClass>>? compilationEnvClasses = null,
-        FunctionBlockOptimization.Policy? functionBlockPolicy = null)
+        FunctionBlockOptimization.Policy? functionBlockPolicy = null,
+        int inlineCallRegionBudget = 0)
     {
         rootExpression.RequireLoweredFunctionBindings();
+        ArgumentOutOfRangeException.ThrowIfNegative(inlineCallRegionBudget);
 
         var dispatch =
             new StaticDispatchCompilation(
@@ -62,7 +64,9 @@ internal static partial class InternalExpressionCompilation
                 enableDirectInvocation,
                 skipDirectInvocation,
                 compilationEnvClasses,
-                functionBlockPolicy: functionBlockPolicy);
+                requireStaticClosure: inlineCallRegionBudget > 0,
+                functionBlockPolicy: functionBlockPolicy,
+                inlineCallRegionBudget: inlineCallRegionBudget);
 
         return dispatch.CompileExpression();
     }

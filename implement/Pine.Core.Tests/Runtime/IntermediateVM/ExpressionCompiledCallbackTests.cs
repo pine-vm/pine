@@ -1,9 +1,11 @@
 using AwesomeAssertions;
 using Pine.Core.Addressing;
 using Pine.Core.CodeAnalysis;
+using Pine.Core.CodeGen.Pine;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
+using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
@@ -13,6 +15,7 @@ using Xunit;
 
 using Retained = Pine.Core.Runtime.InternalExpression.Expression;
 using Conversion = Pine.Core.Runtime.InternalExpression.ExpressionConversion;
+using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
 
@@ -27,6 +30,172 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 /// </summary>
 public class ExpressionCompiledCallbackTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Shared_cache_preserves_root_and_nested_overrides(bool useLegacyCache, bool overrideFirst)
+    {
+        var cache = new ConcurrentExpressionCompilationCache();
+        var child = Expression.BuiltinInst(nameof(BuiltinFunction.length), Expression.EnvironmentInstance);
+        var retainedChild = Conversion.FromCanonicalCached(child);
+
+        var root =
+            new Expression.Eval(
+                Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(child)),
+                Expression.EnvironmentInstance);
+
+        var input = PineValue.List([PineValue.EmptyBlob]);
+
+        VM Create(int? replacement) =>
+            CreateWithCache(
+                cache,
+                useLegacyCache,
+                inlineCallRegionBudget: 10_000,
+                overrides:
+                replacement is { } number
+                ?
+                new Dictionary<Retained, ExpressionCompilation>
+                {
+                    [retainedChild] =
+                    new(
+                        new StackFrameInstructions(
+                            StaticFunctionInterface.Generic,
+                            [
+                            StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(number)),
+                            StackInstruction.Return
+                            ]),
+                        []),
+                }
+                :
+                null);
+
+        var plain = Create(null);
+        var firstOverride = Create(41);
+        var secondOverride = Create(42);
+
+        foreach (var (vm, expected) in overrideFirst ? new[] { (firstOverride, 41), (plain, 1) } : [(plain, 1), (firstOverride, 41)])
+            Check(vm, expected);
+
+        Check(secondOverride, 42);
+        Check(plain, 1);
+        Check(firstOverride, 41);
+
+        void Check(VM vm, int expected)
+        {
+            var value = IntegerEncoding.EncodeSignedInteger(expected);
+            vm.EvaluateExpression(root, input).IsOkOrNull().Should().Be(value);
+            vm.EvaluateExpression(child, input).IsOkOrNull().Should().Be(value);
+        }
+    }
+
+    [Fact]
+    public void Native_leaf_membership_but_not_delegate_identity_partitions_compilation()
+    {
+        var cache = new ConcurrentExpressionCompilationCache();
+        var child = Expression.BuiltinInst(nameof(BuiltinFunction.length), Expression.EnvironmentInstance);
+        var code = ExpressionEncoding.EncodeExpressionAsValue(child);
+        var root = new Expression.Eval(Expression.LitralInst(code), Expression.EnvironmentInstance);
+        var input = PineValue.List([PineValue.EmptyList]);
+        var normal = CreateWithCache(cache, false);
+
+        normal.EvaluateExpression(root, input).IsOkOrNull().Should().Be(IntegerEncoding.EncodeSignedInteger(1));
+
+        var compiled = new List<ExpressionCompiled>();
+
+        foreach (var output in new[] { 41, 42 })
+        {
+            var replacement = IntegerEncoding.EncodeSignedInteger(output);
+
+            var vm =
+                CreateWithCache(
+                    cache,
+                    false,
+                    leaves:
+                    new Dictionary<PineValue, PrecompiledLeaf>
+                    {
+                        [code] =
+                        _ => Core.Internal.PineValueInProcess.Create(replacement)
+                    },
+                    onCompiled: (in ExpressionCompiled entry) => compiled.Add(entry));
+
+            vm.EvaluateExpression(root, input).IsOkOrNull().Should().Be(replacement);
+        }
+
+        compiled.Select(entry => entry.Expression).Should().Equal(root);
+    }
+
+    [Fact]
+    public void Shared_cache_keys_environment_classes_by_value_including_callee_assumptions()
+    {
+        var cache = new ConcurrentExpressionCompilationCache();
+        var child = ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
+        var target = Conversion.FromCanonicalCached(child);
+
+        var parent =
+            new Expression.Eval(
+                Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(child)),
+                Expression.ListInst([Expression.LitralInst(PineValue.EmptyBlob)]));
+
+        var compiled = new List<ExpressionCompiled>();
+
+        void Run(PineValue assumption)
+        {
+            var classes =
+                new Dictionary<Retained, IReadOnlyList<PineValueClass>>
+                {
+                    [target] =
+                    [
+                    PineValueClass.Create([new KeyValuePair<IReadOnlyList<int>, PineValue>([0], assumption)])
+                    ],
+                };
+
+            CreateWithCache(
+                cache,
+                false,
+                classes: classes,
+                onCompiled: (in ExpressionCompiled entry) => compiled.Add(entry))
+                .EvaluateExpression(parent, PineValue.EmptyList).IsOkOrNull().Should().Be(PineValue.EmptyBlob);
+        }
+
+        Run(PineValue.EmptyBlob);
+        Run(PineValue.EmptyBlob);
+        Run(PineValue.EmptyList);
+        compiled.Where(entry => entry.Expression == parent).Should().HaveCount(2);
+    }
+
+    private static VM CreateWithCache(
+        ConcurrentExpressionCompilationCache cache,
+        bool useLegacyCache,
+        IReadOnlyDictionary<Retained, ExpressionCompilation>? overrides = null,
+        IReadOnlyDictionary<PineValue, PrecompiledLeaf>? leaves = null,
+        IReadOnlyDictionary<Retained, IReadOnlyList<PineValueClass>>? classes = null,
+        ReportExpressionCompiled? onCompiled = null,
+        int inlineCallRegionBudget = 0) =>
+        VM.CreateCustom(
+            expressionTemplatePlanCache: new PineVMExpressionTemplatePlanCache(),
+            inlineCallRegionBudget: inlineCallRegionBudget,
+            evalCache: null,
+            evaluationConfigDefault: null,
+            reportFunctionApplication: null,
+            compilationEnvClasses: classes,
+            disableReductionInCompilation: true,
+            selectPrecompiled: null,
+            skipInlineForExpression: null,
+            enableTailRecursionOptimization: true,
+            parseCache: null,
+            precompiledLeaves: leaves,
+            reportEnterPrecompiledLeaf: null,
+            reportExitPrecompiledLeaf: null,
+            optimizationParametersSerial: null,
+            cacheFileStore: null,
+            expressionCompilationOverrides: overrides,
+            reportExpressionCompiled: onCompiled,
+            tryGetExpressionCompilation: useLegacyCache ? cache.TryGet : null,
+            getOrAddExpressionCompilation: useLegacyCache ? cache.GetOrAdd : null,
+            expressionCompilationCache: useLegacyCache ? null : cache);
+
     [Fact]
     public void Callback_fires_once_for_root_expression_compiled_to_IR()
     {

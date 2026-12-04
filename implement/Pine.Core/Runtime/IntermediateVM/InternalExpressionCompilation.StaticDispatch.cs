@@ -19,7 +19,12 @@ internal static partial class InternalExpressionCompilation
         StaticFunctionInterface Parameters,
         ReturnValueLayout Returns,
         Func<PineControlFlowGraph> CreateGraph,
-        Lazy<StackFrameInstructions> Instructions);
+        Lazy<StackFrameInstructions> Instructions)
+    {
+        internal Func<PineControlFlowGraph> CreateUnlinkedGraph { get; init; } = CreateGraph;
+
+        internal Func<bool, PineControlFlowGraph?>? TryCreateClosedGraph { get; init; }
+    }
 
     internal sealed record StaticCodePaths(
         IReadOnlyList<IReadOnlyList<int>> Direct,
@@ -40,7 +45,7 @@ internal static partial class InternalExpressionCompilation
 
         public readonly ConcurrentDictionary<(Expression, PineValueClass?), Expression> Prepared = new();
 
-        public readonly ConcurrentDictionary<Expression, ReturnValueLayout> Returns = new();
+        public readonly ConcurrentDictionary<(Expression, PineValueClass?), ReturnValueLayout> Returns = new();
     }
 
     internal sealed class StaticDispatchCompilation(
@@ -59,7 +64,10 @@ internal static partial class InternalExpressionCompilation
         IReadOnlyDictionary<Expression, IReadOnlyList<PineValueClass>>? compilationEnvClasses,
         StaticDispatchCache? sharedCache = null,
         bool requireStaticClosure = false,
-        FunctionBlockOptimization.Policy? functionBlockPolicy = null)
+        FunctionBlockOptimization.Policy? functionBlockPolicy = null,
+        int inlineCallRegionBudget = 0,
+        Func<Expression, PineValueClass, StaticFunction?>? trySpecializedCallRegion = null,
+        bool useCanonicalReturns = false)
     {
         private readonly ConcurrentDictionary<
             (Expression, PineValueClass?), Lazy<StaticFunction>>
@@ -75,7 +83,8 @@ internal static partial class InternalExpressionCompilation
         private readonly ConcurrentDictionary<(Expression, PineValueClass?), Expression> _prepared =
             sharedCache?.Prepared ?? new();
 
-        private readonly ConcurrentDictionary<Expression, ReturnValueLayout> _returns = sharedCache?.Returns ?? new();
+        private readonly ConcurrentDictionary<(Expression, PineValueClass?), ReturnValueLayout> _returns =
+            sharedCache?.Returns ?? new();
 
         public ExpressionCompilation CompileExpression()
         {
@@ -152,13 +161,16 @@ internal static partial class InternalExpressionCompilation
 
         private StaticFunction PrepareFunction(Expression expression, PineValueClass? constraint)
         {
+            if (constraint is not null && trySpecializedCallRegion?.Invoke(expression, constraint) is { } closed)
+                return closed;
+
             var prepared = PrepareBody(expression, constraint);
 
             var parameters =
                 StaticFunctionInterface.FromExpression(constraint is null ? expression : prepared);
 
             var returns =
-                !enableDirectInvocation ||
+                useCanonicalReturns || !enableDirectInvocation ||
                 ExpressionTemplatePlan.TryParseTemplate(
                     ExpressionValueEncoding.EncodeExpressionAsValue(prepared),
                     parseCache) is { EnvironmentCount: > 1 }
@@ -166,9 +178,9 @@ internal static partial class InternalExpressionCompilation
                 ReturnValueLayout.Canonical
                 :
                 _returns.GetOrAdd(
-                    prepared,
-                    body => ReturnShapeInference.Infer(
-                        body,
+                    (prepared, constraint),
+                    key => ReturnShapeInference.Infer(
+                        key.Item1,
                         parseCache,
                         (callee, encoded, environment) =>
                         skipDirectInvocation?.Invoke(encoded) is true
@@ -177,11 +189,11 @@ internal static partial class InternalExpressionCompilation
                         :
                         PrepareBody(
                             callee,
-                            InferConstraint(callee, path => KnownValue(path, environment, constraint))),
+                            InferConstraint(callee, path => KnownValue(path, environment, key.Item2))),
                         // A native tuple is cheap across closed calls; the stack VM may have to repack it.
                         excludeKnownParseFailures: requireStaticClosure));
 
-            PineControlFlowGraph CreateGraph() =>
+            PineControlFlowGraph CreateUnlinkedGraph() =>
                 OptimizedControlFlowGraphFromExpression(
                     expression,
                     constraint,
@@ -201,8 +213,52 @@ internal static partial class InternalExpressionCompilation
                     returns,
                     requireStaticClosure);
 
+            var unlinked = inlineCallRegionBudget > 0 ? new Lazy<PineControlFlowGraph>(CreateUnlinkedGraph) : null;
+
+            PineControlFlowGraph? TryCreateClosedGraph(bool requireRecursiveTransfer)
+            {
+                if (unlinked is null)
+                    return null;
+
+                var graph = unlinked.Value;
+
+                if (!graph.Blocks.Any(block => block.Terminator is PineControlFlowTerminator.Invoke))
+                    return null;
+
+                var linked =
+                    PineControlFlowGraph.TryInlineCallRegion(
+                        new(expression, constraint),
+                        new(graph, parameters.ParamsPaths.Count, returns),
+                        direct =>
+                        {
+                            var callee = GetFunction(direct.InternalExpression, direct.EnvironmentConstraint);
+
+                            return
+                                callee.Parameters.Equals(direct.InvocationInterface)
+                                ?
+                                new(callee.CreateUnlinkedGraph(), callee.Parameters.ParamsPaths.Count, callee.Returns)
+                                :
+                                null;
+                        },
+                        inlineCallRegionBudget,
+                        requireRecursiveTransfer);
+
+                // Linking exposes projections through formerly opaque return boundaries. Limit
+                // analysis separately from code growth: loop proofs can revisit the same blocks.
+                return
+                    requireRecursiveTransfer
+                    ?
+                    linked?.ReplaceNonEscapingListsWithinBudget(parameters.ParamsPaths.Count, analysisBudget: 2_000_000)
+                        .RemoveRedundantForwardJumps()
+                    :
+                    linked?.OptimizeForExecution(parameters.ParamsPaths.Count);
+            }
+
+            PineControlFlowGraph CreateGraph() =>
+                TryCreateClosedGraph(requireRecursiveTransfer: false) ?? (unlinked?.Value ?? CreateUnlinkedGraph());
+
             return
-                new(
+                new StaticFunction(
                     prepared,
                     parameters,
                     returns,
@@ -212,7 +268,11 @@ internal static partial class InternalExpressionCompilation
                             parameters,
                             CreateGraph().LowerToStackInstructions(),
                             constraint,
-                            returns)));
+                            returns)))
+                {
+                    CreateUnlinkedGraph = unlinked is null ? CreateUnlinkedGraph : () => unlinked.Value,
+                    TryCreateClosedGraph = unlinked is null ? null : TryCreateClosedGraph,
+                };
         }
 
         private DirectInvocation? ResolveInvocation(
@@ -221,7 +281,12 @@ internal static partial class InternalExpressionCompilation
             Expression environment,
             PineValueClass? callerConstraint)
         {
-            var constraint = InferConstraint(expression, path => KnownValue(path, environment, callerConstraint));
+            var constraint =
+                InferConstraint(
+                    expression,
+                    path => KnownValue(path, environment, callerConstraint),
+                    environment,
+                    callerConstraint);
             // Constants are retained only when needed for code identity or construction.
             // Bound unusual programs that construct an unending sequence of different code values.
             if (constraint is not null && !_functions.ContainsKey((expression, constraint)))
@@ -244,7 +309,11 @@ internal static partial class InternalExpressionCompilation
                 };
         }
 
-        private PineValueClass? InferConstraint(Expression expression, Func<IReadOnlyList<int>, PineValue?> knownValue)
+        private PineValueClass? InferConstraint(
+            Expression expression,
+            Func<IReadOnlyList<int>, PineValue?> knownValue,
+            Expression? callerEnvironment = null,
+            PineValueClass? callerConstraint = null)
         {
             var knownItems = new SortedDictionary<IReadOnlyList<int>, PineValue>(IntPathComparer.Instance);
 
@@ -305,6 +374,36 @@ internal static partial class InternalExpressionCompilation
 
                         knownItems[path] = value;
                         break;
+                    }
+                }
+            }
+
+            if (inlineCallRegionBudget > 0 && callerEnvironment is not null)
+            {
+                // A function can forward a closure without evaluating it. Keeping only paths it
+                // evaluates locally loses facts needed on the far side of the forwarding call.
+                foreach (var path in StaticFunctionInterface.FromExpression(expression).ParamsPaths)
+                {
+                    if (knownValue(path) is { } value && ContainsCode(value))
+                    {
+                        knownItems.TryAdd(path, value);
+                        continue;
+                    }
+
+                    if (callerConstraint is null ||
+                        ExpressionAnalysis.TryParseExprAsPathInEnv(
+                            InternalPineIRCompiler.BuildArgument(path, callerEnvironment)) is not { } source)
+                    {
+                        continue;
+                    }
+
+                    foreach (var item in callerConstraint.ParsedItems)
+                    {
+                        if (item.Key.Count > source.Count && item.Key.Take(source.Count).SequenceEqual(source) &&
+                            ContainsCode(item.Value))
+                        {
+                            knownItems.TryAdd([.. path, .. item.Key.Skip(source.Count)], item.Value);
+                        }
                     }
                 }
             }

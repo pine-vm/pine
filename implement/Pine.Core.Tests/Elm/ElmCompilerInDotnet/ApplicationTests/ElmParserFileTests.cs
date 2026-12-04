@@ -19,6 +19,8 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.ApplicationTests;
 /// </summary>
 public class ElmParserFileTests
 {
+    private static readonly ConcurrentExpressionCompilationCache s_expressionCompilationCache = new();
+
     private const string MinimalModuleText =
         """
         module Minimal exposing (..)
@@ -193,7 +195,8 @@ public class ElmParserFileTests
     private readonly Core.Runtime.IntermediateVM.PineVM _vm =
         ElmCompilerTestHelper.PineVMForProfiling(
             reportFunctionApplication: _ => { },
-            enableTailRecursionOptimization: true);
+            enableTailRecursionOptimization: true,
+            expressionCompilationCache: s_expressionCompilationCache);
 
     private static ElmValue ElmString(string text) =>
         ElmValue.StringInstance(text);
@@ -242,11 +245,11 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 139
+            InvocationCount: 115
             BuildListCount: 186
             BuildListItemCount: 1_061
-            LoopIterationCount: 62
-            InstructionCount: 3_803
+            LoopIterationCount: 139
+            InstructionCount: 3_891
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -273,11 +276,11 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 189
+            InvocationCount: 164
             BuildListCount: 245
             BuildListItemCount: 1_407
-            LoopIterationCount: 81
-            InstructionCount: 4_996
+            LoopIterationCount: 162
+            InstructionCount: 5_147
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

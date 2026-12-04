@@ -466,10 +466,25 @@ public sealed class ElmTestInstrumentation : IDisposable
     public IPineVM CreateVm(
         IInvocationCacheAccess invocationCache,
         PineVMSharedCaches caches,
+        InvocationCacheConfiguration? invocationCacheConfiguration = null) =>
+        CreateVm(invocationCache, caches, expressionCompilationOverrides: null, invocationCacheConfiguration);
+
+    internal IPineVM CreateVm(
+        IInvocationCacheAccess invocationCache,
+        PineVMSharedCaches caches,
+        IReadOnlyDictionary<Runtime.InternalExpression.Expression, ExpressionCompilation>? expressionCompilationOverrides,
         InvocationCacheConfiguration? invocationCacheConfiguration = null)
     {
         ThrowIfStopped();
-        var vm = new EvaluationContext(this, invocationCache, caches, invocationCacheConfiguration);
+
+        var vm =
+            new EvaluationContext(
+                this,
+                invocationCache,
+                caches,
+                invocationCacheConfiguration,
+                expressionCompilationOverrides);
+
         ThrowIfStopped();
         return vm;
     }
@@ -862,20 +877,23 @@ public sealed class ElmTestInstrumentation : IDisposable
             ElmTestInstrumentation owner,
             IInvocationCacheAccess cache,
             PineVMSharedCaches caches,
-            InvocationCacheConfiguration? invocationCacheConfiguration)
+            InvocationCacheConfiguration? invocationCacheConfiguration,
+            IReadOnlyDictionary<Runtime.InternalExpression.Expression, ExpressionCompilation>? expressionCompilationOverrides)
         {
             _owner = owner;
 
             _vm =
                 InstrumentedVM.CreateCustom(
                     expressionTemplatePlanCache: caches.ExpressionTemplatePlans,
+                    inlineCallRegionBudget:
+                    owner.Options.DisableInlining ? 0 : InstrumentedVM.DefaultInlineCallRegionBudget,
                     evalCache: null,
                     evaluationConfigDefault: null,
                     reportFunctionApplication: null,
                     compilationEnvClasses: null,
                     disableReductionInCompilation: owner.Options.DisableReduction,
                     selectPrecompiled: null,
-                    skipInlineForExpression: _ => owner.Options.DisableInlining,
+                    skipInlineForExpression: owner.Options.DisableInlining ? static _ => true : null,
                     enableTailRecursionOptimization: !owner.Options.DisableTailRecursion,
                     parseCache: caches.ParsedExpressions,
                     precompiledLeaves: owner.ResolvePrecompiledLeaves(),
@@ -883,6 +901,7 @@ public sealed class ElmTestInstrumentation : IDisposable
                     reportExitPrecompiledLeaf: owner.RecordDiagnostics ? NativeExit : null,
                     optimizationParametersSerial: null,
                     cacheFileStore: null,
+                    expressionCompilationOverrides: expressionCompilationOverrides,
                     invocationCache: owner.Options.DisableInvocationCache ? null : cache,
                     invocationCacheConfiguration: invocationCacheConfiguration,
                     expressionCompilationCache: caches.ExpressionCompilations,

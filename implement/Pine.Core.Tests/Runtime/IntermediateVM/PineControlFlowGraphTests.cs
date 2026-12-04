@@ -3263,6 +3263,44 @@ public class PineControlFlowGraphTests
     }
 
     [Fact]
+    public void List_scalar_replacement_leaves_the_original_graph_if_analysis_runs_out_of_work()
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get(0), StackInstruction.Build_List(1), StackInstruction.Head_Generic));
+
+        graph.ReplaceNonEscapingListsWithinBudget(parameterCount: 1, analysisBudget: 6).Should().BeSameAs(graph);
+
+        var optimized = graph.ReplaceNonEscapingListsWithinBudget(parameterCount: 1, analysisBudget: 100);
+
+        optimized.LowerToStackInstructions().Should().NotContain(
+            instruction => instruction.Kind == StackInstructionKind.Build_List);
+
+        var value = PineValue.Blob([7]);
+        Evaluate(optimized, value).Should().Be(value);
+    }
+
+    [Fact]
+    public void List_scalar_replacement_preserves_an_escaping_alias_loaded_with_a_projection()
+    {
+        var value = PineValue.Blob([7]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Push_Literal(value),
+                    StackInstruction.Build_List(1),
+                    StackInstruction.Local_Set(1),
+                    StackInstruction.Pop,
+                    StackInstruction.Local_Get([1, 1]),
+                    StackInstruction.Head_Generic,
+                    StackInstruction.Build_List(2)));
+
+        var expected = PineValue.List([PineValue.List([value]), value]);
+        Evaluate(graph.ReplaceNonEscapingLists(1), PineValue.EmptyList).Should().Be(expected);
+    }
+
+    [Fact]
     public void List_scalar_replacement_ignores_an_unreachable_cyclic_builder()
     {
         var reachable =

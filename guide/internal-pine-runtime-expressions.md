@@ -202,6 +202,42 @@ identity, without conflating customized instructions of the same kind.
 Appending an empty fragment or replacing an operation with the same instruction
 returns the original fragment.
 
+PineVM tries to close statically resolved recursive call regions by default.
+It uses known closure values to select candidates and keeps the ordinary
+compilation path if the region cannot be closed within the instruction
+budget. `PineVM.CreateCustom` also accepts an explicit `inlineCallRegionBudget`
+(`0` disables the pass). The C# backend has a separate opt-in
+`InlineCallRegionBudget`.
+Static dispatch carries closure-code facts through forwarding calls, then
+the CFG pass replaces proven calls with jumps. A non-tail call gets a
+separate set of locals and a fixed return continuation; tail calls with
+that same continuation can share a callee entry, including back edges
+between mutually recursive functions. This keeps local loops in the same
+frame without requiring a source-language rewrite. If a target cannot be
+proved, a cycle needs additional return continuations, or the budget is
+exceeded, the pass leaves the original calls in place. The pass does not
+configure invocation caching.
+
+After linking, PineVM runs bounded list scalar replacement on the merged
+graph. It can keep products in local slots when they flow across a former
+return boundary and are only projected. This also applies to products flowing
+across loop backedges, provided a new iteration cannot overwrite a live alias.
+If analysis runs out of budget, PineVM keeps the linked graph without the
+scalar rewrite.
+
+Shared VM compilation caches partition roots, linked callees, and compiled
+template entries by compiler options, environment classes, and the inputs
+that control dispatch and inlining. Native leaves and non-root overrides
+contribute their target sets, not their implementations. Built-in native
+leaves can be replaced by their Pine bodies inside a closed region;
+custom native leaves and expression overrides remain dispatch boundaries.
+If the expression itself has a compiled override, the key identifies it
+by reference.
+Execution limits, invocation caches, and observers do not enter these keys.
+Skip-inlining predicates must make stable decisions for the lifetime of the
+VM. Legacy expression-only cache callbacks can still return VM-produced
+entries, but the VM checks their compilation key before using them.
+
 Remaining conversion costs are intentional:
 
 - Elm compilation, static-program/code-generation backends and public APIs

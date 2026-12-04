@@ -378,6 +378,13 @@ public static class SetupVM
     public static IReadOnlyDictionary<PineValue, PrecompiledLeaf> DefaultPrecompiledLeaves =>
         s_defaultPrecompiledLeaves.Value;
 
+    // The built-in delegates implement their keyed Pine expressions. A closed region may
+    // inline those expressions, but custom overrides must remain runtime dispatch boundaries.
+    internal static bool IsDefaultPrecompiledLeaf(PineValue key, PrecompiledLeaf implementation) =>
+        s_defaultPrecompiledLeaves.IsValueCreated &&
+        s_defaultPrecompiledLeaves.Value.TryGetValue(key, out var known) &&
+        known == implementation;
+
     private static readonly Lazy<IReadOnlyDictionary<PineValue, PrecompiledLeaf>> s_defaultPrecompiledLeaves =
         new(() => BuildDefaultPrecompiledLeaves(s_defaultPrecompiledLeafValues.Value));
 

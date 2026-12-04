@@ -73,7 +73,7 @@ public sealed partial record PineControlFlowGraph
 
         private GraphSummary? _livenessSummary;
 
-        private LocalSet[]? _liveOut;
+        private LocalLiveness? _liveness;
 
         private PineControlFlowGraph? _valueGraph;
 
@@ -288,10 +288,10 @@ public sealed partial record PineControlFlowGraph
             return _initialized!;
         }
 
-        public LocalSet[] GetLiveness(PineControlFlowGraph graph)
+        public LocalLiveness GetLiveness(PineControlFlowGraph graph)
         {
             var summary = GetSummary(graph);
-            var reusable = _liveOut is not null && SameTopology(_livenessGraph, graph);
+            var reusable = _liveness is not null && SameTopology(_livenessGraph, graph);
 
             if (reusable)
             {
@@ -308,13 +308,13 @@ public sealed partial record PineControlFlowGraph
 
             else
             {
-                _liveOut = graph.AnalyzeLocalLiveness(this);
+                _liveness = graph.AnalyzeLocalLiveness(this);
                 LivenessRuns++;
             }
 
             _livenessGraph = graph;
             _livenessSummary = summary;
-            return _liveOut!;
+            return _liveness!;
         }
 
         public ValueFlowState?[] GetValueFlow(PineControlFlowGraph graph)

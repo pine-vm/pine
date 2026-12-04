@@ -50,15 +50,47 @@ public sealed partial record PineControlFlowGraph
     public PineControlFlowGraph ReplaceNonEscapingLists(int parameterCount)
         => ReplaceNonEscapingLists(parameterCount, null);
 
-    private PineControlFlowGraph ReplaceNonEscapingLists(int parameterCount, OptimizationContext? context)
+    internal PineControlFlowGraph ReplaceNonEscapingListsWithinBudget(int parameterCount, int analysisBudget)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(analysisBudget);
+
+        try
+        {
+            return ReplaceNonEscapingLists(parameterCount, context: null, analysisBudget);
+        }
+        catch (ListAnalysisBudgetExhaustedException)
+        {
+            return this;
+        }
+    }
+
+    private sealed class ListAnalysisBudgetExhaustedException : Exception;
+
+    private PineControlFlowGraph ReplaceNonEscapingLists(
+        int parameterCount,
+        OptimizationContext? context,
+        long? remainingWork = null)
     {
         Validate(context);
+
+        void Spend(long work)
+        {
+            if (remainingWork is not { } available)
+                return;
+
+            if (work > available)
+                throw new ListAnalysisBudgetExhaustedException();
+
+            remainingWork = available - work;
+        }
 
         var candidates = new List<ListCandidate>();
         var candidateByResult = new Dictionary<PineVirtualValueId, int>();
 
         foreach (var block in Blocks)
         {
+            Spend(1L + block.Operations.Length);
+
             for (var index = 0; index < block.Operations.Length; index++)
             {
                 var operation = block.Operations[index];
@@ -95,6 +127,7 @@ public sealed partial record PineControlFlowGraph
                         continue;
                     }
 
+                    Spend(literal.Items.Length);
                     prefix = [.. literal.Items.ToArray()];
                 }
                 else if (!isBuilder)
@@ -112,6 +145,9 @@ public sealed partial record PineControlFlowGraph
             return this;
         }
 
+        // Linked callees leave different locals behind on each path. Carrying dead origins around
+        // the region's backedges makes the fixed point much larger without improving any proof.
+        var liveIn = (context?.GetLiveness(this) ?? AnalyzeLocalLiveness(null, Spend)).LiveIn;
         var states = new ListFlowState?[Blocks.Length];
 
         states[Entry.Value] =
@@ -120,27 +156,54 @@ public sealed partial record PineControlFlowGraph
                 []);
 
         var pending = new Queue<PineBlockId>();
-        pending.Enqueue(Entry);
+        var queued = new bool[Blocks.Length];
+
+        void Enqueue(PineBlockId block)
+        {
+            if (!queued[block.Value])
+            {
+                queued[block.Value] = true;
+                pending.Enqueue(block);
+            }
+        }
+
+        Enqueue(Entry);
+
+        ListOrigin MergeOrigins(ListOrigin left, ListOrigin right)
+        {
+            Spend(1L + left.Candidates.Count + right.Candidates.Count);
+            return left.Union(right);
+        }
 
         void MergeInto(PineBlockId target, ImmutableArray<ListOrigin> arguments, Dictionary<int, ListOrigin> locals)
         {
+            Spend(1L + arguments.Length + locals.Count);
+            var live = liveIn[target.Value];
+
             if (states[target.Value] is not { } previous)
             {
-                states[target.Value] = new ListFlowState(arguments, new Dictionary<int, ListOrigin>(locals));
-                pending.Enqueue(target);
+                states[target.Value] =
+                    new ListFlowState(
+                        arguments,
+                        locals.Where(pair => live.Contains(pair.Key)).ToDictionary());
+
+                Enqueue(target);
                 return;
             }
 
             var mergedParameters =
-                previous.Parameters.Zip(arguments, (left, right) => left.Union(right)).ToImmutableArray();
+                previous.Parameters.Zip(arguments, MergeOrigins).ToImmutableArray();
 
             var mergedLocals = new Dictionary<int, ListOrigin>();
 
             foreach (var key in previous.Locals.Keys.Union(locals.Keys))
             {
+                if (!live.Contains(key))
+                    continue;
+
                 var left = previous.Locals.GetValueOrDefault(key, ListOrigin.Other);
                 var right = locals.GetValueOrDefault(key, ListOrigin.Other);
-                var merged = left.Union(right);
+                var merged = MergeOrigins(left, right);
 
                 if (merged.Candidates.Count is not 0)
                 {
@@ -155,20 +218,29 @@ public sealed partial record PineControlFlowGraph
                     !previous.Locals.TryGetValue(pair.Key, out var old) || !SameOrigin(old, pair.Value)))
             {
                 states[target.Value] = new ListFlowState(mergedParameters, mergedLocals);
-                pending.Enqueue(target);
+                Enqueue(target);
             }
+        }
+
+        (Dictionary<PineVirtualValueId, ListOrigin> Values, Dictionary<int, ListOrigin> Locals) Trace(
+            PineBasicBlock block,
+            ListFlowState state,
+            Action<int, PineControlFlowOperation, ImmutableArray<ListOrigin>, Dictionary<int, ListOrigin>>? onOperation)
+        {
+            Spend(1L + block.Operations.Length + state.Parameters.Length + state.Locals.Count);
+            return TraceListOrigins(block, state, candidateByResult, onOperation);
         }
 
         while (pending.TryDequeue(out var blockId))
         {
+            queued[blockId.Value] = false;
             var block = Blocks[blockId.Value];
             var state = states[blockId.Value]!;
 
             var (values, locals) =
-                TraceListOrigins(
+                Trace(
                     block,
                     state,
-                    candidateByResult,
                     onOperation: null);
 
             foreach (var (target, arguments) in Successors(block.Terminator))
@@ -205,6 +277,8 @@ public sealed partial record PineControlFlowGraph
 
         void Escape(ListOrigin origin)
         {
+            Spend(origin.Candidates.Count);
+
             foreach (var candidate in origin.Candidates)
             {
                 escapes[candidate] = true;
@@ -221,10 +295,9 @@ public sealed partial record PineControlFlowGraph
             var block = Blocks[blockIndex];
 
             var (values, _) =
-                TraceListOrigins(
+                Trace(
                     block,
                     state,
-                    candidateByResult,
                     (index, operation, inputs, locals) =>
                     {
                         var kind = operation.Instruction.Kind;
@@ -328,8 +401,19 @@ public sealed partial record PineControlFlowGraph
 
         foreach (var origin in projections.Values)
         {
+            Spend(1L + origin.Candidates.Count);
+
+            if (origin.Candidates.Count == 1)
+                continue;
+
             var roots = origin.Candidates.Select(index => groupByCandidate[index]).ToHashSet();
+
+            if (roots.Count == 1)
+                continue;
+
             var first = groupByCandidate[origin.Candidates.First()];
+
+            Spend(groupByCandidate.Length);
 
             for (var index = 0; index < groupByCandidate.Length; index++)
             {
@@ -348,6 +432,8 @@ public sealed partial record PineControlFlowGraph
 
             while (pendingBlocks.TryPop(out var block))
             {
+                Spend(1);
+
                 if (block == excluded)
                 {
                     continue;
@@ -395,6 +481,8 @@ public sealed partial record PineControlFlowGraph
 
             while (pendingBlocks.TryPop(out var block))
             {
+                Spend(1);
+
                 if (block == target)
                 {
                     return true;
@@ -415,17 +503,6 @@ public sealed partial record PineControlFlowGraph
             return false;
         }
 
-        bool CanReachFromSuccessors(PineBlockId source, PineBlockId target)
-        {
-            foreach (var (successor, _) in Successors(Blocks[source.Value].Terminator))
-            {
-                if (CanReach(successor, target))
-                    return true;
-            }
-
-            return false;
-        }
-
         bool LocalMayBeReadAfter(PineBlockId block, int operationIndex, int local)
         {
             var visited = new HashSet<(PineBlockId, int)>();
@@ -434,6 +511,8 @@ public sealed partial record PineControlFlowGraph
 
             while (pendingBlocks.TryPop(out var pendingBlock))
             {
+                Spend(1);
+
                 if (!visited.Add(pendingBlock))
                 {
                     continue;
@@ -445,6 +524,7 @@ public sealed partial record PineControlFlowGraph
                 for (var index = pendingBlock.Start; index < current.Operations.Length; index++)
                 {
                     var instruction = current.Operations[index].Instruction;
+                    Spend(1L + instruction.LocalIndices.AsSpan().Length);
 
                     if (ReadLocals(instruction).Contains(local))
                     {
@@ -484,13 +564,23 @@ public sealed partial record PineControlFlowGraph
             {
                 var block = Blocks[candidate.Block.Value];
                 var state = states[candidate.Block.Value]!;
+
+                // A group with two producers in one block is rejected before alias analysis.
+                // An older value from this group can therefore only enter via the block state.
+                Spend(1L + state.Parameters.Length + state.Locals.Count);
+
+                if (!state.Parameters.Any(origin => origin.Candidates.Overlaps(groupMembers)) &&
+                    !state.Locals.Values.Any(origin => origin.Candidates.Overlaps(groupMembers)))
+                {
+                    return false;
+                }
+
                 var oldLocals = new HashSet<int>();
 
                 var (values, _) =
-                    TraceListOrigins(
+                    Trace(
                         block,
                         state,
-                        candidateByResult,
                         (index, _, _, locals) =>
                         {
                             if (index == candidate.OperationIndex)
@@ -536,10 +626,7 @@ public sealed partial record PineControlFlowGraph
                         right =>
                         CanReachInOneIteration(candidates[left].Block, candidates[right].Block) ||
                         CanReachInOneIteration(candidates[right].Block, candidates[left].Block))).Any() &&
-                !group.Any(
-                    index =>
-                    CanReachFromSuccessors(candidates[index].Block, candidates[index].Block) &&
-                    OldAliasMaySurviveReplacement(candidates[index]));
+                !group.Any(index => OldAliasMaySurviveReplacement(candidates[index]));
 
             if (!canShare)
             {
@@ -568,6 +655,8 @@ public sealed partial record PineControlFlowGraph
 
         foreach (var group in groups)
         {
+            Spend(group.Length);
+
             if (escapes[group[0]] || !group.Any(index => candidates[index].IsBuilder))
             {
                 continue;
@@ -580,6 +669,7 @@ public sealed partial record PineControlFlowGraph
             {
                 var prefix = candidates[index].Prefix;
                 commonLength = Math.Min(commonLength, prefix.Length);
+                Spend(commonLength);
 
                 for (var item = 0; item < commonLength; item++)
                 {
@@ -592,7 +682,12 @@ public sealed partial record PineControlFlowGraph
             }
 
             var maxLength = group.Max(index => candidates[index].Length);
+            Spend((long)maxLength * group.Length);
+
             var hasDifferentLengths = group.Any(index => candidates[index].Length != candidates[group[0]].Length);
+
+            if (hasDifferentLengths)
+                Spend(projections.Count);
 
             var needsLength =
                 hasDifferentLengths &&
@@ -821,48 +916,52 @@ public sealed partial record PineControlFlowGraph
             var operation = block.Operations[index];
             var instruction = operation.Instruction;
 
-            var inputs =
-                operation.Inputs
-                .Select(input => values.GetValueOrDefault(input, ListOrigin.Other))
-                .ToImmutableArray();
-
-            onOperation?.Invoke(index, operation, inputs, locals);
+            onOperation?.Invoke(
+                index,
+                operation,
+                [.. operation.Inputs.Select(input => values.GetValueOrDefault(input, ListOrigin.Other))],
+                locals);
 
             if (instruction.Kind is StackInstructionKind.Local_Set)
             {
                 for (var depth = 0; depth < instruction.LocalIndices.Length; depth++)
                 {
-                    locals[instruction.LocalIndices[depth]] =
-                        values.GetValueOrDefault(stack[^(depth + 1)], ListOrigin.Other);
+                    var target = instruction.LocalIndices[depth];
+                    var origin = values.GetValueOrDefault(stack[^(depth + 1)], ListOrigin.Other);
+
+                    if (origin.Candidates.Count == 0)
+                        locals.Remove(target);
+
+                    else
+                        locals[target] = origin;
                 }
             }
             else if (instruction.Kind is StackInstructionKind.Local_Set_Literal &&
                 instruction.SingleLocalIndex is { } literalLocal)
             {
-                locals[literalLocal] = ListOrigin.Other;
+                locals.Remove(literalLocal);
             }
             else if (instruction.Kind is StackInstructionKind.Local_Int_Add_Const)
             {
                 foreach (var local in instruction.LocalIndices)
-                    locals[local] = ListOrigin.Other;
+                    locals.Remove(local);
             }
 
-            var origin =
-                operation.Results.Length is 1 &&
-                candidateByResult.TryGetValue(operation.Results[0], out var candidate)
-                ?
-                ListOrigin.FromCandidate(candidate)
-                :
-                instruction.Kind is StackInstructionKind.Local_Get &&
-                instruction.LocalIndices.Length is 1 &&
-                instruction.SingleLocalIndex is { } sourceLocal
-                ?
-                locals.GetValueOrDefault(sourceLocal, ListOrigin.Other)
-                :
-                ListOrigin.Other;
-
-            foreach (var result in operation.Results)
+            for (var resultIndex = 0; resultIndex < operation.Results.Length; resultIndex++)
             {
+                var result = operation.Results[resultIndex];
+
+                var origin =
+                    candidateByResult.TryGetValue(result, out var candidate)
+                    ?
+                    ListOrigin.FromCandidate(candidate)
+                    :
+                    instruction.Kind is StackInstructionKind.Local_Get
+                    ?
+                    locals.GetValueOrDefault(instruction.LocalIndices[resultIndex], ListOrigin.Other)
+                    :
+                    ListOrigin.Other;
+
                 values.Add(result, origin);
             }
 

@@ -438,16 +438,18 @@ public class StaticRecursiveDispatchTests
                 Path(2));
 
         var firstEnvironment = PineValue.List([template, NumberValue(11), NumberValue(13)]);
-        var first = Evaluate(CreateVM([], reduce: false, caches: caches), expression, firstEnvironment);
+        var vm = CreateVM([], reduce: false, caches: caches);
+        var first = Evaluate(vm, expression, firstEnvironment);
         var plan = caches.ExpressionTemplatePlans.Entries[template].Plan!;
+        var dispatch = caches.ExpressionCompilations.GetStaticDispatch(vm.CompilationConfiguration);
 
-        caches.ExpressionCompilations.StaticDispatch.Templates.TryGetValue(plan, out var resolution)
+        dispatch.Templates.TryGetValue(plan, out var resolution)
             .Should().BeTrue();
 
         var secondEnvironment = PineValue.List([template, NumberValue(17), NumberValue(19)]);
         var second = Evaluate(CreateVM([], reduce: false, caches: caches), expression, secondEnvironment);
 
-        caches.ExpressionCompilations.StaticDispatch.Templates.TryGetValue(plan, out var reused)
+        dispatch.Templates.TryGetValue(plan, out var reused)
             .Should().BeTrue();
 
         reused.Should().BeSameAs(resolution);
@@ -469,12 +471,14 @@ public class StaticRecursiveDispatchTests
         var expression = Add(Expression.EnvironmentInstance, 1);
         var retained = Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(expression);
 
-        caches.ExpressionCompilations.StaticDispatch.Functions[(retained, null)] =
+        var vm = CreateVM([], reduce: true, caches: caches);
+
+        caches.ExpressionCompilations.GetStaticDispatch(vm.CompilationConfiguration).Functions[(retained, null)] =
             new(() => throw new InvalidOperationException("Preparation interrupted."));
 
         Action first =
             () =>
-            Evaluate(CreateVM([], reduce: true, caches: caches), expression, NumberValue(41));
+            Evaluate(vm, expression, NumberValue(41));
 
         first.Should().Throw<InvalidOperationException>().WithMessage("Preparation interrupted.");
 
