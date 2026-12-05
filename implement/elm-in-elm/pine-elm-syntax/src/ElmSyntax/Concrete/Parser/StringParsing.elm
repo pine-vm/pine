@@ -992,14 +992,11 @@ type LiteralTermination
 literalTerminationLength : LiteralTermination -> Int
 literalTerminationLength termination =
     case termination of
-        SingleQuoteTermination ->
-            1
-
-        DoubleQuoteTermination ->
-            1
-
         TripleQuoteTermination ->
             3
+
+        _ ->
+            1
 
 
 {-| Where a run of plain literal content ends, and why it ended.

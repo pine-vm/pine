@@ -1,4 +1,5 @@
 using Pine.Core.CodeAnalysis;
+using Pine.Core.CodeGen.Pine;
 using Pine.Core.DotNet;
 using Pine.Core.Elm;
 using Pine.Core.Elm.ElmInElm;
@@ -6,6 +7,7 @@ using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
+using Pine.Core.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -25,7 +27,7 @@ namespace Pine.Core.Tests.DotNet;
 /// <summary>Opt-in execution-only comparison; not a wall-clock assertion in the ordinary test suite.</summary>
 public class ParseFileBenchmarks
 {
-    private sealed record Workload(string Path, int Utf8Bytes, int Lines, PineValue Environment);
+    private sealed record Workload(string Path, int Utf8Bytes, int Lines, PineValue Environment, PineValue VmEnvironment);
 
     private sealed record Sample(
         string Workload, string Backend, string Mode, string Phase, int Iterations,
@@ -48,6 +50,12 @@ public class ParseFileBenchmarks
 
         var assemblyCompilationMilliseconds = setup.Elapsed.TotalMilliseconds - sourceCompilationMilliseconds;
         var sourceTree = BundledFiles.CompilerSourceContainerFilesDefault.Value;
+        var parserKey = ExpressionEncoding.EncodeExpressionAsValue(function.InnerFunction);
+
+        var call =
+            new Expression.Eval(
+                ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance),
+                ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance));
 
         string[][] paths =
             [
@@ -77,7 +85,8 @@ public class ParseFileBenchmarks
                             string.Join("/", path),
                             file.Bytes.Length,
                             text.Count(c => c == '\n') + 1,
-                            environment);
+                            environment,
+                            PineValue.List([parserKey, environment]));
                 }).ToArray();
 
         var retained = Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(function.InnerFunction);
@@ -86,7 +95,24 @@ public class ParseFileBenchmarks
             PineValueClass.Create(
                 [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], PineValue.List(function.EnvFunctions))]);
 
-        var vm =
+        var generatedLeafCalls = 0;
+        var nativeLeaf = native.CreateLeaf();
+        var vm = CreateVm(null);
+        var vmWithLeaf = CreateVm(new Dictionary<PineValue, PrecompiledLeaf> { [parserKey] = CallNativeLeaf });
+        var samples = new List<Sample>();
+        var expected = new Dictionary<string, PineValue>(StringComparer.Ordinal);
+
+        PineValueInProcess? CallNativeLeaf(PineValueInProcess environment)
+        {
+            var result =
+                nativeLeaf(environment) ??
+                throw new InvalidOperationException("Native leaf rejected the fixed parser environment.");
+
+            ++generatedLeafCalls;
+            return result;
+        }
+
+        VM CreateVm(IReadOnlyDictionary<PineValue, PrecompiledLeaf>? precompiledLeaves) =>
             VM.CreateCustom(
                 evalCache: null,
                 evaluationConfigDefault: VM.EvaluationConfig.Unbounded,
@@ -101,24 +127,20 @@ public class ParseFileBenchmarks
                 skipInlineForExpression: null,
                 enableTailRecursionOptimization: true,
                 parseCache: new(),
-                precompiledLeaves: null,
+                precompiledLeaves: precompiledLeaves,
                 reportEnterPrecompiledLeaf: null,
                 reportExitPrecompiledLeaf: null,
                 optimizationParametersSerial: null,
                 cacheFileStore: null);
 
-        var samples = new List<Sample>();
-        var expected = new Dictionary<string, PineValue>(StringComparer.Ordinal);
+        PineValueInProcess ParseWithVm(VM backend, Workload workload) =>
+            backend.EvaluateExpressionOnCustomStack(call, workload.VmEnvironment, VM.EvaluationConfig.Unbounded)
+            .Extract(error => throw new InvalidOperationException(error.ToString())).ReturnValue;
 
         foreach (var workload in workloads)
         {
-            Func<PineValueInProcess> interpreted =
-                () =>
-                vm.EvaluateExpressionOnCustomStack(
-                    function.InnerFunction,
-                    workload.Environment,
-                    VM.EvaluationConfig.Unbounded)
-                .Extract(error => throw new InvalidOperationException(error.ToString())).ReturnValue;
+            Func<PineValueInProcess> interpreted = () => ParseWithVm(vm, workload);
+            Func<PineValueInProcess> generatedLeaf = () => ParseWithVm(vmWithLeaf, workload);
 
             Func<PineValueInProcess> compiled =
                 () =>
@@ -127,11 +149,15 @@ public class ParseFileBenchmarks
 
             Console.WriteLine("First calls: " + workload.Path);
             var before = Measure(workload.Path, "PineVM", interpreted, materialize: false, "first-call", 1, samples);
+
+            var throughLeaf =
+                Measure(workload.Path, "PineVM+CSharp", generatedLeaf, materialize: false, "first-call", 1, samples);
+
             var after = Measure(workload.Path, "DotNet", compiled, materialize: false, "first-call", 1, samples);
             var reference = before.Evaluate();
             RequireParsedFile(reference, workload.Path);
 
-            if (!reference.Equals(after.Evaluate()))
+            if (!reference.Equals(after.Evaluate()) || !reference.Equals(throughLeaf.Evaluate()))
                 throw new InvalidOperationException("Backend disagreement for " + workload.Path);
 
             expected.Add(workload.Path, reference);
@@ -141,11 +167,8 @@ public class ParseFileBenchmarks
         {
             for (var iteration = 0; iteration < warmupIterations; iteration++)
             {
-                vm.EvaluateExpressionOnCustomStack(
-                    function.InnerFunction,
-                    workload.Environment,
-                    VM.EvaluationConfig.Unbounded)
-                    .Extract(error => throw new InvalidOperationException(error.ToString())).ReturnValue.Evaluate();
+                ParseWithVm(vm, workload).Evaluate();
+                ParseWithVm(vmWithLeaf, workload).Evaluate();
 
                 (native.Evaluate(PineValueInProcess.Create(workload.Environment)) ??
                 throw new InvalidOperationException("Native entry rejected the fixed parser environment.")).Evaluate();
@@ -158,30 +181,23 @@ public class ParseFileBenchmarks
         {
             foreach (var workload in workloads)
             {
-                Func<PineValueInProcess> interpreted =
-                    () =>
-                    vm.EvaluateExpressionOnCustomStack(
-                        function.InnerFunction,
-                        workload.Environment,
-                        VM.EvaluationConfig.Unbounded)
-                    .Extract(error => throw new InvalidOperationException(error.ToString())).ReturnValue;
+                Func<PineValueInProcess> interpreted = () => ParseWithVm(vm, workload);
+                Func<PineValueInProcess> generatedLeaf = () => ParseWithVm(vmWithLeaf, workload);
 
                 Func<PineValueInProcess> compiled =
                     () =>
                     native.Evaluate(PineValueInProcess.Create(workload.Environment)) ??
                     throw new InvalidOperationException("Native entry rejected the fixed parser environment.");
 
+                (string Name, Func<PineValueInProcess> Parse)[] backends =
+                    [("PineVM", interpreted), ("PineVM+CSharp", generatedLeaf), ("DotNet", compiled)];
+
                 for (var round = 0; round < rounds; round++)
                 {
-                    var order =
-                        round % 2 == 0
-                        ?
-                        new[] { ("PineVM", interpreted), ("DotNet", compiled) }
-                        :
-                        new[] { ("DotNet", compiled), ("PineVM", interpreted) };
-
-                    foreach (var (backend, parse) in order)
+                    for (var index = 0; index < backends.Length; index++)
                     {
+                        var (backend, parse) = backends[(round + index) % backends.Length];
+
                         var result =
                             Measure(workload.Path, backend, parse, materialize, "warm", iterationsPerSample, samples);
 
@@ -193,6 +209,14 @@ public class ParseFileBenchmarks
                 Console.WriteLine(
                     "Completed: " + workload.Path + (materialize ? " + materialization" : " (parse only)"));
             }
+        }
+
+        var expectedLeafCalls = workloads.Length * (1 + warmupIterations + 2 * rounds * iterationsPerSample);
+
+        if (generatedLeafCalls != expectedLeafCalls)
+        {
+            throw new InvalidOperationException(
+                $"Expected {expectedLeafCalls} generated parser calls, got {generatedLeafCalls}.");
         }
 
         var output =
@@ -224,6 +248,7 @@ public class ParseFileBenchmarks
                     SourceCompilationMilliseconds = sourceCompilationMilliseconds,
                     AssemblyCompilationMilliseconds = assemblyCompilationMilliseconds,
                     GeneratedMethods = compilation.Methods.Count,
+                    GeneratedLeafCalls = generatedLeafCalls,
                     Workloads = workloads.Select(workload => new { workload.Path, workload.Utf8Bytes, workload.Lines }),
                     Samples = samples
                 },
@@ -238,13 +263,16 @@ public class ParseFileBenchmarks
                     group.Where(sample => sample.Backend == "PineVM").Select(
                         sample => sample.Milliseconds / sample.Iterations));
 
-            var compiled =
-                Median(
-                    group.Where(sample => sample.Backend == "DotNet").Select(
-                        sample => sample.Milliseconds / sample.Iterations));
+            foreach (var backend in new[] { "PineVM+CSharp", "DotNet" })
+            {
+                var compiled =
+                    Median(
+                        group.Where(sample => sample.Backend == backend).Select(
+                            sample => sample.Milliseconds / sample.Iterations));
 
-            Console.WriteLine(
-                $"{group.Key}: PineVM {interpreted:F3} ms, .NET {compiled:F3} ms, {interpreted / compiled:F2}x");
+                Console.WriteLine(
+                    $"{group.Key}: PineVM {interpreted:F3} ms, {backend} {compiled:F3} ms, {interpreted / compiled:F2}x");
+            }
         }
     }
 

@@ -1320,6 +1320,17 @@ public static class PineLiterals
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_910fd80163);
     }
 
+    public static readonly PineValue Materialized_Value_c073bf66cb =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("\"\"\"");
+
+    public static PineValueInProcess Value_c073bf66cb => Literal_Value_c073bf66cb.Value;
+
+    private static class Literal_Value_c073bf66cb
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_c073bf66cb);
+    }
+
     public static readonly PineValue Materialized_Value_ab5e0b1b82 =
         global::Pine.Core.Encodings.StringEncoding.ValueFromString("</>");
 
@@ -2649,17 +2660,6 @@ public static class PineLiterals
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_string_documentation_4d8bc21306);
     }
 
-    public static readonly PineValue Materialized_Value_aac94a9294 =
-        global::Pine.Core.Encodings.StringEncoding.ValueFromString(" declarations.");
-
-    public static PineValueInProcess Value_aac94a9294 => Literal_Value_aac94a9294.Value;
-
-    private static class Literal_Value_aac94a9294
-    {
-        internal static readonly PineValueInProcess Value =
-            PineValueInProcess.CreateFullyRepresented(Materialized_Value_aac94a9294);
-    }
-
     public static readonly PineValue Materialized_Value_1f65f66eb1 =
         global::Pine.Core.Encodings.StringEncoding.ValueFromString("', but found '");
 
@@ -2788,17 +2788,6 @@ public static class PineLiterals
     {
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_string_ofTokenLocation_7f473bcf8f);
-    }
-
-    public static readonly PineValue Materialized_Value_72dd6b4f67 =
-        global::Pine.Core.Encodings.StringEncoding.ValueFromString("' after parsing ");
-
-    public static PineValueInProcess Value_72dd6b4f67 => Literal_Value_72dd6b4f67.Value;
-
-    private static class Literal_Value_72dd6b4f67
-    {
-        internal static readonly PineValueInProcess Value =
-            PineValueInProcess.CreateFullyRepresented(Materialized_Value_72dd6b4f67);
     }
 
     public static readonly PineValue Materialized_Value_string_AliasDeclaration_fc35bf91f0 =
@@ -3397,6 +3386,17 @@ public static class PineLiterals
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_c233c59f59);
     }
 
+    public static readonly PineValue Materialized_Value_6960c5c466 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Unterminated block comment.");
+
+    public static PineValueInProcess Value_6960c5c466 => Literal_Value_6960c5c466.Value;
+
+    private static class Literal_Value_6960c5c466
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_6960c5c466);
+    }
+
     public static readonly PineValue Materialized_Value_bcb776585c =
         global::Pine.Core.Encodings.StringEncoding.ValueFromString("Invalid hexadecimal pattern '");
 
@@ -3465,6 +3465,17 @@ public static class PineLiterals
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(
                 Materialized_Value_string_MultilineCommentRunEnd_NewlineLF_e4f4512d7f);
+    }
+
+    public static readonly PineValue Materialized_Value_64a396add9 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Expected a top-level declaration.");
+
+    public static PineValueInProcess Value_64a396add9 => Literal_Value_64a396add9.Value;
+
+    private static class Literal_Value_64a396add9
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_64a396add9);
     }
 
     public static readonly PineValue Materialized_Value_a32c0f4863 =
@@ -3561,6 +3572,17 @@ public static class PineLiterals
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(
                 Materialized_Value_string_MultilineCommentRunEnd_StartComment_111ab24d4e);
+    }
+
+    public static readonly PineValue Materialized_Value_43d8f4f927 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Unexpected input after declaration.");
+
+    public static PineValueInProcess Value_43d8f4f927 => Literal_Value_43d8f4f927.Value;
+
+    private static class Literal_Value_43d8f4f927
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_43d8f4f927);
     }
 
     public static readonly PineValue Materialized_Value_8bf6c46a0a =
@@ -3715,6 +3737,17 @@ public static class PineLiterals
     {
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_a8123c3020);
+    }
+
+    public static readonly PineValue Materialized_Value_6288b56562 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Expected a top-level declaration, but found '");
+
+    public static PineValueInProcess Value_6288b56562 => Literal_Value_6288b56562.Value;
+
+    private static class Literal_Value_6288b56562
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_6288b56562);
     }
 
     public static readonly PineValue Materialized_Value_a781acea4b =
@@ -4489,6 +4522,28 @@ public static class PineLiterals
                 ]);
     }
 
+    public static readonly PineValue Materialized_Value_203da51235 =
+        PineValue.List(
+            [
+            Materialized_Value_ffbe408830,
+            Materialized_Value_string_String_3327373b34,
+            Materialized_Value_64a396add9
+            ]);
+
+    public static PineValueInProcess Value_203da51235 => Literal_Value_203da51235.Value;
+
+    private static class Literal_Value_203da51235
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_203da51235,
+                [
+                Value_ffbe408830,
+                Value_string_String_3327373b34,
+                Value_64a396add9
+                ]);
+    }
+
     public static readonly PineValue Materialized_Value_3fc51f7579 =
         PineValue.List(
             [
@@ -4863,6 +4918,28 @@ public static class PineLiterals
                 ]);
     }
 
+    public static readonly PineValue Materialized_Value_84871b7919 =
+        PineValue.List(
+            [
+            Materialized_Value_ffbe408830,
+            Materialized_Value_string_String_3327373b34,
+            Materialized_Value_43d8f4f927
+            ]);
+
+    public static PineValueInProcess Value_84871b7919 => Literal_Value_84871b7919.Value;
+
+    private static class Literal_Value_84871b7919
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_84871b7919,
+                [
+                Value_ffbe408830,
+                Value_string_String_3327373b34,
+                Value_43d8f4f927
+                ]);
+    }
+
     public static readonly PineValue Materialized_Value_86767a2f72 =
         PineValue.List(
             [
@@ -5171,6 +5248,28 @@ public static class PineLiterals
                 ]);
     }
 
+    public static readonly PineValue Materialized_Value_ee71f9fa8f =
+        PineValue.List(
+            [
+            Materialized_Value_ffbe408830,
+            Materialized_Value_string_String_3327373b34,
+            Materialized_Value_6960c5c466
+            ]);
+
+    public static PineValueInProcess Value_ee71f9fa8f => Literal_Value_ee71f9fa8f.Value;
+
+    private static class Literal_Value_ee71f9fa8f
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_ee71f9fa8f,
+                [
+                Value_ffbe408830,
+                Value_string_String_3327373b34,
+                Value_6960c5c466
+                ]);
+    }
+
     public static readonly PineValue Materialized_Value_f2fa52843c =
         PineValue.List(
             [
@@ -5429,5 +5528,17 @@ public static class PineLiterals
                 [Materialized_Value_int_pos_3] = Value_a6ce747881,
                 [Materialized_Value_int_pos_1] = PineValueInProcess.EmptyList,
                 [Materialized_Value_int_pos_2] = Value_c54ff13d00,
+            });
+
+    public static readonly global::System.Collections.Frozen.FrozenDictionary<PineValue, PineValueInProcess>
+        Map_c51f144f3a =
+        global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(
+            new global::System.Collections.Generic.Dictionary<PineValue, PineValueInProcess>
+            {
+                [Materialized_Value_int_pos_3] = PineValueInProcess.KernelFalseValue,
+                [Materialized_Value_int_pos_5] = PineValueInProcess.KernelFalseValue,
+                [Materialized_Value_int_pos_1] = PineValueInProcess.KernelFalseValue,
+                [Materialized_Value_int_pos_2] = PineValueInProcess.KernelFalseValue,
+                [Materialized_Value_int_pos_4] = PineValueInProcess.KernelFalseValue,
             });
 }

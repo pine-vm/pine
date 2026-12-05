@@ -1961,82 +1961,11 @@ internal sealed partial class PineCSharpEmitter
         if (function.Graph.Blocks[blockId.Value].Terminator is PineControlFlowTerminator.TailInvoke)
             return true;
 
-        if (function.Graph.Blocks[blockId.Value].Terminator is not PineControlFlowTerminator.Invoke invoke ||
-            invoke.Arguments.Length != function.Prepared.Returns.SlotCount ||
-            (invoke.Instruction.Kind == StackInstructionKind.Eval_Const &&
-            !callee.Prepared.Returns.Equals(ReturnValueLayout.Canonical)))
-        {
-            return false;
-        }
-
-        var values = invoke.Arguments.ToList();
-        var original = values.ToArray();
-        var locals = new Dictionary<int, PineVirtualValueId>();
-        var visited = new HashSet<PineBlockId>();
-        var next = invoke.Continuation;
-
-        while (visited.Add(next))
-        {
-            var block = function.Graph.Blocks[next.Value];
-            var aliases = block.Parameters.Zip(values).ToDictionary(item => item.First, item => item.Second);
-
-            foreach (var operation in block.Operations)
-            {
-                switch (operation.Instruction.Kind)
-                {
-                    case StackInstructionKind.Local_Set:
-                        for (var index = 0; index < operation.Instruction.LocalIndices.Length; index++)
-                            locals[operation.Instruction.LocalIndices[index]] = values[values.Count - index - 1];
-
-                        values.RemoveRange(values.Count - operation.Inputs.Length, operation.Inputs.Length);
-                        break;
-
-                    case StackInstructionKind.Local_Get:
-                        for (var index = 0; index < operation.Results.Length; index++)
-                        {
-                            if (!locals.TryGetValue(operation.Instruction.LocalIndices[index], out var value))
-                                return false;
-
-                            aliases[operation.Results[index]] = value;
-                            values.Add(value);
-                        }
-
-                        break;
-
-                    case StackInstructionKind.Pop:
-                        values.RemoveRange(values.Count - operation.Inputs.Length, operation.Inputs.Length);
-                        break;
-
-                    default:
-                        return false;
-                }
-            }
-
-            switch (block.Terminator)
-            {
-                case PineControlFlowTerminator.Return returned:
-                    return
-                        returned.ValueCount == original.Length &&
-                        values.TakeLast(returned.ValueCount).SequenceEqual(original);
-
-                case PineControlFlowTerminator.Jump jump:
-                    values = [.. jump.Arguments.Select(value => aliases[value])];
-                    next = jump.Target;
-                    break;
-
-                case PineControlFlowTerminator.ConditionalJump:
-                case PineControlFlowTerminator.Switch:
-                case PineControlFlowTerminator.Invoke:
-                case PineControlFlowTerminator.ValueMap:
-                case PineControlFlowTerminator.TailInvoke:
-                    return false;
-
-                default:
-                    throw new NotImplementedException("IsTailCall does not handle: " + block.Terminator.GetType().Name);
-            }
-        }
-
-        return false;
+        return
+            function.Graph.Blocks[blockId.Value].Terminator is PineControlFlowTerminator.Invoke invoke &&
+            (invoke.Instruction.Kind != StackInstructionKind.Eval_Const ||
+            callee.Prepared.Returns.Equals(ReturnValueLayout.Canonical)) &&
+            function.Graph.ForwardsInvocationResult(invoke, function.Prepared.Returns.SlotCount);
     }
 
     private static List<List<T>> Components<T>(IReadOnlyList<T> nodes, Func<T, IEnumerable<T>> successors) where T : notnull
