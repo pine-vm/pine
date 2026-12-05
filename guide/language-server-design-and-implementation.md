@@ -130,6 +130,7 @@ For the language server specifically, we prepare and constrain the representatio
 + Function to convert Elm declaration concrete syntax to abstract syntax:
   + Cache always
   + Compile to .NET
++ Leaves compiled to .NET do not invoke caching. Therefore the low-value cache entries for expression nodes described earlier are implicitly prevented.
 + Default fallback for invocations of other expressions:
   + Cache using generic PineVM default policy (which is based on work counters).
 
@@ -137,6 +138,7 @@ For the language server specifically, we prepare and constrain the representatio
 
 We move the following work to build time and bundle the resulting artifacts with the standard release to optimize startup time in production:
 
++ Compiled language-service environment.
 + Derivation of expression identifiers to enable caching on.
 + Compilation to .NET assembly code, with dedicated name prefixes to avoid namespace conflicts.
 
