@@ -1,6 +1,7 @@
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Functional;
 using Pine.Core.IO;
+using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
@@ -18,6 +19,8 @@ public class LanguageServiceSessionFactory : ILanguageServiceSessionFactory
         _pineVMFactory;
 
     private readonly IFileStore? _compilationCache;
+
+    private readonly PineValue? _compiledEnvironment;
 
     private readonly Action<string>? _logDelegate;
 
@@ -70,12 +73,14 @@ public class LanguageServiceSessionFactory : ILanguageServiceSessionFactory
         Func<IInvocationCacheAccess, PineVMSharedCaches, IPineVM> pineVMFactory,
         IFileStore? compilationCache = null,
         Action<string>? logDelegate = null,
-        Func<ContinuousInvocationCacheLearning>? createCacheLearning = null)
+        Func<ContinuousInvocationCacheLearning>? createCacheLearning = null,
+        PineValue? compiledEnvironment = null)
     {
         ArgumentNullException.ThrowIfNull(pineVMFactory);
 
         _pineVMFactory = pineVMFactory;
         _compilationCache = compilationCache;
+        _compiledEnvironment = compiledEnvironment;
         _logDelegate = logDelegate;
         _createCacheLearning = createCacheLearning;
     }
@@ -117,7 +122,8 @@ public class LanguageServiceSessionFactory : ILanguageServiceSessionFactory
                     LanguageServiceState.CompileLanguageServiceProgram(
                         pineVM,
                         _compilationCache,
-                        _logDelegate));
+                        _logDelegate,
+                        _compiledEnvironment));
         }
         catch
         {

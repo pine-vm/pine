@@ -1,7 +1,9 @@
 using ElmTime.Elm019;
 using Pine.Core.Elm.LanguageServer;
 using Pine.Core.Functional;
+using Pine.Core.Internal;
 using Pine.Core.IO;
+using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using Pine.PineVM;
@@ -59,35 +61,36 @@ public static class LanguageServerComposition
             logDelegate);
 
     /// <summary>
-    /// Creates the session factory used by the language server.
+    /// Creates the session factory used by the language server. The bundle is scoped to the build,
+    /// independent of the reported application version.
     /// </summary>
     public static ILanguageServiceSessionFactory CreateSessionFactory(
         string pineAppVersionId,
         Action<string>? logDelegate = null) =>
-        new LanguageServiceSessionFactory(
-            (invocationCache, sharedCaches) =>
-            IntermediateVM.SetupVM.Create(
-                invocationCache: invocationCache,
-                parseCache: sharedCaches.ParsedExpressions,
-                expressionCompilationCache: sharedCaches.ExpressionCompilations,
-                expressionEncodingCache: sharedCaches.EncodedExpressions,
-                reducedExpressionCache: sharedCaches.ReducedExpressions,
-                expressionTemplatePlanCache: sharedCaches.ExpressionTemplatePlans,
-                invocationCacheConfiguration: s_defaultInvocationCacheConfiguration),
-            CreateDefaultCompilationCache(pineAppVersionId),
-            logDelegate,
-            createCacheLearning: () => CreateCacheLearning(logDelegate));
+        CreateSessionFactory(logDelegate, reportExitPrecompiledLeaf: null);
 
-    internal static ContinuousInvocationCacheLearning CreateCacheLearning(
-        Action<string>? logDelegate = null,
-        ContinuousInvocationCacheLearningOptions? options = null,
-        TimeSpan? learningTimeout = null) =>
-        IntermediateVM.InvocationCacheLearning.Create(
-            logDelegate: logDelegate,
-            options: options,
-            learningTimeout: learningTimeout);
+    private static ILanguageServiceSessionFactory CreateSessionFactory(
+        Action<string>? logDelegate,
+        Action<PineValue, PineValueInProcess, PineValueInProcess?>? reportExitPrecompiledLeaf)
+    {
+        var bundle = LanguageServiceBundle.Embedded;
 
-    private static readonly InvocationCacheConfiguration s_defaultInvocationCacheConfiguration = new(0, 0, 0, 0);
+        return
+            new LanguageServiceSessionFactory(
+                (invocationCache, sharedCaches) =>
+                IntermediateVM.SetupVM.Create(
+                    invocationCache: invocationCache,
+                    parseCache: sharedCaches.ParsedExpressions,
+                    expressionCompilationCache: sharedCaches.ExpressionCompilations,
+                    expressionEncodingCache: sharedCaches.EncodedExpressions,
+                    reducedExpressionCache: sharedCaches.ReducedExpressions,
+                    expressionTemplatePlanCache: sharedCaches.ExpressionTemplatePlans,
+                    invocationCacheConfiguration: bundle.CacheConfiguration,
+                    cancellablePrecompiledLeaves: bundle.Leaves,
+                    reportExitPrecompiledLeaf: reportExitPrecompiledLeaf),
+                logDelegate: logDelegate,
+                compiledEnvironment: bundle.Environment);
+    }
 
     /// <summary>
     /// Directories searched for the Elm packages referenced from <c>elm.json</c> files.
@@ -131,7 +134,20 @@ public static class LanguageServerComposition
         string pineAppVersionId,
         Action<string>? logDelegate = null,
         IReadOnlyList<string>? elmPackagesSearchDirectories = null,
-        bool collectInvocationCacheStatistics = false)
+        bool collectInvocationCacheStatistics = false) =>
+        CreateLanguageServer(
+            pineAppVersionId,
+            logDelegate,
+            elmPackagesSearchDirectories,
+            collectInvocationCacheStatistics,
+            reportExitPrecompiledLeaf: null);
+
+    internal static Core.Elm.LanguageServer.LanguageServer CreateLanguageServer(
+        string pineAppVersionId,
+        Action<string>? logDelegate,
+        IReadOnlyList<string>? elmPackagesSearchDirectories,
+        bool collectInvocationCacheStatistics,
+        Action<PineValue, PineValueInProcess, PineValueInProcess?>? reportExitPrecompiledLeaf)
     {
         var workspace = new FileSystemWorkspace();
 
@@ -166,7 +182,7 @@ public static class LanguageServerComposition
 
         var languageServer =
             new Core.Elm.LanguageServer.LanguageServer(
-                sessionFactory: CreateSessionFactory(pineAppVersionId, logDelegate),
+                sessionFactory: CreateSessionFactory(logDelegate, reportExitPrecompiledLeaf),
                 workspace: workspace,
                 elmPackageSource: elmPackageSource,
                 diagnosticsProvider: diagnosticsProvider,
