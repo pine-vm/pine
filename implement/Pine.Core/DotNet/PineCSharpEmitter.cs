@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Pine.Core.Addressing;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
@@ -9,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 using Function = Pine.Core.DotNet.PineCSharpCompiler.Function;
@@ -32,13 +32,15 @@ internal sealed partial class PineCSharpEmitter
 
     private readonly string _dispatchMethodName;
 
+    private readonly string _literalModuleAlias;
+
     private readonly Dictionary<PineValue, string> _literalNames = [];
 
     private readonly List<LiteralDeclaration> _literals = [];
 
     private readonly Dictionary<string, PineValue> _literalValues = [];
 
-    private readonly Dictionary<string, PineValue> _constantValues = [];
+    private Dictionary<string, PineValue> _constantValues = [];
 
     private readonly Dictionary<PineValue, (string Name, KeyValuePair<PineValue, int>[] Items)> _switchTables = [];
 
@@ -50,8 +52,6 @@ internal sealed partial class PineCSharpEmitter
 
     private readonly Dictionary<Function, PineCSharpFunctionPlan> _plans = [];
 
-    private readonly HashSet<string> _retainedLocals = [];
-
     private readonly List<List<Function>> _groups;
 
     private readonly Dictionary<Function, int> _groupIndex = [];
@@ -59,6 +59,24 @@ internal sealed partial class PineCSharpEmitter
     private int _lookupIndex;
 
     private int _assignmentIndex;
+
+    private PineBlockId? _continueTarget;
+
+    private bool _mutualLoop;
+
+    private List<(PineBlockId Block, int Offset, int Length)>? _blockLabels;
+
+    private HashSet<PineBlockId>? _targetedLabels;
+
+    private PineCSharpValueBindings? _valueBindings;
+
+    private IReadOnlyDictionary<PineVirtualValueId, ValueBinding>? _valueAliases;
+
+    private readonly Dictionary<string, LocalType> _boundLiteralTypes = [];
+
+    private readonly Dictionary<string, LocalType> _scratchTypes = [];
+
+    private bool[]? _directArguments;
 
     public PineCSharpEmitter(
         IReadOnlyList<Function> functions,
@@ -97,12 +115,20 @@ internal sealed partial class PineCSharpEmitter
 
         foreach (var function in functions)
         {
-            _tailCalls.Add(function, [.. function.Calls.Keys.Where(block => IsTailCall(function, block))]);
+            var tailCalls = new HashSet<PineBlockId>();
+
+            foreach (var (block, callee) in function.Calls)
+            {
+                if (IsTailCall(function, block, callee))
+                    tailCalls.Add(block);
+            }
+
+            _tailCalls.Add(function, tailCalls);
             _loops.Add(function, function.Graph.AnalyzeLoops());
 
             _plans.Add(
                 function,
-                new(function, _tailCalls[function]));
+                new(function, _tailCalls[function], _loops[function], options.EnableCancellation));
         }
 
         var reachable = new HashSet<Function>();
@@ -117,7 +143,18 @@ internal sealed partial class PineCSharpEmitter
             }
         }
 
-        _functions = [.. functions.Where(reachable.Contains)];
+        var retained = new List<Function>(reachable.Count);
+
+        foreach (var function in functions)
+        {
+            if (reachable.Contains(function))
+                retained.Add(function);
+        }
+
+        _functions = retained;
+
+        var tailSuccessors = new Dictionary<Function, List<Function>>();
+        var tailBlocks = new List<int>();
 
         foreach (var function in _functions)
         {
@@ -127,32 +164,64 @@ internal sealed partial class PineCSharpEmitter
                     methodNaming.GetMethodName(
                         function.Identity.Expression,
                         function.Identity.EnvironmentConstraint)));
+
+            tailBlocks.Clear();
+            var calls = _plans[function].Calls;
+
+            foreach (var block in _tailCalls[function])
+            {
+                if (calls.ContainsKey(block))
+                    tailBlocks.Add(block.Value);
+            }
+
+            if (tailBlocks.Count == 0)
+                continue;
+
+            tailBlocks.Sort();
+            var callees = new List<Function>(tailBlocks.Count);
+
+            foreach (var block in tailBlocks)
+                callees.Add(calls[new(block)]);
+
+            tailSuccessors.Add(function, callees);
         }
 
-        _groups =
-            Components(
-                _functions,
-                function =>
-                _tailCalls[function].Where(_plans[function].Calls.ContainsKey).OrderBy(block => block.Value)
-                .Select(block => function.Calls[block]));
+        _groups = Components(_functions, tailSuccessors);
 
         for (var index = 0; index < _groups.Count; index++)
         {
             foreach (var function in _groups[index])
                 _groupIndex.Add(function, index);
         }
+
+        var namespaceRoot = options.ContainerNamespace?.Split('.')[0];
+        var alias = options.LiteralsClassName;
+
+        if (!char.IsAsciiLetterUpper(alias[0]))
+            alias = "PineLiterals";
+
+        while (names.Contains(alias) || alias == options.ClassName ||
+            (options.ContainerNamespace is null && alias == options.LiteralsClassName) || alias == namespaceRoot)
+        {
+            alias += "Module";
+        }
+
+        _literalModuleAlias = alias;
     }
 
     public PineCSharpCompilation Emit()
     {
         var methods =
-            new StringBuilder(Header()).AppendLine("public static class " + _options.ClassName).AppendLine("{");
+            new StringBuilder().AppendLine("public static class " + _options.ClassName).AppendLine("{");
 
         EmitEntry(methods);
 
+        var mutualLocalTypes = new Dictionary<int, IReadOnlyDictionary<string, LocalType>>();
+
         foreach (var function in _functions)
         {
-            var group = _groups[_groupIndex[function]];
+            var groupIndex = _groupIndex[function];
+            var group = _groups[groupIndex];
             EmitContract(methods, function);
 
             if (group.Count == 1)
@@ -168,23 +237,29 @@ internal sealed partial class PineCSharpEmitter
                     ")");
 
                 methods.AppendLine("{");
-                var arguments = new List<string> { function.Identity.Index.ToString(CultureInfo.InvariantCulture) };
-                var types = PlanLocals(group);
 
-                arguments.AddRange(
-                    Enumerable.Range(0, group.Max(member => member.Prepared.Parameters.ParamsPaths.Count))
-                    .Select(
-                        index =>
-                        {
-                            var input =
-                                index < function.Prepared.Parameters.ParamsPaths.Count
-                                ?
-                                "argument_" + index
-                                :
-                                "PineValueInProcess.EmptyList";
+                if (!mutualLocalTypes.TryGetValue(groupIndex, out var types))
+                    mutualLocalTypes.Add(groupIndex, types = PlanLocals(group));
 
-                            return ConvertValue(types.GetValueOrDefault("state_" + index), input, LocalType.Pine);
-                        }));
+                var argumentCount = group.Max(member => member.Prepared.Parameters.ParamsPaths.Count);
+
+                var arguments =
+                    new List<string>(argumentCount + 2)
+                    {
+                        function.Identity.Index.ToString(CultureInfo.InvariantCulture)
+                    };
+
+                for (var index = 0; index < argumentCount; index++)
+                {
+                    var input =
+                        index < function.Prepared.Parameters.ParamsPaths.Count
+                        ?
+                        "argument_" + index
+                        :
+                        "PineValueInProcess.EmptyList";
+
+                    arguments.Add(ConvertValue(types.GetValueOrDefault("state_" + index), input, LocalType.Pine));
+                }
 
                 arguments.AddRange(TokenArgument());
 
@@ -199,74 +274,119 @@ internal sealed partial class PineCSharpEmitter
         for (var index = 0; index < _groups.Count; index++)
         {
             if (_groups[index].Count > 1)
-                EmitBody(methods, _groups[index], "Loop_" + index, null);
+                EmitBody(methods, _groups[index], "Loop_" + index, null, mutualLocalTypes[index]);
         }
 
         methods.AppendLine("}");
 
         var source =
-            PineCSharpSourceSimplification.Format(
-                methods.ToString(),
-                _retainedLocals,
-                _options.LiteralsTypeName,
-                _literalValues.Keys.ToHashSet(StringComparer.Ordinal));
+            CSharpFormat.FormatCSharpFile(methods.Insert(0, Header()).ToString())
+            .Extract(error => throw new InvalidOperationException("C# formatting did not converge: " + error));
 
         var literalsSource = EmitLiterals();
 
-        var recursionComponents =
-            Components(
-                Enumerable.Range(0, _groups.Count).ToArray(),
-                group =>
-                _groups[group].SelectMany(
-                    function => _plans[function].Calls.Select(
-                        call => (Function: function, Block: call.Key, Callee: call.Value)))
-                .Where(call => _groupIndex[call.Callee] != group || !_tailCalls[call.Function].Contains(call.Block))
-                .Select(call => _groupIndex[call.Callee]).Distinct());
+        var declarations = new PineCSharpMethod[_functions.Count];
+        var hasLoops = false;
+        var hasRecursion = false;
+        var groupSuccessors = new List<int>?[_groups.Count];
+        var incoming = new int[_groups.Count];
+        var lastSource = new int[_groups.Count];
+        Array.Fill(lastSource, -1);
 
-        var hasRecursion =
-            recursionComponents.Any(
-                component =>
-                component.Count > 1 ||
-                _groups[component[0]].Any(
-                    function => _plans[function].Calls.Any(
-                        call => _groupIndex[call.Value] == component[0] && !_tailCalls[function].Contains(call.Key))));
+        for (var group = 0; group < _groups.Count; group++)
+        {
+            var members = _groups[group];
+            hasLoops |= members.Count > 1;
+            List<int>? successors = null;
 
-        var hasLoops =
-            _groups.Any(group => group.Count > 1) ||
-            _functions.Any(
-                function => _tailCalls[function].Any(
-                    block =>
-                    _plans[function].Calls.GetValueOrDefault(block) == function)) ||
-            _functions.Any(
-                function => _plans[function].Blocks.Any(
-                    block => block.Operations.Any(
-                        operation => operation.Instruction.Kind == StackInstructionKind.Blob_Trim_Leading_Zeros))) ||
-            _functions.Any(function => _plans[function].HasCycles);
+            foreach (var function in members)
+            {
+                var plan = _plans[function];
+                var tailCalls = _tailCalls[function];
+                hasLoops |= plan.HasReachableSelfTailCall || plan.UsesBlobTrimLoop || plan.HasCycles;
+
+                foreach (var (block, callee) in plan.Calls)
+                {
+                    var target = _groupIndex[callee];
+
+                    if (target == group)
+                    {
+                        hasRecursion |= !tailCalls.Contains(block);
+                    }
+                    else if (lastSource[target] != group)
+                    {
+                        lastSource[target] = group;
+                        incoming[target]++;
+                        (successors ??= []).Add(target);
+                    }
+                }
+            }
+
+            groupSuccessors[group] = successors;
+        }
+
+        // After collapsing tail-call groups and excluding self edges, any cycle is mutual recursion.
+        var ready = new Queue<int>();
+
+        for (var group = 0; group < _groups.Count; group++)
+        {
+            if (incoming[group] == 0)
+                ready.Enqueue(group);
+        }
+
+        var processed = 0;
+
+        while (ready.TryDequeue(out var group))
+        {
+            processed++;
+
+            if (groupSuccessors[group] is { } successors)
+            {
+                foreach (var target in successors)
+                {
+                    if (--incoming[target] == 0)
+                        ready.Enqueue(target);
+                }
+            }
+        }
+
+        var hasMutualRecursion = processed != _groups.Count;
+
+        for (var index = 0; index < declarations.Length; index++)
+        {
+            var function = _functions[index];
+
+            declarations[index] =
+                new(function.Identity, MethodName(function), function.Prepared.Parameters, function.Prepared.Returns);
+        }
 
         return
             new(
                 source,
                 literalsSource,
                 _options,
-                [
-                    .. _functions.Select(
-                        function => new PineCSharpMethod(
-                            function.Identity,
-                            MethodName(function),
-                            function.Prepared.Parameters,
-                            function.Prepared.Returns))
-                ],
-                new(hasLoops, hasRecursion, recursionComponents.Any(component => component.Count > 1)),
+                declarations,
+                new(hasLoops, hasRecursion || hasMutualRecursion, hasMutualRecursion),
                 _dispatchMethodName);
     }
 
     private void EmitEntry(StringBuilder text)
     {
         _localTypes = new Dictionary<string, LocalType>();
+        var allSpecialized = true;
+
+        foreach (var root in _roots)
+        {
+            if (root.Identity.EnvironmentConstraint is null)
+            {
+                allSpecialized = false;
+                break;
+            }
+        }
 
         text.AppendLine(
             "public static PineValueInProcess" +
-            (_roots.All(root => root.Identity.EnvironmentConstraint is not null) ? "?" : "") +
+            (allSpecialized ? "?" : "") +
             " " +
             _dispatchMethodName +
             "(" +
@@ -289,9 +409,7 @@ internal sealed partial class PineCSharpEmitter
                 text.AppendLine("{");
             }
 
-            var args = root.Prepared.Parameters.ParamsPaths.Select(path => Project("environment", path)).ToArray();
             var target = ForwardTarget(root);
-            var call = Call(target, args);
 
             if (_plans[target].IsNoOp)
             {
@@ -311,6 +429,14 @@ internal sealed partial class PineCSharpEmitter
                 continue;
             }
 
+            var paths = root.Prepared.Parameters.ParamsPaths;
+            var args = new string[paths.Count];
+
+            for (var index = 0; index < args.Length; index++)
+                args[index] = Project("environment", paths[index]);
+
+            var call = Call(target, args);
+
             if (root.Prepared.Returns.Equals(ReturnValueLayout.Canonical))
                 text.AppendLine("return " + call + ";");
 
@@ -329,16 +455,23 @@ internal sealed partial class PineCSharpEmitter
                 text.AppendLine("}");
         }
 
-        if (_roots.All(root => root.Identity.EnvironmentConstraint is not null))
+        if (allSpecialized)
             text.AppendLine("return null;");
 
         text.AppendLine("}");
     }
 
-    private void EmitBody(StringBuilder text, List<Function> group, string name, Function? entry)
+    private void EmitBody(
+        StringBuilder text,
+        List<Function> group,
+        string name,
+        Function? entry,
+        IReadOnlyDictionary<string, LocalType>? localTypes = null)
     {
         var returns = group[0].Prepared.Returns;
-        _localTypes = PlanLocals(group);
+        _localTypes = localTypes ?? PlanLocals(group);
+        _boundLiteralTypes.Clear();
+        _scratchTypes.Clear();
 
         var parameters =
             entry is not null
@@ -361,7 +494,7 @@ internal sealed partial class PineCSharpEmitter
 
         text.AppendLine("{");
 
-        if (entry is not null &&
+        if (entry is not null && _plans[entry].NeedsSliceOffset &&
             PineCSharpCursorPlan.TryCreate(entry, _options.MaximumInlineMatchDifferingPositions) is { } cursor)
         {
             EmitCursor(text, entry, cursor);
@@ -369,14 +502,30 @@ internal sealed partial class PineCSharpEmitter
             return;
         }
 
+        var storage = new PineCSharpValueBindings[group.Count];
+        var needsSliceOffset = false;
+
+        for (var index = 0; index < group.Count; index++)
+        {
+            var plan = _plans[group[index]];
+            storage[index] = new(group[index], plan, _localTypes);
+            needsSliceOffset |= plan.NeedsSliceOffset;
+        }
+
+        if (entry is not null && !_plans[entry].HasSelfTailCall)
+        {
+            _directArguments = new bool[entry.Prepared.Parameters.ParamsPaths.Count];
+
+            for (var index = 0; index < _directArguments.Length; index++)
+            {
+                _directArguments[index] =
+                    !storage[0].WrittenLocals.Contains(index) && Storage(RawLocal(entry, index)) == LocalType.Pine;
+            }
+        }
+
         PrepareProjectionCaches(text, group);
 
-        if (group.Any(
-            function => _plans[function].Blocks.Any(
-                block =>
-                block.Terminator is PineControlFlowTerminator.Switch { Kind: PineSwitchKind.SliceSkipVarEqual } ||
-                block.Operations.Any(
-                    operation => operation.Instruction.Kind == StackInstructionKind.Slice_Skip_Var_Equal_Const))))
+        if (needsSliceOffset)
         {
             text.AppendLine("SliceOffset sliceOffset = default;");
         }
@@ -385,25 +534,21 @@ internal sealed partial class PineCSharpEmitter
         {
             for (var index = 0; index < entry.Prepared.Parameters.ParamsPaths.Count; index++)
             {
+                if (_directArguments?[index] == true)
+                    continue;
+
                 text.AppendLine(
                     TypeOf(Local(entry, index)) + " " + Local(entry, index) + " = " +
                     ConvertValue(Local(entry, index), "argument_" + index, LocalType.Pine) + ";");
             }
         }
 
-        foreach (var function in group)
+        for (var functionIndex = 0; functionIndex < group.Count; functionIndex++)
         {
-            RetainLoopCarriedLocals(
-                function,
-                group.Count > 1 ||
-                _tailCalls[function].Any(block => function.Calls[block] == function));
-
+            var function = group[functionIndex];
             var parameterCount = function.Prepared.Parameters.ParamsPaths.Count;
 
-            var instructions =
-                _plans[function].Blocks.SelectMany(block => block.Operations.Select(op => op.Instruction));
-
-            var localCount = StackFrameInstructions.ComputeLocalsCount([.. instructions], function.Prepared.Parameters);
+            var localCount = _plans[function].LocalCount;
 
             for (var index = parameterCount; index < localCount; index++)
             {
@@ -412,89 +557,196 @@ internal sealed partial class PineCSharpEmitter
                     Empty(Local(function, index)) + ";");
             }
 
-            var values =
-                _plans[function].Blocks.SelectMany(
-                    block =>
-                    block.Parameters.Concat(block.Operations.SelectMany(op => op.Results)).Concat(
-                        block.Terminator is PineControlFlowTerminator.Invoke invoke
-                        ?
-                        invoke.Arguments
-                        :
-                        block.Terminator is PineControlFlowTerminator.ValueMap map ? [map.Result] : []));
-
-            foreach (var value in values.Distinct().OrderBy(value => value.Value))
+            foreach (var value in storage[functionIndex].MethodScope.OrderBy(value => value.Value))
             {
+                var variable = RawValue(function, value);
+
                 text.AppendLine(
-                    TypeOf(Value(function, value)) + " " + Value(function, value) + " = " +
-                    Empty(Value(function, value)) + ";");
+                    TypeOf(variable) + " " + variable + " = " + Empty(variable) + ";");
+            }
+
+            foreach (var (type, count) in storage[functionIndex].ScratchCounts)
+            {
+                for (var index = 0; index < count; index++)
+                {
+                    var variable = Scratch(function, type, index);
+                    _scratchTypes.Add(variable, type);
+                    text.AppendLine(TypeName(type) + " " + variable + " = " + Empty(variable) + ";");
+                }
             }
         }
 
         if (entry is not null)
-            text.AppendLine("goto " + Label(entry, entry.Graph.Entry) + ";");
-
+        {
+            if (_plans[entry].LayoutBlocks[0].Id != entry.Graph.Entry)
+                text.AppendLine("goto " + Label(entry, entry.Graph.Entry) + ";");
+        }
         else
         {
-            foreach (var function in group)
-            {
-                text.AppendLine(
-                    "if (entry == " + function.Identity.Index + ") goto " + Label(function, function.Graph.Entry) +
-                    ";");
-            }
-
-            text.AppendLine("throw new global::System.ArgumentOutOfRangeException(nameof(entry));");
+            _mutualLoop = true;
+            text.AppendLine("dispatch_:");
+            text.AppendLine("while (true)");
+            text.AppendLine("{");
+            text.AppendLine("switch (entry)");
+            text.AppendLine("{");
         }
 
-        foreach (var function in group)
+        for (var functionIndex = 0; functionIndex < group.Count; functionIndex++)
         {
-            foreach (var block in _plans[function].Blocks)
+            var function = group[functionIndex];
+            var plan = _plans[function];
+            _valueBindings = storage[functionIndex];
+
+            var repeatsEntry =
+                group.Count == 1 && plan.HasSelfTailCall
+                ?
+                (PineBlockId?)function.Graph.Entry
+                :
+                null;
+
+            var layout = PineCSharpLoopLayout.Plan(plan, _loops[function], repeatsEntry);
+            var loops = layout.LastBlocks;
+            Stack<(PineBlockId Header, PineBlockId End)>? active = null;
+            _blockLabels = [];
+            _targetedLabels = [];
+
+            if (entry is null)
             {
-                _constantValues.Clear();
-
-                text.AppendLine(Label(function, block.Id) + ":");
+                text.AppendLine("case " + function.Identity.Index + ":");
                 text.AppendLine("{");
-
-                if (block.Id == function.Graph.Entry)
-                    Cancellation(text);
-
-                var stack = block.Parameters.Select(value => Value(function, value)).ToList();
-                var branchCondition = BranchCondition(function, block);
-
-                var exactSlice =
-                    _options.MaximumInlineMatchDifferingPositions is 0
-                    ?
-                    null
-                    :
-                    PineCSharpFunctionPlan.FindExactSliceSwitch(block);
-
-                for (var operationIndex = 0; operationIndex < block.Operations.Length; operationIndex++)
-                {
-                    if (EmitConcatChain(text, function, block, ref operationIndex, stack))
-                        continue;
-
-                    var operation = block.Operations[operationIndex];
-
-                    if (operation != branchCondition?.Operation && operation != exactSlice)
-                        EmitOperation(text, function, block.Id, operationIndex, operation, stack);
-
-                    if (operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const)
-                        break;
-
-                    stack.RemoveRange(stack.Count - operation.Inputs.Length, operation.Inputs.Length);
-                    stack.AddRange(operation.Results.Select(value => Value(function, value)));
-                }
-
-                if (!block.Operations.Any(
-                    operation => operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const))
-                {
-                    EmitTerminator(text, function, block, stack, branchCondition?.Code, exactSlice);
-                }
-
-                text.AppendLine("}");
             }
+
+            if (layout.Blocks[0].Id != function.Graph.Entry)
+            {
+                _targetedLabels.Add(function.Graph.Entry);
+
+                if (entry is null)
+                    EmitGoto(text, function, function.Graph.Entry);
+            }
+
+            for (var index = 0; index < layout.Blocks.Count; index++)
+            {
+                var block = layout.Blocks[index];
+                _constantValues.Clear();
+                var labelStart = text.Length;
+                text.AppendLine(Label(function, block.Id) + ":");
+                var statementsStart = text.Length;
+                var labelLength = statementsStart - labelStart;
+
+                if (loops?.TryGetValue(block.Id, out var end) == true)
+                {
+                    (active ??= new()).Push((block.Id, end));
+                    text.AppendLine("while (true)");
+                    text.AppendLine("{");
+                }
+
+                _continueTarget = active?.Peek().Header;
+
+                var next =
+                    index + 1 < layout.Blocks.Count && active?.Peek().End != block.Id
+                    ?
+                    (PineBlockId?)layout.Blocks[index + 1].Id
+                    :
+                    null;
+
+                EmitBlock(text, function, block, next);
+
+                // A targeted block that only falls through still needs a statement for its label.
+                if (text.Length == statementsStart)
+                {
+                    text.AppendLine(";");
+                    labelLength = text.Length - labelStart;
+                }
+
+                _blockLabels.Add((block.Id, labelStart, labelLength));
+
+                while (active is not null && active.TryPeek(out var loop) && loop.End == block.Id)
+                {
+                    text.AppendLine("}");
+                    active.Pop();
+
+                    if (active.Count == 0)
+                        active = null;
+                }
+            }
+
+            for (var index = _blockLabels.Count - 1; index >= 0; index--)
+            {
+                var (block, offset, length) = _blockLabels[index];
+
+                if (!_targetedLabels.Contains(block))
+                    text.Remove(offset, length);
+            }
+
+            _continueTarget = null;
+            _blockLabels = null;
+            _targetedLabels = null;
+
+            if (entry is null)
+                text.AppendLine("}");
         }
 
+        if (entry is null)
+        {
+            text.AppendLine("default: throw new global::System.ArgumentOutOfRangeException(nameof(entry));");
+            text.AppendLine("}");
+            text.AppendLine("}");
+            _mutualLoop = false;
+        }
+
+        _valueBindings = null;
+        _directArguments = null;
         text.AppendLine("}");
+    }
+
+    private void EmitBlock(StringBuilder text, Function function, PineBasicBlock block, PineBlockId? nextInRegion)
+    {
+        var previousAliases = _valueAliases;
+        _valueAliases = _valueBindings?.Aliases(block.Id);
+        EmitBoundBlock(text, function, block, nextInRegion);
+        _valueAliases = previousAliases;
+    }
+
+    private void EmitBoundBlock(StringBuilder text, Function function, PineBasicBlock block, PineBlockId? nextInRegion)
+    {
+        if (block.Id == function.Graph.Entry)
+            Cancellation(text);
+
+        var stack = new List<string>(block.Parameters.Length);
+
+        foreach (var value in block.Parameters)
+            stack.Add(Value(function, value));
+
+        var branchCondition = BranchCondition(function, block);
+
+        var exactSlice =
+            _options.MaximumInlineMatchDifferingPositions is 0
+            ?
+            null
+            :
+            PineCSharpFunctionPlan.FindExactSliceSwitch(block);
+
+        for (var operationIndex = 0; operationIndex < block.Operations.Length; operationIndex++)
+        {
+            if (EmitConcatChain(text, function, block, ref operationIndex, stack))
+                continue;
+
+            var operation = block.Operations[operationIndex];
+
+            if (operation != branchCondition?.Operation && operation != exactSlice &&
+                !(operation.Instruction.Kind == StackInstructionKind.Push_Literal &&
+                _valueAliases?.ContainsKey(operation.Results[0]) == true))
+            {
+                EmitOperation(text, function, block.Id, operationIndex, operation, stack);
+            }
+
+            if (operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const)
+                return;
+
+            UpdateStack(function, operation, stack);
+        }
+
+        EmitTerminator(text, function, block, stack, branchCondition?.Code, exactSlice, nextInRegion);
     }
 
     private bool EmitConcatChain(
@@ -505,7 +757,6 @@ internal sealed partial class PineCSharpEmitter
         if (first.Instruction.Kind != StackInstructionKind.Concat_Binary)
             return false;
 
-        var parts = first.Inputs.Select(value => Pine(Value(function, value))).ToList();
         var end = index;
         var result = first.Results[0];
 
@@ -514,12 +765,11 @@ internal sealed partial class PineCSharpEmitter
             var next = block.Operations[end + 1];
 
             if (next.Instruction.Kind != StackInstructionKind.Concat_Binary || next.Inputs[1] != result ||
-                block.Operations.Sum(operation => operation.Inputs.Count(input => input == result)) != 1)
+                !HasSingleOperationUse(block, result))
             {
                 break;
             }
 
-            parts.Insert(0, Pine(Value(function, next.Inputs[0])));
             result = next.Results[0];
             ++end;
         }
@@ -527,20 +777,53 @@ internal sealed partial class PineCSharpEmitter
         if (end == index)
             return false;
 
+        var parts = new string[end - index + 2];
+        parts[^2] = Pine(Value(function, first.Inputs[0]));
+        parts[^1] = Pine(Value(function, first.Inputs[1]));
+
+        for (var operationIndex = index + 1; operationIndex <= end; operationIndex++)
+            parts[end - operationIndex] = Pine(Value(function, block.Operations[operationIndex].Inputs[0]));
+
         WriteValue(
             text,
             Value(function, result),
-            "PineValueInProcess.ConcatManyRight([" + string.Join(", ", parts) + "])");
+            "PineValueInProcess.ConcatManyRight([" + string.Join(", ", parts) + "])",
+            declare: DefinesBlockLocal(result));
 
         for (var operationIndex = index; operationIndex <= end; operationIndex++)
-        {
-            var operation = block.Operations[operationIndex];
-            stack.RemoveRange(stack.Count - operation.Inputs.Length, operation.Inputs.Length);
-            stack.AddRange(operation.Results.Select(value => Value(function, value)));
-        }
+            UpdateStack(function, block.Operations[operationIndex], stack);
 
         index = end;
         return true;
+    }
+
+    private static bool HasSingleOperationUse(PineBasicBlock block, PineVirtualValueId value)
+    {
+        var found = false;
+
+        foreach (var operation in block.Operations)
+        {
+            foreach (var input in operation.Inputs)
+            {
+                if (input != value)
+                    continue;
+
+                if (found)
+                    return false;
+
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    private void UpdateStack(Function function, PineControlFlowOperation operation, List<string> stack)
+    {
+        stack.RemoveRange(stack.Count - operation.Inputs.Length, operation.Inputs.Length);
+
+        foreach (var value in operation.Results)
+            stack.Add(Value(function, value));
     }
 
     private void EmitTerminator(
@@ -549,62 +832,116 @@ internal sealed partial class PineCSharpEmitter
         PineBasicBlock block,
         List<string> stack,
         string? branchCondition,
-        PineControlFlowOperation? exactSlice)
+        PineControlFlowOperation? exactSlice,
+        PineBlockId? nextInRegion)
     {
         string V(PineVirtualValueId value) => Value(function, value);
 
         switch (block.Terminator)
         {
             case PineControlFlowTerminator.Return returned:
-                text.AppendLine(
-                    "return " +
-                    Tuple(
-                        stack.TakeLast(returned.ValueCount).Select(
-                            variable =>
-                            Storage(variable) != LocalType.Pine && ConstantValue(variable) is { } literal
-                            ?
-                            Literal(literal)
-                            :
-                            Pine(variable))) + ";");
-
+                EmitReturn(text, CollectionsMarshal.AsSpan(stack)[^returned.ValueCount..]);
                 break;
 
             case PineControlFlowTerminator.Jump jump:
-                Edge(text, function, block.Id, jump.Target, jump.Arguments.Select(V));
+                Edge(text, function, block.Id, jump.Target, jump.Arguments.AsSpan(), nextInRegion: nextInRegion);
                 break;
 
             case PineControlFlowTerminator.ConditionalJump branch:
                 var condition = branchCondition ?? Equal(stack[^1], branch.Literal);
 
+                if (_plans[function].Branches.TryGetValue(block.Id, out var region))
+                {
+                    text.AppendLine("if (" + condition + ")");
+                    EmitArm(region.Taken, branch.Branch, branch.BranchArguments.AsSpan());
+                    text.AppendLine("else");
+                    EmitArm(region.FallThrough, branch.FallThrough, branch.FallThroughArguments.AsSpan());
+
+                    if (region.Join != nextInRegion)
+                        EmitGoto(text, function, region.Join);
+
+                    break;
+
+                    void EmitArm(
+                        PineBasicBlock[] blocks,
+                        PineBlockId target,
+                        ReadOnlySpan<PineVirtualValueId> arguments)
+                    {
+                        var parentFacts = _constantValues;
+                        _constantValues = new(parentFacts);
+                        text.AppendLine("{");
+                        Edge(text, function, block.Id, target, arguments, nextInRegion: target);
+                        EmitLinearRegion(text, function, blocks, region.Join);
+                        text.AppendLine("}");
+                        _constantValues = parentFacts;
+                    }
+                }
+
+                if (branch.Branch == nextInRegion && branch.FallThrough != nextInRegion)
+                {
+                    text.AppendLine("if (!(" + condition + "))");
+                    text.AppendLine("{");
+                    Edge(text, function, block.Id, branch.FallThrough, branch.FallThroughArguments.AsSpan());
+                    text.AppendLine("}");
+                    Edge(text, function, block.Id, branch.Branch, branch.BranchArguments.AsSpan(), nextInRegion);
+                    break;
+                }
+
                 text.AppendLine("if (" + condition + ")");
                 text.AppendLine("{");
-                Edge(text, function, block.Id, branch.Branch, branch.BranchArguments.Select(V));
+                Edge(text, function, block.Id, branch.Branch, branch.BranchArguments.AsSpan());
                 text.AppendLine("}");
-                Edge(text, function, block.Id, branch.FallThrough, branch.FallThroughArguments.Select(V));
+                Edge(text, function, block.Id, branch.FallThrough, branch.FallThroughArguments.AsSpan(), nextInRegion);
                 break;
 
             case PineControlFlowTerminator.Switch choice when exactSlice is not null:
                 EmitExactSliceSwitch(text, function, block.Id, choice, exactSlice);
-                Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.Select(V));
+                Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.AsSpan(), nextInRegion);
                 break;
 
             case PineControlFlowTerminator.Switch choice:
-                void EmitSwitchMatch(string source, string? offset = null) =>
-                    EmitMatchCases(
+                void EmitSwitchMatch(
+                    string source,
+                    (PineValue Literal, PineBlockId Target)[] cases,
+                    string? offset = null,
+                    IReadOnlyList<MatchGroup>? inline = null) =>
+                    EmitMatchCases<PineBlockId>(
                         text,
                         source,
-                        [.. choice.Cases.Select(item => (item.Literal, item.Target))],
-                        target => Edge(text, function, block.Id, target, choice.Arguments.Select(V)),
-                        offset);
+                        cases.AsSpan(),
+                        target => Edge(text, function, block.Id, target, choice.Arguments.AsSpan()),
+                        offset,
+                        inline);
+
+                (PineValue Literal, PineBlockId Target)[] MatchCases()
+                {
+                    if (choice.Cases.IsEmpty)
+                        return [];
+
+                    var cases = new (PineValue, PineBlockId)[choice.Cases.Length];
+
+                    for (var index = 0; index < cases.Length; index++)
+                    {
+                        var item = choice.Cases[index];
+                        cases[index] = (item.Literal, item.Target);
+                    }
+
+                    return cases;
+                }
 
                 if (choice.Kind == PineSwitchKind.Equal)
                 {
-                    if (CanInlineCases([.. choice.Cases.Select(item => item.Literal)]))
+                    if (_options.MaximumInlineMatchDifferingPositions > 0)
                     {
-                        EmitSwitchMatch(stack[^1]);
+                        var cases = MatchCases();
 
-                        Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.Select(V));
-                        break;
+                        if (PlanInlineGroups(cases) is { } inline)
+                        {
+                            EmitSwitchMatch(stack[^1], cases, inline: inline);
+
+                            Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.AsSpan(), nextInRegion);
+                            break;
+                        }
                     }
 
                     if (choice.Cases.Length <= 2)
@@ -612,11 +949,11 @@ internal sealed partial class PineCSharpEmitter
                         foreach (var item in choice.Cases)
                         {
                             text.AppendLine("if (" + Equal(stack[^1], item.Literal) + ") {");
-                            Edge(text, function, block.Id, item.Target, choice.Arguments.Select(V));
+                            Edge(text, function, block.Id, item.Target, choice.Arguments.AsSpan());
                             text.AppendLine("}");
                         }
 
-                        Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.Select(V));
+                        Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.AsSpan(), nextInRegion);
                         break;
                     }
 
@@ -628,21 +965,40 @@ internal sealed partial class PineCSharpEmitter
 
                     text.AppendLine("{");
 
-                    if (choice.Cases.Select(item => item.Target).Distinct().Count() == 1)
+                    var firstTarget = choice.Cases[0].Target;
+                    var sameTarget = true;
+
+                    foreach (var item in choice.Cases)
                     {
-                        Edge(text, function, block.Id, choice.Cases[0].Target, choice.Arguments.Select(V));
+                        if (item.Target != firstTarget)
+                        {
+                            sameTarget = false;
+                            break;
+                        }
+                    }
+
+                    if (sameTarget)
+                    {
+                        Edge(text, function, block.Id, firstTarget, choice.Arguments.AsSpan());
                         text.AppendLine("}");
-                        Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.Select(V));
+                        Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.AsSpan(), nextInRegion);
                         break;
                     }
 
                     text.AppendLine("switch (" + selected + ")");
                     text.AppendLine("{");
 
-                    foreach (var (item, index) in choice.Cases.Select((item, index) => (item, index)))
+                    for (var index = 0; index < choice.Cases.Length; index++)
                     {
                         text.AppendLine("case " + index + ":");
-                        Edge(text, function, block.Id, item.Target, choice.Arguments.Select(V));
+
+                        Edge(
+                            text,
+                            function,
+                            block.Id,
+                            choice.Cases[index].Target,
+                            choice.Arguments.AsSpan(),
+                            switchSection: true);
                     }
 
                     text.AppendLine(
@@ -663,7 +1019,7 @@ internal sealed partial class PineCSharpEmitter
 
                     text.AppendLine("{");
 
-                    EmitSwitchMatch(stack[^2], offset);
+                    EmitSwitchMatch(stack[^2], MatchCases(), offset);
 
                     text.AppendLine("}");
 
@@ -673,14 +1029,14 @@ internal sealed partial class PineCSharpEmitter
                         {
                             text.AppendLine("else");
                             text.AppendLine("{");
-                            Edge(text, function, block.Id, item.Target, choice.Arguments.Select(V));
+                            Edge(text, function, block.Id, item.Target, choice.Arguments.AsSpan());
                             text.AppendLine("}");
                             break;
                         }
                     }
                 }
 
-                Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.Select(V));
+                Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.AsSpan(), nextInRegion);
                 break;
 
             case PineControlFlowTerminator.ValueMap map:
@@ -691,19 +1047,30 @@ internal sealed partial class PineCSharpEmitter
                     ".Evaluate(), out var " + mapped + "))");
 
                 text.AppendLine("{");
-                WriteValue(text, V(map.Result), mapped);
-                Edge(text, function, block.Id, map.FallThrough, map.Arguments.Select(V).Append(V(map.Result)));
+                WriteValue(text, V(map.Result), mapped, declare: DefinesBlockLocal(map.Result));
+
+                Edge(
+                    text,
+                    function,
+                    block.Id,
+                    map.FallThrough,
+                    map.Arguments.AsSpan(),
+                    results:
+                    [
+                        TransferSource.Local(V(map.Result))
+                    ]);
+
                 text.AppendLine("}");
-                Edge(text, function, block.Id, map.Fallback, map.Arguments.Select(V));
+                Edge(text, function, block.Id, map.Fallback, map.Arguments.AsSpan(), nextInRegion);
                 break;
 
             case PineControlFlowTerminator.Invoke invoke:
                 var callee = function.Calls[block.Id];
-                var inputs = invoke.Inputs.Select(V).ToArray();
+                var inputs = ValueNames(function, invoke.Inputs.AsSpan());
 
                 if (_tailCalls[function].Contains(block.Id))
                 {
-                    TailCall(text, function, callee, invoke.Instruction, inputs);
+                    TailCall(text, function, block.Id, callee, invoke.Instruction, inputs);
                     break;
                 }
 
@@ -715,20 +1082,31 @@ internal sealed partial class PineCSharpEmitter
 
                 var count = StackInstruction.GetStackEffect(invoke.Instruction).PushCount;
 
-                var results =
-                    invoke.Instruction.Kind == StackInstructionKind.Eval_Const
-                    ?
-                    [Reconstruct(callee.Prepared.Returns, index => Component(result, callee.Prepared.Returns, index))]
-                    :
-                    Enumerable.Range(0, count)
-                    .Select(index => Component(result, callee.Prepared.Returns, index)).ToArray();
+                var results = new TransferSource[count];
+
+                if (invoke.Instruction.Kind == StackInstructionKind.Eval_Const)
+                {
+                    results[0] =
+                        new(
+                            Reconstruct(
+                                callee.Prepared.Returns,
+                                index => Component(result, callee.Prepared.Returns, index)),
+                            result);
+                }
+                else
+                {
+                    for (var index = 0; index < count; index++)
+                        results[index] = new(Component(result, callee.Prepared.Returns, index), result);
+                }
 
                 Edge(
                     text,
                     function,
                     block.Id,
                     invoke.Continuation,
-                    invoke.Arguments.Take(invoke.Arguments.Length - count).Select(V).Concat(results));
+                    invoke.Arguments.AsSpan()[..^count],
+                    nextInRegion: nextInRegion,
+                    results: results);
 
                 break;
 
@@ -736,9 +1114,10 @@ internal sealed partial class PineCSharpEmitter
                 TailCall(
                     text,
                     function,
+                    block.Id,
                     function.Calls[block.Id],
                     tail.InvokeInstruction,
-                    [.. stack.TakeLast(StackInstruction.GetStackEffect(tail.InvokeInstruction).PopCount)]);
+                    CollectionsMarshal.AsSpan(stack)[^StackInstruction.GetStackEffect(tail.InvokeInstruction).PopCount..]);
 
                 break;
 
@@ -750,36 +1129,71 @@ internal sealed partial class PineCSharpEmitter
     private void TailCall(
         StringBuilder text,
         Function caller,
+        PineBlockId block,
         Function callee,
         StackInstruction instruction,
-        string[] inputs)
+        ReadOnlySpan<string> inputs)
     {
-        var arguments =
-            instruction.Kind == StackInstructionKind.Eval_Const
-            ?
-            [.. callee.Prepared.Parameters.ParamsPaths.Select(path => Project(Pine(inputs[0]), path))]
-            :
-            inputs;
+        var projects = instruction.Kind == StackInstructionKind.Eval_Const;
+        var paths = callee.Prepared.Parameters.ParamsPaths;
+        var count = projects ? paths.Count : inputs.Length;
+        var environment = projects && count != 0 ? Pine(inputs[0]) : null;
 
         if (_groupIndex[caller] == _groupIndex[callee])
         {
-            Assign(text, Enumerable.Range(0, arguments.Length).Select(index => Local(callee, index)), arguments);
-            text.AppendLine("goto " + Label(callee, callee.Graph.Entry) + ";");
+            List<Assignment>? assignments = null;
+
+            for (var index = 0; index < count; index++)
+            {
+                var source =
+                    projects
+                    ?
+                    new TransferSource(Project(environment!, paths[index]), inputs[0])
+                    :
+                    TransferSource.Local(inputs[index]);
+
+                AddAssignment(ref assignments, count, Local(callee, index), source, updateFacts: true);
+            }
+
+            EmitAssignments(text, assignments, updateFacts: true);
+
+            if (_mutualLoop)
+            {
+                if (callee != caller)
+                    text.AppendLine("entry = " + callee.Identity.Index + ";");
+
+                if (_continueTarget is null)
+                    text.AppendLine("continue;");
+
+                else
+                    text.AppendLine("goto dispatch_;");
+            }
+            else if (callee == caller && callee.Graph.Entry == _continueTarget)
+                text.AppendLine("continue;");
+
+            else
+                EmitGoto(text, callee, callee.Graph.Entry);
         }
         else
         {
-            var call = Call(callee, arguments.Select(Pine));
+            var arguments = count == 0 ? [] : new string[count];
+
+            for (var index = 0; index < count; index++)
+                arguments[index] = Pine(projects ? Project(environment!, paths[index]) : inputs[index]);
+
+            var call = Call(callee, arguments);
 
             if (instruction.Kind == StackInstructionKind.Eval_Const &&
                 !callee.Prepared.Returns.Equals(ReturnValueLayout.Canonical))
             {
-                text.AppendLine("var tailResult = " + call + ";");
+                var result = "tailResult_" + caller.Identity.Index + "_" + block.Value;
+                text.AppendLine("var " + result + " = " + call + ";");
 
                 text.AppendLine(
                     "return " +
                     Reconstruct(
                         callee.Prepared.Returns,
-                        index => Component("tailResult", callee.Prepared.Returns, index)) + ";");
+                        index => Component(result, callee.Prepared.Returns, index)) + ";");
             }
             else
                 text.AppendLine("return " + call + ";");
@@ -798,142 +1212,286 @@ internal sealed partial class PineCSharpEmitter
     private string Call(Function function, IEnumerable<string> arguments) =>
         MethodReference(MethodName(function)) + "(" + string.Join(", ", arguments.Concat(TokenArgument())) + ")";
 
-    private string MethodReference(string name) => "global::" + _options.MethodsTypeName + "." + name;
+    private string MethodReference(string name) =>
+        // Generated local and parameter names start with lowercase letters.
+        char.IsAsciiLetterUpper(name[0]) ? name : "global::" + _options.MethodsTypeName + "." + name;
 
     private void Edge(
-        StringBuilder text, Function function, PineBlockId source, PineBlockId target, IEnumerable<string> arguments)
+        StringBuilder text,
+        Function function,
+        PineBlockId source,
+        PineBlockId target,
+        ReadOnlySpan<PineVirtualValueId> arguments,
+        PineBlockId? nextInRegion = null,
+        bool switchSection = false,
+        ReadOnlySpan<TransferSource> results = default)
     {
-        if (target != function.Graph.Entry &&
-            (_loops[function].Loops.Any(loop => loop.Backedges.Contains(new(source, target))) ||
-            (target.Value <= source.Value &&
-            _loops[function].IrreducibleCycles.Any(
-                cycle =>
-                cycle.Blocks.Contains(source) && cycle.Blocks.Contains(target)))))
+        var count = arguments.Length + results.Length;
+
+        if (_plans[function].DirectReturns.TryGetValue(target, out var returnCount))
+        {
+            StartReturn(text, returnCount);
+
+            var first = count - returnCount;
+
+            for (var index = first; index < count; index++)
+            {
+                if (index > first)
+                    text.Append(", ");
+
+                AppendReturnValue(text, ResolveTransferSource(function, arguments, results, index).Code);
+            }
+
+            EndReturn(text, returnCount);
+            return;
+        }
+
+        if (target != function.Graph.Entry && _plans[function].RequiresCancellation(source, target))
         {
             Cancellation(text);
         }
 
-        Assign(text, function.Graph.Blocks[target.Value].Parameters.Select(value => Value(function, value)), arguments);
+        var parameters = function.Graph.Blocks[target.Value].Parameters;
+
+        if (parameters.Length != count)
+            throw new InvalidOperationException("Mismatched spread assignment.");
+
+        var aliases = _valueBindings!.Aliases(target);
+        List<Assignment>? assignments = null;
+
+        for (var index = 0; index < count; index++)
+        {
+            var value = parameters[index];
+
+            var destination =
+                aliases?.TryGetValue(value, out var binding) == true
+                ?
+                Local(function, binding.Local)
+                :
+                RawValue(function, value);
+
+            AddAssignment(
+                ref assignments,
+                count,
+                destination,
+                ResolveTransferSource(function, arguments, results, index),
+                updateFacts: false);
+        }
+
+        EmitAssignments(text, assignments, updateFacts: false);
+
+        if (target == nextInRegion)
+            return;
+
+        if (target == _continueTarget)
+            text.AppendLine("continue;");
+
+        else if (_plans[function].InlineExits.TryGetValue(target, out var region))
+        {
+            var previous = _constantValues;
+            _constantValues = [];
+
+            if (switchSection)
+                text.AppendLine("{");
+
+            EmitLinearRegion(text, function, region, continuation: null);
+
+            if (switchSection)
+                text.AppendLine("}");
+
+            _constantValues = previous;
+        }
+        else
+            EmitGoto(text, function, target);
+    }
+
+    private TransferSource ResolveTransferSource(
+        Function function,
+        ReadOnlySpan<PineVirtualValueId> arguments,
+        ReadOnlySpan<TransferSource> results,
+        int index) =>
+        index < arguments.Length
+        ?
+        TransferSource.Local(Value(function, arguments[index]))
+        :
+        results[index - arguments.Length];
+
+    private void EmitReturn(StringBuilder text, ReadOnlySpan<string> values)
+    {
+        StartReturn(text, values.Length);
+
+        for (var index = 0; index < values.Length; index++)
+        {
+            if (index > 0)
+                text.Append(", ");
+
+            AppendReturnValue(text, values[index]);
+        }
+
+        EndReturn(text, values.Length);
+    }
+
+    private static void StartReturn(StringBuilder text, int count)
+    {
+        text.Append("return ");
+
+        if (count == 0)
+            text.Append("new global::System.ValueTuple()");
+
+        else if (count > 1)
+            text.Append('(');
+    }
+
+    private void AppendReturnValue(StringBuilder text, string variable) =>
+        text.Append(
+            Storage(variable) != LocalType.Pine && ConstantValue(variable) is { } literal
+            ?
+            Literal(literal)
+            :
+            Pine(variable));
+
+    private static void EndReturn(StringBuilder text, int count) =>
+        text.AppendLine(count > 1 ? ");" : ";");
+
+    private void EmitGoto(StringBuilder text, Function function, PineBlockId target)
+    {
+        _targetedLabels?.Add(target);
         text.AppendLine("goto " + Label(function, target) + ";");
     }
 
-    private void RetainLoopCarriedLocals(Function function, bool hasTailLoop)
+    private void EmitLinearRegion(
+        StringBuilder text, Function function, PineBasicBlock[] blocks, PineBlockId? continuation)
     {
-        // A block-local initializer must not reset a VM local carried across reentry.
-        var cyclicBlocks =
-            _loops[function].Loops.SelectMany(loop => loop.Blocks)
-            .Concat(_loops[function].IrreducibleCycles.SelectMany(cycle => cycle.Blocks)).ToHashSet();
-
-        foreach (var block in function.Graph.Blocks)
+        for (var index = 0; index < blocks.Length; index++)
         {
-            if (!hasTailLoop && !cyclicBlocks.Contains(block.Id))
-                continue;
+            _constantValues.Clear();
+            EmitBlock(text, function, blocks[index], index + 1 < blocks.Length ? blocks[index + 1].Id : continuation);
+        }
+    }
 
-            var written = new HashSet<int>();
+    // A transfer operand reads at most one destination candidate; other reads are immutable
+    // arguments, literal fields, or disjoint scratch storage.
+    private readonly record struct TransferSource(string Code, string? ReadLocal)
+    {
+        public static TransferSource Local(string name) => new(name, name);
+    }
 
-            foreach (var operation in block.Operations)
+    private readonly record struct Assignment(
+        string Target, string Expression, string? ReadLocal, PineValue? Constant = null, LocalType? CaptureType = null);
+
+    private void AddAssignment(
+        ref List<Assignment>? assignments, int count, string target, TransferSource source, bool updateFacts)
+    {
+        if (target == source.Code)
+        {
+            if (assignments is null)
+                return;
+
+            var previous = 0;
+
+            while (previous < assignments.Count && assignments[previous].Target != target)
+                ++previous;
+
+            if (previous == assignments.Count)
+                return;
+        }
+
+        (assignments ??= new(count)).Add(
+            new(
+                target,
+                ConvertValue(target, source.Code, Storage(source.Code)),
+                source.ReadLocal,
+                updateFacts ? ConstantValue(source.Code) : null));
+    }
+
+    private void EmitAssignments(StringBuilder text, List<Assignment>? assignments, bool updateFacts)
+    {
+        if (assignments is null)
+            return;
+
+        if (updateFacts)
+        {
+            foreach (var assignment in assignments)
             {
-                var instruction = operation.Instruction;
+                _constantValues.Remove(assignment.Target);
 
-                if (instruction.Kind is StackInstructionKind.Local_Get or StackInstructionKind.Local_Get_Skip_Head_Const or
-                    StackInstructionKind.Local_Int_Add_Const)
-                {
-                    foreach (var index in instruction.LocalIndices)
-                    {
-                        if (!written.Contains(index))
-                            _retainedLocals.Add(Local(function, index));
-                    }
-                }
-
-                if (instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
-                    StackInstructionKind.Local_Int_Add_Const)
-                {
-                    written.UnionWith(instruction.LocalIndices);
-                }
+                if (assignment.Constant is { } constant)
+                    _constantValues[assignment.Target] = constant;
             }
         }
-    }
 
-    private void Assign(StringBuilder text, IEnumerable<string> destinations, IEnumerable<string> sources)
-    {
-        var targets = destinations.ToArray();
-        var values = sources.ToArray();
-
-        if (targets.Length != values.Length)
-            throw new InvalidOperationException("Mismatched spread assignment.");
-
-        var assignments = targets.Zip(values).Where(pair => pair.First != pair.Second).ToArray();
-        var constants = assignments.Select(pair => ConstantValue(pair.Second)).ToArray();
-
-        for (var index = 0; index < assignments.Length; index++)
+        if (NeedsParallelAssignmentCapture(assignments))
         {
-            _constantValues.Remove(assignments[index].First);
-
-            if (constants[index] is { } constant)
-                _constantValues[assignments[index].First] = constant;
-
-        }
-
-        EmitAssignments(
-            text,
-            [
-                .. assignments.Select(
-                    pair =>
-                    (Target: pair.First,
-                    Expression: ConvertValue(pair.First, pair.Second, Storage(pair.Second)),
-                    Type: TypeOf(pair.First)))
-            ]);
-    }
-
-    private void EmitAssignments(
-        StringBuilder text, IReadOnlyList<(string Target, string Expression, string Type)> assignments)
-    {
-        var written = new HashSet<string>();
-
-        var capture =
-            assignments.Any(
-                assignment =>
-                {
-                    var dependsOnWrite =
-                        SyntaxFactory.ParseExpression(assignment.Expression)
-                        .DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
-                        .Any(identifier => written.Contains(identifier.Identifier.ValueText));
-
-                    written.Add(assignment.Target);
-                    return dependsOnWrite;
-                });
-
-        if (capture)
-        {
-            var temporaries = new string[assignments.Count];
+            var first = _assignmentIndex;
+            _assignmentIndex += assignments.Count;
 
             for (var index = 0; index < assignments.Count; index++)
             {
                 var assignment = assignments[index];
-                temporaries[index] = "assignment_" + _assignmentIndex++;
-                text.AppendLine(assignment.Type + " " + temporaries[index] + " = " + assignment.Expression + ";");
+
+                text.Append(TypeName(assignment.CaptureType ?? Storage(assignment.Target)))
+                    .Append(" assignment_").Append(first + index)
+                    .Append(" = ").Append(assignment.Expression).AppendLine(";");
             }
 
             for (var index = 0; index < assignments.Count; index++)
-                text.AppendLine(assignments[index].Target + " = " + temporaries[index] + ";");
+                text.Append(assignments[index].Target).Append(" = assignment_").Append(first + index).AppendLine(";");
         }
         else
         {
             foreach (var assignment in assignments)
-                text.AppendLine(assignment.Target + " = " + assignment.Expression + ";");
+                text.Append(assignment.Target).Append(" = ").Append(assignment.Expression).AppendLine(";");
         }
     }
 
-    private void WriteValue(StringBuilder text, string destination, string source, LocalType type = LocalType.Pine) =>
-        WriteValue(text, destination, new TypedValue(source, type));
+    private static bool NeedsParallelAssignmentCapture(List<Assignment> assignments)
+    {
+        if (assignments.Count > 8)
+        {
+            var written = new HashSet<string>(StringComparer.Ordinal);
 
-    private void WriteValue(StringBuilder text, string destination, TypedValue source)
+            foreach (var assignment in assignments)
+            {
+                if (assignment.ReadLocal is { } read && written.Contains(read))
+                    return true;
+
+                written.Add(assignment.Target);
+            }
+
+            return false;
+        }
+
+        for (var index = 1; index < assignments.Count; index++)
+        {
+            var read = assignments[index].ReadLocal;
+
+            if (read is null)
+                continue;
+
+            for (var preceding = 0; preceding < index; preceding++)
+            {
+                if (read == assignments[preceding].Target)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void WriteValue(
+        StringBuilder text, string destination, string source, LocalType type = LocalType.Pine, bool declare = false) =>
+        WriteValue(text, destination, new TypedValue(source, type), declare);
+
+    private void WriteValue(StringBuilder text, string destination, TypedValue source, bool declare = false)
     {
         var constant = source.PresenceCondition is null ? ConstantValue(source.Code) : null;
         _constantValues.Remove(destination);
 
         if (constant is not null)
             _constantValues[destination] = constant;
+
+        if (declare)
+            text.Append(TypeOf(destination)).Append(' ');
 
         text.AppendLine(destination + " = " + ConvertValue(Storage(destination), source) + ";");
     }
@@ -986,7 +1544,7 @@ internal sealed partial class PineCSharpEmitter
         };
     }
 
-    private void EmitContract(StringBuilder text, Function function)
+    private static void EmitContract(StringBuilder text, Function function)
     {
         var description =
             "Function " + function.Identity.Index + "; " +
@@ -996,9 +1554,11 @@ internal sealed partial class PineCSharpEmitter
             :
             "specialized environment.");
 
-        var arguments =
-            function.Prepared.Parameters.ParamsPaths.Select(
-                (path, index) => index + " = [" + string.Join(", ", path) + "]").ToArray();
+        var paths = function.Prepared.Parameters.ParamsPaths;
+        var arguments = new string[paths.Count];
+
+        for (var index = 0; index < arguments.Length; index++)
+            arguments[index] = index + " = [" + string.Join(", ", paths[index]) + "]";
 
         var summary = "/// <summary>" + description + " Arguments: " + string.Join("; ", arguments) + ".</summary>";
 
@@ -1030,21 +1590,16 @@ internal sealed partial class PineCSharpEmitter
                 plan.Blocks[0].Terminator is not PineControlFlowTerminator.Invoke invoke ||
                 !_tailCalls[root].Contains(plan.Blocks[0].Id) ||
                 invoke.Instruction.Kind == StackInstructionKind.Eval_Const ||
-                !plan.Blocks[0].Operations.All(
-                    operation => operation.Instruction.Kind == StackInstructionKind.Local_Get))
+                !plan.Calls.TryGetValue(plan.Blocks[0].Id, out var callee))
             {
                 break;
             }
 
-            var callee = plan.Calls[plan.Blocks[0].Id];
+            var count = invoke.Inputs.Length;
 
-            var parameters =
-                plan.Blocks[0].Operations.SelectMany(operation => operation.Instruction.LocalIndices).ToArray();
-
-            if (!parameters.SequenceEqual(Enumerable.Range(0, root.Prepared.Parameters.ParamsPaths.Count)) ||
-                invoke.Inputs.Length != parameters.Length ||
-                !invoke.Inputs.SequenceEqual(plan.Blocks[0].Operations.SelectMany(operation => operation.Results)) ||
-                callee.Prepared.Parameters.ParamsPaths.Count != parameters.Length)
+            if (root.Prepared.Parameters.ParamsPaths.Count != count ||
+                callee.Prepared.Parameters.ParamsPaths.Count != count ||
+                !ForwardsInputs(plan.Blocks[0], invoke))
             {
                 break;
             }
@@ -1053,6 +1608,32 @@ internal sealed partial class PineCSharpEmitter
         }
 
         return root;
+
+        static bool ForwardsInputs(PineBasicBlock block, PineControlFlowTerminator.Invoke invoke)
+        {
+            var localIndex = 0;
+            var resultIndex = 0;
+
+            foreach (var operation in block.Operations)
+            {
+                if (operation.Instruction.Kind != StackInstructionKind.Local_Get)
+                    return false;
+
+                foreach (var index in operation.Instruction.LocalIndices)
+                {
+                    if (index != localIndex++)
+                        return false;
+                }
+
+                foreach (var result in operation.Results)
+                {
+                    if (resultIndex == invoke.Inputs.Length || result != invoke.Inputs[resultIndex++])
+                        return false;
+                }
+            }
+
+            return localIndex == invoke.Inputs.Length && resultIndex == invoke.Inputs.Length;
+        }
     }
 
     private void EmitOperation(
@@ -1064,17 +1645,28 @@ internal sealed partial class PineCSharpEmitter
         List<string> stack)
     {
         var instruction = operation.Instruction;
-        var inputs = operation.Inputs.Select(value => Value(function, value)).ToArray();
-        var results = operation.Results.Select(value => Value(function, value)).ToArray();
+        var inputs = ValueNames(function, operation.Inputs.AsSpan());
+        var results = ValueNames(function, operation.Results.AsSpan());
+        bool Declare(int index) => DefinesBlockLocal(operation.Results[index]);
+        string Suffix() => OperationSuffix(function, blockId, operationIndex);
 
         switch (instruction.Kind)
         {
             case StackInstructionKind.Local_Set:
-                Assign(
-                    text,
-                    instruction.LocalIndices.Select(index => Local(function, index)),
-                    Enumerable.Range(0, instruction.LocalIndices.Length).Select(
-                        index => stack[stack.Count - index - 1]));
+                List<Assignment>? assignments = null;
+                var count = instruction.LocalIndices.Length;
+
+                for (var index = 0; index < count; index++)
+                {
+                    AddAssignment(
+                        ref assignments,
+                        count,
+                        Local(function, instruction.LocalIndices[index]),
+                        TransferSource.Local(stack[stack.Count - index - 1]),
+                        updateFacts: true);
+                }
+
+                EmitAssignments(text, assignments, updateFacts: true);
 
                 return;
 
@@ -1087,24 +1679,43 @@ internal sealed partial class PineCSharpEmitter
                 return;
 
             case StackInstructionKind.Push_Literal:
-                WriteLiteral(text, results[0], instruction.Literal!.Evaluate());
+                WriteLiteral(text, results[0], instruction.Literal!.Evaluate(), declare: Declare(0));
                 return;
 
             case StackInstructionKind.Length:
-                WriteValue(text, results[0], "(BigInteger)" + Pine(inputs[0]) + ".GetLength()", LocalType.Integer);
+                WriteValue(
+                    text,
+                    results[0],
+                    "(BigInteger)" + Pine(inputs[0]) + ".GetLength()",
+                    LocalType.Integer,
+                    Declare(0));
+
                 return;
 
             case StackInstructionKind.Local_Get:
-                Assign(text, results, instruction.LocalIndices.Select(index => Local(function, index)));
+                for (var index = 0; index < results.Length; index++)
+                {
+                    var source = Local(function, instruction.LocalIndices[index]);
+
+                    if (source != results[index])
+                        WriteValue(text, results[index], source, Storage(source), Declare(index));
+                }
+
                 return;
 
             case StackInstructionKind.Local_Get_Skip_Head_Const:
-                Assign(
-                    text,
-                    results,
-                    instruction.LocalIndices.Select(
-                        index =>
-                        LocalProjection(function, index, instruction.SkipCount!.Value)));
+                for (var index = 0; index < results.Length; index++)
+                {
+                    if (_valueAliases?.TryGetValue(operation.Results[index], out var binding) != true ||
+                        binding.Projection is null)
+                    {
+                        WriteValue(
+                            text,
+                            results[index],
+                            LocalProjection(function, instruction.LocalIndices[index], instruction.SkipCount!.Value),
+                            declare: Declare(index));
+                    }
+                }
 
                 return;
 
@@ -1134,8 +1745,10 @@ internal sealed partial class PineCSharpEmitter
                 return;
 
             case StackInstructionKind.Slice_Skip_Var_Equal_Const:
-                var sliceSuffix = results[0];
-                var offset = "offset_" + sliceSuffix;
+                var offset = "offset_" + Suffix();
+
+                if (Declare(0))
+                    text.AppendLine(TypeOf(results[0]) + " " + results[0] + ";");
 
                 text.AppendLine(
                     "if (sliceOffset.Get(" + Numeric(inputs[1]) + ", BigInteger.One) is { } " + offset + ")");
@@ -1165,7 +1778,10 @@ internal sealed partial class PineCSharpEmitter
                 return;
 
             case StackInstructionKind.Blob_Trim_Leading_Zeros:
-                var suffix = results[0];
+                var suffix = Suffix();
+
+                if (Declare(0))
+                    text.AppendLine(TypeOf(results[0]) + " " + results[0] + ";");
 
                 text.AppendLine(
                     "if (" + Pine(inputs[0]) + ".Evaluate() is PineValue.BlobValue blob_" + suffix +
@@ -1199,11 +1815,19 @@ internal sealed partial class PineCSharpEmitter
                 if (results.Length != 1)
                     throw new InvalidOperationException("Ordinary operation must produce one value.");
 
-                if (ScalarExpression(instruction, inputs, results[0]) is { } scalar)
-                    WriteValue(text, results[0], scalar);
+                var operationSuffix = Suffix();
+
+                if (ScalarExpression(instruction, inputs, operationSuffix) is { } scalar)
+                    WriteValue(text, results[0], scalar, Declare(0));
 
                 else
-                    WriteValue(text, results[0], OperationExpression(instruction, inputs, results[0]));
+                {
+                    WriteValue(
+                        text,
+                        results[0],
+                        OperationExpression(instruction, inputs, operationSuffix),
+                        declare: Declare(0));
+                }
 
                 return;
         }
@@ -1350,12 +1974,10 @@ internal sealed partial class PineCSharpEmitter
         {
             StackInstructionKind.Concat_Generic => "PineValueInProcess.Concat(" + a + ")",
             StackInstructionKind.Concat_Binary => "PineValueInProcess.ConcatBinary(" + a + ", " + b + ")",
-            StackInstructionKind.Build_List => List(inputs.Select(Pine)),
+            StackInstructionKind.Build_List => ListFromOperands(inputs),
 
             StackInstructionKind.Build_List_With_Prefix =>
-            List(
-                instruction.Literal!.ListItemsOrNull()!.Select(item => Literal(item.Evaluate())).Concat(
-                    inputs.Select(Pine))),
+            ListFromOperands(inputs, instruction.Literal!.ListItemsOrNull()!),
 
             StackInstructionKind.Prepend_List_Items =>
             inputs.Length == 2
@@ -1363,11 +1985,11 @@ internal sealed partial class PineCSharpEmitter
             "PineValueInProcess.PrependItem(" + a + ", " + b + ")"
             :
             Pine(inputs[^1]) + ".IsList() ? PineValueInProcess.ConcatBinary(" +
-            List(inputs[..^1].Select(Pine)) + ", " + Pine(inputs[^1]) + ") : PineValueInProcess.EmptyList",
+            ListFromOperands(inputs.AsSpan()[..^1]) + ", " + Pine(inputs[^1]) + ") : PineValueInProcess.EmptyList",
 
             StackInstructionKind.Append_List_Items =>
             a + ".IsList() ? PineValueInProcess.ConcatBinary(" +
-            a + ", " + List(inputs[1..].Select(Pine)) + ") : PineValueInProcess.EmptyList",
+            a + ", " + ListFromOperands(inputs.AsSpan()[1..]) + ") : PineValueInProcess.EmptyList",
 
             StackInstructionKind.Skip_Generic => Kernel("skip"),
             StackInstructionKind.Take_Generic => Kernel("take"),
@@ -1533,14 +2155,26 @@ internal sealed partial class PineCSharpEmitter
                 :
                 component(item.Index),
 
-                ReturnValueLayout.Node.List list =>
-                FixedTree(list) is { } literal ? Literal(literal) : List(list.Items.Select(Build)),
+                ReturnValueLayout.Node.List list => BuildList(list),
 
                 ReturnValueLayout.Node.Variant variant => Choice(variant),
 
                 _ =>
                 throw new NotImplementedException("Reconstruct does not handle: " + node.GetType().Name)
             };
+
+        string BuildList(ReturnValueLayout.Node.List list)
+        {
+            if (FixedTree(list) is { } literal)
+                return Literal(literal);
+
+            var items = new string[list.Items.Length];
+
+            for (var index = 0; index < items.Length; index++)
+                items[index] = Build(list.Items[index]);
+
+            return List(items);
+        }
 
         string Choice(ReturnValueLayout.Node.Variant variant)
         {
@@ -1570,8 +2204,24 @@ internal sealed partial class PineCSharpEmitter
                 return fixedValue.Value;
 
             case ReturnValueLayout.Node.List list:
-                var items = list.Items.Select(FixedTree).ToArray();
-                return items.All(item => item is not null) ? PineValue.List([.. items.Select(item => item!)]) : null;
+                if (list.Items.IsEmpty)
+                    return PineValue.EmptyList;
+
+                if (FixedTree(list.Items[0]) is not { } first)
+                    return null;
+
+                var items = new PineValue[list.Items.Length];
+                items[0] = first;
+
+                for (var index = 1; index < items.Length; index++)
+                {
+                    if (FixedTree(list.Items[index]) is not { } item)
+                        return null;
+
+                    items[index] = item;
+                }
+
+                return PineValue.List(items);
 
             case ReturnValueLayout.Node.Component:
             case ReturnValueLayout.Node.Variant:
@@ -1590,8 +2240,10 @@ internal sealed partial class PineCSharpEmitter
         {
             var result = fallback;
 
-            foreach (var item in items.Reverse())
+            for (var index = items.Length - 1; index >= 0; index--)
             {
+                var item = items[index];
+
                 result =
                     "(PineValueInProcess.AreEqual(" + input + ", " + Literal(item.Key) + ") ? " +
                     Literal(item.Value) + " : " + result + ")";
@@ -1603,7 +2255,7 @@ internal sealed partial class PineCSharpEmitter
         var selected = "mapped_" + _lookupIndex++;
 
         return
-            "(" + ValueMap(items) + ".TryGetValue(" + input + ".Evaluate(), out var " + selected +
+            "(" + ValueMapFromOrdered(items) + ".TryGetValue(" + input + ".Evaluate(), out var " + selected +
             ") ? " + selected + " : " + fallback + ")";
     }
 
@@ -1619,13 +2271,15 @@ internal sealed partial class PineCSharpEmitter
             cases.Select((item, index) => KeyValuePair.Create(item.Literal, index))
             .DistinctBy(item => item.Key).ToArray();
 
-        var identity =
-            PineValue.List(
-                [
-                    .. items.Select(
-                        item => PineValue.List(
-                            [item.Key, Encodings.IntegerEncoding.EncodeSignedInteger(item.Value)]))
-                ]);
+        var entries = new PineValue[items.Length];
+
+        for (var index = 0; index < entries.Length; index++)
+        {
+            var item = items[index];
+            entries[index] = PineValue.List([item.Key, Encodings.IntegerEncoding.EncodeSignedInteger(item.Value)]);
+        }
+
+        var identity = PineValue.List(entries);
 
         if (!_switchTables.TryGetValue(identity, out var table))
         {
@@ -1636,15 +2290,22 @@ internal sealed partial class PineCSharpEmitter
             _switchTables.Add(identity, table);
         }
 
-        return "global::" + _options.LiteralsTypeName + "." + table.Name;
+        return _literalModuleAlias + "." + table.Name;
     }
 
-    private string ValueMap(IEnumerable<KeyValuePair<PineValue, PineValue>> map)
-    {
-        var items = Ordered(map).DistinctBy(item => item.Key).ToArray();
+    private string ValueMap(IEnumerable<KeyValuePair<PineValue, PineValue>> map) =>
+        ValueMapFromOrdered(Ordered(map));
 
-        var identity =
-            PineValue.List([.. items.Select(item => PineValue.List([item.Key, item.Value]))]);
+    private string ValueMapFromOrdered(IEnumerable<KeyValuePair<PineValue, PineValue>> ordered)
+    {
+        var items = ordered.DistinctBy(item => item.Key).ToArray();
+
+        var entries = new PineValue[items.Length];
+
+        for (var index = 0; index < entries.Length; index++)
+            entries[index] = PineValue.List([items[index].Key, items[index].Value]);
+
+        var identity = PineValue.List(entries);
 
         if (!_valueMaps.TryGetValue(identity, out var table))
         {
@@ -1658,10 +2319,12 @@ internal sealed partial class PineCSharpEmitter
             _valueMaps.Add(identity, table);
         }
 
-        return "global::" + _options.LiteralsTypeName + "." + table.Name;
+        return _literalModuleAlias + "." + table.Name;
     }
 
-    private string MaterializedLiteral(PineValue value)
+    private string MaterializedLiteral(PineValue value) => MaterializedLiteral(value, inLiteralModule: false);
+
+    private string MaterializedLiteral(PineValue value, bool inLiteralModule)
     {
         Literal(value);
 
@@ -1678,10 +2341,10 @@ internal sealed partial class PineCSharpEmitter
             ?
             "global::Pine.Core.PineLanguage.PineKernelValues.FalseValue"
             :
-            "global::" + _options.LiteralsTypeName + ".Materialized_" + _literalNames[value];
+            (inLiteralModule ? "" : _literalModuleAlias + ".") + "Materialized_" + _literalNames[value];
     }
 
-    private string Literal(PineValue value)
+    private string Literal(PineValue value, bool inLiteralModule = false)
     {
         var singleton =
             value.Equals(PineValue.EmptyList)
@@ -1714,7 +2377,10 @@ internal sealed partial class PineCSharpEmitter
             _literals.Add(new(value, name, declaration.Integer, declaration.Text));
         }
 
-        var expression = "global::" + _options.LiteralsTypeName + "." + name;
+        if (inLiteralModule)
+            return name;
+
+        var expression = _literalModuleAlias + "." + name;
         _literalValues[expression] = value;
         return expression;
     }
@@ -1756,68 +2422,92 @@ internal sealed partial class PineCSharpEmitter
 
     private string EmitLiterals()
     {
-        var text =
-            new StringBuilder(Header()).AppendLine("public static class " + _options.LiteralsClassName).AppendLine("{");
+        var text = new StringBuilder(ModuleHeader());
+
+        if (_literals.Count > 0 || _switchTables.Count > 0 || _valueMaps.Count > 0)
+            text.Append(PineValueAlias);
+
+        if (_literals.Count > 0 || _valueMaps.Count > 0)
+            text.Append(PineValueInProcessAlias);
+
+        text.AppendLine("public static class " + _options.LiteralsClassName).AppendLine("{");
 
         // A list's initializer reads its children's fields, which must already have been initialized.
         _literals.Sort(LiteralDeclaration.Compare);
 
         foreach (var (value, name, _, stringValue) in _literals)
         {
-            var materialized =
-                value switch
-                {
-                    PineValue.BlobValue blob =>
-                    stringValue is not null
-                    ?
-                    "global::Pine.Core.Encodings.StringEncoding.ValueFromString(" +
-                    SymbolDisplay.FormatLiteral(stringValue, quote: true) + ")"
-                    :
-                    "PineValue.Blob(new byte[] { " + string.Join(", ", blob.Bytes.ToArray()) + " })",
+            text.Append("public static readonly PineValue Materialized_").Append(name).Append(" = ");
 
-                    PineValue.ListValue list =>
-                    "PineValue.List([" +
-                    string.Join(
-                        ", ",
-                        list.Items.ToArray().Select(MaterializedLiteral)) + "])",
+            switch (value)
+            {
+                case PineValue.BlobValue when stringValue is not null:
+                    text.Append("global::Pine.Core.Encodings.StringEncoding.ValueFromString(")
+                        .Append(SymbolDisplay.FormatLiteral(stringValue, quote: true)).AppendLine(");");
 
-                    _ =>
-                    throw new NotImplementedException("EmitLiterals does not handle: " + value.GetType().Name)
-                };
+                    break;
 
-            text.AppendLine("public static readonly PineValue Materialized_" + name + " = " + materialized + ";");
-            text.AppendLine("public static PineValueInProcess " + name + " => Literal_" + name + ".Value;");
-            text.AppendLine("private static class Literal_" + name);
+                case PineValue.BlobValue blob:
+                    text.Append("PineValue.Blob(new byte[] { ");
+                    var bytes = blob.Bytes.Span;
+
+                    for (var index = 0; index < bytes.Length; index++)
+                    {
+                        if (index > 0)
+                            text.Append(", ");
+
+                        text.Append(bytes[index]);
+                    }
+
+                    text.AppendLine(" });");
+                    break;
+
+                case PineValue.ListValue list:
+                    text.Append("PineValue.List([");
+                    var items = list.Items.Span;
+
+                    for (var index = 0; index < items.Length; index++)
+                    {
+                        if (index > 0)
+                            text.Append(", ");
+
+                        text.Append(MaterializedLiteral(items[index], inLiteralModule: true));
+                    }
+
+                    text.AppendLine("]);");
+                    break;
+
+                default:
+                    throw new NotImplementedException("EmitLiterals does not handle: " + value.GetType().Name);
+            }
+
+            text.Append("public static PineValueInProcess ")
+                .Append(name).Append(" => Literal_").Append(name).AppendLine(".Value;");
+
+            text.Append("private static class Literal_").AppendLine(name);
             text.AppendLine("{");
 
-            var children =
-                value is PineValue.ListValue parent
-                ?
-                ", [" +
-                string.Join(
-                    ", ",
-                    parent.Items.ToArray().Select(
-                        child =>
-                        _literalNames.TryGetValue(child, out var childName)
-                        ?
-                        childName
-                        :
-                        child.Equals(PineValue.EmptyList)
-                        ?
-                        "PineValueInProcess.EmptyList"
-                        :
-                        child.Equals(PineKernelValues.TrueValue)
-                        ?
-                        "PineValueInProcess.KernelTrueValue"
-                        :
-                        "PineValueInProcess.KernelFalseValue")) + "]"
-                :
-                "";
+            text.Append(
+                "internal static readonly PineValueInProcess Value = PineValueInProcess.CreateFullyRepresented(Materialized_")
+                .Append(name);
 
-            text.AppendLine(
-                "internal static readonly PineValueInProcess Value = PineValueInProcess.CreateFullyRepresented(" +
-                "Materialized_" + name + children + ");");
+            if (value is PineValue.ListValue parent)
+            {
+                text.Append(", [");
+                var items = parent.Items.Span;
 
+                for (var index = 0; index < items.Length; index++)
+                {
+                    if (index > 0)
+                        text.Append(", ");
+
+                    text.Append(Literal(items[index], inLiteralModule: true));
+                }
+
+                text.Append(']');
+            }
+
+            text.AppendLine(");");
             text.AppendLine("}");
         }
 
@@ -1831,7 +2521,7 @@ internal sealed partial class PineCSharpEmitter
             text.AppendLine("{");
 
             foreach (var item in table.Items)
-                text.AppendLine("[" + MaterializedLiteral(item.Key) + "] = " + item.Value + ",");
+                text.AppendLine("[" + MaterializedLiteral(item.Key, inLiteralModule: true) + "] = " + item.Value + ",");
 
             text.AppendLine("});");
         }
@@ -1846,20 +2536,46 @@ internal sealed partial class PineCSharpEmitter
             text.AppendLine("{");
 
             foreach (var item in table.Items)
-                text.AppendLine("[" + MaterializedLiteral(item.Key) + "] = " + Literal(item.Value) + ",");
+            {
+                text.AppendLine(
+                    "[" + MaterializedLiteral(item.Key, inLiteralModule: true) + "] = " +
+                    Literal(item.Value, inLiteralModule: true) + ",");
+            }
 
             text.AppendLine("});");
         }
 
-        return PineCSharpSourceSimplification.Format(text.AppendLine("}").ToString(), new HashSet<string>());
+        return
+            CSharpFormat.FormatCSharpFile(text.AppendLine("}").ToString())
+            .Extract(error => throw new InvalidOperationException("C# formatting did not converge: " + error));
     }
 
+    private const string PineValueAlias = "using PineValue = global::Pine.Core.PineLanguage.PineValue;\n";
+
+    private const string PineValueInProcessAlias =
+        "using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;\n";
+
+    private const string NullableHeader = "#nullable enable\n";
+
+    private string NamespaceHeader() =>
+        _options.ContainerNamespace is null ? "" : "\nnamespace " + _options.ContainerNamespace + ";\n\n";
+
+    private string ModuleHeader() => NullableHeader + NamespaceHeader();
+
+    private const string NumericsImport = "using global::System.Numerics;\n";
+
     private string Header() =>
-        "#nullable enable\n" +
-        (_options.ContainerNamespace is null ? "" : "\nnamespace " + _options.ContainerNamespace + ";\n\n") +
-        "using global::System.Numerics;\n" +
-        "using PineValue = global::Pine.Core.PineLanguage.PineValue;\n" +
-        "using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;\n" +
+        NullableHeader +
+        (_options.ContainerNamespace is null ? NumericsImport : "") +
+        (_literals.Count > 0 || _switchTables.Count > 0 || _valueMaps.Count > 0
+        ?
+        "using " + _literalModuleAlias + " = global::" + _options.LiteralsTypeName + ";\n"
+        :
+        "") +
+        NamespaceHeader() +
+        (_options.ContainerNamespace is null ? "" : NumericsImport) +
+        PineValueAlias +
+        PineValueInProcessAlias +
         "using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;\n" +
         "using Kernel = global::Pine.Core.PineLanguage.BuiltinFunction;\n" +
         "using Specialized = global::Pine.Core.Internal.BuiltinFunctionSpecialized;\n" +
@@ -1889,15 +2605,83 @@ internal sealed partial class PineCSharpEmitter
     private static string Project(string source, IEnumerable<int> path) =>
         path.Aggregate(source, (current, index) => current + ".GetElementAt(" + index + ")");
 
-    private static string Local(Function function, int index) =>
+    private string Local(Function function, int index) =>
+        _directArguments is { } arguments && index < arguments.Length && arguments[index]
+        ?
+        "argument_" + index
+        :
+        RawLocal(function, index);
+
+    private static string RawLocal(Function function, int index) =>
         index < function.Prepared.Parameters.ParamsPaths.Count
         ?
         "state_" + index
         :
         "local_" + function.Identity.Index + "_" + index;
 
-    private static string Value(Function function, PineVirtualValueId value) =>
+    private string[] ValueNames(Function function, ReadOnlySpan<PineVirtualValueId> values)
+    {
+        if (values.IsEmpty)
+            return [];
+
+        var names = new string[values.Length];
+
+        for (var index = 0; index < names.Length; index++)
+            names[index] = Value(function, values[index]);
+
+        return names;
+    }
+
+    private string Value(Function function, PineVirtualValueId value)
+    {
+        if (_valueAliases?.TryGetValue(value, out var binding) != true)
+            return StorageName(function, value);
+
+        if (binding.Projection is { } projection)
+            return StorageName(function, projection);
+
+        if (binding.Literal is not { } literal)
+            return Local(function, binding.Local);
+
+        var type = Storage(RawValue(function, value));
+
+        if (type == LocalType.Pine)
+            return Literal(literal);
+
+        var expression =
+            type switch
+            {
+                LocalType.Boolean => literal.Equals(PineKernelValues.TrueValue) ? "true" : "false",
+
+                LocalType.Integer =>
+                BigIntegerConstant(Encodings.IntegerEncoding.ParseSignedIntegerStrict(literal).IsOkOrNullable()!.Value),
+
+                _ =>
+                throw new InvalidOperationException("Unsupported native literal binding: " + type)
+            };
+
+        _boundLiteralTypes[expression] = type;
+        _literalValues[expression] = literal;
+        return expression;
+    }
+
+    private static string RawValue(Function function, PineVirtualValueId value) =>
         "value_" + function.Identity.Index + "_" + value.Value;
+
+    // Blocks share a C# scope, and different operations can define the same virtual value.
+    private static string OperationSuffix(Function function, PineBlockId block, int index) =>
+        function.Identity.Index + "_" + block.Value + "_" + index;
+
+    private bool DefinesBlockLocal(PineVirtualValueId value) =>
+        _valueBindings!.IsBlockScoped(value) && !_valueBindings.TryScratch(value, out _) &&
+        (_valueAliases?.TryGetValue(value, out var binding) != true || !binding.IsStore);
+
+    private string StorageName(Function function, PineVirtualValueId value) =>
+        _valueBindings?.TryScratch(value, out var temporary) == true
+        ?
+        Scratch(function, temporary.Type, temporary.Index)
+        :
+        RawValue(function, value);
 
     private static string Label(Function function, PineBlockId block) =>
         "function_" + function.Identity.Index + "_block_" + block.Value;
@@ -1938,23 +2722,49 @@ internal sealed partial class PineCSharpEmitter
         };
     }
 
-    private string List(IEnumerable<string> values)
+    private string ListFromOperands(
+        ReadOnlySpan<string> operands,
+        IReadOnlyList<Internal.PineValueInProcess>? prefix = null)
     {
-        var items = values.ToArray();
-        var constants = items.Select(ConstantValue).ToArray();
+        var prefixCount = prefix?.Count ?? 0;
 
-        return
-            constants.All(item => item is not null)
-            ?
-            Literal(PineValue.List([.. constants.Select(item => item!)]))
-            :
-            "PineValueInProcess.CreateList(new PineValueInProcess[] { " + string.Join(", ", items) + " })";
+        if (prefixCount == 0 && operands.IsEmpty)
+            return Literal(PineValue.EmptyList);
+
+        var items = new string[prefixCount + operands.Length];
+
+        for (var index = 0; index < prefixCount; index++)
+            items[index] = Literal(prefix![index].Evaluate());
+
+        for (var index = 0; index < operands.Length; index++)
+            items[prefixCount + index] = Pine(operands[index]);
+
+        return List(items);
     }
 
-    private static bool IsTailCall(Function function, PineBlockId blockId)
+    private string List(string[] items)
     {
-        var callee = function.Calls[blockId];
+        if (items.Length == 0)
+            return Literal(PineValue.EmptyList);
 
+        if (ConstantValue(items[0]) is { } first)
+        {
+            var constants = new PineValue[items.Length];
+            constants[0] = first;
+            var index = 1;
+
+            for (; index < items.Length && ConstantValue(items[index]) is { } constant; index++)
+                constants[index] = constant;
+
+            if (index == items.Length)
+                return Literal(PineValue.List(constants));
+        }
+
+        return "PineValueInProcess.CreateList(new PineValueInProcess[] { " + string.Join(", ", items) + " })";
+    }
+
+    private static bool IsTailCall(Function function, PineBlockId blockId, Function callee)
+    {
         if (!function.Prepared.Returns.Equals(callee.Prepared.Returns))
             return false;
 
@@ -1968,10 +2778,10 @@ internal sealed partial class PineCSharpEmitter
             function.Graph.ForwardsInvocationResult(invoke, function.Prepared.Returns.SlotCount);
     }
 
-    private static List<List<T>> Components<T>(IReadOnlyList<T> nodes, Func<T, IEnumerable<T>> successors) where T : notnull
+    private static List<List<T>> Components<T>(IReadOnlyList<T> nodes, Dictionary<T, List<T>> successors) where T : notnull
     {
-        var indices = new Dictionary<T, int>();
-        var low = new Dictionary<T, int>();
+        var indices = new Dictionary<T, int>(nodes.Count);
+        var low = new Dictionary<T, int>(nodes.Count);
         var active = new HashSet<T>();
         var stack = new Stack<T>();
         var result = new List<List<T>>();
@@ -1982,15 +2792,18 @@ internal sealed partial class PineCSharpEmitter
             stack.Push(node);
             active.Add(node);
 
-            foreach (var next in successors(node))
+            if (successors.TryGetValue(node, out var adjacent))
             {
-                if (!indices.ContainsKey(next))
+                foreach (var next in adjacent)
                 {
-                    Visit(next);
-                    low[node] = Math.Min(low[node], low[next]);
+                    if (!indices.TryGetValue(next, out var nextIndex))
+                    {
+                        Visit(next);
+                        low[node] = Math.Min(low[node], low[next]);
+                    }
+                    else if (active.Contains(next))
+                        low[node] = Math.Min(low[node], nextIndex);
                 }
-                else if (active.Contains(next))
-                    low[node] = Math.Min(low[node], indices[next]);
             }
 
             if (low[node] != indices[node])

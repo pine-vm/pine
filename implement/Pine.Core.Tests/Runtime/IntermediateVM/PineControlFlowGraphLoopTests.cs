@@ -197,6 +197,98 @@ public class PineControlFlowGraphLoopTests
     }
 
     [Fact]
+    public void Invariant_loop_exit_is_tested_once_in_sequential_lowering()
+    {
+        var preheader =
+            new PineBasicBlock(
+                new(0),
+                [],
+                [
+                    new(StackInstruction.Local_Get(1), [], [new(0)]),
+                    new(StackInstruction.Length, [new(0)], [new(1)]),
+                    new(StackInstruction.Local_Set([2], popCount: 0), [], [])
+                ],
+                new PineControlFlowTerminator.Jump(new(1), [new(1)], IsFallThrough: true));
+
+        var latch =
+            new PineBasicBlock(
+                new(3),
+                [],
+                [
+                    new(new(StackInstructionKind.Local_Int_Add_Const, IntegerLiteral: -1, LocalIndices: [0]), [], []),
+                    new(StackInstruction.Local_Get(2), [], [new(6)])
+                ],
+                new PineControlFlowTerminator.Jump(new(1), [new(6)], IsFallThrough: false));
+
+        var graph =
+            Graph(
+                preheader,
+                new(
+                    new(1),
+                    [new(2)],
+                    [new(StackInstruction.Int_Less_Than_Or_Equal_Const(0), [new(2)], [new(3)])],
+                    new PineControlFlowTerminator.ConditionalJump(new(2), new(5), [], [], PineKernelValues.TrueValue)),
+                new(
+                    new(2),
+                    [],
+                    [
+                        new(StackInstruction.Local_Get(0), [], [new(4)]),
+                        new(StackInstruction.Int_Less_Than_Or_Equal_Const(0), [new(4)], [new(5)])
+                    ],
+                    new PineControlFlowTerminator.ConditionalJump(new(3), new(4), [], [], PineKernelValues.TrueValue)),
+                latch,
+                new(
+                    new(4),
+                    [],
+                    [
+                    new(StackInstruction.Local_Get(2), [], [new(7)])
+                    ],
+                    PineControlFlowTerminator.Return.Instance),
+                new(
+                    new(5),
+                    [],
+                    [
+                    new(StackInstruction.Push_Literal(Number(-1)), [], [new(8)])
+                    ],
+                    PineControlFlowTerminator.Return.Instance));
+
+        var optimized = graph.HoistLoopInvariantStores(2);
+        optimized.Blocks[0].Terminator.Should().BeOfType<PineControlFlowTerminator.ConditionalJump>();
+
+        var empty = PineValue.List([Number(20), PineValue.EmptyList]);
+        Evaluate(optimized, empty).ReturnValue.Evaluate().Should().Be(Number(-1));
+
+        var input = PineValue.List([Number(20), PineValue.List([Number(1), Number(2)])]);
+        var before = Evaluate(graph, input);
+        var after = Evaluate(optimized, input);
+        after.ReturnValue.Evaluate().Should().Be(before.ReturnValue.Evaluate()).And.Be(Number(2));
+        after.InstructionCount.Should().BeLessThan(before.InstructionCount);
+        after.InvocationCount.Should().Be(before.InvocationCount);
+        after.LoopIterationCount.Should().Be(before.LoopIterationCount);
+
+        AssertSnapshot(
+            "invariant-exit-counters.txt",
+            "before\n" + EvalWorkCountersFormatting.FormatCounts(before.Counters) +
+            "\nafter\n" + EvalWorkCountersFormatting.FormatCounts(after.Counters) + "\n");
+
+        var changing =
+            graph with
+            {
+                Blocks =
+                graph.Blocks.SetItem(
+                    3,
+                    latch with
+                    {
+                        Operations =
+                        latch.Operations.Insert(1, new(StackInstruction.Local_Set_Literal(2, Number(0)), [], []))
+                    })
+            };
+
+        changing.HoistLoopInvariantStores(2).Should().BeSameAs(changing);
+        Evaluate(changing, input).ReturnValue.Evaluate().Should().Be(Number(-1));
+    }
+
+    [Fact]
     public void Header_binding_cannot_move_a_write_ahead_of_a_read_of_the_old_value()
     {
         var prefix =

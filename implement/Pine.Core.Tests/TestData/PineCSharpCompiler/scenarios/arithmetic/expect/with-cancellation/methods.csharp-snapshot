@@ -1,7 +1,13 @@
 #nullable enable
 using global::System.Numerics;
 
+using PineValue = global::Pine.Core.PineLanguage.PineValue;
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
+using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;
+using Kernel = global::Pine.Core.PineLanguage.BuiltinFunction;
+using Specialized = global::Pine.Core.Internal.BuiltinFunctionSpecialized;
+using BlobMemory = global::System.ReadOnlyMemory<byte>;
+using ListMemory = global::System.ReadOnlyMemory<global::Pine.Core.PineLanguage.PineValue>;
 
 public static class CompiledPine
 {
@@ -27,9 +33,9 @@ public static class CompiledPine
         cancellationToken.ThrowIfCancellationRequested();
 
         BigInteger? value_0_2 =
-            ((argument_0).AsInteger() is { } left_value_0_2 && (argument_1).AsInteger() is { } right_value_0_2
+            ((argument_0).AsInteger() is { } left_0_0_2 && (argument_1).AsInteger() is { } right_0_0_2
             ?
-            (BigInteger?)(left_value_0_2 + right_value_0_2)
+            (BigInteger?)(left_0_0_2 + right_0_0_2)
             :
             null);
 

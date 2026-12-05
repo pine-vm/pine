@@ -1,7 +1,13 @@
 #nullable enable
 using global::System.Numerics;
 
+using PineValue = global::Pine.Core.PineLanguage.PineValue;
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
+using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;
+using Kernel = global::Pine.Core.PineLanguage.BuiltinFunction;
+using Specialized = global::Pine.Core.Internal.BuiltinFunctionSpecialized;
+using BlobMemory = global::System.ReadOnlyMemory<byte>;
+using ListMemory = global::System.ReadOnlyMemory<global::Pine.Core.PineLanguage.PineValue>;
 
 public static class CompiledPine
 {
@@ -52,43 +58,48 @@ public static class CompiledPine
         (PineValueInProcess? Original, BigInteger? Number) state_1,
         global::System.Threading.CancellationToken cancellationToken)
     {
-        if (entry == 1)
-            goto function_1_block_0;
-
-        if (entry == 2)
-            goto function_2_block_0;
-
-        throw new global::System.ArgumentOutOfRangeException(nameof(entry));
-
-function_1_block_0:
+dispatch_:
+        while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
+            switch (entry)
             {
-                return (state_1.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_1.Number));
+                case 1:
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
+                        {
+                            return (state_1.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_1.Number));
+                        }
+
+                        BigInteger? value_1_3 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;
+                        BigInteger? value_1_5 = (state_1.Original?.AsInteger() ?? state_1.Number) + BigInteger.One;
+                        state_0 = (null, value_1_3);
+                        state_1 = (null, value_1_5);
+                        entry = 2;
+                        continue;
+                    }
+
+                case 2:
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
+                        {
+                            return (state_1.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_1.Number));
+                        }
+
+                        BigInteger? value_2_3 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;
+                        BigInteger? value_2_5 = (state_1.Original?.AsInteger() ?? state_1.Number) + (BigInteger)2;
+                        state_0 = (null, value_2_3);
+                        state_1 = (null, value_2_5);
+                        entry = 1;
+                        continue;
+                    }
+
+                default:
+                    throw new global::System.ArgumentOutOfRangeException(nameof(entry));
             }
         }
-
-        BigInteger? value_1_3 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;
-        BigInteger? value_1_5 = (state_1.Original?.AsInteger() ?? state_1.Number) + BigInteger.One;
-        state_0 = (null, value_1_3);
-        state_1 = (null, value_1_5);
-
-function_2_block_0:
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if ((state_0.Original?.AsInteger() ?? state_0.Number) <= BigInteger.Zero)
-            {
-                return (state_1.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_1.Number));
-            }
-        }
-
-        BigInteger? value_2_3 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;
-        BigInteger? value_2_5 = (state_1.Original?.AsInteger() ?? state_1.Number) + (BigInteger)2;
-        state_0 = (null, value_2_3);
-        state_1 = (null, value_2_5);
-        goto function_1_block_0;
     }
 }

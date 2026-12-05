@@ -14,8 +14,16 @@ public sealed partial record PineControlFlowGraph
             context.Validate(this);
     }
 
-    internal PineControlFlowGraph OptimizeForExecution(int parameterCount) =>
-        new OptimizationContext().Optimize(this, parameterCount);
+    internal PineControlFlowGraph OptimizeForExecution(int parameterCount)
+    {
+        var optimized = new OptimizationContext().Optimize(this, parameterCount);
+        var folded = optimized.FoldLengthPredicates();
+
+        if (!ReferenceEquals(folded, optimized))
+            folded.Validate();
+
+        return folded;
+    }
 
     [Flags]
     private enum OperationFlags

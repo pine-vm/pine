@@ -30,6 +30,12 @@ public sealed partial record PineControlFlowGraph
         {
             var header = Blocks[loop.Header.Value];
 
+            if (TryHoistInvariantLoopExit(loop) is { } guarded)
+            {
+                guarded.Validate(context);
+                return guarded;
+            }
+
             if (!header.Parameters.IsEmpty)
                 continue;
 
@@ -99,6 +105,102 @@ public sealed partial record PineControlFlowGraph
         }
 
         return this;
+    }
+
+    private PineControlFlowGraph? TryHoistInvariantLoopExit(PineControlFlowLoop loop)
+    {
+        var header = Blocks[loop.Header.Value];
+
+        if (loop.Preheader is not { } entry ||
+            header.Parameters is not [var invariant] ||
+            header.Operations is not [var compare] ||
+            compare.Inputs is not [var input] || input != invariant ||
+            compare.Instruction.Kind is not (StackInstructionKind.Int_Less_Than_Const or
+                StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const) ||
+            header.Terminator is not PineControlFlowTerminator.ConditionalJump
+            { BranchArguments.IsEmpty: true, FallThroughArguments.IsEmpty: true } condition ||
+            !loop.Blocks.Contains(condition.FallThrough) || loop.Blocks.Contains(condition.Branch) ||
+            Blocks[entry.Value].Terminator is not PineControlFlowTerminator.Jump { Arguments: [var initial] } incoming ||
+            incoming.Target != header.Id)
+        {
+            return null;
+        }
+
+        var preheader = Blocks[entry.Value];
+
+        if (preheader.Operations.IsEmpty ||
+            preheader.Operations[^1].Instruction is not
+            { Kind: StackInstructionKind.Local_Set, PopCount: 0, LocalIndices: [var local] })
+        {
+            return null;
+        }
+
+        // Every trip around the loop feeds the same saved value to this guard.
+        var rewrites = new Dictionary<PineBlockId, PineBasicBlock>();
+
+        foreach (var blockId in loop.Blocks)
+        {
+            var block = Blocks[blockId.Value];
+
+            foreach (var operation in block.Operations)
+            {
+                if (operation.Instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
+                    StackInstructionKind.Local_Int_Add_Const && operation.Instruction.LocalIndices.Contains(local))
+                {
+                    return null;
+                }
+            }
+        }
+
+        foreach (var backedge in loop.Backedges)
+        {
+            var block = Blocks[backedge.Source.Value];
+
+            if (block.Terminator is not PineControlFlowTerminator.Jump
+                { IsFallThrough: false, Arguments: [var argument] } jump ||
+                block.Operations.IsEmpty ||
+                block.Operations[^1] is not
+                {
+                    Instruction: { Kind: StackInstructionKind.Local_Get, LocalIndices: [var source] },
+                    Results: [var result]
+                } ||
+                source != local || result != argument)
+            {
+                return null;
+            }
+
+            rewrites.Add(
+                block.Id,
+                block with
+                {
+                    Operations = block.Operations.RemoveAt(block.Operations.Length - 1),
+                    Terminator = jump with { Target = condition.FallThrough, Arguments = [] }
+                });
+        }
+
+        var tested =
+            compare with
+            {
+                Inputs = [initial],
+                Results = [new(checked(MaximumVirtualValueId() + 1))]
+            };
+
+        rewrites.Add(entry, preheader with { Operations = preheader.Operations.Add(tested), Terminator = condition });
+
+        var blocks = ImmutableArray.CreateBuilder<PineBasicBlock>(Blocks.Length - 1);
+
+        foreach (var block in Blocks)
+        {
+            if (block.Id != header.Id)
+                blocks.Add(rewrites.GetValueOrDefault(block.Id) ?? block);
+        }
+
+        return
+            TryOrderForFallthrough(blocks.MoveToImmutable()) is { } ordered
+            ?
+            TryRemapBlockIds(ordered)
+            :
+            null;
     }
 
     private PineControlFlowGraph WithLoopPreheader(
@@ -289,7 +391,7 @@ public sealed partial record PineControlFlowGraph
         return true;
     }
 
-    private static void CountChangingLocalWrites(PineBasicBlock block, Dictionary<int, int> writes)
+    internal static void CountChangingLocalWrites(PineBasicBlock block, Dictionary<int, int> writes)
     {
         var stack = block.Parameters.ToList();
         var origins = new Dictionary<PineVirtualValueId, int>();

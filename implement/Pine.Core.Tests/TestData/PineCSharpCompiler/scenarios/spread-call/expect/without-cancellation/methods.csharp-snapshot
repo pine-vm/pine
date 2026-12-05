@@ -1,7 +1,13 @@
 #nullable enable
 using global::System.Numerics;
 
+using PineValue = global::Pine.Core.PineLanguage.PineValue;
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
+using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;
+using Kernel = global::Pine.Core.PineLanguage.BuiltinFunction;
+using Specialized = global::Pine.Core.Internal.BuiltinFunctionSpecialized;
+using BlobMemory = global::System.ReadOnlyMemory<byte>;
+using ListMemory = global::System.ReadOnlyMemory<global::Pine.Core.PineLanguage.PineValue>;
 using Return_2 = (
     global::Pine.Core.Internal.PineValueInProcess item0,
     global::Pine.Core.Internal.PineValueInProcess item1);
@@ -23,14 +29,18 @@ public static class CompiledPine
         PineValueInProcess argument_1,
         PineValueInProcess argument_2)
     {
+        PineValueInProcess local_0_3 = PineValueInProcess.EmptyList;
+        PineValueInProcess local_0_4 = PineValueInProcess.EmptyList;
+        PineValueInProcess value_0_5 = PineValueInProcess.EmptyList;
         Return_2 call_0_0 = Expr_5a24b10275_constraint_424840098c(argument_0, argument_1, argument_2);
-        PineValueInProcess value_0_5 = call_0_0.item0;
-        PineValueInProcess value_0_6 = call_0_0.item1;
+        value_0_5 = call_0_0.item0;
+        local_0_4 = call_0_0.item1;
+        local_0_3 = value_0_5;
 
         BigInteger? value_0_9 =
-            ((value_0_5).AsInteger() is { } left_value_0_9 && (value_0_6).AsInteger() is { } right_value_0_9
+            ((local_0_3).AsInteger() is { } left_0_1_4 && (local_0_4).AsInteger() is { } right_0_1_4
             ?
-            (BigInteger?)(left_value_0_9 + right_value_0_9)
+            (BigInteger?)(left_0_1_4 + right_0_1_4)
             :
             null);
 
@@ -53,6 +63,7 @@ public static class CompiledPine
             }
 
             state_0 = (null, (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne);
+            continue;
         }
     }
 }

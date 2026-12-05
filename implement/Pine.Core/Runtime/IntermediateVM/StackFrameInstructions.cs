@@ -229,37 +229,40 @@ public record StackFrameInstructions
         var aggregateMax = parameters.ParamsPaths.Count;
 
         for (var i = 0; i < instructions.Count; i++)
-        {
-            var inst = instructions[i];
-
-            if (inst.Kind is StackInstructionKind.Local_Set_Sparse)
-            {
-                if (inst.SparseLocalWrites.IsDefaultOrEmpty || inst.PopCount is not >= 0)
-                    throw new InvalidOperationException($"Invalid sparse local transfer at {i}.");
-
-                foreach (var write in inst.SparseLocalWrites)
-                {
-                    if (write.LocalIndex < 0 || write.Depth < 0)
-                        throw new InvalidOperationException($"Invalid sparse local write at {i}.");
-
-                    aggregateMax = Math.Max(aggregateMax, checked(write.LocalIndex + 1));
-                }
-            }
-            else if (inst.Kind is StackInstructionKind.Local_Get or
-                StackInstructionKind.Local_Get_Skip_Head_Const or
-                StackInstructionKind.Local_Set or
-                StackInstructionKind.Local_Set_Literal or
-                StackInstructionKind.Local_Int_Add_Const)
-            {
-                if (inst.LocalIndices.IsDefaultOrEmpty)
-                    throw new InvalidOperationException($"Local instruction without indices at {i}.");
-
-                foreach (var index in inst.LocalIndices)
-                    aggregateMax = Math.Max(aggregateMax, index + 1);
-            }
-        }
+            aggregateMax = IncludeLocals(aggregateMax, instructions[i], i);
 
         return aggregateMax;
+    }
+
+    internal static int IncludeLocals(int count, StackInstruction instruction, int index)
+    {
+        if (instruction.Kind is StackInstructionKind.Local_Set_Sparse)
+        {
+            if (instruction.SparseLocalWrites.IsDefaultOrEmpty || instruction.PopCount is not >= 0)
+                throw new InvalidOperationException($"Invalid sparse local transfer at {index}.");
+
+            foreach (var write in instruction.SparseLocalWrites)
+            {
+                if (write.LocalIndex < 0 || write.Depth < 0)
+                    throw new InvalidOperationException($"Invalid sparse local write at {index}.");
+
+                count = Math.Max(count, checked(write.LocalIndex + 1));
+            }
+        }
+        else if (instruction.Kind is StackInstructionKind.Local_Get or
+            StackInstructionKind.Local_Get_Skip_Head_Const or
+            StackInstructionKind.Local_Set or
+            StackInstructionKind.Local_Set_Literal or
+            StackInstructionKind.Local_Int_Add_Const)
+        {
+            if (instruction.LocalIndices.IsDefaultOrEmpty)
+                throw new InvalidOperationException($"Local instruction without indices at {index}.");
+
+            foreach (var local in instruction.LocalIndices)
+                count = Math.Max(count, local + 1);
+        }
+
+        return count;
     }
 
     /// <inheritdoc/>

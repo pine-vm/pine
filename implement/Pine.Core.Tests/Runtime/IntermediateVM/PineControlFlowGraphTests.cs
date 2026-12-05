@@ -483,10 +483,49 @@ public class PineControlFlowGraphTests
 
         instructions.Should().NotContain(instruction => instruction.Kind == StackInstructionKind.Length);
 
+        var folded = graph.FoldLengthPredicates();
+        folded.Blocks[0].Operations[^1].Instruction.Should().Be(StackInstruction.Length_Equal_Const(2));
+        folded.LowerToStackInstructions().SequenceEqual(instructions).Should().BeTrue();
+
         Evaluate(graph, PineValue.Blob([1, 2])).Should().Be(trueValue);
         Evaluate(graph, PineValue.Blob([1])).Should().Be(falseValue);
         Evaluate(graph, PineValue.List([PineValue.EmptyList, PineValue.EmptyBlob])).Should().Be(trueValue);
         Evaluate(graph, PineValue.EmptyList).Should().Be(falseValue);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Length_comparison_folds_only_canonical_constants(bool negate, bool nonCanonical)
+    {
+        var literal = nonCanonical ? PineValue.Blob([4, 0, 2]) : IntegerEncoding.EncodeSignedInteger(2);
+
+        var comparison =
+            negate ? StackInstruction.Not_Equal_Binary_Const(literal) : StackInstruction.Equal_Binary_Const(literal);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get(0), StackInstruction.Length, comparison));
+
+        var optimized = graph.OptimizeForExecution(1);
+        var instructions = optimized.LowerToStackInstructions();
+
+        if (nonCanonical)
+            instructions.Should().Contain(StackInstruction.Length).And.Contain(comparison);
+
+        else
+        {
+            instructions.Should().Contain(StackInstruction.Length_Equal_Const(2)).And.NotContain(
+                StackInstruction.Length);
+        }
+
+        Evaluate(optimized, PineValue.Blob([31, 32])).Should()
+            .Be(negate == nonCanonical ? PineKernelValues.TrueValue : PineKernelValues.FalseValue);
+
+        Evaluate(optimized, PineValue.Blob([31])).Should()
+            .Be(negate ? PineKernelValues.TrueValue : PineKernelValues.FalseValue);
     }
 
     [Fact]

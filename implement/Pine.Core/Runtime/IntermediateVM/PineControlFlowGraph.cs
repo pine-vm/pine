@@ -1150,19 +1150,26 @@ public sealed partial record PineControlFlowGraph(
             block.Operations is not { Length: > 0 } operations ||
             operations[^1] is not
             {
-                Instruction.Kind: StackInstructionKind.Length,
                 Inputs.Length: 1,
                 Results.Length: 1
             } lengthOperation ||
             conditional.FallThroughArguments.Contains(lengthOperation.Results[0]) ||
-            conditional.BranchArguments.Contains(lengthOperation.Results[0]) ||
-            IntegerEncoding.ParseSignedIntegerRelaxed(conditional.Literal).IsOkOrNullable() is not { } length ||
-            IntegerEncoding.EncodeSignedInteger(length) != conditional.Literal)
+            conditional.BranchArguments.Contains(lengthOperation.Results[0]))
         {
             return null;
         }
 
-        return length;
+        return lengthOperation.Instruction.Kind switch
+        {
+            StackInstructionKind.Length_Equal_Const when conditional.Literal.Equals(PineKernelValues.TrueValue) =>
+            lengthOperation.Instruction.IntegerLiteral,
+
+            StackInstructionKind.Length =>
+            IntegerEncoding.ParseSignedIntegerStrict(conditional.Literal).IsOkOrNullable(),
+
+            _ =>
+            null
+        };
     }
 
     // Find one fused instruction's input range without constructing its operands.
@@ -1487,9 +1494,9 @@ public sealed partial record PineControlFlowGraph(
         return result.MoveToImmutable();
     }
 
-    private static SuccessorEnumerable Successors(PineControlFlowTerminator terminator) => new(terminator);
+    internal static SuccessorEnumerable Successors(PineControlFlowTerminator terminator) => new(terminator);
 
-    private readonly record struct Successor(
+    internal readonly record struct Successor(
         PineBlockId Target,
         ImmutableArray<PineVirtualValueId> Arguments,
         PineValue? MatchingLiteral = null)
@@ -1501,8 +1508,20 @@ public sealed partial record PineControlFlowGraph(
         }
     }
 
-    private readonly struct SuccessorEnumerable(PineControlFlowTerminator terminator)
+    internal readonly struct SuccessorEnumerable(PineControlFlowTerminator terminator)
     {
+        public int Count =>
+            terminator switch
+            {
+                PineControlFlowTerminator.Return or PineControlFlowTerminator.TailInvoke => 0,
+                PineControlFlowTerminator.Jump or PineControlFlowTerminator.Invoke => 1,
+                PineControlFlowTerminator.ConditionalJump or PineControlFlowTerminator.ValueMap => 2,
+                PineControlFlowTerminator.Switch choice => choice.Cases.Length + 1,
+
+                _ =>
+                throw new NotImplementedException("Successors does not handle: " + terminator.GetType().Name)
+            };
+
         public Enumerator GetEnumerator() => new(terminator);
 
         public struct Enumerator(PineControlFlowTerminator terminator)
