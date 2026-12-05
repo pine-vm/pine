@@ -1,8 +1,12 @@
 using AwesomeAssertions;
+using Pine.Core.Elm.ElmInElm;
 using Pine.Core.Elm.LanguageServer;
+using Pine.Core.Files;
+using Pine.Core.Functional;
 using Pine.Core.IO;
 using Pine.Core.LanguageServerProtocol;
 using Pine.Core.PineLanguage;
+using Pine.Core.Tests.Elm.LanguageServer;
 using Pine.Elm;
 using Pine.Elm.LanguageServerAdapters;
 using StreamJsonRpc;
@@ -13,6 +17,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
@@ -89,6 +94,141 @@ public class ElmLanguageServerTests
             server.TextDocument_documentSymbol(new TextDocumentIdentifier(uri))
             .Select(symbol => symbol.Name)
             .Should().Contain(["large", "small"]);
+    }
+
+    [Fact]
+    public async Task CodeLens_counts_workspace_references_for_an_escaped_document_uri()
+    {
+        var workspace = Directory.CreateTempSubdirectory("pine-codelens-\u00e9-");
+
+        try
+        {
+            const string Declaration =
+                """
+                module Helpers exposing (..)
+
+                helper : Int
+                helper = 1
+                """;
+
+            var declarationPath = Path.Combine(workspace.FullName, "Helpers.elm");
+            var callerPath = Path.Combine(workspace.FullName, "Caller.elm");
+            File.WriteAllText(declarationPath, Declaration);
+
+            File.WriteAllText(
+                callerPath,
+                """
+                module Caller exposing (value)
+
+                import Helpers
+
+                value = Helpers.helper
+                """);
+
+            using var server =
+                LanguageServerComposition.CreateLanguageServer(
+                    pineAppVersionId: "escaped-uri-test",
+                    elmPackagesSearchDirectories: []);
+
+            server.Initialize(
+                new InitializeParams(
+                    ProcessId: null,
+                    Capabilities: new ClientCapabilities(null, null),
+                    RootPath: null,
+                    RootUri: new Uri(workspace.FullName).AbsoluteUri,
+                    WorkspaceFolders: [],
+                    ClientInfo: null));
+
+            await server.WorkspaceInitializationTask!;
+
+            var document = new TextDocumentIdentifier(new Uri(declarationPath).AbsoluteUri);
+            await server.TextDocument_didOpenAsync(new(document.Uri, "elm", 1, Declaration));
+
+            var lens = server.TextDocument_codeLens(new(document)).Should().ContainSingle().Which;
+            var resolved = server.CodeLens_resolve(lens);
+            resolved.Command.Should().NotBeNull();
+            resolved.Command!.Title.Should().Be("1 reference");
+
+            var reference =
+                server.TextDocument_references(
+                    new ReferenceParams(document, new Position(Line: 3, Character: 0), new(IncludeDeclaration: false)))
+                .Should().ContainSingle().Which;
+
+            new Uri(reference.Uri).LocalPath.Should().Be(callerPath);
+        }
+        finally
+        {
+            workspace.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CodeLens_counts_StringParsing_references_with_VSCode_Windows_URIs()
+    {
+        const string DiskRoot = "file:///K:/Source/Repos/elm-time/implement/elm-in-elm/pine-elm-syntax/";
+        const string EditorRoot = "file:///k%3A/Source/Repos/elm-time/implement/elm-in-elm/pine-elm-syntax/";
+        const string ParserPath = "src/ElmSyntax/Concrete/Parser/";
+
+        var files = new FileStoreFromConcurrentDictionary();
+        var sources = BundledFiles.CompilerSourceContainerFilesDefault.Value;
+
+        foreach (var fileName in new[] { "StringParsing.elm", "FromString.elm", "TokensFromString.elm" })
+        {
+            var path = (ParserPath + fileName).Split('/').ToImmutableList();
+            var file = (FileTree.FileNode)sources.GetNodeAtPath(path.Insert(0, "pine-elm-syntax"))!;
+            files.SetFileContent(path, file.Bytes);
+        }
+
+        var workspace = new WorkspaceFromFileStoreMounts([new FileStoreMount(new Uri(DiskRoot), files)]);
+
+        using var server =
+            new ElmLanguageServer(
+                LanguageServerComposition.CreateSessionFactory("windows-codelens-test"),
+                workspace,
+                EmptyElmPackageSource.Instance,
+                new StubDiagnosticsProvider(),
+                new StubDocumentFormatter(source => Result<DocumentFormattingError, string>.ok(source)),
+                new LanguageServerOptions("windows-codelens-test"));
+
+        server.Initialize(new InitializeParams(null, new ClientCapabilities(null, null), null, EditorRoot, [], null));
+        await server.WorkspaceInitializationTask!;
+
+        const string DeclarationPath = ParserPath + "StringParsing.elm";
+        const string CallerPath = ParserPath + "FromString.elm";
+        var declarationSource = ReadSource(DeclarationPath);
+
+        var implementationLine =
+            Array.FindIndex(
+                declarationSource.Split('\n'),
+                line => line.StartsWith("isIdentifierStart character", StringComparison.Ordinal));
+
+        implementationLine.Should().BeGreaterThan(0);
+
+        var position = new Position(Line: (uint)implementationLine, Character: 0);
+        var diskDocument = new TextDocumentIdentifier(DiskRoot + DeclarationPath);
+        var editorDocument = new TextDocumentIdentifier(EditorRoot + DeclarationPath);
+        var indexedReferences = References(diskDocument);
+
+        indexedReferences.Should().Contain(location => location.Uri == DiskRoot + CallerPath);
+        indexedReferences.Should().Contain(location => location.Uri == DiskRoot + ParserPath + "TokensFromString.elm");
+
+        await server.TextDocument_didOpenAsync(new(EditorRoot + CallerPath, "elm", 1, ReadSource(CallerPath)));
+        await server.TextDocument_didOpenAsync(new(editorDocument.Uri, "elm", 1, declarationSource));
+
+        var lens =
+            server.TextDocument_codeLens(new(editorDocument))
+            .Should().ContainSingle(item => item.Range.Start.Line == position.Line - 1).Which;
+
+        var resolved = server.CodeLens_resolve(lens);
+        resolved.Command.Should().NotBeNull();
+        resolved.Command!.Title.Should().Be(indexedReferences.Count + " references");
+        References(editorDocument).Should().BeEquivalentTo(indexedReferences);
+
+        string ReadSource(string path) =>
+            Encoding.UTF8.GetString(files.GetFileContent(path.Split('/').ToImmutableList())!.Value.Span);
+
+        IReadOnlyList<Location> References(TextDocumentIdentifier document) =>
+            server.TextDocument_references(new(document, position, new(IncludeDeclaration: false)));
     }
 
     [Fact]

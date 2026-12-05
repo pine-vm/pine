@@ -620,7 +620,7 @@ public partial class LanguageServer(
 
             _ =
                 await languageServiceState.AddFileAsync(
-                    file.DocumentUri,
+                    DocumentUriCleaned(file.DocumentUri),
                     file.Text,
                     CancellationToken.None);
 
@@ -3675,17 +3675,11 @@ public partial class LanguageServer(
         result is Result<PackageLoadError, ElmPackageContent?>.Ok ok ? ok.Value : null;
 
     /// <summary>
-    /// Normalizes an escaped document URI.
+    /// Normalizes an escaped document URI and its Windows drive letter for document lookup.
     /// </summary>
     public static string DocumentUriCleaned(string documentUri)
     {
-        /*
-         * The client in VSCode appears to send document URIs like this:
-         * file:///k%3A/Source/Repos/
-         * Therefore we need to decode before handing to System.Uri
-         * */
-
-        var unescaped = System.Uri.UnescapeDataString(documentUri);
+        var unescaped = System.Uri.UnescapeDataString(WorkspaceDocumentUri.NormalizeWindowsDrive(documentUri));
 
         return unescaped.Replace("\\", "/");
     }
