@@ -70,6 +70,8 @@ For example, a client might change the contents of multiple documents, sending a
 
 When opening a workspace, we are in a similar situation: the new document content does not arrive via a `textDocument_didChange` request, but we need to process many new document contents to support queries like `Find All References`.
 
+Workspace indexing and editor notifications use the same normalized URI as the language service's document key. This lets an open buffer replace its indexed disk copy even when the file URI contains percent escapes or VS Code spells a Windows drive as `file:///k%3A/` instead of `file:///K:/`. Cross-file reference queries and CodeLens then resolve to the same declaration.
+
 The processing of new document content also entails parsing from a string into a syntax tree. The language service then produces a new state to make a parsed representation of the document available in a dictionary for future queries.
 
 Since the overall handling of new document content updates the Elm application state, we must eventually run all of these requests in sequence.
