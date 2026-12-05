@@ -4,7 +4,6 @@ using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 
@@ -531,21 +530,23 @@ internal static class ExpressionReduction
 
                                 if (envConstraintId is not null)
                                 {
-                                    var reducedArgumentsList =
-                                        inputList.Items
-                                        .Select(
-                                            origArg => SearchForExpressionReductionRecursive(
+                                    var reducedArguments = new Expression[inputList.Length];
+
+                                    for (var index = 0; index < reducedArguments.Length; index++)
+                                    {
+                                        reducedArguments[index] =
+                                            SearchForExpressionReductionRecursive(
                                                 maxDepth: 5,
-                                                expression: origArg,
+                                                expression: inputList[index],
                                                 parseCache: parseCache,
-                                                envConstraintId: envConstraintId))
-                                        .ToImmutableArray();
+                                                envConstraintId: envConstraintId);
+                                    }
 
                                     var listLengthLowerBounds = new List<int>();
 
                                     var listConcreteValues = new List<PineValue>();
 
-                                    foreach (var item in reducedArgumentsList)
+                                    foreach (var item in reducedArguments)
                                     {
                                         foreach (var itemBounds in EnumerateInferListLengthBounds(item, envConstraintId, parseCache))
                                         {
@@ -2158,11 +2159,9 @@ internal static class ExpressionReduction
                     config),
 
                 Expression.Builtin or Expression.BuiltinBinary =>
-                ReduceBuiltinBottomUp(
-                    expression,
-                    parseCache,
-                    reducedExpressionCache,
-                    config),
+                ReduceIntegerBuiltinWithReducedChildren(
+                    ReduceBuiltinChildrenBottomUp(expression, parseCache, reducedExpressionCache, config),
+                    parseCache),
 
                 Expression.Eval evalExpr =>
                 ReduceEvalBottomUp(
@@ -2193,9 +2192,7 @@ internal static class ExpressionReduction
                 Expression.Environment => expression,
 
                 Expression.Length_Equal_Binary or Expression.HeadSkip =>
-                ExpressionFusion.Rebuild(
-                    expression,
-                    child => ReduceExpressionBottomUp(child, config, parseCache, reducedExpressionCache)),
+                ReduceBuiltinChildrenBottomUp(expression, parseCache, reducedExpressionCache, config),
 
                 Expression.Call or Expression.LetFunctions =>
                 throw Expression.UnloweredFunctionBindings(),
@@ -2223,6 +2220,54 @@ internal static class ExpressionReduction
         reducedExpressionCache?[(expression, config)] = expressionWithReducedChildren;
 
         return expressionWithReducedChildren;
+    }
+
+    private static Expression ReduceBuiltinChildrenBottomUp(
+        Expression expression,
+        PineVMParseCache parseCache,
+        IDictionary<(Expression, ReductionConfig), Expression>? reducedExpressionCache,
+        ReductionConfig config)
+    {
+        Expression ReduceChild(Expression child) =>
+            ReduceExpressionBottomUp(child, config, parseCache, reducedExpressionCache);
+
+        switch (expression)
+        {
+            case Expression.Builtin builtin:
+                var input = ReduceChild(builtin.Input);
+
+                return
+                    ReferenceEquals(input, builtin.Input) ? builtin : Expression.BuiltinInst(builtin.Function, input);
+
+            case Expression.BuiltinBinary binary:
+                var left = ReduceChild(binary.Left);
+                var right = ReduceChild(binary.Right);
+
+                return
+                    ReferenceEquals(left, binary.Left) && ReferenceEquals(right, binary.Right)
+                    ?
+                    binary
+                    :
+                    Expression.BuiltinBinaryInst(binary.Function, left, right);
+
+            case Expression.Length_Equal_Binary length:
+                var sequence = ReduceChild(length.Sequence);
+                var other = ReduceChild(length.Other);
+
+                return
+                    ReferenceEquals(sequence, length.Sequence) && ReferenceEquals(other, length.Other)
+                    ?
+                    length
+                    :
+                    new Expression.Length_Equal_Binary(sequence, other, length.LengthOnLeft);
+
+            case Expression.HeadSkip head:
+                var source = ReduceChild(head.Input);
+                return ReferenceEquals(source, head.Input) ? head : new Expression.HeadSkip(head.Count, source);
+
+            default:
+                throw new ArgumentException("Expected a builtin expression.", nameof(expression));
+        }
     }
 
     /// <summary>
@@ -2286,14 +2331,16 @@ internal static class ExpressionReduction
                 builtinExpr,
                 child => ReduceExpressionBottomUp(child, config, parseCache, reducedExpressionCache));
 
-        return
-            Expression.TryGetBuiltinApplication(rebuilt) is
-            { Function: BuiltinId.IntAdd or BuiltinId.IntMul, Input: { IsList: true } operands } builtin
-            ?
-            ReduceFlattenedIntegerBuiltinApplication(builtin.Function, operands, parseCache) ?? rebuilt
-            :
-            rebuilt;
+        return ReduceIntegerBuiltinWithReducedChildren(rebuilt, parseCache);
     }
+
+    private static Expression ReduceIntegerBuiltinWithReducedChildren(Expression rebuilt, PineVMParseCache parseCache) =>
+        Expression.TryGetBuiltinApplication(rebuilt) is
+        { Function: BuiltinId.IntAdd or BuiltinId.IntMul, Input: { IsList: true } operands } builtin
+        ?
+        ReduceFlattenedIntegerBuiltinApplication(builtin.Function, operands, parseCache) ?? rebuilt
+        :
+        rebuilt;
 
     private static (IReadOnlyList<BigInteger> constants, IReadOnlyList<Expression> variables) CollectConstantIntegers(
         IReadOnlyList<Expression> items)
@@ -2754,10 +2801,9 @@ internal static class ExpressionReduction
                 reducedExpressionCache);
 
         reducedTrue =
-            ReduceBranchUnderAssumption(
+            ReduceBranchWhenConditionIsTrue(
                 reducedTrue,
                 reducedCondition,
-                assumedValue: true,
                 config,
                 parseCache,
                 reducedExpressionCache);
@@ -2769,14 +2815,8 @@ internal static class ExpressionReduction
                 parseCache,
                 reducedExpressionCache);
 
-        reducedFalse =
-            ReduceBranchUnderAssumption(
-                reducedFalse,
-                reducedCondition,
-                assumedValue: false,
-                config,
-                parseCache,
-                reducedExpressionCache);
+        if (reducedFalse.ContainsFunctionBindings)
+            throw Expression.UnloweredFunctionBindings();
 
         if (reducedCondition == conditional.Condition &&
             reducedTrue == conditional.TrueBranch &&
@@ -2804,31 +2844,15 @@ internal static class ExpressionReduction
         return reduced == expanded ? dispatch : reduced;
     }
 
-    private static Expression ReduceBranchUnderAssumption(
+    private static Expression ReduceBranchWhenConditionIsTrue(
         Expression branch,
         Expression condition,
-        bool assumedValue,
         ReductionConfig config,
         PineVMParseCache parseCache,
         IDictionary<(Expression, ReductionConfig), Expression>? reducedExpressionCache)
     {
-        var specialized =
-            TransformPineExpressionWithOptionalReplacement(
-                expression =>
-                TryProveBooleanExpression(
-                    expression,
-                    condition,
-                    assumedValue) is { } provenValue
-                ?
-                Expression.LiteralInstance(
-                    provenValue
-                    ?
-                    PineKernelValues.TrueValue
-                    :
-                    PineKernelValues.FalseValue)
-                :
-                null,
-                branch).expr;
+        var rewriter = new TrueBranchRewriter(condition);
+        var specialized = rewriter.Rewrite(branch);
 
         if (specialized == branch)
             return branch;
@@ -2841,19 +2865,168 @@ internal static class ExpressionReduction
                 reducedExpressionCache);
     }
 
-    private static bool? TryProveBooleanExpression(
-        Expression expression,
-        Expression condition,
-        bool assumedValue)
+    private struct TrueBranchRewriter
     {
-        if (assumedValue && expression == condition)
-            return true;
+        private readonly Expression _condition;
 
-        if (!assumedValue ||
-            Expression.TryGetBuiltinInput(expression, BuiltinId.IntIsSortedAsc) is not { IsList: true } expressionOperands ||
-            Expression.TryGetBuiltinInput(condition, BuiltinId.IntIsSortedAsc) is not { IsList: true } conditionOperands)
+        private readonly ExpressionInput? _sortedOperands;
+
+        private readonly int _minimumDepth;
+
+        private readonly bool _requiresEnvironment;
+
+        private Dictionary<Expression, Expression>? _memo;
+
+        public TrueBranchRewriter(Expression condition)
         {
-            return null;
+            _condition = condition;
+
+            _sortedOperands =
+                Expression.TryGetBuiltinInput(condition, BuiltinId.IntIsSortedAsc) is { IsList: true } operands
+                ?
+                operands
+                :
+                default(ExpressionInput?);
+
+            _minimumDepth = _sortedOperands.HasValue ? 1 : condition.MaxDepth;
+            _requiresEnvironment = !_sortedOperands.HasValue && condition.ReferencesEnvironment;
+        }
+
+        public Expression Rewrite(Expression expression)
+        {
+            // These bounds also cover the guards synthesized by Switch.Expand.
+            if ((expression.MaxDepth < _minimumDepth || (_requiresEnvironment && !expression.ReferencesEnvironment)) &&
+                !expression.ContainsFunctionBindings)
+            {
+                return expression;
+            }
+
+            if (expression == _condition)
+                return Expression.LiteralInstance(PineKernelValues.TrueValue);
+
+            if (expression is Expression.Literal or Expression.Environment)
+                return expression;
+
+            if (_memo is not null && _memo.TryGetValue(expression, out var cached))
+                return cached;
+
+            var rewritten =
+                _sortedOperands is { } operands && IsSortedUnderCondition(expression, operands)
+                ?
+                Expression.LiteralInstance(PineKernelValues.TrueValue)
+                :
+                RewriteChildren(expression);
+
+            (_memo ??= [])[expression] = rewritten;
+
+            return rewritten;
+        }
+
+        private Expression RewriteChildren(Expression expression)
+        {
+            switch (expression)
+            {
+                case Expression.List list:
+                    Expression[]? items = null;
+
+                    for (var index = 0; index < list.Items.Length; index++)
+                    {
+                        var rewritten = Rewrite(list.Items[index]);
+
+                        if (items is null && rewritten != list.Items[index])
+                            items = [.. list.Items];
+
+                        if (items is not null)
+                            items[index] = rewritten;
+                    }
+
+                    return
+                        items is null
+                        ?
+                        list
+                        :
+                        new Expression.List(
+                            System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(items));
+
+                case Expression.Builtin builtin:
+                    var input = Rewrite(builtin.Input);
+                    return input == builtin.Input ? builtin : Expression.BuiltinInst(builtin.Function, input);
+
+                case Expression.BuiltinBinary binary:
+                    var left = Rewrite(binary.Left);
+                    var right = Rewrite(binary.Right);
+
+                    return
+                        ReferenceEquals(left, binary.Left) && ReferenceEquals(right, binary.Right)
+                        ?
+                        binary
+                        :
+                        Expression.BuiltinBinaryInst(binary.Function, left, right);
+
+                case Expression.Length_Equal_Binary length:
+                    var sequence = Rewrite(length.Sequence);
+                    var other = Rewrite(length.Other);
+
+                    return
+                        ReferenceEquals(sequence, length.Sequence) && ReferenceEquals(other, length.Other)
+                        ?
+                        length
+                        :
+                        new Expression.Length_Equal_Binary(sequence, other, length.LengthOnLeft);
+
+                case Expression.HeadSkip head:
+                    var source = Rewrite(head.Input);
+                    return ReferenceEquals(source, head.Input) ? head : new Expression.HeadSkip(head.Count, source);
+
+                case Expression.Eval eval:
+                    var encoded = Rewrite(eval.Encoded);
+                    var environment = Rewrite(eval.Environment);
+
+                    return
+                        encoded == eval.Encoded && environment == eval.Environment
+                        ?
+                        eval
+                        :
+                        new Expression.Eval(encoded, environment);
+
+                case Expression.Conditional conditional:
+                    var condition = Rewrite(conditional.Condition);
+                    var whenTrue = Rewrite(conditional.TrueBranch);
+                    var whenFalse = Rewrite(conditional.FalseBranch);
+
+                    return
+                        condition == conditional.Condition &&
+                        whenTrue == conditional.TrueBranch &&
+                        whenFalse == conditional.FalseBranch
+                        ?
+                        conditional
+                        :
+                        Expression.ConditionalInst(condition, whenFalse, whenTrue);
+
+                case Expression.Switch dispatch:
+                    var expanded = dispatch.Expand();
+                    var rewrittenExpansion = Rewrite(expanded);
+                    return rewrittenExpansion == expanded ? dispatch : rewrittenExpansion;
+
+                case Expression.Label label:
+                    var tagged = Rewrite(label.Tagged);
+                    return tagged == label.Tagged ? label : new Expression.Label(label.Value, tagged);
+
+                case Expression.Call or Expression.LetFunctions:
+                    throw Expression.UnloweredFunctionBindings();
+
+                default:
+                    throw new NotImplementedException(
+                        $"{nameof(TrueBranchRewriter)} does not handle expression variant: {expression.GetType().Name}");
+            }
+        }
+    }
+
+    private static bool IsSortedUnderCondition(Expression expression, ExpressionInput conditionOperands)
+    {
+        if (Expression.TryGetBuiltinInput(expression, BuiltinId.IntIsSortedAsc) is not { IsList: true } expressionOperands)
+        {
+            return false;
         }
 
         if (expressionOperands.Items.Length is 1 &&
@@ -2861,7 +3034,7 @@ internal static class ExpressionReduction
                 expressionOperands.Items[0],
                 conditionOperands.Items))
         {
-            return null;
+            return false;
         }
 
         for (var operandIndex = 1; operandIndex < expressionOperands.Items.Length; operandIndex++)
@@ -2871,7 +3044,7 @@ internal static class ExpressionReduction
                 expressionOperands.Items[operandIndex],
                 conditionOperands.Items))
             {
-                return null;
+                return false;
             }
         }
 
