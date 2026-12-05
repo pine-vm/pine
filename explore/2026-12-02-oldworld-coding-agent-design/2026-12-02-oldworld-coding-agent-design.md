@@ -38,6 +38,16 @@ The compute worker:
 + Provides a mutable file system for a coding session.
 + Is disposable and does not own any project state.
 + Does not know anything about Git or repositories.
++ The compute worker and tool-execution container never receives or can retrieve Git, model API, or publishing credentials
 
 We assume a docker container should be a good fit, also because existing tooling to compose images to initialize such containers.
 
+### Controller
+
+The durable state is owned by a node we currently call the 'Controller'. In some projects, it will propagate changes to git repositories, local and remote.
+
+The controller holds credentials and implements calls to external APIs like:
+
++ Reading or updating remote repositories.
++ Web search that might be exposed to the coding agent as tool.
++ Language model APIs.
