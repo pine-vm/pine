@@ -27,12 +27,15 @@ public class InvocationCacheTests
     public void Direct_leaf_cache_is_opt_in_and_keys_on_the_invocation_input(bool alwaysCache, int expectedCalls)
     {
         var target = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+
         var invocation =
             new Expression.Eval(
                 ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance),
                 ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance));
+
         var cache = new InvocationCache();
         var calls = 0;
+
         var vm =
             VM.CreateCustom(
                 expressionTemplatePlanCache: new PineVMExpressionTemplatePlanCache(),
@@ -48,7 +51,8 @@ public class InvocationCacheTests
                 precompiledLeaves:
                 new Dictionary<PineValue, PrecompiledLeaf>
                 {
-                    [target] = environment =>
+                    [target] =
+                    environment =>
                     {
                         ++calls;
                         return environment;

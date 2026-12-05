@@ -35,7 +35,8 @@ public class ElmLanguageServerTests
                 logDelegate: Console.WriteLine,
                 elmPackagesSearchDirectories: [],
                 collectInvocationCacheStatistics: true,
-                reportExitPrecompiledLeaf: (expression, _, result) =>
+                reportExitPrecompiledLeaf:
+                (expression, _, result) =>
                 {
                     if (result is not null && bundle.Leaves.ContainsKey(expression))
                         leafCalls.AddOrUpdate(expression, 1, (_, count) => count + 1);
@@ -54,14 +55,21 @@ public class ElmLanguageServerTests
         await server.TextDocument_didOpenAsync(new TextDocumentItem(Uri, "elm", 1, source));
         AssertSymbols(Uri);
         bundle.Leaves.Keys.Should().HaveCount(2);
-        leafCalls.Values.Should().BeEquivalentTo(new[] { 2, 2 }, "both declarations execute both native workers on a cold parse");
+
+        leafCalls.Values.Should().BeEquivalentTo(
+            new[] { 2, 2 },
+            "both declarations execute both native workers on a cold parse");
 
         var beforeEdit = server.GetInvocationCacheStatistics()!.PerExpression;
         await server.TextDocument_didChangeAsync(new(Uri, 2), [new(null, null, edited)]);
         AssertSymbols(Uri);
-        leafCalls.Values.Should().BeEquivalentTo(new[] { 3, 3 }, "only the changed declaration should execute the native workers");
+
+        leafCalls.Values.Should().BeEquivalentTo(
+            new[] { 3, 3 },
+            "only the changed declaration should execute the native workers");
 
         var afterEdit = server.GetInvocationCacheStatistics()!.PerExpression;
+
         foreach (var key in bundle.Leaves.Keys)
             afterEdit[key].HitCount.Should().BeGreaterThan(beforeEdit[key].HitCount);
 
@@ -71,6 +79,7 @@ public class ElmLanguageServerTests
         leafCalls.Values.Should().BeEquivalentTo(new[] { 3, 3 }, "an identical module should not execute either leaf");
 
         var afterIdentical = server.GetInvocationCacheStatistics()!.PerExpression;
+
         foreach (var key in bundle.CacheConfiguration.AlwaysCacheExpressions.Except(bundle.Leaves.Keys))
             afterIdentical[key].HitCount.Should().BeGreaterThan(afterEdit[key].HitCount);
 
@@ -78,8 +87,8 @@ public class ElmLanguageServerTests
 
         void AssertSymbols(string uri) =>
             server.TextDocument_documentSymbol(new TextDocumentIdentifier(uri))
-                .Select(symbol => symbol.Name)
-                .Should().Contain(["large", "small"]);
+            .Select(symbol => symbol.Name)
+            .Should().Contain(["large", "small"]);
     }
 
     [Fact]

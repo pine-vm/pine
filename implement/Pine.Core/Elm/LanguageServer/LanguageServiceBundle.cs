@@ -20,7 +20,9 @@ namespace Pine.Core.Elm.LanguageServer;
 public sealed class LanguageServiceBundle
 {
     private const string Prefix = "language-service/v1/";
+
     private const string LeafNamespace = "Pine.Generated.LanguageService";
+
     private const string DispatchMethod = "Invoke";
 
     private static readonly (DeclQualifiedName Declaration, string? LeafClass)[] s_targets =
@@ -28,7 +30,8 @@ public sealed class LanguageServiceBundle
             (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseFile"), null),
             (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseChunk"), "ParseChunk"),
             (DeclQualifiedName.Create(["ElmSyntax", "Abstract", "ConvertFromConcrete"], "fromFile"), null),
-            (DeclQualifiedName.Create(["ElmSyntax", "Abstract", "ConvertFromConcrete"], "fromDeclaration"), "FromDeclaration")
+            (DeclQualifiedName.Create(["ElmSyntax", "Abstract", "ConvertFromConcrete"], "fromDeclaration"),
+            "FromDeclaration")
         ];
 
     internal static IEnumerable<DeclQualifiedName> CacheRoots => s_targets.Select(target => target.Declaration);
@@ -61,6 +64,7 @@ public sealed class LanguageServiceBundle
     public static IReadOnlyDictionary<string, PineValue> Build(Action<string>? log = null)
     {
         var sourceTree = LanguageServiceCompilation.BuildLanguageServiceSourceTree();
+
         var environment =
             LanguageServiceCompilation.CompileLanguageServiceEnv(sourceTree, cache: null, log)
             .Extract(error => throw new InvalidOperationException(error));
@@ -68,6 +72,7 @@ public sealed class LanguageServiceBundle
         var result = new Dictionary<string, PineValue> { [Prefix + "environment"] = environment };
         var parseCache = new PineVMParseCache();
         var hashCache = new ConcurrentPineValueHashCache();
+
         var naming =
             PineCSharpMethodNaming.Default(hashCache) with { GetDispatchMethodName = static _ => DispatchMethod };
 
@@ -77,7 +82,10 @@ public sealed class LanguageServiceBundle
         {
             var (_, function) =
                 ElmInteractiveEnvironment.ParseFunctionFromElmModule(
-                    environment, string.Join('.', root.Namespaces), root.DeclName, parseCache)
+                    environment,
+                    string.Join('.', root.Namespaces),
+                    root.DeclName,
+                    parseCache)
                 .Extract(error => throw new InvalidOperationException(error));
 
             result.Add(Prefix + root.FullName, ExpressionEncoding.EncodeExpressionAsValue(function.InnerFunction));
@@ -124,9 +132,12 @@ public sealed class LanguageServiceBundle
 
         PineValue Get(string name) =>
             declarations?.TryGetValue(Prefix + name, out var value) is true
-            ? value
-            : throw new InvalidDataException(
-                "Missing bundled language service artifact '" + name + "'. Run implement/prebuild before building Pine.");
+            ?
+            value
+            :
+            throw new InvalidDataException(
+                "Missing bundled language service artifact '" + name +
+                "'. Run implement/prebuild before building Pine.");
 
         var environment = Get("environment");
         var targets = s_targets.Select(target => (Key: Get(target.Declaration.FullName), target.LeafClass)).ToArray();
@@ -170,7 +181,13 @@ public sealed class LanguageServiceBundle
         return
             new(
                 environment,
-                InvocationCacheConfiguration.Default with { AlwaysCacheExpressions = [.. targets.Select(target => target.Key)] },
+                InvocationCacheConfiguration.Default with
+                {
+                    AlwaysCacheExpressions =
+                    [
+                    .. targets.Select(target => target.Key)
+                    ]
+                },
                 leaves.ToFrozenDictionary());
     }
 }

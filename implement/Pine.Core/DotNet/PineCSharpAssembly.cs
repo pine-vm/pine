@@ -103,9 +103,12 @@ public sealed class PineCSharpAssembly : IDisposable
         using var stream = new MemoryStream();
         var emitted = CreateCompilation(assemblyName, compilations).Emit(stream);
 
-        return emitted.Success
-            ? Result<IReadOnlyList<Diagnostic>, byte[]>.ok(stream.ToArray())
-            : Result<IReadOnlyList<Diagnostic>, byte[]>.err(emitted.Diagnostics);
+        return
+            emitted.Success
+            ?
+            Result<IReadOnlyList<Diagnostic>, byte[]>.ok(stream.ToArray())
+            :
+            Result<IReadOnlyList<Diagnostic>, byte[]>.err(emitted.Diagnostics);
     }
 
     private static CSharpCompilation CreateCompilation(
@@ -135,17 +138,17 @@ public sealed class PineCSharpAssembly : IDisposable
                 assemblyName,
                 compilations.SelectMany(
                     compilation =>
-                        new[]
-                        {
-                            CSharpSyntaxTree.ParseText(
-                                SourceText.From(compilation.MethodsSource, Encoding.UTF8),
-                                syntaxOptions,
-                                compilation.Options.MethodsTypeName + ".g.cs"),
-                            CSharpSyntaxTree.ParseText(
-                                SourceText.From(compilation.LiteralsSource, Encoding.UTF8),
-                                syntaxOptions,
-                                compilation.Options.LiteralsTypeName + ".g.cs")
-                        }),
+                    new[]
+                    {
+                        CSharpSyntaxTree.ParseText(
+                            SourceText.From(compilation.MethodsSource, Encoding.UTF8),
+                            syntaxOptions,
+                            compilation.Options.MethodsTypeName + ".g.cs"),
+                        CSharpSyntaxTree.ParseText(
+                            SourceText.From(compilation.LiteralsSource, Encoding.UTF8),
+                            syntaxOptions,
+                            compilation.Options.LiteralsTypeName + ".g.cs")
+                    }),
                 references,
                 options);
     }

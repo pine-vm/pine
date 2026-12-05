@@ -648,7 +648,7 @@ public partial class PineVM : ICancellablePineVM
         {
             if (configuration.SkipInlining?.Invoke(encodings.GetIdentity(expr)) is true ||
                 (configuration.AlwaysCacheExpressions.Count > 0 &&
-                 configuration.AlwaysCacheExpressions.Contains(encodings.GetIdentity(expr).EncodedValue)) ||
+                configuration.AlwaysCacheExpressions.Contains(encodings.GetIdentity(expr).EncodedValue)) ||
                 overrideTargets.Contains(expr))
             {
                 return true;
@@ -1127,6 +1127,7 @@ public partial class PineVM : ICancellablePineVM
                 }
 
                 var currentFrame = stack.Peek();
+
                 var alwaysCache =
                     expressionValue is not null &&
                     _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue);
@@ -1632,7 +1633,7 @@ public partial class PineVM : ICancellablePineVM
 
             if (expressionValue is not null &&
                 (currentFrame.StackValues.Length > 0 ||
-                 _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
+                _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
                 _invocationCache is { } invocationCache &&
                 invocationCache.MayContainExpression(expressionValue))
             {
@@ -1814,13 +1815,16 @@ public partial class PineVM : ICancellablePineVM
                 if (_invocationCache is { } invocationCache &&
                     invocationCache.ShouldAdmitExpression(currentFrameExprValue) &&
                     (_invocationCacheConfiguration.AlwaysCacheExpressions.Contains(currentFrameExprValue) ||
-                     _invocationCacheConfiguration.ShouldOfferEntry(
+                    _invocationCacheConfiguration.ShouldOfferEntry(
                         frameInstructionCount: frameTotalInstructionCount,
                         frameStackFrameCount: frameStackFrameCount,
                         instructionCountSinceLastEntry: instructionCountSinceLastCacheEntry,
                         evalCountSinceLastEntry: evalCountSinceLastCacheEntry)))
                 {
-                    OfferInvocationResult(invocationCache, new EvalCacheEntryKey(currentFrameExprValue, frameInput), result);
+                    OfferInvocationResult(
+                        invocationCache,
+                        new EvalCacheEntryKey(currentFrameExprValue, frameInput),
+                        result);
                 }
 
                 if (_reportFunctionApplication is { } reportFunctionApplication)
