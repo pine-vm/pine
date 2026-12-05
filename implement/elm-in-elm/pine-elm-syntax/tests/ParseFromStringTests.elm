@@ -195,6 +195,43 @@ directSourceParsingSuite =
 
                     Err err ->
                         Expect.fail ("Expected Ok, but got Err: " ++ err)
+         , Test.test "multiline literals do not start chunks and docs stay with annotated declarations" <|
+            \_ ->
+                case
+                    ElmSyntax.Concrete.Parser.FromString.parseFile
+                        ("port module Main exposing (..)\n\n"
+                            ++ "{-| Documentation. -}\nvalue : String\n{- outer {- nested -} -}\nvalue =\n"
+                            ++ "    \"\"\"\nfake = \"not a declaration\"\n-- not a comment\n    \"\"\"\n\n"
+                            ++ "port send : String -> Cmd msg"
+                        )
+                of
+                    Ok file ->
+                        case file.declarations of
+                            (Node _ (Declaration.FunctionDeclaration value)) :: _ ->
+                                Expect.equal
+                                    ( [ range 4 1 10 8, range 12 1 12 30 ]
+                                    , [ Node (range 5 1 5 25) "{- outer {- nested -} -}" ]
+                                    , Just (Node (range 3 1 3 22) "{-| Documentation. -}")
+                                    )
+                                    ( nodeRanges file.declarations, file.comments, value.documentation )
+
+                            _ ->
+                                Expect.fail "Expected a function declaration"
+
+                    Err err ->
+                        Expect.fail ("Expected Ok, but got Err: " ++ err)
+         , Test.test "reports the first malformed declaration with an absolute range" <|
+            \_ ->
+                ElmSyntax.Concrete.Parser.FromString.parseFileStructured
+                    "module Main exposing (..)\n\nvalid = 1\nbroken = )\nlater = \"\"\"\n"
+                    |> Result.mapError .region
+                    |> Expect.equal (Err (range 4 10 4 10))
+         , Test.test "rejects an unterminated outer block comment after a declaration" <|
+            \_ ->
+                ElmSyntax.Concrete.Parser.FromString.parseFileStructured
+                    "module Main exposing (..)\n\nvalid = 1\n{- outer {- nested -}"
+                    |> Result.mapError .region
+                    |> Expect.equal (Err (range 4 1 4 1))
          , Test.test "outdented record type argument in a record field" <|
             \_ ->
                 case

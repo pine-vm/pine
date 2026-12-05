@@ -23,6 +23,9 @@ namespace Pine.Core.DotNet;
 /// Maximum varying byte/item positions in an inlined constant-match group. Zero disables inlining.
 /// Common positions and length/type guards are shared independently of literal length.
 /// </param>
+/// <param name="InlineCallRegionBudget">
+/// Maximum instruction budget for closing a region of statically resolved calls in one worker. Zero disables it.
+/// </param>
 public sealed record PineCSharpCompilationOptions(
     bool EnableCancellation = true,
     bool IncludeGenericEntry = true,
@@ -30,7 +33,8 @@ public sealed record PineCSharpCompilationOptions(
     string LiteralsClassName = "PineLiterals",
     int MaximumFunctionCount = 1024,
     string? ContainerNamespace = null,
-    int MaximumInlineMatchDifferingPositions = 4)
+    int MaximumInlineMatchDifferingPositions = 4,
+    int InlineCallRegionBudget = 0)
 {
     /// <summary>Fully qualified metadata name of the generated methods class.</summary>
     public string MethodsTypeName => Qualify(ClassName);
@@ -232,6 +236,7 @@ public static class PineCSharpCompiler
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaximumFunctionCount, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaximumInlineMatchDifferingPositions);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.InlineCallRegionBudget);
         ValidateName(options.ClassName);
         ValidateName(options.LiteralsClassName);
 
@@ -267,7 +272,8 @@ public static class PineCSharpCompiler
                 enableDirectInvocation: true,
                 skipDirectInvocation: null,
                 compilationEnvClasses: null,
-                requireStaticClosure: true);
+                requireStaticClosure: true,
+                inlineCallRegionBudget: options.InlineCallRegionBudget);
 
         var functions = new List<Function>();
         var byKey = new Dictionary<(InternalExpression, PineValueClass?), Function>();

@@ -98,7 +98,7 @@ internal static partial class PineCSharpSourceSimplification
                     updates.TryAdd(write, null);
             }
 
-            uses = uses.Where(Remains).ToArray();
+            uses = [.. uses.Where(Remains)];
 
             if (uses.Length == 0 && initializer is null)
             {

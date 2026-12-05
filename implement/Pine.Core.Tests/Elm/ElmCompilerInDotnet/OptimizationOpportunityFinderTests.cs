@@ -2252,12 +2252,12 @@ public class OptimizationOpportunityFinderTests
             ElmSyntax.Concrete.Node: HigherOrderParameter_Direct: 2
             ElmSyntax.Concrete.Node: RootLevelChoiceTagWrapper: 8
             ElmSyntax.Concrete.Parser.FromString: RecordAccess: 5
-            ElmSyntax.Concrete.Parser.FromString: BasicsArithmetic: 155
+            ElmSyntax.Concrete.Parser.FromString: BasicsArithmetic: 163
             ElmSyntax.Concrete.Parser.FromString: BasicsCompare: 19
-            ElmSyntax.Concrete.Parser.FromString: BasicsEq: 39
+            ElmSyntax.Concrete.Parser.FromString: BasicsEq: 42
             ElmSyntax.Concrete.Parser.FromString: BasicsAppend: 52
             ElmSyntax.Concrete.Parser.FromString: PartialApplication: 3
-            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 117
+            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 122
             ElmSyntax.Concrete.Parser.StringParsing: BasicsArithmetic: 22
             ElmSyntax.Concrete.Parser.StringParsing: BasicsCompare: 1
             ElmSyntax.Concrete.Parser.StringParsing: BasicsEq: 5

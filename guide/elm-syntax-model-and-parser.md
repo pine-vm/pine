@@ -78,12 +78,24 @@ separated list into an `IReadOnlyList<TNode>` without delimiter locations. This
 operation belongs to the concrete model; it does not require the
 `Compatibility.Stil4mElmSyntax7` converters.
 
+## Concrete Parser Design
+
+Overall structure of the concrete syntax parser:
+
++ First, scan and collect all comments and declaration ranges, skipping all multiline string literals.
++ For each declaration range collected in the first pass, slice the substring of the declaration from the string of the whole module. Parse the declaration on that substring, with the absolute row offset as input so that the parsed concrete syntax nodes come out with the final row values.
+
+This structure benefits efficiency and response times:
+
++ Inputs to a declaration parse depend on its text and starting row, not on the
+  entire module. PineVM can reuse a cached result when both inputs are unchanged.
++ Independent declaration parsing allows future scheduling across threads.
 
 ## Origin and Evolution
 
 Initially, we used parsed Elm syntax only for compilation. We used the parser and syntax model from [`stil4m/elm-syntax`](https://github.com/stil4m/elm-syntax/tree/58671250026416cdae72100bb0c67da17dec92ee/src/Elm/Syntax) version 7 for a long time, and it has provided all the information we needed for the Elm compiler. In 2025, we began rendering generated Elm syntax for snapshot tests and formatting Elm module files.
 
-Starting from `stil4m/elm-syntax` v7, syntax model and parser evolved to meet the needs of the applications detailed above:
+Starting from `stil4m/elm-syntax` v7, the syntax model and parser evolved to meet the needs of the applications detailed above:
 
 + <https://github.com/pine-vm/pine/blob/06c2abb959d818589f1f2579a1c2a3af7b003842/explore/2025-12-12-elm-formatter-and-syntax-model-design-challenge.md>
 + <https://github.com/pine-vm/pine/blob/06c2abb959d818589f1f2579a1c2a3af7b003842/guide/stil4m-concretized-syntax-model.md>

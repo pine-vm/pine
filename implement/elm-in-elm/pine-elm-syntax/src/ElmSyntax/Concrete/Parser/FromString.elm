@@ -76,10 +76,8 @@ comments collected so far.
 Row and column are stored directly instead of in a nested location record, so advancing the
 state neither reads through nor rebuilds an inner record.
 
-`commentsRev` collects every line and block comment in the order they are consumed, most recent
-first. `skipTrivia` is the only place that recognizes a comment, therefore the state returned by
-a successful parse already carries every comment of the parsed source and no separate scan over
-the source is needed.
+`commentsRev` collects line and block comments in reverse source order. The file scanner owns the
+comments returned in the file; the declaration parser consumes trivia inside its own slice.
 
 Parsing functions never skip trivia (whitespace and comments) before returning: the state a
 function returns points at the exact end of the syntax it consumed. Callers that accept trivia
@@ -162,6 +160,317 @@ parseFileStructured input =
             parseFileImports moduleDefinition afterModule
 
 
+type alias Chunk =
+    { start : Int
+    , row : Int
+    , end : Int
+    }
+
+
+scanChunks :
+    ParserState
+    -> Maybe Chunk
+    -> Maybe String
+    -> List Chunk
+    -> Result ParseError ( List Chunk, ParserState )
+scanChunks state active signature reversed =
+    case String.slice state.offset (state.offset + 1) state.source of
+        "" ->
+            case active of
+                Just chunk ->
+                    Ok ( List.reverse ({ chunk | end = state.offset } :: reversed), state )
+
+                Nothing ->
+                    Ok ( List.reverse reversed, state )
+
+        first ->
+            if state.column == 1 && isLowerCharacter first then
+                let
+                    end =
+                        skipToIdentifierEnd state.source (state.offset + 1)
+
+                    name =
+                        String.slice state.offset end state.source
+
+                    next =
+                        afterChunkToken state end
+                in
+                case name of
+                    "in" ->
+                        advanceChunk next end active signature reversed
+
+                    "of" ->
+                        advanceChunk next end active signature reversed
+
+                    "then" ->
+                        advanceChunk next end active signature reversed
+
+                    "else" ->
+                        advanceChunk next end active signature reversed
+
+                    _ ->
+                        if signature == Just name && not (isColonToken next.source next.offset) then
+                            advanceChunk next end active Nothing reversed
+
+                        else
+                            scanChunks next
+                                (Just { start = state.offset, row = state.row, end = end })
+                                (if isColonToken next.source next.offset then
+                                    Just name
+
+                                 else
+                                    Nothing
+                                )
+                                (closeChunk active reversed)
+
+            else
+                case active of
+                    Nothing ->
+                        failure state ("Expected a top-level declaration, but found '" ++ snippetAt state ++ "'.")
+
+                    Just _ ->
+                        if first == "\"" then
+                            if String.slice state.offset (state.offset + 3) state.source == "\"\"\"" then
+                                scanChunkLiteral StringParsing.TripleQuoteTermination 3 state active signature reversed
+
+                            else
+                                scanChunkLiteral StringParsing.DoubleQuoteTermination 1 state active signature reversed
+
+                        else if first == "'" then
+                            scanChunkLiteral StringParsing.SingleQuoteTermination 1 state active signature reversed
+
+                        else
+                            let
+                                end =
+                                    if isIdentifierStart first then
+                                        skipToIdentifierEnd state.source (state.offset + 1)
+
+                                    else
+                                        state.offset + 1
+                            in
+                            advanceChunk (afterChunkToken state end) end active signature reversed
+
+
+afterChunkToken : ParserState -> Int -> ParserState
+afterChunkToken state end =
+    skipTriviaAt state.source end state.row (state.column + end - state.offset) state.commentsRev
+
+
+scanChunkLiteral : LiteralTermination -> Int -> ParserState -> Maybe Chunk -> Maybe String -> List Chunk -> Result ParseError ( List Chunk, ParserState )
+scanChunkLiteral termination width state active signature reversed =
+    case skipChunkLiteral termination state.source (state.offset + width) state.row (state.column + width) of
+        ( end, row, column ) ->
+            advanceChunk (skipTriviaAt state.source end row column state.commentsRev) end active signature reversed
+
+
+skipChunkLiteral : LiteralTermination -> String -> Int -> Int -> Int -> ( Int, Int, Int )
+skipChunkLiteral termination source offset row column =
+    let
+        ( end, boundary ) =
+            findLiteralRunEnd termination source offset
+
+        endColumn =
+            column + end - offset
+    in
+    case boundary of
+        LiteralRunTermination ->
+            let
+                width =
+                    literalTerminationLength termination
+            in
+            ( end + width, row, endColumn + width )
+
+        LiteralRunUnterminated ->
+            ( end, row, endColumn )
+
+        LiteralRunNewlineLF ->
+            skipChunkLiteral termination source (end + 1) (row + 1) 1
+
+        LiteralRunNewlineCRLF ->
+            skipChunkLiteral termination source (end + 2) (row + 1) 1
+
+        LiteralRunNewlineCR ->
+            skipChunkLiteral termination source (end + 1) (row + 1) 1
+
+        LiteralRunBackslash ->
+            if String.slice (end + 1) (end + 2) source == "" then
+                ( end + 1, row, endColumn + 1 )
+
+            else
+                skipChunkLiteral termination source (end + 2) row (endColumn + 2)
+
+
+advanceChunk : ParserState -> Int -> Maybe Chunk -> Maybe String -> List Chunk -> Result ParseError ( List Chunk, ParserState )
+advanceChunk next end active signature reversed =
+    case active of
+        Nothing ->
+            failure next "Expected a top-level declaration."
+
+        Just chunk ->
+            scanChunks next (Just { chunk | end = end }) signature reversed
+
+
+closeChunk : Maybe Chunk -> List Chunk -> List Chunk
+closeChunk active reversed =
+    case active of
+        Nothing ->
+            reversed
+
+        Just chunk ->
+            chunk :: reversed
+
+
+parseChunks : String -> List Chunk -> List Declaration.Declaration -> Result ParseError (List Declaration.Declaration)
+parseChunks source chunks reversed =
+    case chunks of
+        [] ->
+            Ok (List.reverse reversed)
+
+        chunk :: rest ->
+            let
+                text =
+                    String.slice chunk.start chunk.end source
+            in
+            case parseChunk text chunk.row of
+                Err error ->
+                    Err error
+
+                Ok declaration ->
+                    parseChunks source rest (declaration :: reversed)
+
+
+parseChunk : String -> Int -> Result ParseError Declaration.Declaration
+parseChunk text row =
+    case parseDeclaration { source = text, offset = 0, row = row, column = 1, commentsRev = [] } of
+        Err error ->
+            Err error
+
+        Ok ( declaration, remaining ) ->
+            let
+                end =
+                    skipTrivia remaining
+            in
+            if String.left 1 (String.dropLeft end.offset end.source) == "" then
+                Ok declaration
+
+            else
+                failure end "Unexpected input after declaration."
+
+
+finishChunkedFile :
+    Node Module.Module
+    -> List (Node Import.Import)
+    -> ParserState
+    -> ParserState
+    -> List Declaration.Declaration
+    -> Result ParseError File.File
+finishChunkedFile moduleDefinition imports start end declarations =
+    case unterminatedComment end.commentsRev of
+        Just location ->
+            failure location "Unterminated block comment."
+
+        Nothing ->
+            let
+                ( placed, docs ) =
+                    attachChunkDocumentation
+                        declarations
+                        (List.reverse end.commentsRev)
+                        (lastImportEndRow imports Nothing)
+                        { row = start.row, column = start.column }
+                        []
+                        []
+            in
+            finishFile moduleDefinition imports placed docs end
+
+
+unterminatedComment : List (Node String) -> Maybe Location
+unterminatedComment comments =
+    case comments of
+        (Node range text) :: _ ->
+            if String.startsWith "{-" text && not (closesBlockComment text 2 1) then
+                Just range.start
+
+            else
+                Nothing
+
+        [] ->
+            Nothing
+
+
+closesBlockComment : String -> Int -> Int -> Bool
+closesBlockComment text offset depth =
+    case multilineCommentRunEnd text offset of
+        ( _, MultilineCommentRunEnd_EndOfInput ) ->
+            False
+
+        ( end, MultilineCommentRunEnd_StartComment ) ->
+            closesBlockComment text (end + 2) (depth + 1)
+
+        ( end, MultilineCommentRunEnd_EndComment ) ->
+            depth == 1 || closesBlockComment text (end + 2) (depth - 1)
+
+        ( end, MultilineCommentRunEnd_NewlineCRLF ) ->
+            closesBlockComment text (end + 2) depth
+
+        ( end, _ ) ->
+            closesBlockComment text (end + 1) depth
+
+
+attachChunkDocumentation :
+    List Declaration.Declaration
+    -> List (Node String)
+    -> Maybe Int
+    -> Location
+    -> List (Node Declaration.Declaration)
+    -> List (Node String)
+    -> ( List (Node Declaration.Declaration), List (Node String) )
+attachChunkDocumentation declarations comments previousEnd from reversed docsRev =
+    case declarations of
+        [] ->
+            ( List.reverse reversed, List.reverse docsRev )
+
+        declaration :: rest ->
+            let
+                range =
+                    rangeOfDeclaration declaration
+
+                ( before, after ) =
+                    commentsBefore range.start comments []
+            in
+            case attachableDocumentationComment previousEnd range.start.row from.row from.column 0 before of
+                Nothing ->
+                    attachChunkDocumentation rest after (Just range.end.row) range.end (Node range declaration :: reversed) docsRev
+
+                Just doc ->
+                    let
+                        attached =
+                            setDeclarationDocumentation doc declaration
+
+                        attachedRange =
+                            rangeOfDeclaration attached
+                    in
+                    attachChunkDocumentation rest
+                        after
+                        (Just attachedRange.end.row)
+                        attachedRange.end
+                        (Node attachedRange attached :: reversed)
+                        (doc :: docsRev)
+
+
+commentsBefore : Location -> List (Node String) -> List (Node String) -> ( List (Node String), List (Node String) )
+commentsBefore start comments reversed =
+    case comments of
+        ((Node range _) as comment) :: rest ->
+            if locationBefore range.start start then
+                commentsBefore start rest (comment :: reversed)
+
+            else
+                ( reversed, comments )
+
+        [] ->
+            ( reversed, [] )
+
+
 {-| Each stage of the file grammar hands its result to the next stage as arguments instead of
 binding it in an enclosing `case` branch that later stages read from again.
 
@@ -186,12 +495,17 @@ parseFileBody :
     -> ParserState
     -> Result ParseError File.File
 parseFileBody moduleDefinition imports state =
-    case parseFileDeclarations [] [] (lastImportEndRow imports Nothing) state of
+    case scanChunks (skipTrivia state) Nothing Nothing [] of
         Err error ->
             Err error
 
-        Ok ( declarations, documentationComments, finalState ) ->
-            finishFile moduleDefinition imports declarations documentationComments finalState
+        Ok ( chunks, end ) ->
+            case parseChunks state.source chunks [] of
+                Err error ->
+                    Err error
+
+                Ok declarations ->
+                    finishChunkedFile moduleDefinition imports state end declarations
 
 
 finishFile :
@@ -1588,116 +1902,6 @@ parseUpperExposeAt nameStart nameEndRow nameEndColumn name state stateAtOpen =
 
 
 -- FILE DECLARATIONS
-
-
-parseFileDeclarations :
-    List (Node Declaration.Declaration)
-    -> List (Node String)
-    -> Maybe Int
-    -> ParserState
-    -> Result ParseError ( List (Node Declaration.Declaration), List (Node String), ParserState )
-parseFileDeclarations declarationsRev documentationCommentsRev previousRangeEndRow state =
-    parseFileDeclarationsAt declarationsRev documentationCommentsRev previousRangeEndRow state (skipTrivia state)
-
-
-parseFileDeclarationsAt :
-    List (Node Declaration.Declaration)
-    -> List (Node String)
-    -> Maybe Int
-    -> ParserState
-    -> ParserState
-    -> Result ParseError ( List (Node Declaration.Declaration), List (Node String), ParserState )
-parseFileDeclarationsAt declarationsRev documentationCommentsRev previousRangeEndRow state stateAtDeclaration =
-    case String.left 1 (String.dropLeft stateAtDeclaration.offset stateAtDeclaration.source) of
-        "" ->
-            Ok
-                ( List.reverse declarationsRev
-                , List.reverse documentationCommentsRev
-                , stateAtDeclaration
-                )
-
-        _ ->
-            if stateAtDeclaration.column /= 1 then
-                failure stateAtDeclaration
-                    ("Unexpected token '"
-                        ++ snippetAt stateAtDeclaration
-                        ++ "' after parsing "
-                        ++ String.fromInt (List.length declarationsRev)
-                        ++ " declarations."
-                    )
-
-            else
-                parseFileDeclarationsOnDeclaration
-                    declarationsRev
-                    documentationCommentsRev
-                    (attachableDocumentationComment
-                        previousRangeEndRow
-                        stateAtDeclaration.row
-                        state.row
-                        state.column
-                        0
-                        stateAtDeclaration.commentsRev
-                    )
-                    (parseDeclaration stateAtDeclaration)
-
-
-parseFileDeclarationsOnDeclaration :
-    List (Node Declaration.Declaration)
-    -> List (Node String)
-    -> Maybe (Node String)
-    -> Result ParseError ( Declaration.Declaration, ParserState )
-    -> Result ParseError ( List (Node Declaration.Declaration), List (Node String), ParserState )
-parseFileDeclarationsOnDeclaration declarationsRev documentationCommentsRev documentation declarationResult =
-    case declarationResult of
-        Err error ->
-            Err error
-
-        Ok ( declaration, remaining ) ->
-            case documentation of
-                Nothing ->
-                    parseFileDeclarationsWithRange
-                        declarationsRev
-                        documentationCommentsRev
-                        declaration
-                        (rangeOfDeclaration declaration)
-                        remaining
-
-                Just documentationNode ->
-                    parseFileDeclarationsWithDocumentation
-                        declarationsRev
-                        (documentationNode :: documentationCommentsRev)
-                        (setDeclarationDocumentation documentationNode declaration)
-                        remaining
-
-
-parseFileDeclarationsWithDocumentation :
-    List (Node Declaration.Declaration)
-    -> List (Node String)
-    -> Declaration.Declaration
-    -> ParserState
-    -> Result ParseError ( List (Node Declaration.Declaration), List (Node String), ParserState )
-parseFileDeclarationsWithDocumentation declarationsRev documentationCommentsRev declaration remaining =
-    parseFileDeclarationsWithRange
-        declarationsRev
-        documentationCommentsRev
-        declaration
-        (rangeOfDeclaration declaration)
-        remaining
-
-
-parseFileDeclarationsWithRange :
-    List (Node Declaration.Declaration)
-    -> List (Node String)
-    -> Declaration.Declaration
-    -> Range
-    -> ParserState
-    -> Result ParseError ( List (Node Declaration.Declaration), List (Node String), ParserState )
-parseFileDeclarationsWithRange declarationsRev documentationCommentsRev declaration declarationRange remaining =
-    parseFileDeclarations
-        (Node declarationRange declaration :: declarationsRev)
-        documentationCommentsRev
-        (Just declarationRange.end.row)
-        remaining
 
 
 {-| Returns the documentation comment attaching to a declaration, taken from the comments that
@@ -6570,8 +6774,7 @@ parseRecordPatternFieldsAfterFieldAt state firstField furtherRev stateAtToken =
 {-| Advances the state over whitespace, line comments and nested block comments, collecting every
 comment it consumes with its exact range and lexeme.
 
-This is the only place in the parser that recognizes a comment, so the state reaching the end of a
-source carries every comment of that source and no additional scan over the source is needed.
+The file scanner and grammar both use this routine so they agree on comment ranges and text.
 
 -}
 skipTrivia : ParserState -> ParserState
