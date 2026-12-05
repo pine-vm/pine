@@ -144,6 +144,10 @@ We move the following work to build time and bundle the resulting artifacts with
 
 We also disable online learning in the language server, so the representation policy stays the same.
 
+The release `prebuild` step packages the compiled environment, four cache keys, and two .NET declaration workers together. The server loads that bundle without compiling Elm or generating .NET code at startup. For a local source build, run `dotnet run --project prebuild/prebuild.csproj --configuration Release` from `implement/` before building or testing the production server.
+
+The VM checks the declaration invocation cache before entering either worker and offers a successful result regardless of work counters. The worker's internal syntax-node operations do not consult the cache. An edit that leaves a declaration's source and starting row unchanged can reuse its concrete parse; unchanged concrete declarations can also reuse their abstract conversions.
+
 ### Lenient Evaluation
 
 The tool of lenient evaluation can help improve both response times and efficiency.

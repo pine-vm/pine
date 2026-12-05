@@ -1,4 +1,5 @@
 using Pine.Core.Addressing;
+using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm.ElmInElm;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
@@ -90,7 +91,7 @@ internal static class LanguageServiceCompilation
         var encoded =
             PineValue.List(
                 [
-                    StringEncoding.ValueFromString("language-service-explicit-roots-v1"),
+                    StringEncoding.ValueFromString("language-service-explicit-roots-v2"),
                     FileTreeEncoding.Encode(sourceTree)
                 ]);
 
@@ -173,8 +174,9 @@ internal static class LanguageServiceCompilation
                 appCodeTree: sourceTree,
                 rootDeclarations:
                 [
-                    CodeAnalysis.DeclQualifiedName.Create(["LanguageService"], "initLanguageServiceState"),
-                    CodeAnalysis.DeclQualifiedName.Create(["LanguageService"], "handleRequestInCurrentWorkspace")
+                    DeclQualifiedName.Create(["LanguageService"], "initLanguageServiceState"),
+                    DeclQualifiedName.Create(["LanguageService"], "handleRequestInCurrentWorkspace"),
+                    .. LanguageServiceBundle.CacheRoots
                 ]);
 
         if (compileResult.IsErrOrNull() is { } compileErr)

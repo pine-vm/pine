@@ -48,38 +48,7 @@ public sealed class PineCSharpAssembly : IDisposable
     /// </summary>
     public static Result<IReadOnlyList<Diagnostic>, PineCSharpAssembly> Load(PineCSharpCompilation compilation)
     {
-        var platformPaths =
-            (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ??
-            throw new InvalidOperationException("Missing trusted platform assemblies."))
-            .Split(Path.PathSeparator);
-
-        var references =
-            platformPaths.Append(typeof(PineValueInProcess).Assembly.Location).Distinct()
-            .Select(path => MetadataReference.CreateFromFile(path));
-
-        var options =
-            new CSharpCompilationOptions(
-                OutputKind.DynamicallyLinkedLibrary,
-                optimizationLevel: OptimizationLevel.Release,
-                nullableContextOptions: NullableContextOptions.Enable);
-
-        var syntaxOptions = new CSharpParseOptions(LanguageVersion.Latest);
-
-        var source =
-            CSharpCompilation.Create(
-                "PineGenerated_" + Guid.NewGuid().ToString("N"),
-                [
-                    CSharpSyntaxTree.ParseText(
-                        SourceText.From(compilation.MethodsSource, Encoding.UTF8),
-                        syntaxOptions,
-                        "Methods.g.cs"),
-                    CSharpSyntaxTree.ParseText(
-                        SourceText.From(compilation.LiteralsSource, Encoding.UTF8),
-                        syntaxOptions,
-                        "Literals.g.cs")
-                ],
-                references,
-                options);
+        var source = CreateCompilation("PineGenerated_" + Guid.NewGuid().ToString("N"), [compilation]);
 
         using var stream = new MemoryStream();
         using var symbols = new MemoryStream();
@@ -125,6 +94,60 @@ public sealed class PineCSharpAssembly : IDisposable
             context.Unload();
             throw;
         }
+    }
+
+    internal static Result<IReadOnlyList<Diagnostic>, byte[]> Emit(
+        string assemblyName,
+        IReadOnlyList<PineCSharpCompilation> compilations)
+    {
+        using var stream = new MemoryStream();
+        var emitted = CreateCompilation(assemblyName, compilations).Emit(stream);
+
+        return emitted.Success
+            ? Result<IReadOnlyList<Diagnostic>, byte[]>.ok(stream.ToArray())
+            : Result<IReadOnlyList<Diagnostic>, byte[]>.err(emitted.Diagnostics);
+    }
+
+    private static CSharpCompilation CreateCompilation(
+        string assemblyName,
+        IReadOnlyList<PineCSharpCompilation> compilations)
+    {
+        var platformPaths =
+            (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ??
+            throw new InvalidOperationException("Missing trusted platform assemblies."))
+            .Split(Path.PathSeparator);
+
+        var references =
+            platformPaths.Append(typeof(PineValueInProcess).Assembly.Location).Distinct()
+            .Select(path => MetadataReference.CreateFromFile(path));
+
+        var options =
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                optimizationLevel: OptimizationLevel.Release,
+                nullableContextOptions: NullableContextOptions.Enable,
+                deterministic: true);
+
+        var syntaxOptions = new CSharpParseOptions(LanguageVersion.Latest);
+
+        return
+            CSharpCompilation.Create(
+                assemblyName,
+                compilations.SelectMany(
+                    compilation =>
+                        new[]
+                        {
+                            CSharpSyntaxTree.ParseText(
+                                SourceText.From(compilation.MethodsSource, Encoding.UTF8),
+                                syntaxOptions,
+                                compilation.Options.MethodsTypeName + ".g.cs"),
+                            CSharpSyntaxTree.ParseText(
+                                SourceText.From(compilation.LiteralsSource, Encoding.UTF8),
+                                syntaxOptions,
+                                compilation.Options.LiteralsTypeName + ".g.cs")
+                        }),
+                references,
+                options);
     }
 
     /// <summary>Invokes the named, guarded canonical dispatcher with the caller's cancellation token.</summary>

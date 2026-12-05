@@ -9,6 +9,7 @@ using Pine.Core.PineVM;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -694,6 +695,12 @@ public sealed class InvocationCacheAccessFromDictionary(
 /// </summary>
 public sealed record InvocationCacheConfiguration
 {
+    /// <summary>
+    /// Invocation boundaries whose successful results bypass the work thresholds.
+    /// Direct leaf results are only cached for these expressions.
+    /// </summary>
+    public ImmutableHashSet<PineValue> AlwaysCacheExpressions { get; init; } = [];
+
     /// <summary>
     /// Default values preserving the historic PineVM cache-admission formula.
     /// </summary>

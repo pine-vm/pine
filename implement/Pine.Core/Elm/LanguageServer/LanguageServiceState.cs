@@ -40,36 +40,34 @@ public class LanguageServiceState(
     /// Optional store to cache the compiled environment between sessions and processes.
     /// </param>
     /// <param name="logDelegate">Optional delegate receiving progress reports from compilation.</param>
+    /// <param name="compiledEnvironment">Bundled environment, when supplied by the production host.</param>
     internal static Result<string, LanguageServiceProgram> CompileLanguageServiceProgram(
         IPineVM pineVM,
         IFileStore? compilationCache,
-        System.Action<string>? logDelegate = null)
+        System.Action<string>? logDelegate = null,
+        PineValue? compiledEnvironment = null)
     {
-        var sourceTree =
-            LanguageServiceCompilation.BuildLanguageServiceSourceTree();
-
-        var compileResult =
-            LanguageServiceCompilation.CompileLanguageServiceEnv(
-                sourceTree,
-                cache: compilationCache,
-                logDelegate: logDelegate);
-
+        if (compiledEnvironment is null)
         {
-            if (compileResult.IsErrOrNull() is { } err)
+            var compileResult =
+                LanguageServiceCompilation.CompileLanguageServiceEnv(
+                    LanguageServiceCompilation.BuildLanguageServiceSourceTree(),
+                    cache: compilationCache,
+                    logDelegate: logDelegate);
+
+            if (compileResult.IsErrOrNull() is { } error)
             {
-                return err;
+                return error;
             }
-        }
 
-        if (compileResult.IsOkOrNull() is not { } compiledEnv)
-        {
-            throw new System.NotImplementedException(
-                "Unexpected result type: " + compileResult.GetType());
+            compiledEnvironment =
+                compileResult.IsOkOrNull() ??
+                throw new System.NotImplementedException("Unexpected result type: " + compileResult.GetType());
         }
 
         var parseInitStateResult =
             ElmInteractiveEnvironment.ParseFunctionFromElmModule(
-                interactiveEnvironment: compiledEnv,
+                interactiveEnvironment: compiledEnvironment,
                 moduleName: "LanguageService",
                 declarationName: "initLanguageServiceState",
                 s_parseCache);
@@ -91,7 +89,7 @@ public class LanguageServiceState(
 
         var parseHandleRequestResult =
             ElmInteractiveEnvironment.ParseFunctionFromElmModule(
-                interactiveEnvironment: compiledEnv,
+                interactiveEnvironment: compiledEnvironment,
                 moduleName: "LanguageService",
                 declarationName: "handleRequestInCurrentWorkspace",
                 s_parseCache);

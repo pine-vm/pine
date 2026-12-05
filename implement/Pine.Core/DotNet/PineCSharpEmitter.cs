@@ -494,6 +494,9 @@ internal sealed partial class PineCSharpEmitter
 
         text.AppendLine("{");
 
+        if (_options.GuardExecutionStack)
+            text.AppendLine("global::System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();");
+
         if (entry is not null && _plans[entry].NeedsSliceOffset &&
             PineCSharpCursorPlan.TryCreate(entry, _options.MaximumInlineMatchDifferingPositions) is { } cursor)
         {

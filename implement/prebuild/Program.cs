@@ -2,6 +2,7 @@ using Pine;
 using Pine.Core.Bundle;
 using Pine.Core.CLI;
 using Pine.Core.Elm;
+using Pine.Core.Elm.LanguageServer;
 using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.Optimization;
@@ -51,6 +52,8 @@ public class Program
         var precompiledLeafValues =
             Pine.Core.IntermediateVM.SetupVM.BuildDefaultPrecompiledLeafValues();
 
+        var languageService = LanguageServiceBundle.Build(Console.WriteLine);
+
         var fromFreshBuild =
             ReusedInstances.BuildPineListValueReusedInstances(
                 ReusedInstances.ExpressionsSource(),
@@ -61,6 +64,7 @@ public class Program
         var namedReusedValues =
             ReusedInstances.PrebuildListEntries(fromFreshBuild)
             .Concat(precompiledLeafValues)
+            .Concat(languageService)
             .ToDictionary();
 
         BundledDeclarations.CompressAndWriteBundleFile(

@@ -3,7 +3,6 @@ using Pine.Core.CodeGen.Pine;
 using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
-using Pine.Elm.LanguageServerAdapters;
 using Pine.IntermediateVM;
 using System;
 using System.Collections.Concurrent;
@@ -62,7 +61,7 @@ public class InvocationCacheLearningTests
         var policySwitch = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var controller =
-            LanguageServerComposition.CreateCacheLearning(
+            InvocationCacheLearning.Create(
                 logDelegate:
                 message =>
                 {
@@ -134,8 +133,8 @@ public class InvocationCacheLearningTests
         var log = new ConcurrentQueue<string>();
 
         await using var controller =
-            LanguageServerComposition.CreateCacheLearning(
-                log.Enqueue,
+            InvocationCacheLearning.Create(
+                logDelegate: log.Enqueue,
                 options: new(MinimumInterval: TimeSpan.FromMilliseconds(10), SampleCapacity: 2));
 
         controller.Record(InfiniteRequest()).Should().BeTrue();
@@ -160,7 +159,8 @@ public class InvocationCacheLearningTests
         var failed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var controller =
-            LanguageServerComposition.CreateCacheLearning(
+            InvocationCacheLearning.Create(
+                logDelegate:
                 message =>
                 {
                     if (message.StartsWith("Invocation-cache learning failed:", StringComparison.Ordinal))
@@ -188,7 +188,8 @@ public class InvocationCacheLearningTests
         var failed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var controller =
-            LanguageServerComposition.CreateCacheLearning(
+            InvocationCacheLearning.Create(
+                logDelegate:
                 message =>
                 {
                     if (message.StartsWith("Invocation-cache learning failed:", StringComparison.Ordinal))

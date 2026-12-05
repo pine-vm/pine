@@ -47,7 +47,8 @@ public static class SetupVM
         PineVMExpressionEncodingCache? expressionEncodingCache = null,
         IDictionary<(Core.Runtime.InternalExpression.Expression, ReductionConfig), Core.Runtime.InternalExpression.Expression>? reducedExpressionCache = null,
         PineVMExpressionTemplatePlanCache? expressionTemplatePlanCache = null,
-        ConcurrentExpressionCompilationCache? expressionCompilationCache = null) =>
+        ConcurrentExpressionCompilationCache? expressionCompilationCache = null,
+        IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf>? cancellablePrecompiledLeaves = null) =>
         CreateWithTemplatePlanCache(
             expressionTemplatePlanCache ?? new PineVMExpressionTemplatePlanCache(),
             evaluationConfigDefault,
@@ -68,7 +69,8 @@ public static class SetupVM
             getOrAddExpressionCompilation,
             expressionEncodingCache,
             reducedExpressionCache,
-            expressionCompilationCache);
+            expressionCompilationCache,
+            cancellablePrecompiledLeaves);
 
     public static Core.Runtime.IntermediateVM.PineVM CreateWithTemplatePlanCache(
         PineVMExpressionTemplatePlanCache expressionTemplatePlanCache,
@@ -90,7 +92,8 @@ public static class SetupVM
         GetOrAddExpressionCompilation? getOrAddExpressionCompilation = null,
         PineVMExpressionEncodingCache? expressionEncodingCache = null,
         IDictionary<(Core.Runtime.InternalExpression.Expression, ReductionConfig), Core.Runtime.InternalExpression.Expression>? reducedExpressionCache = null,
-        ConcurrentExpressionCompilationCache? expressionCompilationCache = null)
+        ConcurrentExpressionCompilationCache? expressionCompilationCache = null,
+        IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf>? cancellablePrecompiledLeaves = null)
     {
         precompiledLeaves ??= DefaultPrecompiledLeaves;
 
@@ -119,6 +122,7 @@ public static class SetupVM
                 getOrAddExpressionCompilation: getOrAddExpressionCompilation,
                 expressionCompilationCache: expressionCompilationCache,
                 expressionEncodingCache: expressionEncodingCache,
-                reducedExpressionCache: reducedExpressionCache);
+                reducedExpressionCache: reducedExpressionCache,
+                cancellablePrecompiledLeaves: cancellablePrecompiledLeaves);
     }
 }

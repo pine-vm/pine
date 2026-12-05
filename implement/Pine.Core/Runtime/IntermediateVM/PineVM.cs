@@ -63,6 +63,8 @@ public partial class PineVM : ICancellablePineVM
 
     private readonly IReadOnlyDictionary<PineValue, PrecompiledLeaf>? _precompiledLeaves;
 
+    private readonly IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf>? _cancellablePrecompiledLeaves;
+
     private readonly Action<PineValue, PineValueInProcess>? _reportEnterPrecompiledLeaf;
 
     private readonly Action<PineValue, PineValueInProcess, PineValueInProcess?>? _reportExitPrecompiledLeaf;
@@ -222,7 +224,8 @@ public partial class PineVM : ICancellablePineVM
         ReportEvaluationEvent? reportEvaluationEvent = null,
         bool disableDirectInvocation = false,
         PineVMWorkProfile? workProfile = null,
-        ConcurrentExpressionCompilationCache? expressionCompilationCache = null) =>
+        ConcurrentExpressionCompilationCache? expressionCompilationCache = null,
+        IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf>? cancellablePrecompiledLeaves = null) =>
         CreateCustom(
             expressionTemplatePlanCache,
             inlineCallRegionBudget: DefaultInlineCallRegionBudget,
@@ -258,7 +261,8 @@ public partial class PineVM : ICancellablePineVM
             reportEvaluationEvent,
             disableDirectInvocation,
             workProfile,
-            expressionCompilationCache);
+            expressionCompilationCache,
+            cancellablePrecompiledLeaves);
 
     /// <summary>
     /// Creates a VM that can close statically resolved call regions on demand, within the given instruction budget.
@@ -299,7 +303,8 @@ public partial class PineVM : ICancellablePineVM
         ReportEvaluationEvent? reportEvaluationEvent = null,
         bool disableDirectInvocation = false,
         PineVMWorkProfile? workProfile = null,
-        ConcurrentExpressionCompilationCache? expressionCompilationCache = null)
+        ConcurrentExpressionCompilationCache? expressionCompilationCache = null,
+        IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf>? cancellablePrecompiledLeaves = null)
     {
         ArgumentNullException.ThrowIfNull(expressionTemplatePlanCache);
         ArgumentOutOfRangeException.ThrowIfNegative(inlineCallRegionBudget);
@@ -356,7 +361,8 @@ public partial class PineVM : ICancellablePineVM
                 expressionCompilationCache: expressionCompilationCache ?? new ConcurrentExpressionCompilationCache(),
                 inlineCallRegionBudget: inlineCallRegionBudget,
                 reducedExpressionCache:
-                reducedExpressionCache);
+                reducedExpressionCache,
+                cancellablePrecompiledLeaves: cancellablePrecompiledLeaves);
 
     }
 
@@ -395,7 +401,8 @@ public partial class PineVM : ICancellablePineVM
         InvocationCacheConfiguration? invocationCacheConfiguration = null,
         ReportEvaluationEvent? reportEvaluationEvent = null,
         bool disableDirectInvocation = false,
-        PineVMWorkProfile? workProfile = null)
+        PineVMWorkProfile? workProfile = null,
+        IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf>? cancellablePrecompiledLeaves = null)
     {
         _expressionTemplatePlanCache = expressionTemplatePlanCache;
 
@@ -404,7 +411,9 @@ public partial class PineVM : ICancellablePineVM
         _getOrAddLegacyCompilation = getOrAddExpressionCompilation;
 
         _precompiledLeaves = precompiledLeaves?.ToFrozenDictionary();
+        _cancellablePrecompiledLeaves = cancellablePrecompiledLeaves?.ToFrozenDictionary();
         _expressionCompilationOverrides = expressionCompilationOverrides?.ToFrozenDictionary();
+        _invocationCacheConfiguration = invocationCacheConfiguration ?? InvocationCacheConfiguration.Default;
 
         CompilationConfiguration =
             new(
@@ -418,14 +427,17 @@ public partial class PineVM : ICancellablePineVM
                     inlineCallRegionBudget),
                 compilationEnvClasses,
                 _expressionCompilationOverrides?.Keys,
-                _precompiledLeaves?.Keys,
+                (_precompiledLeaves?.Keys ?? []).Concat(_cancellablePrecompiledLeaves?.Keys ?? []),
                 skipInlineForExpression,
                 inlineCallRegionBudget > 0
                 ?
-                _precompiledLeaves?.Where(pair => !Core.IntermediateVM.SetupVM.IsDefaultPrecompiledLeaf(pair.Key, pair.Value))
-                        .Select(pair => pair.Key)
+                (_precompiledLeaves ?? FrozenDictionary<PineValue, PrecompiledLeaf>.Empty)
+                .Where(pair => !Core.IntermediateVM.SetupVM.IsDefaultPrecompiledLeaf(pair.Key, pair.Value))
+                .Select(pair => pair.Key)
+                .Concat(_cancellablePrecompiledLeaves?.Keys ?? [])
                 :
-                null);
+                null,
+                _invocationCacheConfiguration.AlwaysCacheExpressions);
 
         _staticDispatchCache = expressionCompilationCache.GetStaticDispatch(CompilationConfiguration);
 
@@ -455,11 +467,6 @@ public partial class PineVM : ICancellablePineVM
                 memoryInvocationCache,
                 cacheFileStore,
                 optimizationParametersSerial);
-
-        _invocationCacheConfiguration =
-            invocationCacheConfiguration
-            ??
-            InvocationCacheConfiguration.Default;
 
         _evaluationConfigDefault = evaluationConfigDefault;
 
@@ -640,6 +647,8 @@ public partial class PineVM : ICancellablePineVM
         bool SkipInlining(Retained expr, PineValueClass? envConstraintId)
         {
             if (configuration.SkipInlining?.Invoke(encodings.GetIdentity(expr)) is true ||
+                (configuration.AlwaysCacheExpressions.Count > 0 &&
+                 configuration.AlwaysCacheExpressions.Contains(encodings.GetIdentity(expr).EncodedValue)) ||
                 overrideTargets.Contains(expr))
             {
                 return true;
@@ -661,7 +670,7 @@ public partial class PineVM : ICancellablePineVM
                 disableReduction: options.DisableReduction,
                 skipInlining:
                 configuration.SkipInlining is null && overrideTargets.Count == 0 &&
-                compilationEnvClasses.Count == 0
+                compilationEnvClasses.Count == 0 && configuration.AlwaysCacheExpressions.Count == 0
                 ?
                 static (_, _) => false
                 :
@@ -722,6 +731,7 @@ public partial class PineVM : ICancellablePineVM
                 skipDirectInvocation:
                 encoded =>
                 configuration.ProtectedNativeLeafTargets.Contains(encoded) ||
+                configuration.AlwaysCacheExpressions.Contains(encoded) ||
                 (configuration.OverrideTargets.Count != 0 &&
                 parseCache.ParseInternalExpression(encoded).IsOkOrNull() is { } parsed &&
                 configuration.OverrideTargets.Contains(parsed)),
@@ -1117,6 +1127,9 @@ public partial class PineVM : ICancellablePineVM
                 }
 
                 var currentFrame = stack.Peek();
+                var alwaysCache =
+                    expressionValue is not null &&
+                    _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue);
 
                 var precompiledDelegate =
                     selectedPrecompiled ??
@@ -1182,29 +1195,64 @@ public partial class PineVM : ICancellablePineVM
                 }
                 else
                 {
-                    if (_precompiledLeaves is not null && expressionValue is not null)
+                    if (expressionValue is not null &&
+                        CompilationConfiguration.NativeLeafTargets.Contains(expressionValue))
                     {
-                        if (_precompiledLeaves.TryGetValue(expressionValue, out var computeLeafDelegate))
-                        {
-                            _reportEnterPrecompiledLeaf?.Invoke(expressionValue, environmentValue);
+                        var cache = alwaysCache ? _invocationCache : null;
+                        EvalCacheEntryKey? leafKey = null;
 
-                            var valueComputedInLeaf = computeLeafDelegate(environmentValue);
-
-                            _reportExitPrecompiledLeaf?.Invoke(
+                        EvalCacheEntryKey BuildLeafKey() =>
+                            new(
                                 expressionValue,
-                                environmentValue,
-                                valueComputedInLeaf);
+                                StackFrameInput.FromArguments(StaticFunctionInterface.Generic, [environmentValue]));
 
-                            if (valueComputedInLeaf is { } computedValue)
+                        if (cache?.MayContainExpression(expressionValue) is true)
+                        {
+                            leafKey = BuildLeafKey();
+
+                            if (cache.TryGetResult(leafKey.Value, ReturnValueLayout.Canonical, out var fromCache))
                             {
-                                currentFrame.ReturnFromChildFrame(computedValue);
-
+                                currentFrame.ReturnFromChildFrame(fromCache.Materialize());
                                 return null;
                             }
                         }
+
+                        _reportEnterPrecompiledLeaf?.Invoke(expressionValue, environmentValue);
+
+                        PineValueInProcess? valueComputedInLeaf;
+
+                        try
+                        {
+                            valueComputedInLeaf =
+                                _cancellablePrecompiledLeaves?.TryGetValue(expressionValue, out var cancellableLeaf) is true
+                                ?
+                                cancellableLeaf(environmentValue, cancellationToken)
+                                :
+                                _precompiledLeaves![expressionValue](environmentValue);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            _reportExitPrecompiledLeaf?.Invoke(expressionValue, environmentValue, null);
+                            return CheckCancellation();
+                        }
+
+                        _reportExitPrecompiledLeaf?.Invoke(expressionValue, environmentValue, valueComputedInLeaf);
+
+                        if (valueComputedInLeaf is { } computedValue)
+                        {
+                            if (cache?.ShouldAdmitExpression(expressionValue) is true)
+                            {
+                                OfferInvocationResult(cache, leafKey ?? BuildLeafKey(), computedValue);
+                            }
+
+                            currentFrame.ReturnFromChildFrame(computedValue);
+
+                            return null;
+                        }
                     }
 
-                    if (!TryGetExpressionEntry(CompilationKey(expression), out _) &&
+                    if (!alwaysCache &&
+                        !TryGetExpressionEntry(CompilationKey(expression), out _) &&
                         !(_expressionCompilationOverrides?.ContainsKey(expression) ?? false))
                     {
                         if (!_disableDirectContinueForSimpleEval &&
@@ -1317,7 +1365,7 @@ public partial class PineVM : ICancellablePineVM
                 using (_workProfile?.WithCause(PineVMWorkProfile.MaterializationCause.Recognition))
                     materializedTemplateValue = templateValue.Evaluate();
 
-                if (_precompiledLeaves?.ContainsKey(materializedTemplateValue) is true)
+                if (CompilationConfiguration.NativeLeafTargets.Contains(materializedTemplateValue))
                 {
                     plan = null;
                     existingEnvironments = CollectedTemplateEnvironments.Empty;
@@ -1484,7 +1532,7 @@ public partial class PineVM : ICancellablePineVM
                         selectedPrecompiled: native.selected);
             }
 
-            if (_precompiledLeaves?.ContainsKey(plan.EncodedTerminalExpression) is true)
+            if (CompilationConfiguration.NativeLeafTargets.Contains(plan.EncodedTerminalExpression))
             {
                 return
                     InvokePrecompiledOrBuildStackFrame(
@@ -1534,6 +1582,7 @@ public partial class PineVM : ICancellablePineVM
             bool replaceCurrentFrame)
         {
             var currentFrame = stack.Peek();
+            replaceCurrentFrame = replaceCurrentFrame && !PreserveCacheBoundary(currentFrame);
 
             var profilingBaseline =
                 replaceCurrentFrame
@@ -1581,8 +1630,9 @@ public partial class PineVM : ICancellablePineVM
         {
             var currentFrame = stack.Peek();
 
-            if (currentFrame.StackValues.Length > 0 &&
-                expressionValue is not null &&
+            if (expressionValue is not null &&
+                (currentFrame.StackValues.Length > 0 ||
+                 _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
                 _invocationCache is { } invocationCache &&
                 invocationCache.MayContainExpression(expressionValue))
             {
@@ -1612,6 +1662,8 @@ public partial class PineVM : ICancellablePineVM
             StackFrameInput stackFrameInput,
             bool replaceCurrentFrame)
         {
+            replaceCurrentFrame = replaceCurrentFrame && !PreserveCacheBoundary(stack.Peek());
+
             var newFrameProfilingBaseline =
                 replaceCurrentFrame
                 ?
@@ -1632,6 +1684,11 @@ public partial class PineVM : ICancellablePineVM
 
             return PushStackFrame(newFrame, replaceCurrentFrame: replaceCurrentFrame);
         }
+
+        bool PreserveCacheBoundary(StackFrame frame) =>
+            _invocationCache is not null &&
+            frame.ExpressionValue is { } expressionValue &&
+            _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue);
 
         EvaluationError? PushStackFrame(
             StackFrame newFrame,
@@ -1713,6 +1770,17 @@ public partial class PineVM : ICancellablePineVM
                 parent.ReturnFromChildFrame(result.Materialize());
         }
 
+        void OfferInvocationResult(IInvocationCacheAccess cache, EvalCacheEntryKey key, InvocationResult result)
+        {
+            using var cause = _workProfile?.WithCause(PineVMWorkProfile.MaterializationCause.InvocationCache);
+
+            if (cache.TryAddResult(key, result))
+            {
+                lastCacheEntryInstructionCount = instructionCount;
+                lastCacheEntryEvalCount = evalCount;
+            }
+        }
+
         EvaluationReport? ReturnFromStackFrame(InvocationResult result)
         {
             var currentFrame = stack.Peek();
@@ -1745,21 +1813,14 @@ public partial class PineVM : ICancellablePineVM
 
                 if (_invocationCache is { } invocationCache &&
                     invocationCache.ShouldAdmitExpression(currentFrameExprValue) &&
-                    _invocationCacheConfiguration.ShouldOfferEntry(
+                    (_invocationCacheConfiguration.AlwaysCacheExpressions.Contains(currentFrameExprValue) ||
+                     _invocationCacheConfiguration.ShouldOfferEntry(
                         frameInstructionCount: frameTotalInstructionCount,
                         frameStackFrameCount: frameStackFrameCount,
                         instructionCountSinceLastEntry: instructionCountSinceLastCacheEntry,
-                        evalCountSinceLastEntry: evalCountSinceLastCacheEntry))
+                        evalCountSinceLastEntry: evalCountSinceLastCacheEntry)))
                 {
-                    using var cause = _workProfile?.WithCause(PineVMWorkProfile.MaterializationCause.InvocationCache);
-
-                    if (invocationCache.TryAddResult(
-                        new EvalCacheEntryKey(currentFrameExprValue, frameInput),
-                        result))
-                    {
-                        lastCacheEntryInstructionCount = instructionCount;
-                        lastCacheEntryEvalCount = evalCount;
-                    }
+                    OfferInvocationResult(invocationCache, new EvalCacheEntryKey(currentFrameExprValue, frameInput), result);
                 }
 
                 if (_reportFunctionApplication is { } reportFunctionApplication)
@@ -3096,7 +3157,7 @@ public partial class PineVM : ICancellablePineVM
                                 var native = SelectTemplateNative(plan, combinedEnvironments);
 
                                 var nativeLeaf =
-                                    _precompiledLeaves?.ContainsKey(plan.EncodedTerminalExpression) is true;
+                                    CompilationConfiguration.NativeLeafTargets.Contains(plan.EncodedTerminalExpression);
 
                                 var projected =
                                     native.selected is not null || nativeLeaf
