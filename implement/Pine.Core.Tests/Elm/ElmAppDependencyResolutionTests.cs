@@ -870,7 +870,8 @@ public class ElmAppDependencyResolutionTests
         build.ImportDiagnostics.Should().HaveCount(2);
 
         build.ImportDiagnostics.Select(diagnostic => diagnostic.Message)
-            .Should().Contain(message => message.Contains("'missing'")).And.Contain(message => message.Contains("'absent'"));
+            .Should().Contain(message => message.Contains("'missing'")).And.Contain(
+            message => message.Contains("'absent'"));
 
         build.CompilerModuleNames.Values.Should().NotContain("Debug");
         build.CompilerModuleSyntax.Keys.Should().NotContain("Debug");
@@ -997,7 +998,8 @@ public class ElmAppDependencyResolutionTests
             .Should().Equal(parsedOriginal.Declarations.Select(declaration => declaration.Range));
 
         ((ConcreteSyntax.Module.NormalModule)syntax.ModuleDefinition.Value).ModuleData.ExposingList
-            .Should().Be(((ConcreteSyntax.Module.NormalModule)parsedOriginal.ModuleDefinition.Value).ModuleData.ExposingList);
+            .Should().Be(
+            ((ConcreteSyntax.Module.NormalModule)parsedOriginal.ModuleDefinition.Value).ModuleData.ExposingList);
 
         Function(syntax, "message").Should().Be(Function(parsedOriginal, "message"));
         syntax.Comments.Should().Equal(parsedOriginal.Comments);

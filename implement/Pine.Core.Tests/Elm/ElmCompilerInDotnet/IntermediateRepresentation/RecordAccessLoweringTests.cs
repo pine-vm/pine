@@ -378,7 +378,8 @@ public class RecordAccessLoweringTests
         Expressions(lowered, "select").OfType<IR.Expression.ProjectItem>().Should().BeEmpty();
 
         Generic(lowered).Where(opportunity => opportunity.ContainingDecl == Name("select"))
-            .Should().ContainSingle().Which.RecordOperationProvenance.Should().Be(RecordOperationProvenance.OpenRecordSourceType);
+            .Should().ContainSingle().Which.RecordOperationProvenance.Should().Be(
+            RecordOperationProvenance.OpenRecordSourceType);
     }
 
     [Fact]

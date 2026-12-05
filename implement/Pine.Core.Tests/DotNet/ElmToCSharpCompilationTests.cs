@@ -65,7 +65,9 @@ public class ElmToCSharpCompilationTests
             PineValue.List([code, last.Environment]),
             VM.EvaluationConfig.Default)
             .Extract(error => throw new InvalidOperationException(error.ToString()))
-            .Counters.InvocationCount.Should().BeGreaterThan(1, "the shared cache is warmed with the ordinary compiler");
+            .Counters.InvocationCount.Should().BeGreaterThan(
+            1,
+            "the shared cache is warmed with the ordinary compiler");
 
         long baselineInstructions = 0;
 

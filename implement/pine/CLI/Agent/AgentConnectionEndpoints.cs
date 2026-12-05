@@ -13,7 +13,7 @@ internal static class AgentConnectionEndpoints
 {
     public static void MapConnections(this WebApplication app)
     {
-        app.MapGet("/connections", (CancellationToken _) => TypedResults.Content(Page, "text/html; charset=utf-8"))
+        app.MapGet("/connections", (CancellationToken _) => TypedResults.Content(s_page, "text/html; charset=utf-8"))
             .ExcludeFromDescription();
 
         var group = app.MapGroup("/api/connections");
@@ -111,7 +111,7 @@ internal static class AgentConnectionEndpoints
             title: "Could not read or write the connection profile or its credential.",
             statusCode: 500);
 
-    private static readonly string Page =
+    private static readonly string s_page =
         $$$"""
         <!doctype html>
         <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">

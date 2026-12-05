@@ -879,7 +879,8 @@ public class WebServiceTests
                     await deployHttpResponse.Content.ReadAsStringAsync();
 
                 deployHttpResponse.IsSuccessStatusCode
-                    .Should().BeTrue("deploy response IsSuccessStatusCode (response body: " + deployHttpResponseBody + ")");
+                    .Should().BeTrue(
+                    "deploy response IsSuccessStatusCode (response body: " + deployHttpResponseBody + ")");
             }
 
             foreach (var (serializedEvent, expectedResponse) in eventsAndExpectedResponsesBatch)
@@ -929,7 +930,8 @@ public class WebServiceTests
                     new StringContent(stateToTriggerInvalidMigration, System.Text.Encoding.UTF8));
 
             httpResponse.IsSuccessStatusCode
-                .Should().BeTrue("Set state httpResponse.IsSuccessStatusCode (" + await httpResponse.Content.ReadAsStringAsync() + ")");
+                .Should().BeTrue(
+                "Set state httpResponse.IsSuccessStatusCode (" + await httpResponse.Content.ReadAsStringAsync() + ")");
         }
 
         using (var client = testSetup.BuildPublicAppHttpClient())
@@ -964,7 +966,8 @@ public class WebServiceTests
                 await migrateHttpResponseContent.ReadAsStringAsync();
 
             migrateHttpResponseContentString.Contains("maybeString")
-                .Should().BeTrue("HTTP response content contains matching message (" + migrateHttpResponseContentString + ")");
+                .Should().BeTrue(
+                "HTTP response content contains matching message (" + migrateHttpResponseContentString + ")");
         }
 
         using (var client = testSetup.BuildPublicAppHttpClient())
@@ -1012,7 +1015,9 @@ public class WebServiceTests
                     new ByteArrayContent(deploymentZipArchive));
 
             migrateHttpResponse.IsSuccessStatusCode
-                .Should().BeTrue("migrateHttpResponse.IsSuccessStatusCode (" + await migrateHttpResponse.Content.ReadAsStringAsync() + ")");
+                .Should().BeTrue(
+                "migrateHttpResponse.IsSuccessStatusCode (" + await migrateHttpResponse.Content.ReadAsStringAsync() +
+                ")");
         }
 
         using (var client = testSetup.BuildPublicAppHttpClient())
@@ -1078,7 +1083,8 @@ public class WebServiceTests
                 await deployAppConfigAndMigrateElmStateResponse.Content.ReadAsStringAsync();
 
             deployAppConfigAndMigrateElmStateResponse.IsSuccessStatusCode
-                .Should().BeTrue("deployAppConfigAndMigrateElmStateResponse IsSuccessStatusCode (" + contentString + ")");
+                .Should().BeTrue(
+                "deployAppConfigAndMigrateElmStateResponse IsSuccessStatusCode (" + contentString + ")");
         }
 
         await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(1));

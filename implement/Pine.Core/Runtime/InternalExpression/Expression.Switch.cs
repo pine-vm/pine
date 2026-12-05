@@ -127,7 +127,7 @@ public abstract partial record Expression
 
         internal Conditional Expand()
         {
-            Expression tail = Default;
+            var tail = Default;
 
             foreach (var (key, literalOnLeft, branch) in Enumerable.Reverse(Arms))
             {

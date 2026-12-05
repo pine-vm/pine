@@ -146,7 +146,8 @@ public sealed partial record PineControlFlowGraph
                     foreach (var item in map.Map.OrderBy(item => renderLiteral(item.Key), StringComparer.Ordinal))
                     {
                         text.Append("    ")
-                            .Append(renderLiteral(item.Key)).Append(": ").Append(renderLiteral(item.Value)).Append('\n');
+                            .Append(renderLiteral(item.Key)).Append(": ").Append(renderLiteral(item.Value)).Append(
+                            '\n');
                     }
 
                     text.Append("    success ").Append(Target(map.FallThrough, map.Arguments.Append(map.Result)))

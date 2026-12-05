@@ -318,7 +318,7 @@ public static class Compilation
         {
             var optimized =
                 FunctionBlockAdapters.OptimizeFrontendBodies(
-                    layout.Select(id => bodies[id]).ToArray(),
+                    [.. layout.Select(id => bodies[id])],
                     FunctionBlockLowering.EnvironmentLayout.FlatArguments);
 
             for (var index = 0; index < layout.Count; index++)

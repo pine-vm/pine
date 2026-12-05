@@ -40,7 +40,7 @@ public sealed record ContinuousInvocationCacheLearningSnapshot(
 /// </summary>
 public sealed class ContinuousInvocationCacheLearning : IAsyncDisposable, IDisposable
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     private readonly Func<InvocationCacheLearningState, IReadOnlyList<InvocationCacheLearningRequest>,
         CancellationToken, Task<InvocationCacheLearningState>>

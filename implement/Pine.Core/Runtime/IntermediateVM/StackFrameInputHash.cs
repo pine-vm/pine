@@ -35,7 +35,7 @@ public class StackFrameInputHash
         var paramHashBytes =
             GetOrComputeHashForFunctionInterface(stackFrameInput.Parameters);
 
-        ReadOnlyMemory<byte> constraintHashBytes =
+        var constraintHashBytes =
             stackFrameInput.EnvironmentConstraint is { } constraint
             ?
             Convert.FromHexString(constraint.HashBase16)

@@ -50,7 +50,7 @@ internal interface IAgentConnections
 
 internal sealed class AgentConnections(string directory, IAgentModel model) : IAgentConnections
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     public AgentConnectionResponse[] List()
     {

@@ -588,7 +588,8 @@ public class StartupAdminInterface
 
                                     var appStateJsonElement =
                                         encodeAppStateResult
-                                        .Extract(fromErr: err => throw new Exception("Failed to encode app state: " + err));
+                                        .Extract(
+                                            fromErr: err => throw new Exception("Failed to encode app state: " + err));
 
                                     context.Response.StatusCode = 200;
 

@@ -115,7 +115,7 @@ internal static class AgentEndpoints
 
     public static void MapAgent(this WebApplication app)
     {
-        app.MapGet("/", (CancellationToken _) => TypedResults.Content(Page, "text/html; charset=utf-8"))
+        app.MapGet("/", (CancellationToken _) => TypedResults.Content(s_page, "text/html; charset=utf-8"))
             .ExcludeFromDescription();
 
         app.MapPost(
@@ -513,7 +513,7 @@ internal static class AgentEndpoints
         }
     }
 
-    private static readonly string Page =
+    private static readonly string s_page =
         $$$"""
         <!doctype html>
         <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">

@@ -272,7 +272,8 @@ public class StackInstructionTraceRendererTests
                     [StackInstruction.Push_Literal(blob), StackInstruction.Return]);
 
             StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, representations)
-                .Should().Be($"0: Push_Literal (Blob [{blob.Bytes.Length}] ({string.Join(" | ", expected)}))\n1: Return");
+                .Should().Be(
+                $"0: Push_Literal (Blob [{blob.Bytes.Length}] ({string.Join(" | ", expected)}))\n1: Return");
         }
     }
 

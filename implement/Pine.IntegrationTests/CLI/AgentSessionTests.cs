@@ -307,7 +307,8 @@ public class AgentSessionTests
             var invalidEvents = await Check(invalid.Headers.Location!, "validation");
 
             string.Join('\n', invalidEvents).Should().Contain("Inspect a build").And.Contain("worker.example")
-                .And.NotContain(modelSecret).And.NotContain(sshSecret).And.NotContain("url-secret").And.NotContain("query-secret");
+                .And.NotContain(modelSecret).And.NotContain(sshSecret).And.NotContain("url-secret").And.NotContain(
+                "query-secret");
 
             using var initialList = await gui.GetAsync("/api/sessions", token);
             using var waitingForSession = ListRequest(initialList);
@@ -590,7 +591,8 @@ public class AgentSessionTests
                             var parts = items[0].GetProperty("content").EnumerateArray().ToArray();
 
                             parts.Single(part => part.GetProperty("type").GetString() == "input_image")
-                                .GetProperty("image_url").GetString().Should().Be("data:image/png;base64," + Convert.ToBase64String(screenshot));
+                                .GetProperty("image_url").GetString().Should().Be(
+                                "data:image/png;base64," + Convert.ToBase64String(screenshot));
 
                             firstModelCall.SetResult();
                             await allowModelResponse.Task.WaitAsync(token);

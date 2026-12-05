@@ -456,7 +456,8 @@ public class AstToIrLoweringTests
 
     private static IEnumerable<string> References(IR.Expression expression) =>
         IR.ExpressionTraversal.Enumerate(expression).OfType<IR.Expression.Identifier>()
-        .Select(identifier => identifier.Reference).OfType<Model.Reference.Native>().Select(native => native.Name.FullName);
+        .Select(identifier => identifier.Reference).OfType<Model.Reference.Native>().Select(
+            native => native.Name.FullName);
 
     private static ExpressionCompilationContext Context() =>
         new(

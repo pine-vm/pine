@@ -121,7 +121,8 @@ public class JsonConverterForChoiceTypeTests
                 345,
                 new MixedClass<long>.VariantWithThreeArgs(-987, 376036858765801, "another text"),
                 new MixedClass<int>.VariantWithTwoArgs(56, "a text")))
-            .Should().Be($$"""{"VariantWithRecursion":[345,{"VariantWithThreeArgs":[-987,376036858765801,"another text"]},{"VariantWithTwoArgs":[56,"a text"]}]}""");
+            .Should().Be(
+            $$"""{"VariantWithRecursion":[345,{"VariantWithThreeArgs":[-987,376036858765801,"another text"]},{"VariantWithTwoArgs":[56,"a text"]}]}""");
 
         JsonSerializer.Serialize<MixedClass<long>>(
             new MixedClass<long>.SimplestRecursion(new MixedClass<long>.VariantWithoutArgs()))
@@ -154,7 +155,8 @@ public class JsonConverterForChoiceTypeTests
                 Result<string, int>.err("error"),
                 Result<string, long>.ok(345678912345678912),
                 Result<string, Result<string, long>>.ok(Result<string, long>.err("nested error"))))
-            .Should().Be($$"""{"DiverseResults":[{"Err":["error"]},{"Ok":[345678912345678912]},{"Ok":[{"Err":["nested error"]}]}]}""");
+            .Should().Be(
+            $$"""{"DiverseResults":[{"Err":["error"]},{"Ok":[345678912345678912]},{"Ok":[{"Err":["nested error"]}]}]}""");
     }
 
     [Fact]

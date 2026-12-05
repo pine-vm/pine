@@ -313,7 +313,7 @@ public static class ExpressionConversion
                 return Canonical.ListInst(items);
             }
 
-            Canonical result =
+            var result =
                 node switch
                 {
                     Expression.Literal literal => Canonical.LitralInst(literal.Value),

@@ -878,7 +878,8 @@ public class PineCSharpEmissionTests
 
         var checkedWorker =
             checkedAssembly.CreateWorkerDelegate<
-            Func<PineValueInProcess, PineValueInProcess, CancellationToken, PineValueInProcess>>(checkedCompilation.Methods.Single());
+            Func<PineValueInProcess, PineValueInProcess, CancellationToken, PineValueInProcess>>(
+                checkedCompilation.Methods.Single());
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();

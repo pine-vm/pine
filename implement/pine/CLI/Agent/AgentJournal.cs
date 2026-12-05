@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Pine.CLI.Agent;
@@ -94,7 +95,7 @@ internal sealed class AgentJournal
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     private readonly AgentChangeSignal _changed = new();
 

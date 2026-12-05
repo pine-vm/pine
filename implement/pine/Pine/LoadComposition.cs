@@ -36,7 +36,8 @@ public static partial class LoadComposition
         {
             return
                 asProcess
-                .WithLogEntryAdded("This path looks like a URL into a remote git repository. Trying to load from there...")
+                .WithLogEntryAdded(
+                    "This path looks like a URL into a remote git repository. Trying to load from there...")
                 .MapResult(LoadFromGitHubOrGitLab.LoadFromUrl)
                 .ResultAddLogEntriesIfOk(LogEntriesForLoadFromGitSuccess)
                 .ResultMap(

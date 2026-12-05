@@ -73,7 +73,7 @@ public static class ElmMakeCompiler
         ElmMakeCompilationCache? compilationCache = null,
         IReadOnlyList<string>? workingDirectoryRelative = null)
     {
-        IReadOnlyList<string> manifestSearchDirectory =
+        var manifestSearchDirectory =
             workingDirectoryRelative ?? [.. entryPoint.SkipLast(1)];
 
         if (workingDirectoryRelative is not null)

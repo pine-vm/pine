@@ -177,7 +177,7 @@ public class StaticRecursiveDispatchTests
                 PineValue.List(
                     [PineKernelValues.TrueValue, NumberValue(10), NumberValue(offset), NumberValue(-1), identity]);
             // Keep a compiled caller rather than taking the root-Eval shortcut.
-            Expression entry =
+            var entry =
                 staticCall
                 ?
                 Add(

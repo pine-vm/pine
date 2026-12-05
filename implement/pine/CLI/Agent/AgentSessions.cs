@@ -607,7 +607,7 @@ internal sealed class AgentSessions(
             var input = new List<JsonElement>();
             var availableAttachments = new Dictionary<Guid, AgentAttachmentResponse>();
             var turn = 0;
-            QueuedTask? current = task;
+            var current = task;
 
             while (current is not null)
             {
@@ -816,7 +816,7 @@ internal sealed class AgentSessions(
                 }
             }
 
-            if (calls == 0)
+            if (calls is 0)
                 return turn;
         }
 
@@ -890,7 +890,7 @@ internal sealed class AgentSessions(
                 if (!Guid.TryParse(id, out var key) || !availableAttachments.TryGetValue(key, out var file))
                     throw new ArgumentException("This attachment is not referenced by a task in this session.");
 
-                if (!data.TryGetProperty("offset", out var value) || value.ValueKind != JsonValueKind.Number ||
+                if (!data.TryGetProperty("offset", out var value) || value.ValueKind is not JsonValueKind.Number ||
                     !value.TryGetInt64(out var offset) || offset < 0 || offset > file.Length)
                 {
                     throw new ArgumentException("Attachment offset is outside the stored content.");
@@ -1035,7 +1035,7 @@ internal sealed class AgentSessions(
 
     private sealed class ActiveSession
     {
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
 
         private readonly CancellationTokenSource _stop = new();
 
