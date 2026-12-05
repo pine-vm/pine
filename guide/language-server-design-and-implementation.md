@@ -68,7 +68,7 @@ For some combinations of requests, we need to go a bit further to capitalize on 
 
 For example, a client might change the contents of multiple documents, sending a [`DidChangeTextDocument` Notification](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.18/specification/#textDocument_didChange) for each changed document.
 
-When opening a workspace, we are in a similar situation: the new document content does not arrive via a `textDocument_didChange` request, but we need to process many new document contents to support queries like `Go to Definition` or `Hover`.
+When opening a workspace, we are in a similar situation: the new document content does not arrive via a `textDocument_didChange` request, but we need to process many new document contents to support queries like `Find All References`.
 
 The processing of new document content also entails parsing from a string into a syntax tree. The language service then produces a new state to make a parsed representation of the document available in a dictionary for future queries.
 
@@ -115,6 +115,32 @@ For LSP requests such as hover, completion, definition, references, rename, docu
 The LSP base protocol defines no general server capability flag for request cancellation. It is therefore not added to `ServerCapabilities`; the server continues to announce each implemented request provider and its [`TextDocumentSyncOptions`](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocumentSyncOptions) during initialization. The similarly named `serverCancelSupport` field is specific to [semantic tokens](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_semanticTokens) and does not apply to document synchronization or general requests.
 
 The server logs document URI, version, internal update sequence, pending count, supersession, scheduler cancellation, accepted or discarded completion, elapsed time, and observed client request cancellation. These events distinguish client-issued `$/cancelRequest` from the server's own cancellation of obsolete document versions.
+
+### Representation Policy
+
+For the language server specifically, we prepare and constrain the representation policy already at build time as follows:
+
++ Function to parse Elm module source text into concrete syntax:
+  + Cache always
++ Function to parse Elm declaration source text into concrete syntax:
+  + Cache always
+  + Compile to .NET
++ Function to convert Elm module concrete syntax to abstract syntax:
+  + Cache always
++ Function to convert Elm declaration concrete syntax to abstract syntax:
+  + Cache always
+  + Compile to .NET
++ Default fallback for invocations of other expressions:
+  + Cache using generic PineVM default policy (which is based on work counters).
+
++ Cache eviction policy does not discriminate based on expression.
+
+We move the following work to build time and bundle the resulting artifacts with the standard release to optimize startup time in production:
+
++ Derivation of expression identifiers to enable caching on.
++ Compilation to .NET assembly code, with dedicated name prefixes to avoid namespace conflicts.
+
+We also disable online learning in the language server, so the representation policy stays the same.
 
 ### Lenient Evaluation
 
