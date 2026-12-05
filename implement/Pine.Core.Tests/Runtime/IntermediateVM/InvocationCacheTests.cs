@@ -1,20 +1,81 @@
 using AwesomeAssertions;
 using Pine.Core.Addressing;
 using Pine.Core.CodeAnalysis;
+using Pine.Core.CodeGen.Pine;
+using Pine.Core.Encodings;
+using Pine.Core.Functional;
 using Pine.Core.Internal;
 using Pine.Core.IO;
 using Pine.Core.PineLanguage;
 using Pine.Core.PineVM;
+using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Xunit;
 
+using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
+
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
 
 public class InvocationCacheTests
 {
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 3)]
+    public void Direct_leaf_cache_is_opt_in_and_keys_on_the_invocation_input(bool alwaysCache, int expectedCalls)
+    {
+        var target = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+
+        var invocation =
+            new Expression.Eval(
+                ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance),
+                ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance));
+
+        var cache = new InvocationCache();
+        var calls = 0;
+
+        var vm =
+            VM.CreateCustom(
+                expressionTemplatePlanCache: new PineVMExpressionTemplatePlanCache(),
+                evalCache: cache,
+                evaluationConfigDefault: null,
+                reportFunctionApplication: null,
+                compilationEnvClasses: null,
+                disableReductionInCompilation: false,
+                selectPrecompiled: null,
+                skipInlineForExpression: null,
+                enableTailRecursionOptimization: true,
+                parseCache: null,
+                precompiledLeaves:
+                new Dictionary<PineValue, PrecompiledLeaf>
+                {
+                    [target] =
+                    environment =>
+                    {
+                        ++calls;
+                        return environment;
+                    }
+                },
+                reportEnterPrecompiledLeaf: null,
+                reportExitPrecompiledLeaf: null,
+                optimizationParametersSerial: null,
+                cacheFileStore: null,
+                invocationCacheConfiguration:
+                InvocationCacheConfiguration.Default with { AlwaysCacheExpressions = alwaysCache ? [target] : [] });
+
+        var first = PineValue.Blob([1]);
+        var second = PineValue.Blob([2]);
+
+        vm.EvaluateExpression(invocation, PineValue.List([target, first])).IsOkOrNull().Should().Be(first);
+        vm.EvaluateExpression(invocation, PineValue.List([target, second])).IsOkOrNull().Should().Be(second);
+        vm.EvaluateExpression(invocation, PineValue.List([target, first])).IsOkOrNull().Should().Be(first);
+
+        calls.Should().Be(expectedCalls);
+        cache.Count.Should().Be(alwaysCache ? 2 : 0);
+    }
+
     [Fact]
     public void Default_admission_configuration_preserves_strict_weighted_thresholds()
     {

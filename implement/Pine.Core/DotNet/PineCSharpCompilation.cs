@@ -26,6 +26,7 @@ namespace Pine.Core.DotNet;
 /// <param name="InlineCallRegionBudget">
 /// Maximum instruction budget for closing a region of statically resolved calls in one worker. Zero disables it.
 /// </param>
+/// <param name="GuardExecutionStack">Whether workers check for sufficient managed stack before running.</param>
 public sealed record PineCSharpCompilationOptions(
     bool EnableCancellation = true,
     bool IncludeGenericEntry = true,
@@ -34,7 +35,8 @@ public sealed record PineCSharpCompilationOptions(
     int MaximumFunctionCount = 1024,
     string? ContainerNamespace = null,
     int MaximumInlineMatchDifferingPositions = 4,
-    int InlineCallRegionBudget = 0)
+    int InlineCallRegionBudget = 0,
+    bool GuardExecutionStack = false)
 {
     /// <summary>Fully qualified metadata name of the generated methods class.</summary>
     public string MethodsTypeName => Qualify(ClassName);

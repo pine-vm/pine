@@ -7,6 +7,7 @@ using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
@@ -896,8 +897,11 @@ public class PineCSharpEmissionTests
         using var assembly = Load(compilation);
         Action run = () => assembly.Evaluate(PineValueInProcess.EmptyList);
 
-        run.Should().Throw<Core.CodeAnalysis.ParseExpressionException>().Which.StackTrace.Should().Contain(
-            "Methods.g.cs");
+        var exception = run.Should().Throw<Core.CodeAnalysis.ParseExpressionException>().Which;
+        var generatedSource = compilation.Options.MethodsTypeName + ".g.cs";
+
+        new StackTrace(exception, fNeedFileInfo: true).GetFrames().Should().Contain(
+            frame => frame.GetFileName() == generatedSource && frame.GetFileLineNumber() > 0);
     }
 
     [Fact]

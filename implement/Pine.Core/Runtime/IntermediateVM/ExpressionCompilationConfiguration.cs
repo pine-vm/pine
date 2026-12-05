@@ -30,6 +30,8 @@ internal sealed class ExpressionCompilationConfiguration : IEquatable<Expression
 
     internal FrozenSet<PineValue> ProtectedNativeLeafTargets { get; }
 
+    internal FrozenSet<PineValue> AlwaysCacheExpressions { get; }
+
     internal Func<ExpressionIdentity, bool>? SkipInlining { get; }
 
     private readonly int _hashCode;
@@ -40,7 +42,8 @@ internal sealed class ExpressionCompilationConfiguration : IEquatable<Expression
         IEnumerable<Retained>? overrideTargets,
         IEnumerable<PineValue>? nativeLeafTargets,
         Func<ExpressionIdentity, bool>? skipInlining,
-        IEnumerable<PineValue>? protectedNativeLeafTargets = null)
+        IEnumerable<PineValue>? protectedNativeLeafTargets = null,
+        IEnumerable<PineValue>? alwaysCacheExpressions = null)
     {
         CompilerOptions = options;
 
@@ -56,6 +59,7 @@ internal sealed class ExpressionCompilationConfiguration : IEquatable<Expression
         OverrideTargets = overrideTargets?.ToFrozenSet() ?? FrozenSet<Retained>.Empty;
         NativeLeafTargets = nativeLeafTargets?.ToFrozenSet() ?? FrozenSet<PineValue>.Empty;
         ProtectedNativeLeafTargets = protectedNativeLeafTargets?.ToFrozenSet() ?? NativeLeafTargets;
+        AlwaysCacheExpressions = alwaysCacheExpressions?.ToFrozenSet() ?? FrozenSet<PineValue>.Empty;
         SkipInlining = skipInlining;
 
         var environmentsHash = 0;
@@ -79,7 +83,8 @@ internal sealed class ExpressionCompilationConfiguration : IEquatable<Expression
                 EnvironmentClasses.Count,
                 SetHash(OverrideTargets),
                 SetHash(NativeLeafTargets),
-                SetHash(ProtectedNativeLeafTargets));
+                SetHash(ProtectedNativeLeafTargets),
+                SetHash(AlwaysCacheExpressions));
     }
 
     private static int SetHash<T>(FrozenSet<T> set) where T : notnull
@@ -101,6 +106,7 @@ internal sealed class ExpressionCompilationConfiguration : IEquatable<Expression
         OverrideTargets.SetEquals(other.OverrideTargets) &&
         NativeLeafTargets.SetEquals(other.NativeLeafTargets) &&
         ProtectedNativeLeafTargets.SetEquals(other.ProtectedNativeLeafTargets) &&
+        AlwaysCacheExpressions.SetEquals(other.AlwaysCacheExpressions) &&
         EnvironmentClasses.Count == other.EnvironmentClasses.Count &&
         EnvironmentClasses.All(
             pair =>
