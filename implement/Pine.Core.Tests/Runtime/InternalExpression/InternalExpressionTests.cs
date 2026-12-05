@@ -385,6 +385,65 @@ public class InternalExpressionTests
     }
 
     [Fact]
+    public void True_branch_specialization_sees_switch_arm_guards()
+    {
+        var firstKey = PineValue.Blob([42]);
+        var firstResult = new Expression.Literal(PineValue.Blob([43]));
+        var fallback = new Expression.Literal(PineValue.EmptyList);
+        var environment = Expression.EnvironmentInstance;
+        var guard = new Expression.BuiltinBinary(BuiltinFunction.Equal, new Expression.Literal(firstKey), environment);
+
+        var dispatch =
+            new Expression.Switch(
+                environment,
+                [
+                    new(firstKey, LiteralOnLeft: true, firstResult),
+                    new(PineValue.Blob([44]), LiteralOnLeft: false, new Expression.Literal(PineValue.Blob([45])))
+                ],
+                fallback);
+
+        ExpressionReduction.ReduceConditionalBottomUp(
+            new Expression.Conditional(guard, fallback, dispatch),
+            new PineVMParseCache(),
+            reducedExpressionCache: null,
+            ReductionConfig.Default)
+            .Should().Be(new Expression.Conditional(guard, fallback, firstResult));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void True_branch_specialization_requires_a_sorted_guard_to_prove_sorted_subsequence(bool assumeSorted)
+    {
+        var environment = Expression.EnvironmentInstance;
+        var first = new Expression.HeadSkip(0, environment);
+        var second = new Expression.HeadSkip(1, environment);
+
+        Expression guard =
+            assumeSorted
+            ?
+            new Expression.Builtin(
+                BuiltinFunction.IntIsSortedAsc,
+                new Expression.List([new Expression.Literal(IntegerEncoding.EncodeSignedInteger(0)), first, second]))
+            :
+            new Expression.BuiltinBinary(
+                BuiltinFunction.Equal,
+                environment,
+                new Expression.Literal(PineValue.EmptyBlob));
+
+        var candidate = new Expression.BuiltinBinary(BuiltinFunction.IntIsSortedAsc, first, second);
+        var fallback = new Expression.Literal(PineValue.EmptyList);
+        Expression expected = assumeSorted ? new Expression.Literal(PineKernelValues.TrueValue) : candidate;
+
+        ExpressionReduction.ReduceConditionalBottomUp(
+            new Expression.Conditional(guard, fallback, candidate),
+            new PineVMParseCache(),
+            reducedExpressionCache: null,
+            ReductionConfig.Default)
+            .Should().Be(new Expression.Conditional(guard, fallback, expected));
+    }
+
+    [Fact]
     public void Retained_traversal_avoids_per_leaf_iterator_allocations()
     {
         var tree = new Expression.List([.. Enumerable.Repeat(Expression.Environment.Instance, 1024)]);
@@ -749,13 +808,16 @@ public class InternalExpressionTests
         var vm = CreateSwitchTestVM();
 
         vm.EvaluateExpression(source, IntegerEncoding.EncodeSignedInteger(1))
-            .Extract(error => throw new InvalidOperationException(error)).Should().Be(IntegerEncoding.EncodeSignedInteger(10));
+            .Extract(error => throw new InvalidOperationException(error)).Should().Be(
+            IntegerEncoding.EncodeSignedInteger(10));
 
         vm.EvaluateExpression(source, PineValue.EmptyList)
-            .Extract(error => throw new InvalidOperationException(error)).Should().Be(IntegerEncoding.EncodeSignedInteger(20));
+            .Extract(error => throw new InvalidOperationException(error)).Should().Be(
+            IntegerEncoding.EncodeSignedInteger(20));
 
         vm.EvaluateExpression(SwitchSource(Integer(10), Integer(20), Integer(30)), PineValue.EmptyBlob)
-            .Extract(error => throw new InvalidOperationException(error)).Should().Be(IntegerEncoding.EncodeSignedInteger(30));
+            .Extract(error => throw new InvalidOperationException(error)).Should().Be(
+            IntegerEncoding.EncodeSignedInteger(30));
     }
 
     private static Core.Runtime.IntermediateVM.PineVM CreateSwitchTestVM() =>

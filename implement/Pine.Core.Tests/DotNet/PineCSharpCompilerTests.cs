@@ -319,6 +319,8 @@ public class PineCSharpCompilerTests
 
         var loop = worker.Body!.Statements.OfType<WhileStatementSyntax>().Should().ContainSingle().Subject;
         var guard = worker.Body.Statements.OfType<IfStatementSyntax>().Should().ContainSingle().Subject;
+        worker.Body.Statements.OfType<BlockSyntax>().Should().BeEmpty();
+        loop.Statement.Should().BeOfType<BlockSyntax>().Which.Statements.OfType<BlockSyntax>().Should().BeEmpty();
 
         guard.SpanStart.Should().BeLessThan(loop.SpanStart);
         guard.Condition.ToString().Should().Contain("BigInteger.Zero");
@@ -585,7 +587,10 @@ public class PineCSharpCompilerTests
 
             var expected =
                 CreateVM(frame: new(StaticFunctionInterface.Generic, graph.LowerToStackInstructions()))
-                .EvaluateExpressionOnCustomStack(Expression.EnvironmentInstance, environment, VM.EvaluationConfig.Unbounded)
+                .EvaluateExpressionOnCustomStack(
+                    Expression.EnvironmentInstance,
+                    environment,
+                    VM.EvaluationConfig.Unbounded)
                 .Extract(error => throw new Exception(error.ToString())).ReturnValue.Evaluate();
 
             loaded.Evaluate(PineValueInProcess.Create(environment))!.Evaluate().Should().Be(
@@ -936,7 +941,10 @@ public class PineCSharpCompilerTests
 
             value.Should().Be(
                 CreateVM(frame: new(StaticFunctionInterface.Generic, graph.LowerToStackInstructions()))
-                .EvaluateExpressionOnCustomStack(Expression.EnvironmentInstance, environment, VM.EvaluationConfig.Unbounded)
+                .EvaluateExpressionOnCustomStack(
+                    Expression.EnvironmentInstance,
+                    environment,
+                    VM.EvaluationConfig.Unbounded)
                 .Extract(error => throw new Exception(error.ToString())).ReturnValue.Evaluate());
         }
 
@@ -1079,7 +1087,9 @@ public class PineCSharpCompilerTests
     {
         var map =
             ImmutableDictionary<PineValue, PineValue>.Empty
-            .Add(PineValue.EmptyList, NumberValue(0)).Add(NumberValue(0), NumberValue(1)).Add(NumberValue(1), NumberValue(2));
+            .Add(PineValue.EmptyList, NumberValue(0)).Add(NumberValue(0), NumberValue(1)).Add(
+                NumberValue(1),
+                NumberValue(2));
 
         var graph =
             PineControlFlowGraph.FromFragment(
@@ -1102,7 +1112,8 @@ public class PineCSharpCompilerTests
 
         var worker =
             SyntaxFactory.ParseCompilationUnit(compilation.MethodsSource).DescendantNodes()
-            .OfType<MethodDeclarationSyntax>().Single(method => method.Identifier.ValueText == compilation.Methods[0].Name);
+            .OfType<MethodDeclarationSyntax>().Single(
+                method => method.Identifier.ValueText == compilation.Methods[0].Name);
 
         worker.Body!.Statements.OfType<LocalDeclarationStatementSyntax>()
             .SelectMany(statement => statement.Declaration.Variables)
@@ -1265,6 +1276,7 @@ public class PineCSharpCompilerTests
         StaticFunctionInterface? parameters = null)
     {
         parameters ??= StaticFunctionInterface.Generic;
+        graph = graph.FoldLengthPredicates();
 
         var retained =
             Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(Expression.EnvironmentInstance);

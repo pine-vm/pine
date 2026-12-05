@@ -1,8 +1,14 @@
 #nullable enable
 using global::System.Numerics;
 
-using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
 using PineLiteralsModule = global::PineLiterals;
+using PineValue = global::Pine.Core.PineLanguage.PineValue;
+using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
+using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;
+using Kernel = global::Pine.Core.PineLanguage.BuiltinFunction;
+using Specialized = global::Pine.Core.Internal.BuiltinFunctionSpecialized;
+using BlobMemory = global::System.ReadOnlyMemory<byte>;
+using ListMemory = global::System.ReadOnlyMemory<global::Pine.Core.PineLanguage.PineValue>;
 
 public static class CompiledPine
 {

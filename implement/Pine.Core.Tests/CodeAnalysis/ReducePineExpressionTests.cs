@@ -283,6 +283,26 @@ public class ReducePineExpressionTests
     }
 
     [Fact]
+    public void Equal_search_uses_distinct_values_from_environment_constraint()
+    {
+        var firstItem =
+            Expression.BuiltinInst(nameof(BuiltinFunction.head), Expression.EnvironmentInstance);
+
+        var equality =
+            Expression.BuiltinInst(
+                nameof(BuiltinFunction.equal),
+                Expression.ListInst([firstItem, Expression.LitralInst(PineValue.Blob([42]))]));
+
+        var constraint = PineValueClass.Create([new([0], PineValue.Blob([43]))]);
+
+        ReducePineExpression.SearchForExpressionReduction(equality, constraint, s_parseCache)
+            .Should().Be(Expression.LitralInst(PineKernelValues.FalseValue));
+
+        ReducePineExpression.SearchForExpressionReduction(equality, envConstraintId: null, s_parseCache)
+            .Should().BeNull();
+    }
+
+    [Fact]
     public void Equal_single_field_tags_does_not_rewrite_different_tags()
     {
         var equality =

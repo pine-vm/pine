@@ -1,7 +1,14 @@
 #nullable enable
 using global::System.Numerics;
 
+using PineLiteralsModule = global::PineLiterals;
+using PineValue = global::Pine.Core.PineLanguage.PineValue;
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
+using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;
+using Kernel = global::Pine.Core.PineLanguage.BuiltinFunction;
+using Specialized = global::Pine.Core.Internal.BuiltinFunctionSpecialized;
+using BlobMemory = global::System.ReadOnlyMemory<byte>;
+using ListMemory = global::System.ReadOnlyMemory<global::Pine.Core.PineLanguage.PineValue>;
 
 public static class CompiledPine
 {
@@ -31,11 +38,13 @@ public static class CompiledPine
     {
         (PineValueInProcess? Original, BigInteger? Number) state_0 = (argument_0, null);
         (PineValueInProcess? Original, BigInteger? Number) state_2 = (argument_2, null);
+        BigInteger local_1_3 = default;
         BigInteger value_1_1 = (BigInteger)argument_1.GetLength();
+        local_1_3 = value_1_1;
 
         if (value_1_1 <= BigInteger.Zero)
         {
-            return PineValueInProcess.CreateInteger(BigInteger.Zero);
+            return PineLiteralsModule.Value_int_pos_0;
         }
 
         while (true)
@@ -45,10 +54,13 @@ public static class CompiledPine
                 return (state_2.Original ?? PineValueInProcess.CreateIntegerOrEmpty(state_2.Number));
             }
 
-            BigInteger? value_1_6 = (state_0.Original?.AsInteger() ?? state_0.Number) + BigInteger.MinusOne;
-            BigInteger? value_1_10 = (state_2.Original?.AsInteger() ?? state_2.Number) + value_1_1;
+            (PineValueInProcess? Original, BigInteger? Number) value_1_5 = state_0;
+            BigInteger? value_1_6 = (value_1_5.Original?.AsInteger() ?? value_1_5.Number) + BigInteger.MinusOne;
+            (PineValueInProcess? Original, BigInteger? Number) value_1_8 = state_2;
+            BigInteger? value_1_10 = (value_1_8.Original?.AsInteger() ?? value_1_8.Number) + local_1_3;
             state_2 = (null, value_1_10);
             state_0 = (null, value_1_6);
+            continue;
         }
     }
 }

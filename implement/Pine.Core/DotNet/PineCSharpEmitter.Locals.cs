@@ -4,7 +4,7 @@ using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 
 using Function = Pine.Core.DotNet.PineCSharpCompiler.Function;
@@ -20,6 +20,7 @@ internal sealed partial class PineCSharpEmitter
     private IReadOnlyDictionary<string, LocalType> PlanLocals(IReadOnlyList<Function> group)
     {
         var plan = new PineCSharpLocalPlan();
+        var stack = new List<PineVirtualValueId>();
 
         foreach (var function in group)
         {
@@ -31,7 +32,11 @@ internal sealed partial class PineCSharpEmitter
 
             foreach (var block in _plans[function].Blocks)
             {
-                var stack = block.Parameters.ToList();
+                stack.Clear();
+                stack.EnsureCapacity(block.Parameters.Length);
+
+                foreach (var parameter in block.Parameters)
+                    stack.Add(parameter);
 
                 foreach (var operation in block.Operations)
                 {
@@ -40,8 +45,8 @@ internal sealed partial class PineCSharpEmitter
                     switch (instruction.Kind)
                     {
                         case StackInstructionKind.Local_Get:
-                            foreach (var (value, local) in operation.Results.Zip(instruction.LocalIndices))
-                                plan.Copy(V(value), L(local));
+                            for (var index = 0; index < operation.Results.Length; index++)
+                                plan.Copy(V(operation.Results[index]), L(instruction.LocalIndices[index]));
 
                             break;
 
@@ -84,34 +89,40 @@ internal sealed partial class PineCSharpEmitter
                     }
 
                     stack.RemoveRange(stack.Count - operation.Inputs.Length, operation.Inputs.Length);
-                    stack.AddRange(operation.Results);
+
+                    foreach (var result in operation.Results)
+                        stack.Add(result);
                 }
 
-                if (block.Operations.LastOrDefault()?.Instruction.Kind == StackInstructionKind.Parse_Error_Const)
+                if (!block.Operations.IsEmpty &&
+                    block.Operations[^1].Instruction.Kind == StackInstructionKind.Parse_Error_Const)
+                {
                     continue;
+                }
 
                 if (_tailCalls[function].Contains(block.Id))
                 {
                     var callee = function.Calls[block.Id];
 
-                    var (instruction, inputs) =
-                        block.Terminator switch
-                        {
-                            PineControlFlowTerminator.Invoke invoke => (invoke.Instruction, invoke.Inputs.ToArray()),
+                    StackInstruction instruction;
+                    ReadOnlySpan<PineVirtualValueId> inputs;
 
-                            PineControlFlowTerminator.TailInvoke tail =>
-                            (tail.InvokeInstruction,
-                            stack.TakeLast(StackInstruction.GetStackEffect(tail.InvokeInstruction).PopCount).ToArray()),
+                    switch (block.Terminator)
+                    {
+                        case PineControlFlowTerminator.Invoke invoke:
+                            instruction = invoke.Instruction;
+                            inputs = invoke.Inputs.AsSpan();
+                            break;
 
-                            PineControlFlowTerminator.Return or PineControlFlowTerminator.ConditionalJump or
-                            PineControlFlowTerminator.Jump or PineControlFlowTerminator.Switch or
-                            PineControlFlowTerminator.ValueMap =>
-                            throw new InvalidOperationException("Expected a tail call."),
+                        case PineControlFlowTerminator.TailInvoke tail:
+                            instruction = tail.InvokeInstruction;
+                            var popCount = StackInstruction.GetStackEffect(instruction).PopCount;
+                            inputs = CollectionsMarshal.AsSpan(stack)[^popCount..];
+                            break;
 
-                            _ =>
-                            throw new NotImplementedException(
-                                "PlanLocals does not handle terminator: " + block.Terminator.GetType().Name)
-                        };
+                        default:
+                            throw new InvalidOperationException("Expected a tail call.");
+                    }
 
                     if (_groupIndex[function] == _groupIndex[callee] &&
                         instruction.Kind != StackInstructionKind.Eval_Const)
@@ -135,8 +146,8 @@ internal sealed partial class PineCSharpEmitter
 
                     var resultCount = StackInstruction.GetStackEffect(call.Instruction).PushCount;
 
-                    foreach (var result in call.Arguments.TakeLast(resultCount))
-                        plan.Seed(V(result), Kind.Pine);
+                    for (var index = call.Arguments.Length - resultCount; index < call.Arguments.Length; index++)
+                        plan.Seed(V(call.Arguments[index]), Kind.Pine);
                 }
 
                 if (block.Terminator is PineControlFlowTerminator.ValueMap map)
@@ -145,10 +156,13 @@ internal sealed partial class PineCSharpEmitter
                     plan.Seed(V(map.Result), Kind.Pine);
                 }
 
-                foreach (var (target, arguments) in PineCSharpFunctionPlan.Edges(block.Terminator))
+                foreach (var (target, arguments) in PineControlFlowGraph.Successors(block.Terminator))
                 {
-                    foreach (var (parameter, argument) in function.Graph.Blocks[target.Value].Parameters.Zip(arguments))
-                        plan.Copy(V(parameter), V(argument));
+                    var parameters = function.Graph.Blocks[target.Value].Parameters;
+                    var count = Math.Min(parameters.Length, arguments.Length);
+
+                    for (var index = 0; index < count; index++)
+                        plan.Copy(V(parameters[index]), V(arguments[index]));
                 }
             }
         }
@@ -207,7 +221,12 @@ internal sealed partial class PineCSharpEmitter
             true
         };
 
-    private LocalType Storage(string variable) => _localTypes.GetValueOrDefault(variable);
+    private LocalType Storage(string variable) =>
+        _localTypes.TryGetValue(variable, out var type) || _scratchTypes.TryGetValue(variable, out type)
+        ?
+        type
+        :
+        _boundLiteralTypes.GetValueOrDefault(variable);
 
     private string TypeOf(string variable) => TypeName(Storage(variable));
 
@@ -244,7 +263,7 @@ internal sealed partial class PineCSharpEmitter
 
     private string Pine(string variable) => AsPine(new(variable, Storage(variable)));
 
-    private string AsPine(TypedValue value)
+    private static string AsPine(TypedValue value)
     {
         string Construct(string factory, string argument) => "PineValueInProcess." + factory + "(" + argument + ")";
 
@@ -291,12 +310,12 @@ internal sealed partial class PineCSharpEmitter
     private string ConvertValue(string destination, string code, LocalType type) =>
         ConvertValue(Storage(destination), code, type);
 
-    private string ConvertValue(LocalType destination, string code, LocalType type) =>
+    private static string ConvertValue(LocalType destination, string code, LocalType type) =>
         ConvertValue(destination, new TypedValue(code, type));
 
-    private string ConvertValue(LocalType destination, TypedValue value)
+    private static string ConvertValue(LocalType destination, TypedValue value)
     {
-        if (destination == LocalType.Pine)
+        if (destination is LocalType.Pine)
             return AsPine(value);
 
         var type = value.Type;
@@ -312,10 +331,10 @@ internal sealed partial class PineCSharpEmitter
 
             LocalType.IntegerWithOriginal => "(" + AsPine(value) + ", null)",
             LocalType.OptionalInteger => AsNumber(code, type),
-            LocalType.OptionalBoolean when type == LocalType.Boolean => code,
+            LocalType.OptionalBoolean when type is LocalType.Boolean => code,
             LocalType.OptionalBoolean when code == "PineValueInProcess.EmptyList" => "null",
 
-            LocalType.OptionalBoolean when type == LocalType.Pine =>
+            LocalType.OptionalBoolean when type is LocalType.Pine =>
             "(" + code + ".IsBlob() ? (bool?)PineValueInProcess.AreEqual(" + code +
             ", PineValueInProcess.KernelTrueValue) : null)",
 
@@ -324,26 +343,27 @@ internal sealed partial class PineCSharpEmitter
         };
     }
 
-    private void WriteLiteral(StringBuilder text, string destination, PineValue literal)
+    private void WriteLiteral(StringBuilder text, string destination, PineValue literal, bool declare = false)
     {
         var kind = PineCSharpLocalPlan.LiteralKind(literal);
         var type = Storage(destination);
 
-        if (type != LocalType.Pine && kind == Kind.Integer)
+        if (type != LocalType.Pine && kind is Kind.Integer)
         {
             var integer = IntegerEncoding.ParseSignedIntegerStrict(literal).IsOkOrNullable()!.Value;
-            WriteValue(text, destination, BigIntegerConstant(integer), LocalType.Integer);
+            WriteValue(text, destination, BigIntegerConstant(integer), LocalType.Integer, declare);
         }
-        else if (type != LocalType.Pine && kind == Kind.Boolean)
+        else if (type != LocalType.Pine && kind is Kind.Boolean)
         {
             WriteValue(
                 text,
                 destination,
                 literal.Equals(PineKernelValues.TrueValue) ? "true" : "false",
-                LocalType.Boolean);
+                LocalType.Boolean,
+                declare);
         }
         else
-            WriteValue(text, destination, Literal(literal));
+            WriteValue(text, destination, Literal(literal), declare: declare);
 
         _constantValues[destination] = literal;
     }
@@ -389,7 +409,7 @@ internal sealed partial class PineCSharpEmitter
 
         return
             IntegerOperation(
-                matchFalse == true ? complement! : op,
+                matchFalse is true ? complement! : op,
                 left,
                 right,
                 result,

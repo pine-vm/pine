@@ -17,45 +17,69 @@ namespace Pine.Core.DotNet;
 
 internal sealed partial class PineCSharpEmitter
 {
-    private IReadOnlyDictionary<(int Local, int Skip), string> _projectionCaches =
-        new Dictionary<(int, int), string>();
+    private Dictionary<(int Local, int Skip), string>? _projectionCaches;
 
     private void PrepareProjectionCaches(StringBuilder text, IReadOnlyList<Function> group)
     {
-        var caches = new Dictionary<(int Local, int Skip), string>();
+        _projectionCaches = null;
 
-        if (group.Count == 1 && _tailCalls[group[0]].Count == 0)
+        if (group.Count != 1 || _tailCalls[group[0]].Count != 0)
+            return;
+
+        var function = group[0];
+        var parameterCount = function.Prepared.Parameters.ParamsPaths.Count;
+        HashSet<int>? written = null;
+        Dictionary<(int Local, int Skip), bool>? repeated = null;
+        List<(int Local, int Skip)>? inSourceOrder = null;
+
+        foreach (var block in _plans[function].Blocks)
         {
-            var function = group[0];
-            var operations = _plans[function].Blocks.SelectMany(block => block.Operations).ToArray();
-
-            var written =
-                operations.Where(
-                    operation => operation.Instruction.Kind is StackInstructionKind.Local_Set or
-                StackInstructionKind.Local_Set_Literal or StackInstructionKind.Local_Int_Add_Const)
-                .SelectMany(operation => operation.Instruction.LocalIndices).ToHashSet();
-
-            foreach (var projections in operations.Where(
-                operation =>
-                operation.Instruction.Kind == StackInstructionKind.Local_Get_Skip_Head_Const)
-                .SelectMany(
-                operation => operation.Instruction.LocalIndices.Select(
-                    index =>
-                    (Local: index, Skip: operation.Instruction.SkipCount!.Value))).GroupBy(item => item))
+            foreach (var operation in block.Operations)
             {
-                if (projections.Count() < 2 || written.Contains(projections.Key.Local) ||
-                    projections.Key.Local >= function.Prepared.Parameters.ParamsPaths.Count)
-                {
-                    continue;
-                }
+                var instruction = operation.Instruction;
 
-                var name = "projection_" + caches.Count;
-                caches.Add(projections.Key, name);
-                text.AppendLine("PineValueInProcess? " + name + " = null;");
+                if (instruction.Kind is StackInstructionKind.Local_Set or
+                    StackInstructionKind.Local_Set_Literal or StackInstructionKind.Local_Int_Add_Const)
+                {
+                    foreach (var local in instruction.LocalIndices)
+                    {
+                        if (local < parameterCount)
+                            (written ??= []).Add(local);
+                    }
+                }
+                else if (instruction.Kind == StackInstructionKind.Local_Get_Skip_Head_Const)
+                {
+                    foreach (var local in instruction.LocalIndices)
+                    {
+                        if (local >= parameterCount)
+                            continue;
+
+                        var projection = (local, instruction.SkipCount!.Value);
+                        repeated ??= [];
+
+                        if (repeated.TryAdd(projection, false))
+                            (inSourceOrder ??= []).Add(projection);
+
+                        else
+                            repeated[projection] = true;
+                    }
+                }
             }
         }
 
-        _projectionCaches = caches;
+        if (repeated is null || inSourceOrder is null)
+            return;
+
+        foreach (var projection in inSourceOrder)
+        {
+            if (!repeated[projection] || written?.Contains(projection.Local) == true)
+                continue;
+
+            var caches = _projectionCaches ??= [];
+            var name = "projection_" + caches.Count;
+            caches.Add(projection, name);
+            text.AppendLine("PineValueInProcess? " + name + " = null;");
+        }
     }
 
     private string LocalProjection(Function function, int index, int skip)
@@ -63,7 +87,7 @@ internal sealed partial class PineCSharpEmitter
         var projection = Pine(Local(function, index)) + ".GetElementAt(" + skip + ")";
 
         return
-            _projectionCaches.TryGetValue((index, skip), out var cache)
+            _projectionCaches?.TryGetValue((index, skip), out var cache) == true
             ?
             "(" + cache + " ??= " + projection + ")"
             :
@@ -92,7 +116,7 @@ internal sealed partial class PineCSharpEmitter
         if (!matchFalse && !branch.Literal.Equals(PineKernelValues.TrueValue))
             return null;
 
-        var inputs = operation.Inputs.Select(value => Value(function, value)).ToArray();
+        var inputs = ValueNames(function, operation.Inputs.AsSpan());
 
         if (operation.Instruction.Kind == StackInstructionKind.Length_Equal_Const)
         {
@@ -103,7 +127,11 @@ internal sealed partial class PineCSharpEmitter
         }
 
         var comparison =
-            IntegerComparison(operation.Instruction, inputs, Value(function, operation.Results[0]), matchFalse);
+            IntegerComparison(
+                operation.Instruction,
+                inputs,
+                OperationSuffix(function, block.Id, block.Operations.Length - 1),
+                matchFalse);
 
         return comparison is { } predicate ? (operation, predicate.Render()) : null;
     }
@@ -127,29 +155,47 @@ internal sealed partial class PineCSharpEmitter
         return negated ? "!(" + fallback + ")" : fallback;
     }
 
-    private bool CanInlineCases(IReadOnlyList<PineValue> literals)
+    private readonly record struct MatchGroup(
+        int End, (bool Blob, int Length) Shape, PineCSharpConstantMatch.Plan? InlinePlan);
+
+    private MatchGroup GroupAt<TTarget>(
+        ReadOnlySpan<(PineValue Literal, TTarget Target)> cases, int position)
     {
-        var index = 0;
+        var shape = PineCSharpConstantMatch.Shape(cases[position].Literal);
+        var end = position + 1;
 
-        while (index < literals.Count)
+        while (end < cases.Length && PineCSharpConstantMatch.Shape(cases[end].Literal) == shape)
+            end++;
+
+        return
+            new(
+                end,
+                shape,
+                PineCSharpConstantMatch.TryPlan(
+                    cases[position..end],
+                    shape,
+                    _options.MaximumInlineMatchDifferingPositions));
+    }
+
+    private List<MatchGroup>? PlanInlineGroups(ReadOnlySpan<(PineValue Literal, PineBlockId Target)> cases)
+    {
+        if (cases.IsEmpty)
+            return null;
+
+        var groups = new List<MatchGroup>();
+
+        for (var position = 0; position < cases.Length;)
         {
-            var shape = PineCSharpConstantMatch.Shape(literals[index]);
-            var end = index + 1;
+            var group = GroupAt(cases, position);
 
-            while (end < literals.Count && PineCSharpConstantMatch.Shape(literals[end]) == shape)
-                ++end;
+            if (group.InlinePlan is null)
+                return null;
 
-            if (!PineCSharpConstantMatch.CanInline(
-                [.. literals.Skip(index).Take(end - index)],
-                _options.MaximumInlineMatchDifferingPositions))
-            {
-                return false;
-            }
-
-            index = end;
+            groups.Add(group);
+            position = group.End;
         }
 
-        return literals.Count > 0;
+        return groups;
     }
 
     private void EmitCursor(StringBuilder text, Function function, PineCSharpCursorPlan cursor)
@@ -172,7 +218,6 @@ internal sealed partial class PineCSharpEmitter
         EmitMiss();
         text.AppendLine("}");
         text.AppendLine("BlobMemory sourceBytes = sourceBlob.Bytes;");
-        _retainedLocals.Add("offsetChanged");
         text.AppendLine("bool offsetChanged = false;");
         var stateParameters = new HashSet<int>();
         var plan = new PineCSharpLocalPlan();
@@ -187,7 +232,6 @@ internal sealed partial class PineCSharpEmitter
         {
             if (index != offsetParameter && stateParameters.Contains(index))
             {
-                _retainedLocals.Add("cursor_" + index);
                 var variable = "cursor_" + index;
 
                 text.AppendLine(
@@ -376,6 +420,20 @@ internal sealed partial class PineCSharpEmitter
             return ConvertValue(target, scalar.Code, scalar.Type);
         }
 
+        string? ReadCursorLocal(CursorValue value) =>
+            value switch
+            {
+                CursorValue.Parameter parameter =>
+                parameter.Index == offsetParameter ? "offset" : "cursor_" + parameter.Index,
+
+                CursorValue.Projection projection => ReadCursorLocal(projection.Source),
+                CursorValue.Add add => ReadCursorLocal(add.Operand),
+                CursorValue.Constant => null,
+
+                _ =>
+                throw new NotImplementedException("ReadCursorLocal does not handle: " + value.GetType().Name)
+            };
+
         void EmitReturn(IEnumerable<CursorValue> values) =>
             text.AppendLine("return " + Tuple(values.Select(PineResult)) + ";");
 
@@ -388,34 +446,26 @@ internal sealed partial class PineCSharpEmitter
                     break;
 
                 case CursorDecision.Continue next:
-                    var destinations = new List<string>();
-                    var arguments = new List<string>();
+                    List<Assignment>? assignments = null;
 
                     for (var index = 0; index < count; index++)
                     {
-                        if (next.Arguments[index] == new CursorValue.Parameter(index))
+                        var argument = next.Arguments[index];
+
+                        if (argument is CursorValue.Parameter parameter && parameter.Index == index)
                             continue;
 
                         var target = index == offsetParameter ? "offset" : "cursor_" + index;
-                        destinations.Add(target);
 
-                        arguments.Add(
-                            index == offsetParameter
-                            ?
-                            Number(next.Arguments[index])
-                            :
-                            CursorAssignment(target, next.Arguments[index]));
+                        (assignments ??= new(count)).Add(
+                            new(
+                                target,
+                                index == offsetParameter ? Number(argument) : CursorAssignment(target, argument),
+                                ReadCursorLocal(argument),
+                                CaptureType: index == offsetParameter ? LocalType.Integer : null));
                     }
 
-                    EmitAssignments(
-                        text,
-                        [
-                            .. destinations.Zip(arguments).Select(
-                                pair =>
-                                (Target: pair.First,
-                                Expression: pair.Second,
-                                Type: pair.First == "offset" ? "BigInteger" : TypeOf(pair.First)))
-                        ]);
+                    EmitAssignments(text, assignments, updateFacts: false);
 
                     if (next.Arguments[offsetParameter] != new CursorValue.Parameter(offsetParameter))
                         text.AppendLine("offsetChanged = true;");
@@ -453,9 +503,19 @@ internal sealed partial class PineCSharpEmitter
                         else
                             text.AppendLine("if (sourceBytes.Length - byteOffset >= " + length + ") {");
 
-                        PineCSharpConstantMatch.Emit(
+                        var group = match.Cases.AsSpan()[position..end];
+
+                        var plan =
+                            PineCSharpConstantMatch.TryPlan<PineCSharpCursorPlan.Decision>(
+                                group,
+                                (true, length),
+                                _options.MaximumInlineMatchDifferingPositions)
+                            ?? throw new InvalidOperationException("Cursor match exceeds the inline budget.");
+
+                        PineCSharpConstantMatch.Emit<PineCSharpCursorPlan.Decision>(
                             text,
-                            match.Cases[position..end],
+                            group,
+                            plan,
                             "sourceBytes",
                             "byteOffset",
                             "cursor_" + suffix++,
@@ -490,7 +550,6 @@ internal sealed partial class PineCSharpEmitter
     {
         var source = Pine(Value(function, slice.Inputs[0]));
         var skip = Numeric(Value(function, slice.Inputs[1]));
-        var arguments = choice.Arguments.Select(value => Value(function, value));
 
         text.AppendLine(
             "switch (PineValueInProcess.GetShortSliceSwitchKey(" + source + ", " + skip + ", " +
@@ -514,7 +573,7 @@ internal sealed partial class PineCSharpEmitter
                     text.AppendLine("case (false, 0, 0u):");
             }
 
-            Edge(text, function, block, group.Key, arguments);
+            Edge(text, function, block, group.Key, choice.Arguments.AsSpan(), switchSection: true);
         }
 
         text.AppendLine("}");
@@ -523,25 +582,21 @@ internal sealed partial class PineCSharpEmitter
     private void EmitMatchCases<TTarget>(
         StringBuilder text,
         string source,
-        IReadOnlyList<(PineValue Literal, TTarget Target)> cases,
+        ReadOnlySpan<(PineValue Literal, TTarget Target)> cases,
         Action<TTarget> matched,
-        string? offset = null)
+        string? offset = null,
+        IReadOnlyList<MatchGroup>? inlineGroups = null)
+        where TTarget : notnull
     {
         var position = 0;
+        var groupIndex = 0;
 
-        while (position < cases.Count)
+        while (position < cases.Length)
         {
-            var shape = PineCSharpConstantMatch.Shape(cases[position].Literal);
-            var end = position + 1;
+            var (end, shape, plan) = inlineGroups is null ? GroupAt(cases, position) : inlineGroups[groupIndex++];
+            var group = cases[position..end];
 
-            while (end < cases.Count && PineCSharpConstantMatch.Shape(cases[end].Literal) == shape)
-                ++end;
-
-            var group = cases.Skip(position).Take(end - position).ToArray();
-
-            if (!PineCSharpConstantMatch.CanInline(
-                [.. group.Select(item => item.Literal)],
-                _options.MaximumInlineMatchDifferingPositions))
+            if (plan is not { } inline)
             {
                 foreach (var item in group)
                 {
@@ -566,7 +621,6 @@ internal sealed partial class PineCSharpEmitter
             var suffix = "match_" + _lookupIndex++;
             var localSource = "source_" + suffix;
             var memory = "memory_" + suffix;
-            text.AppendLine("{");
             var items = localSource + (shape.Blob ? ".Bytes" : ".Items");
 
             text.AppendLine(
@@ -579,13 +633,13 @@ internal sealed partial class PineCSharpEmitter
             PineCSharpConstantMatch.Emit(
                 text,
                 group,
+                inline,
                 memory,
                 offset ?? "0",
                 suffix,
                 MaterializedLiteral,
                 matched);
 
-            text.AppendLine("}");
             text.AppendLine("}");
             position = end;
         }

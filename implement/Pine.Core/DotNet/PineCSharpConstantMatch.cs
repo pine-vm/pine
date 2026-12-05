@@ -1,7 +1,6 @@
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace Pine.Core.DotNet;
@@ -12,38 +11,43 @@ namespace Pine.Core.DotNet;
 /// </summary>
 internal static class PineCSharpConstantMatch
 {
-    public static bool CanInline(IReadOnlyList<PineValue> literals, int limit)
+    internal readonly record struct Plan((bool Blob, int Length) Shape, IReadOnlyList<int> Varying);
+
+    public static Plan? TryPlan<TTarget>(
+        ReadOnlySpan<(PineValue Literal, TTarget Target)> cases,
+        (bool Blob, int Length) shape,
+        int limit)
     {
-        if (limit == 0 || literals.Count == 0)
-            return false;
+        if (limit <= 0 || shape.Length == 0 || cases.IsEmpty)
+            return null;
 
-        var first = literals[0];
+        var first = cases[0].Literal;
+        List<int>? varying = null;
 
-        if (first is PineValue.BlobValue blob)
+        for (var index = 0; index < shape.Length; index++)
         {
-            return
-                blob.Bytes.Length > 0 &&
-                literals.All(item => item is PineValue.BlobValue other && other.Bytes.Length == blob.Bytes.Length) &&
-                Enumerable.Range(0, blob.Bytes.Length).Count(
-                    index => literals.Any(
-                        item =>
-                        ((PineValue.BlobValue)item).Bytes.Span[index] != blob.Bytes.Span[index])) <= limit;
+            for (var item = 1; item < cases.Length; item++)
+            {
+                if (SameAt(first, cases[item].Literal, index, shape.Blob))
+                    continue;
+
+                if (--limit < 0)
+                    return null;
+
+                (varying ??= []).Add(index);
+                break;
+            }
         }
 
-        if (first is PineValue.ListValue list)
-        {
-            return
-                list.Items.Length > 0 &&
-                literals.All(item => item is PineValue.ListValue other && other.Items.Length == list.Items.Length) &&
-                Enumerable.Range(0, list.Items.Length).Count(
-                    index => literals.Any(
-                        item =>
-                        !((PineValue.ListValue)item).Items.Span[index].Equals(list.Items.Span[index]))) <=
-                limit;
-        }
-
-        throw new NotImplementedException("CanInline does not handle: " + first.GetType().Name);
+        return new(shape, varying is null ? [] : varying);
     }
+
+    private static bool SameAt(PineValue a, PineValue b, int index, bool blob) =>
+        blob
+        ?
+        ((PineValue.BlobValue)a).Bytes.Span[index] == ((PineValue.BlobValue)b).Bytes.Span[index]
+        :
+        ((PineValue.ListValue)a).Items.Span[index].Equals(((PineValue.ListValue)b).Items.Span[index]);
 
     public static (bool Blob, int Length) Shape(PineValue literal) =>
         literal switch
@@ -57,15 +61,17 @@ internal static class PineCSharpConstantMatch
 
     public static void Emit<TTarget>(
         StringBuilder text,
-        IReadOnlyList<(PineValue Literal, TTarget Target)> cases,
+        ReadOnlySpan<(PineValue Literal, TTarget Target)> cases,
+        Plan plan,
         string memory,
         string offset,
         string suffix,
         Func<PineValue, string> canonicalLiteral,
         Action<TTarget> matched,
         Action? noMatch = null)
+        where TTarget : notnull
     {
-        var shape = Shape(cases[0].Literal);
+        var (shape, varying) = plan;
         string Slot(int index) => memory + ".Span[" + offset + (index == 0 ? "" : " + " + index) + "]";
 
         string Constant(PineValue literal, int index) =>
@@ -76,13 +82,6 @@ internal static class PineCSharpConstantMatch
             :
             canonicalLiteral(((PineValue.ListValue)literal).Items.Span[index]);
 
-        bool Same(PineValue a, PineValue b, int index) =>
-            shape.Blob
-            ?
-            ((PineValue.BlobValue)a).Bytes.Span[index] == ((PineValue.BlobValue)b).Bytes.Span[index]
-            :
-            ((PineValue.ListValue)a).Items.Span[index].Equals(((PineValue.ListValue)b).Items.Span[index]);
-
         string Test(string slot, string constant) =>
             shape.Blob
             ?
@@ -90,11 +89,20 @@ internal static class PineCSharpConstantMatch
             :
             slot + ".Equals(" + constant + ")";
 
-        var positions = Enumerable.Range(0, shape.Length).ToArray();
         var first = cases[0].Literal;
-        var common = positions.Where(index => cases.All(item => Same(item.Literal, first, index))).ToArray();
-        var varying = positions.Except(common).ToArray();
-        var commonTests = common.Select(index => Test(Slot(index), Constant(first, index))).ToArray();
+        var commonTests = new string[shape.Length - varying.Count];
+        var varyingIndex = 0;
+        var commonIndex = 0;
+
+        for (var index = 0; index < shape.Length; index++)
+        {
+            if (varyingIndex < varying.Count && varying[varyingIndex] == index)
+                varyingIndex++;
+
+            else
+                commonTests[commonIndex++] = Test(Slot(index), Constant(first, index));
+        }
+
         string? commonCondition = null;
 
         if (commonTests.Length > 3)
@@ -102,19 +110,25 @@ internal static class PineCSharpConstantMatch
             commonCondition = "common_" + suffix;
             text.AppendLine("bool " + commonCondition + " = true;");
 
-            foreach (var chunk in commonTests.Chunk(3))
-                text.AppendLine(commonCondition + " = " + commonCondition + " && " + string.Join(" && ", chunk) + ";");
+            for (var index = 0; index < commonTests.Length; index++)
+            {
+                if (index % 3 == 0)
+                    text.Append(commonCondition).Append(" = ").Append(commonCondition);
+
+                text.Append(" && ").Append(commonTests[index]);
+
+                if (index % 3 == 2 || index == commonTests.Length - 1)
+                    text.AppendLine(";");
+            }
         }
         else if (commonTests.Length > 0)
             commonCondition = string.Join(" && ", commonTests);
 
-        var mismatch = commonCondition is null ? [] : new[] { "!(" + commonCondition + ")" };
-
-        if (mismatch.Length > 0)
+        if (commonCondition is not null)
         {
             if (noMatch is not null)
             {
-                text.AppendLine("if (" + string.Join(" || ", mismatch) + ")");
+                text.Append("if (!(").Append(commonCondition).AppendLine("))");
                 text.AppendLine("{");
                 noMatch();
                 text.AppendLine("}");
@@ -132,41 +146,82 @@ internal static class PineCSharpConstantMatch
                 (shape.Blob ? "byte " : "PineValue ") + "item_" + suffix + "_" + index + " = " + Slot(index) + ";");
         }
 
-        if (varying.Length is 0)
+        if (varying.Count is 0)
         {
             matched(cases[0].Target);
         }
         else
         {
-            // Distinct literals of the same shape cannot overlap.
-            foreach (var group in cases.GroupBy(item => item.Target))
+            var groupIndices = new Dictionary<TTarget, int>();
+            var groups = new List<(TTarget Target, PineValue First, List<PineValue>? Others)>();
+
+            foreach (var (literal, target) in cases)
             {
-                var composite = varying.Length > 1 && group.Count() > 1;
+                if (!groupIndices.TryGetValue(target, out var groupIndex))
+                {
+                    groupIndices.Add(target, groups.Count);
+                    groups.Add((target, literal, null));
+                    continue;
+                }
 
-                var alternatives =
-                    group.Select(
-                        item =>
-                        {
-                            var tests =
-                                varying.Select(
-                                    index => Test("item_" + suffix + "_" + index, Constant(item.Literal, index)));
+                var group = groups[groupIndex];
 
-                            var condition = string.Join(" && ", tests);
-                            return composite ? "(" + condition + ")" : condition;
-                        });
+                if (group.Others is null)
+                {
+                    group.Others = [];
+                    groups[groupIndex] = group;
+                }
+
+                group.Others.Add(literal);
+            }
+
+            // Distinct literals of the same shape cannot overlap.
+            foreach (var (target, firstLiteral, others) in groups)
+            {
+                var composite = varying.Count > 1 && others is not null;
 
                 // Break long OR chains up front instead of relying on repeated formatting passes.
-                text.AppendLine("if (" + string.Join(" ||\n", alternatives) + ")");
+                text.Append("if (");
+                EmitAlternative(firstLiteral);
+
+                if (others is not null)
+                {
+                    foreach (var literal in others)
+                    {
+                        text.Append(" ||\n");
+                        EmitAlternative(literal);
+                    }
+                }
+
+                text.AppendLine(")");
 
                 text.AppendLine("{");
-                matched(group.Key);
+                matched(target);
                 text.AppendLine("}");
+
+                void EmitAlternative(PineValue literal)
+                {
+                    if (composite)
+                        text.Append('(');
+
+                    for (var index = 0; index < varying.Count; index++)
+                    {
+                        if (index > 0)
+                            text.Append(" && ");
+
+                        var slot = varying[index];
+                        text.Append(Test("item_" + suffix + "_" + slot, Constant(literal, slot)));
+                    }
+
+                    if (composite)
+                        text.Append(')');
+                }
             }
 
             noMatch?.Invoke();
         }
 
-        if (mismatch.Length > 0)
+        if (commonCondition is not null)
             text.AppendLine("}");
     }
 }

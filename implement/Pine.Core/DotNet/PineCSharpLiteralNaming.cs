@@ -45,7 +45,8 @@ internal sealed class PineCSharpLiteralNaming(ConcurrentPineValueHashCache hashC
 
         if (text is not null && text.All(character => char.IsLetterOrDigit(character) || character == '_'))
         {
-            var name = "Value_string_" + text + "_" + hash;
+            var preview = text.AsSpan(0, Math.Min(text.Length, 16));
+            var name = string.Concat("Value_string_", preview, "_", hash);
 
             if (SyntaxFacts.IsValidIdentifier(name))
                 return (Register(name, value), null, text);

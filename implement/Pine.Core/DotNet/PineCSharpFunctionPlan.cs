@@ -1,5 +1,3 @@
-using Pine.Core.Encodings;
-using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
@@ -21,68 +19,164 @@ internal sealed class PineCSharpFunctionPlan
 
     public bool HasCycles { get; }
 
+    public bool HasSelfTailCall { get; }
+
+    public bool HasReachableSelfTailCall { get; }
+
+    public bool UsesBlobTrimLoop { get; }
+
+    public bool NeedsSliceOffset { get; }
+
+    public int LocalCount { get; }
+
+    private readonly HashSet<PineControlFlowEdge>? _backedges;
+
+    private readonly int[]? _irreducibleRegionByBlock;
+
+    public IReadOnlyList<PineBasicBlock> LayoutBlocks { get; }
+
+    // Nonshared, linear exit regions rendered at their owning guard.
+    public IReadOnlyDictionary<PineBlockId, PineBasicBlock[]> InlineExits { get; }
+
+    public IReadOnlyDictionary<PineBlockId, BranchRegion> Branches { get; }
+
+    public IReadOnlyDictionary<PineBlockId, int> DirectReturns { get; }
+
+    public sealed record BranchRegion(
+        PineBasicBlock[] Taken,
+        PineBasicBlock[] FallThrough,
+        PineBlockId Join);
+
     public PineCSharpFunctionPlan(
         Function function,
-        IReadOnlySet<PineBlockId> tailCalls)
+        IReadOnlySet<PineBlockId> tailCalls,
+        PineControlFlowLoopAnalysis loopAnalysis,
+        bool enableCancellation)
     {
-        var reachable = new HashSet<PineBlockId>();
+        foreach (var id in tailCalls)
+        {
+            if (function.Calls[id] == function)
+            {
+                HasSelfTailCall = true;
+                break;
+            }
+        }
+
+        if (enableCancellation)
+        {
+            foreach (var loop in loopAnalysis.Loops)
+            {
+                foreach (var edge in loop.Backedges)
+                    (_backedges ??= []).Add(edge);
+            }
+
+            if (!loopAnalysis.IrreducibleCycles.IsEmpty)
+            {
+                _irreducibleRegionByBlock = new int[function.Graph.Blocks.Length];
+
+                for (var index = 0; index < loopAnalysis.IrreducibleCycles.Length; index++)
+                {
+                    foreach (var block in loopAnalysis.IrreducibleCycles[index].Blocks)
+                        _irreducibleRegionByBlock[block.Value] = index + 1;
+                }
+            }
+        }
+
         var pending = new Stack<PineBlockId>();
         pending.Push(function.Graph.Entry);
         var calls = new Dictionary<PineBlockId, Function>();
         var blocks = new Dictionary<PineBlockId, PineBasicBlock>();
+        var edges = new Dictionary<PineBlockId, PineBlockId[]>();
+        var localCount = function.Prepared.Parameters.ParamsPaths.Count;
+        var instructionIndex = 0;
 
         while (pending.TryPop(out var id))
         {
-            if (!reachable.Add(id))
+            if (blocks.ContainsKey(id))
                 continue;
 
             var block = function.Graph.Blocks[id.Value];
+            var error = -1;
 
-            var error =
-                Array.FindIndex(
-                    block.Operations.ToArray(),
-                    operation => operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const);
+            for (var index = 0; index < block.Operations.Length; index++)
+            {
+                var instruction = block.Operations[index].Instruction;
+
+                if (instruction.Kind == StackInstructionKind.Parse_Error_Const)
+                {
+                    error = index;
+                    break;
+                }
+
+                localCount = StackFrameInstructions.IncludeLocals(localCount, instruction, instructionIndex++);
+                UsesBlobTrimLoop |= instruction.Kind == StackInstructionKind.Blob_Trim_Leading_Zeros;
+                NeedsSliceOffset |= instruction.Kind == StackInstructionKind.Slice_Skip_Var_Equal_Const;
+            }
+
+            NeedsSliceOffset |=
+                block.Terminator is
+                PineControlFlowTerminator.Switch { Kind: PineSwitchKind.SliceSkipVarEqual };
 
             if (error >= 0)
             {
                 blocks.Add(id, block with { Operations = block.Operations[..(error + 1)] });
+                edges.Add(id, []);
                 continue;
             }
 
-            blocks.Add(id, FuseLengthPredicates(block));
+            blocks.Add(id, block);
+
+            var isTail = tailCalls.Contains(id);
 
             if (function.Calls.TryGetValue(id, out var callee))
+            {
                 calls.Add(id, callee);
+                HasReachableSelfTailCall |= isTail && callee == function;
+            }
 
-            if (tailCalls.Contains(id))
-                continue;
+            var targets = isTail ? [] : Successors(block.Terminator);
 
-            foreach (var target in Successors(block.Terminator))
+            edges.Add(id, targets);
+
+            foreach (var target in targets)
                 pending.Push(target);
         }
 
         Blocks = [.. blocks.Values.OrderBy(block => block.Id.Value)];
         Calls = calls;
+        LocalCount = localCount;
 
-        var edges =
-            Blocks.ToDictionary(
-                block => block.Id,
-                block =>
-                tailCalls.Contains(block.Id) ||
-                block.Operations.Any(
-                    operation =>
-                    operation.Instruction.Kind is StackInstructionKind.Parse_Error_Const)
-                ?
-                Array.Empty<PineBlockId>()
-                :
-                [.. Successors(block.Terminator)]);
+        var directReturns = new Dictionary<PineBlockId, int>();
 
-        var incoming = Blocks.ToDictionary(block => block.Id, _ => 0);
+        foreach (var block in Blocks)
+        {
+            if (block.Id != function.Graph.Entry && block.Operations.IsEmpty &&
+                block.Terminator is PineControlFlowTerminator.Return returned)
+            {
+                directReturns.Add(block.Id, returned.ValueCount);
+            }
+        }
 
-        foreach (var target in edges.Values.SelectMany(targets => targets))
-            ++incoming[target];
+        DirectReturns = directReturns;
 
-        var ready = new Queue<PineBlockId>(incoming.Where(item => item.Value is 0).Select(item => item.Key));
+        var incoming = new int[function.Graph.Blocks.Length];
+
+        foreach (var targets in edges.Values)
+        {
+            foreach (var target in targets)
+                ++incoming[target.Value];
+        }
+
+        (LayoutBlocks, InlineExits, Branches) = PlanRegions();
+
+        var ready = new Queue<PineBlockId>();
+
+        foreach (var block in Blocks)
+        {
+            if (incoming[block.Id.Value] == 0)
+                ready.Enqueue(block.Id);
+        }
+
         var processed = 0;
 
         while (ready.TryDequeue(out var id))
@@ -91,7 +185,7 @@ internal sealed class PineCSharpFunctionPlan
 
             foreach (var target in edges[id])
             {
-                if (--incoming[target] is 0)
+                if (--incoming[target.Value] is 0)
                     ready.Enqueue(target);
             }
         }
@@ -102,96 +196,165 @@ internal sealed class PineCSharpFunctionPlan
             Blocks.Count == 1 && Blocks[0].Operations.IsEmpty &&
             Blocks[0].Terminator is PineControlFlowTerminator.Return { ValueCount: 0 };
 
+        (
+            IReadOnlyList<PineBasicBlock>,
+            IReadOnlyDictionary<PineBlockId, PineBasicBlock[]>,
+            IReadOnlyDictionary<PineBlockId, BranchRegion>)
+        PlanRegions()
+        {
+            var inline = new Dictionary<PineBlockId, PineBasicBlock[]>();
+            var branches = new Dictionary<PineBlockId, BranchRegion>();
+            var members = new HashSet<PineBlockId>(directReturns.Keys);
+            var path = new List<PineBasicBlock>();
+            var alternative = new List<PineBasicBlock>();
+
+            foreach (var source in Blocks)
+            {
+                if (edges[source.Id].Length < 2)
+                    continue;
+
+                switch (source.Terminator)
+                {
+                    case PineControlFlowTerminator.ConditionalJump branch:
+                        if (!TryAddExit(branch.Branch))
+                            TryAddBranch(branch);
+
+                        break;
+
+                    case PineControlFlowTerminator.Switch choice:
+
+                        // A slice switch can also emit its empty-list case on an invalid offset.
+                        if (choice.Kind == PineSwitchKind.Equal)
+                        {
+                            foreach (var item in choice.Cases)
+                                TryAddExit(item.Target);
+                        }
+
+                        break;
+
+                    case PineControlFlowTerminator.ValueMap map:
+                        TryAddExit(map.FallThrough);
+                        break;
+
+                    case PineControlFlowTerminator.Return:
+                    case PineControlFlowTerminator.Jump:
+                    case PineControlFlowTerminator.Invoke:
+                    case PineControlFlowTerminator.TailInvoke:
+                        break;
+
+                    default:
+                        throw new NotImplementedException(
+                            nameof(PlanRegions) + " does not handle terminator variant: " +
+                            source.Terminator.GetType().Name);
+                }
+
+                bool TryAddExit(PineBlockId target)
+                {
+                    path.Clear();
+                    var end = Follow(target, path);
+
+                    if (path.Count == 0 || end is not null)
+                        return false;
+
+                    inline.Add(target, [.. path]);
+                    AddMembers(path);
+                    return true;
+                }
+
+                void TryAddBranch(PineControlFlowTerminator.ConditionalJump branch)
+                {
+                    if (branch.Branch == branch.FallThrough)
+                        return;
+
+                    path.Clear();
+                    alternative.Clear();
+                    var join = Follow(branch.Branch, path);
+
+                    if (join is null || join != Follow(branch.FallThrough, alternative) ||
+                        join.Value.Value <= source.Id.Value ||
+                        path.Count + alternative.Count is 0)
+                    {
+                        return;
+                    }
+
+                    branches.Add(source.Id, new([.. path], [.. alternative], join.Value));
+                    AddMembers(path);
+                    AddMembers(alternative);
+                }
+
+                PineBlockId? Follow(PineBlockId target, List<PineBasicBlock> region)
+                {
+                    var previous = source.Id;
+
+                    while (target.Value > previous.Value && target != function.Graph.Entry &&
+                        incoming[target.Value] == 1 && !members.Contains(target))
+                    {
+                        var block = blocks[target];
+
+                        if (edges[target].Length == 0)
+                        {
+                            region.Add(block);
+                            return null;
+                        }
+
+                        if (edges[target] is not [var next] ||
+                            block.Terminator is not (PineControlFlowTerminator.Jump or PineControlFlowTerminator.Invoke))
+                        {
+                            break;
+                        }
+
+                        if (next.Value <= target.Value)
+                            break;
+
+                        region.Add(block);
+                        previous = target;
+                        target = next;
+                    }
+
+                    return directReturns.ContainsKey(target) ? null : target;
+                }
+            }
+
+            void AddMembers(List<PineBasicBlock> region)
+            {
+                foreach (var block in region)
+                    members.Add(block.Id);
+            }
+
+            return
+                (members.Count is 0 ? Blocks : [.. Blocks.Where(block => !members.Contains(block.Id))],
+                inline,
+                branches);
+        }
     }
 
-    private static PineBasicBlock FuseLengthPredicates(PineBasicBlock block)
+    public bool RequiresCancellation(PineBlockId source, PineBlockId target)
     {
-        var operations = new List<PineControlFlowOperation>();
+        if (_backedges?.Contains(new(source, target)) == true)
+            return true;
 
-        for (var index = 0; index < block.Operations.Length; index++)
-        {
-            var operation = block.Operations[index];
+        return
+            target.Value <= source.Value &&
+            _irreducibleRegionByBlock is { } regions &&
+            regions[source.Value] != 0 &&
+            regions[source.Value] == regions[target.Value];
+    }
 
-            if (operation.Instruction.Kind is StackInstructionKind.Length && index + 1 < block.Operations.Length &&
-                block.Operations[index + 1] is { } comparison &&
-                comparison.Instruction.Kind is StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const &&
-                comparison.Inputs.SequenceEqual(operation.Results) &&
-                IntegerEncoding.ParseSignedIntegerStrict(comparison.Instruction.Literal!.Evaluate()).IsOkOrNullable() is { } length)
-            {
-                var negate = comparison.Instruction.Kind is StackInstructionKind.Not_Equal_Binary_Const;
+    private static PineBlockId[] Successors(PineControlFlowTerminator terminator)
+    {
+        var successors = PineControlFlowGraph.Successors(terminator);
+        var count = successors.Count;
 
-                operations.Add(
-                    operation with
-                    {
-                        Instruction = StackInstruction.Length_Equal_Const(length),
-                        Results = negate ? operation.Results : comparison.Results
-                    });
+        if (count == 0)
+            return [];
 
-                if (negate)
-                    operations.Add(comparison with { Instruction = StackInstruction.Negate });
+        var targets = new PineBlockId[count];
+        var index = 0;
 
-                ++index;
-            }
-            else
-                operations.Add(operation);
-        }
+        foreach (var successor in successors)
+            targets[index++] = successor.Target;
 
-        var terminator = block.Terminator;
-
-        if (operations.LastOrDefault() is { Instruction.Kind: StackInstructionKind.Length } last)
-        {
-            var literal =
-                terminator switch
-                {
-                    PineControlFlowTerminator.ConditionalJump branch => branch.Literal,
-
-                    PineControlFlowTerminator.Switch { Kind: PineSwitchKind.Equal, Cases.Length: 1 } choice =>
-                    choice.Cases[0].Literal,
-
-                    PineControlFlowTerminator.Return or PineControlFlowTerminator.Jump or
-                    PineControlFlowTerminator.Switch or PineControlFlowTerminator.Invoke or
-                    PineControlFlowTerminator.ValueMap or PineControlFlowTerminator.TailInvoke =>
-                    null,
-
-                    _ =>
-                    throw new NotImplementedException(
-                        nameof(FuseLengthPredicates) + " does not handle terminator variant: " +
-                        terminator.GetType().Name)
-                };
-
-            if (literal is not null &&
-                IntegerEncoding.ParseSignedIntegerStrict(literal).IsOkOrNullable() is { } length)
-            {
-                operations[^1] = last with { Instruction = StackInstruction.Length_Equal_Const(length) };
-
-                terminator =
-                    terminator switch
-                    {
-                        PineControlFlowTerminator.ConditionalJump branch =>
-                        branch with { Literal = PineKernelValues.TrueValue },
-
-                        PineControlFlowTerminator.Switch choice =>
-                        new PineControlFlowTerminator.ConditionalJump(
-                            choice.FallThrough,
-                            choice.Cases[0].Target,
-                            choice.Arguments,
-                            choice.Arguments,
-                            PineKernelValues.TrueValue),
-
-                        PineControlFlowTerminator.Return or PineControlFlowTerminator.Jump or
-                        PineControlFlowTerminator.Invoke or PineControlFlowTerminator.ValueMap or
-                        PineControlFlowTerminator.TailInvoke =>
-                        throw new InvalidOperationException("Expected a length comparison."),
-
-                        _ =>
-                        throw new NotImplementedException(
-                            nameof(FuseLengthPredicates) + " does not handle terminator variant: " +
-                            terminator.GetType().Name)
-                    };
-            }
-        }
-
-        return block with { Operations = [.. operations], Terminator = terminator };
+        return targets;
     }
 
     public static PineControlFlowOperation? FindExactSliceSwitch(PineBasicBlock block)
@@ -207,59 +370,23 @@ internal sealed class PineCSharpFunctionPlan
                 },
                 Results.Length: 1
             } slice ||
-            choice.Arguments.Contains(slice.Results[0]) ||
-            !choice.Cases.Any(item => item.Literal is PineValue.BlobValue) ||
-            !choice.Cases.All(
-                item => item.Literal is PineValue.BlobValue { Bytes.Length: <= sizeof(uint) } ||
-                    item.Literal.Equals(PineValue.EmptyList)))
+            choice.Arguments.Contains(slice.Results[0]))
         {
             return null;
         }
 
-        // The last result is on top of the stack, and no successor receives it.
-        return slice;
-    }
+        var hasBlob = false;
 
-    public static IEnumerable<PineBlockId> Successors(PineControlFlowTerminator terminator) =>
-        Edges(terminator).Select(edge => edge.Target).Distinct();
-
-    public static IEnumerable<(PineBlockId Target, IReadOnlyList<PineVirtualValueId> Arguments)> Edges(
-        PineControlFlowTerminator terminator)
-    {
-        switch (terminator)
+        foreach (var item in choice.Cases)
         {
-            case PineControlFlowTerminator.Jump jump:
-                yield return (jump.Target, jump.Arguments);
-                break;
+            if (item.Literal is PineValue.BlobValue { Bytes.Length: <= sizeof(uint) })
+                hasBlob = true;
 
-            case PineControlFlowTerminator.ConditionalJump branch:
-                yield return (branch.FallThrough, branch.FallThroughArguments);
-                yield return (branch.Branch, branch.BranchArguments);
-                break;
-
-            case PineControlFlowTerminator.Switch choice:
-                yield return (choice.FallThrough, choice.Arguments);
-
-                foreach (var item in choice.Cases)
-                    yield return (item.Target, choice.Arguments);
-
-                break;
-
-            case PineControlFlowTerminator.Invoke invoke:
-                yield return (invoke.Continuation, invoke.Arguments);
-                break;
-
-            case PineControlFlowTerminator.ValueMap map:
-                yield return (map.FallThrough, [.. map.Arguments, map.Result]);
-                yield return (map.Fallback, map.Arguments);
-                break;
-
-            case PineControlFlowTerminator.Return:
-            case PineControlFlowTerminator.TailInvoke:
-                break;
-
-            default:
-                throw new NotImplementedException("Edges does not handle: " + terminator.GetType().Name);
+            else if (!item.Literal.Equals(PineValue.EmptyList))
+                return null;
         }
+
+        // The last result is on top of the stack, and no successor receives it.
+        return hasBlob ? slice : null;
     }
 }
