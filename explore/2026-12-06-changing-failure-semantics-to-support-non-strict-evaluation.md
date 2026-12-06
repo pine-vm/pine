@@ -73,4 +73,30 @@ Exhausting a *speculative* budget stops only the undemanded attempt. The runtime
 
 This is an intentional breaking change for NuGet consumers. We do not need a compatibility mode for the old crash behavior. One repository consumer that does rely on it is the [Elm runtime-failure emitter](../implement/Pine.Core/Elm/ElmCompilerInDotnet/ElmRuntimeFailure.cs): it evaluates a diagnostic string as Pine code so that decoding fails. Under the new rule that expression returns `[]`. If Elm needs to preserve the diagnostic, its frontend and runtime must represent and observe it explicitly; Pine does not special-case diagnostic strings.
 
+## Decision and implementation handoff (2026-12-06)
+
+The phases below supersede the earlier preference for an empty-list fallback. Non-strictness determines **whether an observation needs a node**; it does not require that a malformed node, once needed, produce `[]`.
+
+### 1. Today: node-local decoding, demand, and host stops
+
+Decode one expression node at a time. A malformed child does not invalidate its parent. Keep the existing evaluation failure for a demanded malformed node for now; do not expose that failure to an observation that does not need the node.
+
+Use the [conformance cases above](#what-the-caller-demands) with this distinction: `Eval(bad, loop)` must report the malformed code without waiting for the environment, and `length([bad, 7])` must return `2` even though fully materializing that list encounters the malformed child. The proposed `[]` and `[[], 7]` outcomes are **not** phase-one requirements. Test demand separately from decoding: `Eval` of literal `7` with a looping environment and `head([7, loop])` must both return `7`.
+
+Report caller cancellation and request quota exhaustion as host stops, not Pine values. Exhausting a speculative budget stops only that attempt: later demand must not see a cached stop or substitute value. An invalid VM state remains an implementation error.
+
+### 2. Next increment: demonstrate Elm `Debug.todo` as data
+
+Demonstrate an expanded return type for an Elm computation: either a returned value or a crash carrying the diagnostic, both encoded as ordinary Pine data. Show the distinction at an Elm caller: an ordinary return of `[]` is a success, a selected `Debug.todo "example"` delivers the diagnostic, and the same `Debug.todo` in an unselected branch does not affect the return. The demonstration must not rely on decoding a diagnostic string as Pine code.
+
+### 3. Possible future: freeze the malformed-node fallback
+
+After the Elm demonstration, revisit whether a demanded malformed node should denote literal `[]`. This is an open language decision, not a scheduled migration. Until it is settled, do not promise that a malformed condition selects the false branch or publish the fallback examples above as conformance requirements.
+
+Consider a hypothetical Boolean `or` for which either operand can establish `True`: both `or(True, loop)` and `or(loop, True)` must return `True`, where `loop` never returns. An ordinary short-circuit conditional can guarantee one case or the other, depending on which operand it tests first, but not both. This is a difference in which computations terminate, not just how fast they run.
+
+Suppose a program constructs the encoding of `or(loop, True)` and evaluates it while `or` is an unknown builtin name. Under the proposed fallback it succeeds with `[]` without needing either operand. If Pine later defines `or` as above, the *same encoding* succeeds with `True` instead. Keeping a demanded unknown builtin as a failure would still make the change observable to the host, but this evaluation would have no previously returned Pine value to invalidate.
+
+We prefer a language that people can build on unchanged for decades; this is not a proposal to add `or`. When weighing the fallback, consider what it would commit us to: once an unknown name has a successful result, giving it a new meaning need not preserve that result.
+
 tag:language-design
