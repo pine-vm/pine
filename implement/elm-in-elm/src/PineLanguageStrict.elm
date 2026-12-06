@@ -15,7 +15,10 @@ module PineLanguageStrict exposing
     , valueFromString
     )
 
-{-| Pine expressions, their 2026 encoding, and a strict interpreter.
+{-| Pine expressions, their 2026 encoding, and a demand-driven reference interpreter.
+
+`parseExpressionFromValue` validates a complete encoding. `Eval` instead decodes
+only the nodes needed for the requested result.
 
 Blob bytes are represented as lists of integers in the range 0 through 255.
 Labels are arbitrary Pine values and have no effect on evaluation.
@@ -107,9 +110,7 @@ parseExpressionFromValue value =
 
                             ( "Builtin", [ function, input ] ) ->
                                 Result.map2 BuiltinExpression
-                                    (stringFromValue function
-                                        |> Result.mapError ((++) "Failed to decode builtin name: ")
-                                    )
+                                    (parseBuiltinName function)
                                     (parseChild "Builtin input" input)
 
                             ( "Conditional", [ condition, falseBranch, trueBranch ] ) ->
@@ -164,66 +165,535 @@ parseExpressionList index reversed remaining =
 
 evalExpression : Expression -> Value -> Result String Value
 evalExpression expression environment =
+    case evalEager expression environment of
+        Ok value ->
+            Ok value
+
+        Err _ ->
+            eval expression (\() -> Ok (Ready environment))
+                |> Result.andThen materialize
+
+
+evalEager : Expression -> Value -> Result String Value
+evalEager expression environment =
+    let
+        evaluate child =
+            evalEager child environment
+    in
     case expression of
         LitralExpression value ->
             Ok value
 
         ListExpression items ->
-            evalExpressionList environment 0 [] items
-                |> Result.map ListValue
+            evalEagerList environment [] items |> Result.map ListValue
+
+        EvalExpression encoded innerEnvironment ->
+            evaluate innerEnvironment
+                |> Result.andThen
+                    (\argument ->
+                        evaluate encoded
+                            |> Result.andThen parseExpressionFromValue
+                            |> Result.andThen (\callee -> evalEager callee argument)
+                    )
 
         EnvironmentExpression ->
             Ok environment
 
         BuiltinExpression function input ->
-            evalExpression input environment
-                |> Result.mapError ((++) ("Builtin " ++ function ++ " input: "))
-                |> Result.andThen (applyBuiltinFunction function)
+            evaluate input |> Result.andThen (applyBuiltinFunction function)
 
         ConditionalExpression condition falseBranch trueBranch ->
-            evalExpression condition environment
-                |> Result.mapError ((++) "Conditional condition: ")
+            evaluate condition
                 |> Result.andThen
                     (\value ->
                         if value == trueValue then
-                            evalExpression trueBranch environment
+                            evaluate trueBranch
 
                         else
-                            evalExpression falseBranch environment
-                    )
-
-        EvalExpression encoded environmentExpression ->
-            evalExpression environmentExpression environment
-                |> Result.mapError ((++) "Eval environment: ")
-                |> Result.andThen
-                    (\innerEnvironment ->
-                        evalExpression encoded environment
-                            |> Result.mapError ((++) "Eval encoded expression: ")
-                            |> Result.andThen
-                                (\encodedValue ->
-                                    parseExpressionFromValue encodedValue
-                                        |> Result.mapError ((++) "Eval decode: ")
-                                )
-                            |> Result.andThen (\inner -> evalExpression inner innerEnvironment)
+                            evaluate falseBranch
                     )
 
         LabelExpression _ tagged ->
-            evalExpression tagged environment
+            evaluate tagged
 
 
-evalExpressionList : Value -> Int -> List Value -> List Expression -> Result String (List Value)
-evalExpressionList environment index reversed remaining =
-    case remaining of
+evalEagerList : Value -> List Value -> List Expression -> Result String (List Value)
+evalEagerList environment reversed items =
+    case items of
         [] ->
             Ok (List.reverse reversed)
 
         item :: rest ->
-            case evalExpression item environment of
+            case evalEager item environment of
                 Ok value ->
-                    evalExpressionList environment (index + 1) (value :: reversed) rest
+                    evalEagerList environment (value :: reversed) rest
+
+                Err error ->
+                    Err error
+
+
+type DemandValue
+    = Ready Value
+    | ListSpine (List Thunk)
+
+
+type alias Thunk =
+    () -> Result String DemandValue
+
+
+eval : Expression -> Thunk -> Result String DemandValue
+eval expression environment =
+    case expression of
+        LitralExpression value ->
+            Ok (Ready value)
+
+        ListExpression items ->
+            Ok (ListSpine (List.map (\item () -> eval item environment) items))
+
+        EnvironmentExpression ->
+            environment ()
+
+        BuiltinExpression function input ->
+            knownBuiltin function
+                |> Result.andThen
+                    (\_ ->
+                        eval input environment
+                            |> Result.mapError ((++) ("Builtin " ++ function ++ " input: "))
+                    )
+                |> Result.andThen (demandBuiltin function)
+
+        ConditionalExpression condition falseBranch trueBranch ->
+            eval condition environment
+                |> Result.mapError ((++) "Conditional condition: ")
+                |> Result.andThen
+                    (\value ->
+                        if isTrue value then
+                            eval trueBranch environment
+
+                        else
+                            eval falseBranch environment
+                    )
+
+        EvalExpression encoded environmentExpression ->
+            eval encoded environment
+                |> Result.mapError ((++) "Eval encoded expression: ")
+                |> Result.andThen
+                    (evalEncoded
+                        (\() -> eval environmentExpression environment |> Result.mapError ((++) "Eval environment: "))
+                    )
+
+        LabelExpression _ tagged ->
+            eval tagged environment
+
+
+evalEncoded : Thunk -> DemandValue -> Result String DemandValue
+evalEncoded environment node =
+    let
+        child field () =
+            field () |> Result.andThen (evalEncoded environment)
+
+        malformed =
+            Err "Eval decode: Expected a nonempty expression list."
+    in
+    case listItems node of
+        Just (tag :: fields) ->
+            (tag () |> Result.andThen demandString |> Result.mapError ((++) "Eval decode: "))
+                |> Result.andThen
+                    (\name ->
+                        case ( name, fields ) of
+                            ( "Litral", [ literal ] ) ->
+                                literal ()
+
+                            ( "Environment", [] ) ->
+                                environment ()
+
+                            ( "List", items ) ->
+                                Ok (ListSpine (List.map child items))
+
+                            ( "Label", [ _, tagged ] ) ->
+                                child tagged ()
+
+                            ( "Conditional", [ condition, falseBranch, trueBranch ] ) ->
+                                child condition ()
+                                    |> Result.andThen
+                                        (\predicate ->
+                                            child
+                                                (if isTrue predicate then
+                                                    trueBranch
+
+                                                 else
+                                                    falseBranch
+                                                )
+                                                ()
+                                        )
+
+                            ( "Eval", [ encoded, innerEnvironment ] ) ->
+                                child encoded ()
+                                    |> Result.andThen (evalEncoded (child innerEnvironment))
+
+                            ( "Builtin", [ function, input ] ) ->
+                                (function ()
+                                    |> Result.andThen demandString
+                                    |> Result.andThen knownBuiltin
+                                    |> Result.mapError ((++) "Eval decode: ")
+                                )
+                                    |> Result.andThen (\builtin -> child input () |> Result.andThen (demandBuiltin builtin))
+
+                            _ ->
+                                Err ("Eval decode: Unknown expression tag or invalid argument count: " ++ name)
+                    )
+
+        _ ->
+            malformed
+
+
+listItems : DemandValue -> Maybe (List Thunk)
+listItems value =
+    case value of
+        ListSpine items ->
+            Just items
+
+        Ready (ListValue items) ->
+            Just (List.map (\item () -> Ok (Ready item)) items)
+
+        Ready (BlobValue _) ->
+            Nothing
+
+
+demandString : DemandValue -> Result String String
+demandString value =
+    case value of
+        Ready (BlobValue bytes) ->
+            stringFromValue (BlobValue bytes)
+                |> Result.andThen
+                    (\text ->
+                        if valueFromString text == BlobValue bytes then
+                            Ok text
+
+                        else
+                            Err "Noncanonical string."
+                    )
+
+        _ ->
+            Err "Expected a string blob."
+
+
+parseBuiltinName : Value -> Result String String
+parseBuiltinName value =
+    demandString (Ready value) |> Result.andThen knownBuiltin
+
+
+knownBuiltin : String -> Result String String
+knownBuiltin name =
+    applyBuiltinFunction name (ListValue []) |> Result.map (\_ -> name)
+
+
+isTrue : DemandValue -> Bool
+isTrue value =
+    case value of
+        Ready concrete ->
+            concrete == trueValue
+
+        ListSpine _ ->
+            False
+
+
+materialize : DemandValue -> Result String Value
+materialize value =
+    case value of
+        Ready concrete ->
+            Ok concrete
+
+        ListSpine items ->
+            materializeList 0 [] items
+                |> Result.map ListValue
+
+
+materializeList : Int -> List Value -> List Thunk -> Result String (List Value)
+materializeList index reversed items =
+    case items of
+        [] ->
+            Ok (List.reverse reversed)
+
+        item :: rest ->
+            case item () |> Result.andThen materialize of
+                Ok value ->
+                    materializeList (index + 1) (value :: reversed) rest
 
                 Err error ->
                     Err ("List item " ++ String.fromInt index ++ ": " ++ error)
+
+
+demandBuiltin : String -> DemandValue -> Result String DemandValue
+demandBuiltin name input =
+    case input of
+        Ready value ->
+            applyBuiltinFunction name value |> Result.map Ready
+
+        ListSpine items ->
+            case ( name, items ) of
+                ( "head", first :: _ ) ->
+                    first ()
+
+                ( "length", _ ) ->
+                    Ok (Ready (valueFromInt (List.length items)))
+
+                ( "reverse", _ ) ->
+                    Ok (ListSpine (List.reverse items))
+
+                ( "equal", first :: second :: rest ) ->
+                    first ()
+                        |> Result.andThen (\value -> allDemandEqual value (second :: rest))
+                        |> Result.map (valueFromBool >> Ready)
+
+                ( "equal", _ ) ->
+                    Ok (Ready trueValue)
+
+                ( "concat", _ ) ->
+                    demandConcat [] [] items
+
+                ( "skip", [ count, sequence ] ) ->
+                    demandSlice True count sequence
+
+                ( "take", [ count, sequence ] ) ->
+                    demandSlice False count sequence
+
+                ( "bit_shift_left", [ count, sequence ] ) ->
+                    demandShift name count sequence
+
+                ( "bit_shift_right", [ count, sequence ] ) ->
+                    demandShift name count sequence
+
+                ( "int_add", _ ) ->
+                    demandIntegers name Nothing [] items
+
+                ( "int_mul", _ ) ->
+                    demandIntegers name Nothing [] items
+
+                ( "int_is_sorted_asc", _ ) ->
+                    demandIntegers name Nothing [] items
+
+                ( "bit_and", _ ) ->
+                    demandBlobs name [] items
+
+                ( "bit_or", _ ) ->
+                    demandBlobs name [] items
+
+                ( "bit_xor", _ ) ->
+                    demandBlobs name [] items
+
+                _ ->
+                    Ok emptyDemand
+
+
+emptyDemand : DemandValue
+emptyDemand =
+    Ready (ListValue [])
+
+
+allDemandEqual : DemandValue -> List Thunk -> Result String Bool
+allDemandEqual first items =
+    case items of
+        [] ->
+            Ok True
+
+        item :: rest ->
+            item ()
+                |> Result.andThen (demandEqual first)
+                |> Result.andThen
+                    (\equal ->
+                        if equal then
+                            allDemandEqual first rest
+
+                        else
+                            Ok False
+                    )
+
+
+demandEqual : DemandValue -> DemandValue -> Result String Bool
+demandEqual left right =
+    case ( left, right ) of
+        ( Ready a, Ready b ) ->
+            Ok (a == b)
+
+        _ ->
+            case ( listItems left, listItems right ) of
+                ( Just a, Just b ) ->
+                    if List.length a == List.length b then
+                        equalChildren a b
+
+                    else
+                        Ok False
+
+                _ ->
+                    Ok False
+
+
+equalChildren : List Thunk -> List Thunk -> Result String Bool
+equalChildren left right =
+    case ( left, right ) of
+        ( first :: leftRest, second :: rightRest ) ->
+            first ()
+                |> Result.andThen (\a -> second () |> Result.andThen (demandEqual a))
+                |> Result.andThen
+                    (\equal ->
+                        if equal then
+                            equalChildren leftRest rightRest
+
+                        else
+                            Ok False
+                    )
+
+        _ ->
+            Ok True
+
+
+demandConcat : List Thunk -> List Value -> List Thunk -> Result String DemandValue
+demandConcat reversedItems reversedBlobs remaining =
+    case remaining of
+        [] ->
+            if List.isEmpty reversedBlobs then
+                Ok (ListSpine (List.reverse reversedItems))
+
+            else
+                Ok (Ready (concatSequences (ListValue (List.reverse reversedBlobs))))
+
+        next :: rest ->
+            next ()
+                |> Result.andThen
+                    (\part ->
+                        case listItems part of
+                            Just [] ->
+                                demandConcat reversedItems reversedBlobs rest
+
+                            Just items ->
+                                if List.isEmpty reversedBlobs then
+                                    demandConcat (List.foldl (::) reversedItems items) [] rest
+
+                                else
+                                    Ok emptyDemand
+
+                            Nothing ->
+                                case part of
+                                    Ready blob ->
+                                        if List.isEmpty reversedItems then
+                                            demandConcat [] (blob :: reversedBlobs) rest
+
+                                        else
+                                            Ok emptyDemand
+
+                                    ListSpine _ ->
+                                        Ok emptyDemand
+                    )
+
+
+demandSlice : Bool -> Thunk -> Thunk -> Result String DemandValue
+demandSlice dropping count sequence =
+    count ()
+        |> Result.andThen
+            (\amount ->
+                case demandInteger amount of
+                    Just number ->
+                        sequence ()
+                            |> Result.map
+                                (\value ->
+                                    case value of
+                                        ListSpine items ->
+                                            let
+                                                n =
+                                                    clampCount (List.length items) number
+                                            in
+                                            ListSpine
+                                                (if dropping then
+                                                    List.drop n items
+
+                                                 else
+                                                    List.take n items
+                                                )
+
+                                        Ready concrete ->
+                                            Ready (sliceSequence dropping (ListValue [ valueFromBigInt number, concrete ]))
+                                )
+
+                    Nothing ->
+                        Ok emptyDemand
+            )
+
+
+demandInteger : DemandValue -> Maybe BigInt.BigInt
+demandInteger value =
+    case value of
+        Ready concrete ->
+            Result.toMaybe (bigIntFromValue concrete)
+
+        ListSpine _ ->
+            Nothing
+
+
+demandShift : String -> Thunk -> Thunk -> Result String DemandValue
+demandShift name count sequence =
+    count ()
+        |> Result.andThen
+            (\amount ->
+                case demandInteger amount of
+                    Just number ->
+                        sequence ()
+                            |> Result.andThen
+                                (\value ->
+                                    case value of
+                                        Ready blob ->
+                                            applyBuiltinFunction name (ListValue [ valueFromBigInt number, blob ])
+                                                |> Result.map Ready
+
+                                        ListSpine _ ->
+                                            Ok emptyDemand
+                                )
+
+                    Nothing ->
+                        Ok emptyDemand
+            )
+
+
+demandIntegers : String -> Maybe BigInt.BigInt -> List Value -> List Thunk -> Result String DemandValue
+demandIntegers name previous reversed items =
+    case items of
+        [] ->
+            applyBuiltinFunction name (ListValue (List.reverse reversed)) |> Result.map Ready
+
+        item :: rest ->
+            item ()
+                |> Result.andThen
+                    (\value ->
+                        case demandInteger value of
+                            Just number ->
+                                if name == "int_is_sorted_asc" && Maybe.withDefault False (Maybe.map (BigInt.lt number) previous) then
+                                    Ok (Ready falseValue)
+
+                                else
+                                    demandIntegers name (Just number) (valueFromBigInt number :: reversed) rest
+
+                            Nothing ->
+                                Ok emptyDemand
+                    )
+
+
+demandBlobs : String -> List Value -> List Thunk -> Result String DemandValue
+demandBlobs name reversed items =
+    case items of
+        [] ->
+            applyBuiltinFunction name (ListValue (List.reverse reversed)) |> Result.map Ready
+
+        item :: rest ->
+            item ()
+                |> Result.andThen
+                    (\value ->
+                        case value of
+                            Ready (BlobValue bytes) ->
+                                demandBlobs name (BlobValue bytes :: reversed) rest
+
+                            _ ->
+                                Ok emptyDemand
+                    )
 
 
 applyBuiltinFunction : String -> Value -> Result String Value
@@ -369,18 +839,20 @@ sliceSequence drop input =
 boundedCount : Int -> Value -> Result String Int
 boundedCount limit value =
     bigIntFromValue value
-        |> Result.map
-            (\integer ->
-                if BigInt.lt integer (BigInt.fromInt 0) then
-                    0
+        |> Result.map (clampCount limit)
 
-                else if BigInt.gte integer (BigInt.fromInt limit) then
-                    limit
 
-                else
-                    -- The comparison above guarantees this is a small nonnegative integer.
-                    decimalDigitsToInt (BigInt.toString integer)
-            )
+clampCount : Int -> BigInt.BigInt -> Int
+clampCount limit integer =
+    if BigInt.lt integer (BigInt.fromInt 0) then
+        0
+
+    else if BigInt.gte integer (BigInt.fromInt limit) then
+        limit
+
+    else
+        -- The comparison above guarantees this is a small nonnegative integer.
+        decimalDigitsToInt (BigInt.toString integer)
 
 
 concatSequences : Value -> Value

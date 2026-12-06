@@ -46,12 +46,13 @@ public abstract record EvaluationErrorReason
     public sealed record CancellationRequested : EvaluationErrorReason;
 
     /// <summary>
-    /// A value supplied to an eval instruction could not be parsed as a Pine expression.
+    /// A demanded <c>Eval</c> node is malformed. The encoded node and its environment are
+    /// reported when available without forcing otherwise undemanded computations.
     /// </summary>
     public sealed record ParseExpressionFailed(
         string ParseError,
-        PineValue ExpressionValue,
-        PineValueInProcess EnvironmentValue)
+        PineValue? ExpressionValue,
+        PineValueInProcess? EnvironmentValue)
         : EvaluationErrorReason;
 
     /// <summary>
@@ -113,11 +114,7 @@ public sealed record EvaluationError(
                 "Evaluation cancellation requested.",
 
                 EvaluationErrorReason.ParseExpressionFailed parseExpressionFailed =>
-                "Failed to parse expression from value: " + parseExpressionFailed.ParseError +
-                " - expressionValue is " +
-                PineVM.DescribeValueForErrorMessage(parseExpressionFailed.ExpressionValue) +
-                " - environmentValue is " +
-                PineVM.DescribeValueForErrorMessage(parseExpressionFailed.EnvironmentValue.Evaluate()),
+                RenderParseFailure(parseExpressionFailed),
 
                 EvaluationErrorReason.InstructionPointerOutOfBounds =>
                 "Instruction pointer out of bounds. Missing explicit return instruction.",
@@ -162,6 +159,15 @@ public sealed record EvaluationError(
 
         return text.ToString();
     }
+
+    internal static string RenderParseFailure(EvaluationErrorReason.ParseExpressionFailed reason) =>
+        "Failed to parse expression from value: " + reason.ParseError +
+        (reason.ExpressionValue is { } code ? " - expressionValue is " + PineVM.DescribeValueForErrorMessage(code) : "") +
+        (reason.EnvironmentValue?.EvaluatedOrNull is { } environment
+        ?
+        " - environmentValue is " + PineVM.DescribeValueForErrorMessage(environment)
+        :
+        "");
 
     private static string RenderQuotaExhausted(EvaluationErrorReason.QuotaExhausted quotaExhausted)
     {

@@ -17,6 +17,58 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.ElmCompilerTests;
 
 public class RuntimeErrorParityTests
 {
+    [Fact]
+    public void Elm_caller_can_observe_debug_todo_as_data_instead_of_a_pine_failure()
+    {
+        var (compiled, _) =
+            ElmCompilerTestHelper.CompileElmModules(
+                [
+                    """
+                    module OutcomeDebug exposing (Outcome(..), todo)
+
+                    type Outcome a
+                        = Returned a
+                        | Crashed String
+
+                    todo : String -> Outcome a
+                    todo message =
+                        Crashed message
+                    """,
+                    """
+                    module Test exposing (observe)
+
+                    import OutcomeDebug as DemoDebug
+
+                    observe : Bool -> Result String (List Int)
+                    observe shouldCrash =
+                        case (if shouldCrash then DemoDebug.todo "example" else DemoDebug.Returned []) of
+                            DemoDebug.Returned value ->
+                                Ok value
+
+                            DemoDebug.Crashed diagnostic ->
+                                Err diagnostic
+                    """
+                ],
+                disableInlining: false);
+
+        var function =
+            compiled.Modules.Single(module => module.moduleName is "Test").moduleContent.FunctionDeclarations["observe"];
+
+        var parseCache = new PineVMParseCache();
+
+        var record =
+            FunctionRecord.ParseFunctionRecordTagged(function, parseCache).Extract(error => throw new Exception(error));
+
+        var vm = DirectInterpreter.WithoutEvalCaching(parseCache);
+
+        ElmInteractiveEnvironment.ApplyFunction(vm, record, [PineKernelValues.FalseValue])
+            .IsOkOrNull().Should().Be(ElmValueEncoding.TagAsPineValue("Ok", [PineValue.EmptyList]));
+
+        ElmInteractiveEnvironment.ApplyFunction(vm, record, [PineKernelValues.TrueValue])
+            .IsOkOrNull().Should().Be(
+            ElmValueEncoding.TagAsPineValue("Err", [ElmValueEncoding.StringAsPineValue("example")]));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

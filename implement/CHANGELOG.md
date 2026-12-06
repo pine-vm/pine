@@ -1,5 +1,13 @@
 # Pine Changelog - Implement
 
+## 2026-12-06 - Changed Pine Language Failure Semantics to Support Non-Strict Evaluation
+
+See `explore\2026-12-06-changing-failure-semantics-to-support-non-strict-evaluation.md`
+
++ `Eval` decodes only the expression nodes required by the requested result. An unused malformed branch, list item, or environment does not fail evaluation, but a demanded malformed node still does.
++ The compiled fast path is unchanged for requests without decoding errors. Unused non-termination can still block evaluation.
++ This is a breaking semantic change for callers that relied on `Eval` to validate unused code.
+
 ## 2026-11-03 - Elm testing in the language server and VS Code
 
 + Added opt-in Pine testing protocol v1 for complete, source-located test discovery, streamed execution, cancellation and fuzz replay, including groups, skipped tests and `Test.only` exclusions.

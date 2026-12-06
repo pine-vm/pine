@@ -220,11 +220,17 @@ decodingTests =
                         )
                         values
                     )
-        , test "unknown builtin names decode but fail when evaluated" <|
-            \_ ->
-                PineLanguageStrict.parseExpressionFromValue (tagged "Builtin" [ PineLanguageStrict.valueFromString "unknown", literal ])
-                    |> Result.andThen (\expression -> PineLanguageStrict.evalExpression expression (ListValue []))
-                    |> expectErrorContaining "Unknown builtin function"
+        , describe "canonical validation rejects invalid builtin names"
+            (List.map
+                (\( description, name ) ->
+                    test description <|
+                        \_ ->
+                            tagged "Builtin" [ PineLanguageStrict.valueFromString name, literal ]
+                                |> PineLanguageStrict.parseExpressionFromValue
+                                |> expectErrorContaining "Unknown builtin function"
+                )
+                [ ( "unknown builtin", "unknown" ), ( "empty builtin name", "" ) ]
+            )
         , test "nested decoding errors identify the operand" <|
             \_ ->
                 PineLanguageStrict.parseExpressionFromValue (tagged "List" [ literal, malformed ])
@@ -392,8 +398,12 @@ evaluationTests =
             \_ -> run crash |> expectErrorContaining "Eval decode"
         , test "Eval environment errors propagate" <|
             \_ ->
-                run (EvalExpression EnvironmentExpression crash)
+                run (EvalExpression (LitralExpression (tagged "Environment" [])) crash)
                     |> expectErrorContaining "Eval environment"
+        , test "Eval does not demand an environment for a literal" <|
+            \_ ->
+                run (EvalExpression (LitralExpression (tagged "Litral" [ BlobValue [ 7 ] ])) crash)
+                    |> Expect.equal (Ok (BlobValue [ 7 ]))
         , test "Eval code operand errors propagate" <|
             \_ ->
                 run (EvalExpression crash EnvironmentExpression)
@@ -411,6 +421,33 @@ evaluationTests =
                     |> PineLanguageStrict.parseExpressionFromValue
                     |> Result.andThen run
                     |> Expect.equal (Ok environment)
+        , test "Eval ignores a malformed child in an unselected branch without an Eval wrapper" <|
+            \_ ->
+                EvalExpression
+                    (LitralExpression
+                        (tagged "Conditional"
+                            [ tagged "Litral" [ PineLanguageStrict.trueValue ]
+                            , BlobValue []
+                            , tagged "Environment" []
+                            ]
+                        )
+                    )
+                    EnvironmentExpression
+                    |> run
+                    |> Expect.equal (Ok environment)
+        , test "List length does not demand malformed encoded items, but materialization does" <|
+            \_ ->
+                let
+                    list =
+                        EvalExpression
+                            (LitralExpression (tagged "List" [ BlobValue [], tagged "Environment" [] ]))
+                            EnvironmentExpression
+                in
+                Expect.all
+                    [ \_ -> run (BuiltinExpression "length" list) |> Expect.equal (Ok (PineLanguageStrict.valueFromInt 2))
+                    , \_ -> run list |> expectErrorContaining "Eval decode"
+                    ]
+                    ()
         ]
 
 
@@ -798,8 +835,6 @@ expressionExamples =
            , ( "empty list", ListExpression [] )
            , ( "nested list", ListExpression [ literal, ListExpression [ EnvironmentExpression, ListExpression [] ] ] )
            , ( "builtin", BuiltinExpression "length" EnvironmentExpression )
-           , ( "unknown builtin", BuiltinExpression "unknown" literal )
-           , ( "empty builtin name", BuiltinExpression "" literal )
            , ( "true conditional with an invalid unselected branch", ConditionalExpression (LitralExpression PineLanguageStrict.trueValue) invalidEval literal )
            , ( "false conditional with an invalid unselected branch", ConditionalExpression (LitralExpression PineLanguageStrict.falseValue) literal invalidEval )
            , ( "conditional depending on the environment", ConditionalExpression EnvironmentExpression literal (ListExpression []) )

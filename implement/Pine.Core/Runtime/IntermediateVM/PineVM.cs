@@ -908,7 +908,12 @@ public partial class PineVM : ICancellablePineVM
         long templateDirectInvocationCount = 0;
         long templateConsolidatedEvalCount = 0;
 
+        // Host-supplied instructions or continuations need not implement canonical Pine.
+        var canRetryByDemand = _expressionCompilationOverrides is null;
+        EvalWorkCountersByOrigin? recoveredOrigins = null;
+
         EvalWorkCountersByOrigin CurrentCountersByOrigin() =>
+            recoveredOrigins ??
             new(
                 VirtualMachine: CurrentVmCounters(),
                 CachedWorkCounters:
@@ -936,7 +941,8 @@ public partial class PineVM : ICancellablePineVM
 
         EvaluationError BuildEvaluationError(EvaluationErrorReason reason)
         {
-            ReportStopped(reason);
+            if (!canRetryByDemand || reason is not EvaluationErrorReason.ParseExpressionFailed)
+                ReportStopped(reason);
 
             return
                 new(
@@ -1070,6 +1076,52 @@ public partial class PineVM : ICancellablePineVM
                 FireEvaluationEvent(EvaluationEventKind.EvaluationStopped, frame, reason);
         }
 
+        Result<EvaluationError, EvaluationReport> ResolveFailure(EvaluationError error)
+        {
+            if (!canRetryByDemand || error.Reason is not EvaluationErrorReason.ParseExpressionFailed)
+                return error;
+
+            var demand =
+                new DemandEvaluator(
+                    config,
+                    cancellationToken,
+                    new() { InvocationCount = 1 },
+                    priorWork: error.Counters);
+
+            var result = demand.Evaluate(canonicalRootExpression, rootEnvironment);
+            var origins = EvalWorkCountersByOrigin.Add(error.CountersByOrigin, new(demand.Counters, default, default));
+            recoveredOrigins = origins;
+
+            if (result is Result<EvaluationErrorReason, PineValue>.Err failed)
+            {
+                ReportStopped(failed.Value);
+                return error with { Reason = failed.Value, Counters = origins.Total, CountersByOrigin = origins };
+            }
+
+            if (result is not Result<EvaluationErrorReason, PineValue>.Ok success)
+                throw new NotImplementedException("Unexpected demand evaluation result: " + result.GetType().Name);
+
+            if (_reportEvaluationEvent is not null)
+            {
+                while (stack.TryPeek(out var frame))
+                {
+                    FireEvaluationEvent(EvaluationEventKind.FrameExited, frame);
+                    stack.Pop();
+                }
+            }
+
+            return
+                new EvaluationReport(
+                    ExpressionIdentity.FromCanonical(canonicalRootExpression),
+                    StackFrameInput.GenericFromEnvironmentValue(rootEnvironment),
+                    origins.Total,
+                    PineValueInProcess.Create(success.Value),
+                    ExpressionStackTrace: [])
+                {
+                    CountersByOrigin = origins
+                };
+        }
+
         if (CheckCancellation() is { } initialCancellationError)
         {
             return initialCancellationError;
@@ -1145,6 +1197,7 @@ public partial class PineVM : ICancellablePineVM
 
                 if (precompiledDelegate is not null)
                 {
+                    canRetryByDemand = false;
                     var precompiledResult = precompiledDelegate();
 
                     switch (precompiledResult)
@@ -1235,6 +1288,11 @@ public partial class PineVM : ICancellablePineVM
                         {
                             _reportExitPrecompiledLeaf?.Invoke(expressionValue, environmentValue, null);
                             return CheckCancellation();
+                        }
+                        catch (ParseExpressionException failure)
+                        {
+                            _reportExitPrecompiledLeaf?.Invoke(expressionValue, environmentValue, null);
+                            return BuildParseExpressionError(failure.Message, expressionValue, environmentValue);
                         }
 
                         _reportExitPrecompiledLeaf?.Invoke(expressionValue, environmentValue, valueComputedInLeaf);
@@ -1989,7 +2047,7 @@ public partial class PineVM : ICancellablePineVM
                             selectedPrecompiled: cont.SelectedPrecompiled,
                             precompiledSelectionAttempted: cont.PrecompiledSelectionAttempted) is { } error)
                         {
-                            return error;
+                            return ResolveFailure(error);
                         }
 
                         continue;
@@ -2010,7 +2068,7 @@ public partial class PineVM : ICancellablePineVM
                                 replaceCurrentFrame: false,
                                 out var evaluated) is { } templateError)
                             {
-                                return templateError;
+                                return ResolveFailure(templateError);
                             }
 
                             if (evaluated)
@@ -2028,10 +2086,11 @@ public partial class PineVM : ICancellablePineVM
                         if (parseResult.IsErrOrNull() is { } parseError)
                         {
                             return
-                                BuildParseExpressionError(
-                                    parseError,
-                                    expressionValue,
-                                    continueEval.EnvironmentValue);
+                                ResolveFailure(
+                                    BuildParseExpressionError(
+                                        parseError,
+                                        expressionValue,
+                                        continueEval.EnvironmentValue));
                         }
 
                         if (parseResult.IsOkOrNull() is not { } parsedExpression)
@@ -2046,7 +2105,7 @@ public partial class PineVM : ICancellablePineVM
                             continueEval.EnvironmentValue,
                             replaceCurrentFrame: false) is { } error)
                         {
-                            return error;
+                            return ResolveFailure(error);
                         }
 
                         continue;
@@ -3041,7 +3100,7 @@ public partial class PineVM : ICancellablePineVM
                                 replaceCurrentFrame,
                                 out var evaluated) is { } templateError)
                             {
-                                return templateError;
+                                return ResolveFailure(templateError);
                             }
 
                             if (evaluated)
@@ -3059,10 +3118,11 @@ public partial class PineVM : ICancellablePineVM
                             if (parseResult.IsErrOrNull() is { } parseErr)
                             {
                                 return
-                                    BuildParseExpressionError(
-                                        parseErr,
-                                        expressionValue,
-                                        environmentValue);
+                                    ResolveFailure(
+                                        BuildParseExpressionError(
+                                            parseErr,
+                                            expressionValue,
+                                            environmentValue));
                             }
 
                             if (parseResult.IsOkOrNull() is not { } parseOk)
@@ -3078,7 +3138,7 @@ public partial class PineVM : ICancellablePineVM
                                     environmentValue,
                                     replaceCurrentFrame: replaceCurrentFrame) is { } error)
                                 {
-                                    return error;
+                                    return ResolveFailure(error);
                                 }
 
                                 continue;
@@ -3151,7 +3211,7 @@ public partial class PineVM : ICancellablePineVM
                                             currentFrame.InstructionPointer,
                                             ReturnValueLayout.Canonical)) is { } error)
                                     {
-                                        return error;
+                                        return ResolveFailure(error);
                                     }
 
                                     continue;
@@ -3210,7 +3270,7 @@ public partial class PineVM : ICancellablePineVM
                                         currentFrame.InstructionPointer,
                                         ReturnValueLayout.Canonical)) is { } continuationError)
                                 {
-                                    return continuationError;
+                                    return ResolveFailure(continuationError);
                                 }
 
                                 continue;
@@ -3229,7 +3289,7 @@ public partial class PineVM : ICancellablePineVM
                                     currentFrame.InstructionPointer,
                                     ReturnValueLayout.Canonical)) is { } genericError)
                             {
-                                return genericError;
+                                return ResolveFailure(genericError);
                             }
 
                             continue;
@@ -3247,11 +3307,12 @@ public partial class PineVM : ICancellablePineVM
                                 return limitError;
 
                             return
-                                BuildParseExpressionError(
-                                    currentInstruction.ParseError ??
-                                    throw new InvalidOperationException("Missing static parse error."),
-                                    currentInstruction.Literal!.Evaluate(),
-                                    environment);
+                                ResolveFailure(
+                                    BuildParseExpressionError(
+                                        currentInstruction.ParseError ??
+                                        throw new InvalidOperationException("Missing static parse error."),
+                                        currentInstruction.Literal!.Evaluate(),
+                                        environment));
                         }
 
                     case StackInstructionKind.Eval_Const:
@@ -3290,7 +3351,7 @@ public partial class PineVM : ICancellablePineVM
                                 out var evaluated,
                                 establishedPlan: currentInstruction.TemplatePlan) is { } templateError)
                             {
-                                return templateError;
+                                return ResolveFailure(templateError);
                             }
 
                             if (evaluated)
@@ -3308,10 +3369,11 @@ public partial class PineVM : ICancellablePineVM
                             if (parseResult.IsErrOrNull() is { } parseErr)
                             {
                                 return
-                                    BuildParseExpressionError(
-                                        parseErr,
-                                        expressionValue,
-                                        environmentValue);
+                                    ResolveFailure(
+                                        BuildParseExpressionError(
+                                            parseErr,
+                                            expressionValue,
+                                            environmentValue));
                             }
 
                             if (parseResult.IsOkOrNull() is not { } parseOk)
@@ -3326,7 +3388,7 @@ public partial class PineVM : ICancellablePineVM
                                 environmentValue,
                                 replaceCurrentFrame: replaceCurrentFrame) is { } error)
                             {
-                                return error;
+                                return ResolveFailure(error);
                             }
 
                             continue;

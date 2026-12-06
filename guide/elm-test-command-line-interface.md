@@ -155,9 +155,10 @@ each session owns its marker counter and cleanup controller.
 without producing log output. This also applies to captured, partially applied and higher-order loggers.
 
 `Debug.todo` is supported in compiled test code, including first-class function values.
-It fails only if execution reaches the call. A call reached while running a unit test,
-fuzz property, or fuzz generator is reported as a failure of that test, including the
-`Debug.todo` message; other tests continue running. Unexecuted branches do not fail tests.
+A demanded call while evaluating a unit test, fuzz property, or generated sample fails
+that test with the `Debug.todo` message; other tests continue running. The fuzz runner
+demands the entire generated sample, even if the property ignores it. Unselected
+branches do not fail tests.
 
 Every scenario under `Pine.Core.Tests/TestData/Elm/CommandElmTest` has an
 `expected-discovery.json` expectation. The scenario test compares the complete semantic

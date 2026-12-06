@@ -2,9 +2,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
+using Pine.Core.CodeAnalysis;
 using Pine.Core.Functional;
 using Pine.Core.Internal;
+using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
+using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,6 +28,8 @@ public sealed class PineCSharpAssembly : IDisposable
 
     private readonly Func<PineValueInProcess, CancellationToken, PineValueInProcess?> _evaluate;
 
+    private readonly Func<PineValueInProcess, CancellationToken, PineValueInProcess?> _invokeCompiled;
+
     private readonly PineCSharpCompilation _compilation;
 
     /// <summary>The generated assembly, including public spread worker methods.</summary>
@@ -38,13 +43,26 @@ public sealed class PineCSharpAssembly : IDisposable
     {
         _context = context;
         Assembly = assembly;
-        _evaluate = evaluate;
+        _invokeCompiled = evaluate;
+
+        _evaluate =
+            compilation.RecoveryExpression is { } expression
+            ?
+            (environment, cancellationToken) =>
+            EvaluateWithRecovery(
+                evaluate,
+                expression,
+                environment,
+                compilation.Options.EnableCancellation ? cancellationToken : default)
+            :
+            evaluate;
+
         _compilation = compilation;
     }
 
     /// <summary>
     /// Compiles both source modules and loads them without writing an assembly to disk.
-    /// Roslyn diagnostics are returned on failure; execution never silently falls back.
+    /// Roslyn diagnostics are returned on compilation failure.
     /// </summary>
     public static Result<IReadOnlyList<Diagnostic>, PineCSharpAssembly> Load(PineCSharpCompilation compilation)
     {
@@ -153,9 +171,49 @@ public sealed class PineCSharpAssembly : IDisposable
                 options);
     }
 
-    /// <summary>Invokes the named, guarded canonical dispatcher with the caller's cancellation token.</summary>
+    /// <summary>
+    /// Invokes the compiled dispatcher, retrying by demand if it encounters malformed Pine code
+    /// and the compilation retains its canonical entry.
+    /// </summary>
     public PineValueInProcess? Evaluate(PineValueInProcess environment, CancellationToken cancellationToken = default) =>
         _evaluate(environment, cancellationToken);
+
+    private static PineValueInProcess? EvaluateWithRecovery(
+        Func<PineValueInProcess, CancellationToken, PineValueInProcess?> evaluate,
+        Expression expression,
+        PineValueInProcess environment,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return evaluate(environment, cancellationToken);
+        }
+        catch (ParseExpressionException eagerFailure)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var demand =
+                new DemandEvaluator(Runtime.IntermediateVM.PineVM.EvaluationConfig.Unbounded, cancellationToken, new());
+
+            return demand.Evaluate(expression, environment.Evaluate()) switch
+            {
+                Result<EvaluationErrorReason, PineValue>.Ok success =>
+                PineValueInProcess.Create(success.Value),
+
+                Result<EvaluationErrorReason, PineValue>.Err { Value: EvaluationErrorReason.ParseExpressionFailed failed } =>
+                throw new ParseExpressionException(EvaluationError.RenderParseFailure(failed), eagerFailure),
+
+                Result<EvaluationErrorReason, PineValue>.Err { Value: EvaluationErrorReason.CancellationRequested } =>
+                throw new OperationCanceledException(cancellationToken),
+
+                Result<EvaluationErrorReason, PineValue>.Err stop =>
+                throw new InvalidOperationException("Unexpected stop in unbounded generated evaluation: " + stop.Value),
+
+                _ =>
+                throw new InvalidOperationException("Unexpected demand evaluation result.")
+            };
+        }
+    }
 
     /// <summary>
     /// Binds a public spread worker once to an exact delegate signature, avoiding canonical
@@ -176,10 +234,11 @@ public sealed class PineCSharpAssembly : IDisposable
 
     /// <summary>
     /// Adapts the generated entry to PineVM's optional precompiled-leaf registry. The closure is
-    /// created once, not per invocation. Constraint mismatch returns null to the external selector.
+    /// created once, not per invocation. Constraint mismatch returns null; decoding failures
+    /// propagate to the VM, which owns recovery and the request quota.
     /// </summary>
     public PrecompiledLeaf CreateLeaf(CancellationToken cancellationToken = default) =>
-        environment => _evaluate(environment, cancellationToken);
+        environment => _invokeCompiled(environment, cancellationToken);
 
     /// <inheritdoc/>
     public void Dispose() => _context.Unload();

@@ -173,7 +173,10 @@ public sealed record PineCSharpCompilation(
     PineCSharpCompilationOptions Options,
     IReadOnlyList<PineCSharpMethod> Methods,
     PineCSharpComplexity Complexity,
-    string DispatchMethodName);
+    string DispatchMethodName)
+{
+    internal Expression? RecoveryExpression { get; init; }
+}
 
 /// <summary>Compiles specialized CFGs to C# only after proving their transitive evaluation closure.</summary>
 public static class PineCSharpCompiler
@@ -429,7 +432,7 @@ public static class PineCSharpCompiler
 
         return
             Result<PineCSharpRejection, PineCSharpCompilation>.ok(
-                new PineCSharpEmitter(functions, roots, options, methodNaming, canonicalHashCache).Emit());
+                new PineCSharpEmitter(functions, roots, options, methodNaming, canonicalHashCache).Emit(expression));
     }
 
     private static Result<PineCSharpRejection, PineCSharpCompilation> Reject(

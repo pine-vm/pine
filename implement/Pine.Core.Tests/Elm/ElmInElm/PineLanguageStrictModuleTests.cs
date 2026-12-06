@@ -136,6 +136,30 @@ public class PineLanguageStrictModuleTests
 
         Invoke("evaluate", ExpressionEncoding2026.EncodeExpressionAsValue(crash), environment)
             .IsErrOrNull().Should().Contain("Eval decode");
+
+        var trueCode =
+            ExpressionEncoding2026.EncodeExpressionAsValue(Expression.LitralInst(PineKernelValues.TrueValue));
+
+        var environmentCode = ExpressionEncoding2026.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+
+        var conditional =
+            PineValue.List(
+                [
+                StringEncoding.ValueFromString("Conditional"),
+                trueCode,
+                PineValue.EmptyBlob,
+                environmentCode
+                ]);
+
+        var list = PineValue.List([StringEncoding.ValueFromString("List"), PineValue.EmptyBlob, environmentCode]);
+
+        var length =
+            PineValue.List([StringEncoding.ValueFromString("Builtin"), StringEncoding.ValueFromString("length"), list]);
+
+        Invoke("roundtrip", conditional).IsErrOrNull().Should().NotBeNull();
+        Invoke("evaluate", conditional, environment).IsOkOrNull().Should().Be(environment);
+        Invoke("evaluate", length, environment).IsOkOrNull().Should().Be(IntegerEncoding.EncodeSignedInteger(2));
+        Invoke("evaluate", list, environment).IsErrOrNull().Should().Contain("Eval decode");
     }
 
     private static Result<string, PineValue> Invoke(string function, params PineValue[] arguments)
@@ -162,7 +186,7 @@ public class PineLanguageStrictModuleTests
         const string adapter =
             """
             module PineLanguageStrictTestAdapter exposing (roundtrip, evaluate)
-            import PineLanguageStrict
+            import PineLanguageStrict exposing (Expression(..))
 
             roundtrip : PineLanguageStrict.Value -> Result String PineLanguageStrict.Value
             roundtrip encoded =
@@ -171,8 +195,7 @@ public class PineLanguageStrictModuleTests
 
             evaluate : PineLanguageStrict.Value -> PineLanguageStrict.Value -> Result String PineLanguageStrict.Value
             evaluate encoded environment =
-                PineLanguageStrict.parseExpressionFromValue encoded
-                    |> Result.andThen (\expression -> PineLanguageStrict.evalExpression expression environment)
+                PineLanguageStrict.evalExpression (EvalExpression (LitralExpression encoded) EnvironmentExpression) environment
             """;
 
         var sources =
