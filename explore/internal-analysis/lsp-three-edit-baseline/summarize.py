@@ -16,13 +16,22 @@ OWNERS = {
     "async source preparation (no caller)": "ElmResolvedBuildPreparation+<PrepareSourcesAsync>",
 }
 PATHS = {
+    "filesystem enumeration": "FileSystemWorkspace.EnumerateFiles(",
+    "direct test root parsing": "ElmTestDiscovery.Parse(",
+    "resolved declaration source preparation": "ElmResolvedBuildPreparation.PrepareDeclarationSources(",
     "C# full module parsing": "ElmSyntaxParser.ParseModuleText",
     "C# parser diagnostics pass": "ElmSyntaxDiagnostics.Parse(",
     "C# tokenizer": "ElmSyntaxParser+Tokenizer.NextToken(",
     "C# CST parser": "ElmSyntaxParser+Parser.ParseFile(",
+    "compiler application analysis": "ElmCompiler.AnalyzeApplication(",
     "declaration canonicalization": "Canonicalization.CanonicalizeDeclarations(",
+    "canonicalization unit preparation": "Canonicalization.PrepareUnitDeclaration(",
+    "canonicalization declaration rewrite": "Canonicalize+Worker.RewriteDeclaration(",
     "test interpreter trampoline": "ElmSyntaxInterpreter.RunTrampoline(",
+    "interpreter resolved calls": "ElmSyntaxInterpreter.ApplyResolvedCall(",
+    "interpreter cached value replay": "NullaryValueCache.Replay(",
     "VM evaluation": "PineVM.EvaluateInternalExpressionOnCustomStack(",
+    "JSON serialization and deserialization": "System.Text.Json",
     "snapshot tree hashing": "LanguageServerTestingService.TreeHashOf(",
 }
 

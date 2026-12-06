@@ -25,7 +25,7 @@ COMMENTS = [
     "        -- This ensures that a lone `=` is treated as an operator only when it is followed by another operator character.",
     "        -- If the next character is not an operator character, then this `=` is not part of a multi-character operator.",
 ]
-DEBOUNCE = 0.250
+BASELINE_DEBOUNCE_MS = 250
 SETTLE = 0.100
 TIMEOUT = 180
 EXCLUDED = {".git", "elm-stuff", "node_modules"}
@@ -59,8 +59,13 @@ class Client:
         request_id = self.next_id
         future = self.pending[request_id] = asyncio.get_running_loop().create_future()
         self.send(id=request_id, method=method, **({"params": params} if params is not None else {}))
-        await self.process.stdin.drain()
-        response = await future
+        try:
+            await self.process.stdin.drain()
+            response = await future
+        except asyncio.CancelledError:
+            future.cancel()
+            self.send(method="$/cancelRequest", params={"id": request_id})
+            raise
         if "error" in response:
             raise RuntimeError(f"{method}: {response['error']}")
         return response.get("result")
@@ -79,8 +84,10 @@ class Client:
             if "method" in message:
                 self.send(id=message["id"], error={"code": -32601, "message": "Method not implemented"})
             else:
-                self.pending.pop(message["id"]).set_result(message)
-        if self.pending:
+                pending = self.pending.pop(message["id"])
+                if not pending.cancelled():
+                    pending.set_result(message)
+        if any(not request.cancelled() for request in self.pending.values()):
             raise RuntimeError("Server closed stdout with pending JSON-RPC requests; see server.log")
 
     async def read_log(self):
@@ -193,6 +200,7 @@ async def replay(args, client, trace_path):
     print("Workspace warmup finished; attaching profiler.", flush=True)
 
     pid = client.process.pid
+    debounce = args.debounce_ms / 1000
     trace = await asyncio.create_subprocess_exec(
         args.trace, "collect", "--process-id", str(pid),
         "--profile", "dotnet-sampled-thread-time", "--format", "Speedscope",
@@ -222,18 +230,36 @@ async def replay(args, client, trace_path):
                 "contentChanges": [{"text": updated_text}],
             })
 
+            sent = None
+
             async def refresh():
-                await asyncio.sleep(max(0, edit_start + DEBOUNCE - time.monotonic()))
+                nonlocal sent
+                await asyncio.sleep(max(0, edit_start + debounce - time.monotonic()))
                 sent = time.monotonic()
                 found = await discover(client, projects, uri, version)
                 return {"sent_ms": ms(sent - start), "projects": found}
 
+            burst_deadline = edit_start + args.burst_ms / 1000 if args.burst_ms and index < 2 else None
+
+            async def refresh_until_next_edit():
+                if burst_deadline is None:
+                    return await refresh()
+                try:
+                    return await asyncio.wait_for(refresh(), max(0, burst_deadline - time.monotonic()))
+                except TimeoutError:
+                    return {
+                        "sent_ms": ms(sent - start) if sent is not None else None,
+                        "canceled_ms": ms(time.monotonic() - start),
+                    }
+
             async with asyncio.TaskGroup() as group:
                 update = group.create_task(client.document_update("textDocument/didChange", version))
-                discovery = group.create_task(refresh()) if with_discovery else None
+                discovery = group.create_task(refresh_until_next_edit()) if with_discovery else None
             edit_end = time.monotonic()
-            # Allow the same minimum time for incidental background work before either next edit.
-            await asyncio.sleep(max(0, edit_start + DEBOUNCE - edit_end) + SETTLE)
+            # Burst mode keeps a minimum edit-to-edit spacing; paced mode waits for completion.
+            minimum_interval = debounce if with_discovery else BASELINE_DEBOUNCE_MS / 1000
+            settle_until = burst_deadline or max(edit_start + minimum_interval, edit_end) + SETTLE
+            await asyncio.sleep(max(0, settle_until - time.monotonic()))
             edit = {
                 "version": version,
                 "character": character,
@@ -264,16 +290,19 @@ async def replay(args, client, trace_path):
     if await client.process.wait() != 0:
         raise RuntimeError("Pine did not exit cleanly")
 
+    core_assembly = args.server.resolve().with_name("Pine.Core.dll")
     return {
         "git_revision": subprocess.check_output(
             ["git", "-C", str(workspace), "rev-parse", "HEAD"], text=True).strip(),
         "platform": platform.platform(),
         "server_info": result["serverInfo"],
+        "server_core_sha256": hashlib.sha256(core_assembly.read_bytes()).hexdigest() if core_assembly.is_file() else None,
         "target": TARGET.as_posix(),
         "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
         "process_cpu_ticks_per_second": os.sysconf("SC_CLK_TCK"),
         "discovery_enabled": with_discovery,
-        "debounce_ms": ms(DEBOUNCE),
+        "debounce_ms": args.debounce_ms,
+        "burst_interval_ms": args.burst_ms,
         "settle_ms": ms(SETTLE),
         "warmup_document_update": warmup_update,
         "warmup_discovery": warmup,
@@ -315,8 +344,12 @@ if __name__ == "__main__":
     parser.add_argument("--server", type=Path, default=ROOT / "implement/pine/bin/Release/net10.0/pine")
     parser.add_argument("--trace", default=shutil.which("dotnet-trace") or str(Path.home() / ".dotnet/tools/dotnet-trace"))
     parser.add_argument("--no-discovery", action="store_true")
+    parser.add_argument("--debounce-ms", type=int, default=BASELINE_DEBOUNCE_MS, help="Client refresh delay in milliseconds")
+    parser.add_argument("--burst-ms", type=int, help="Minimum gap between edits; cancel earlier refreshes at the gap")
     parser.add_argument("output", type=Path, help="New directory for the profile, timings and local server log")
     arguments = parser.parse_args()
     if not Path("/proc/self/stat").is_file():
         parser.error("Linux /proc is required for per-edit CPU measurements")
+    if arguments.debounce_ms < 0 or arguments.burst_ms is not None and arguments.burst_ms <= 0:
+        parser.error("Expected a nonnegative debounce and a positive burst interval")
     asyncio.run(record(arguments))

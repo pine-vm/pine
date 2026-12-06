@@ -1,0 +1,113 @@
+{
+  "git_revision": "a22be9bcbfac30f22b6b80c4eaf78e246d88f114",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "server_info": {
+    "name": "Pine language server",
+    "version": "0.5.17"
+  },
+  "server_core_sha256": "8ae6c55cd1777c5ba61234d574a3eacdf13eb5fe3aa27b80a815ea2f74cf041e",
+  "target": "pine-elm-syntax/src/ElmSyntax/Concrete/Parser/FromString.elm",
+  "source_sha256": "7d5e53630f3ee85afeeca852fe4f8baf33fa2200ce49567db834c6a3003d5df3",
+  "process_cpu_ticks_per_second": 100,
+  "discovery_enabled": true,
+  "debounce_ms": 250,
+  "burst_interval_ms": 1500,
+  "settle_ms": 100.0,
+  "warmup_document_update": {
+    "accept_ms": 16832,
+    "diagnostics_ms": 705,
+    "rpc_ms": 17551
+  },
+  "warmup_discovery": {
+    "elm-make-ecmascript": {
+      "rpc_ms": 3633.93,
+      "items": 97,
+      "tree_hash": "f6ccfcd9a903cd2ac3f41b268d362e8594522a1c3e96fc1f4a325dffb90c3d0d"
+    },
+    ".": {
+      "rpc_ms": 9141.128,
+      "items": 1043,
+      "tree_hash": "f6ccfcd9a903cd2ac3f41b268d362e8594522a1c3e96fc1f4a325dffb90c3d0d"
+    },
+    "pine-elm-syntax": {
+      "rpc_ms": 3336.006,
+      "items": 315,
+      "tree_hash": "f6ccfcd9a903cd2ac3f41b268d362e8594522a1c3e96fc1f4a325dffb90c3d0d"
+    }
+  },
+  "edits": [
+    {
+      "version": 2,
+      "character": "1",
+      "line": 7108,
+      "text_length": 291367,
+      "sent_ms": 100.447,
+      "completed_ms": 1602.363,
+      "settled_ms": 1602.469,
+      "process_cpu_ms": 3070.0,
+      "document_update": {
+        "accept_ms": 317,
+        "diagnostics_ms": 1029,
+        "rpc_ms": 1351
+      },
+      "discovery": {
+        "sent_ms": 351.466,
+        "canceled_ms": 1602.337
+      }
+    },
+    {
+      "version": 3,
+      "character": "1",
+      "line": 7109,
+      "text_length": 291368,
+      "sent_ms": 1602.714,
+      "completed_ms": 3395.748,
+      "settled_ms": 3395.804,
+      "process_cpu_ms": 4470.0,
+      "document_update": {
+        "accept_ms": 868,
+        "diagnostics_ms": 902,
+        "rpc_ms": 1777
+      },
+      "discovery": {
+        "sent_ms": 1853.359,
+        "canceled_ms": 3104.185
+      }
+    },
+    {
+      "version": 4,
+      "character": "2",
+      "line": 7110,
+      "text_length": 291369,
+      "sent_ms": 3395.934,
+      "completed_ms": 10812.364,
+      "settled_ms": 10912.532,
+      "process_cpu_ms": 11470.0,
+      "document_update": {
+        "accept_ms": 846,
+        "diagnostics_ms": 932,
+        "rpc_ms": 1786
+      },
+      "discovery": {
+        "sent_ms": 3646.095,
+        "projects": {
+          "elm-make-ecmascript": {
+            "rpc_ms": 2068.218,
+            "items": 97,
+            "tree_hash": "ffb467164b95da2c8bc529114b21d601adbdd5ab234833d11e0dcfd8e530c249"
+          },
+          ".": {
+            "rpc_ms": 7166.152,
+            "items": 1043,
+            "tree_hash": "ffb467164b95da2c8bc529114b21d601adbdd5ab234833d11e0dcfd8e530c249"
+          },
+          "pine-elm-syntax": {
+            "rpc_ms": 1717.166,
+            "items": 315,
+            "tree_hash": "ffb467164b95da2c8bc529114b21d601adbdd5ab234833d11e0dcfd8e530c249"
+          }
+        }
+      }
+    }
+  ]
+}
