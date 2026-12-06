@@ -235,6 +235,12 @@ public class ExpressionEncoding2026Tests
                 PineValue.List(
                     [
                     StringEncoding.ValueFromString("Builtin"),
+                    StringEncoding.ValueFromString("unknown"),
+                    ExpressionEncoding2026.EncodeExpressionAsValue(s_literal)
+                    ]),
+                PineValue.List(
+                    [
+                    StringEncoding.ValueFromString("Builtin"),
                     StringEncoding.ValueFromString("length")
                     ]),
                 PineValue.List(

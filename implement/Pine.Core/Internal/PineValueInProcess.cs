@@ -1,3 +1,4 @@
+using Pine.Core.CodeAnalysis;
 using Pine.Core.DotNet.Builtins;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
@@ -46,6 +47,16 @@ public class PineValueInProcess
     }
 
     private PineValue? _evaluated;
+
+    private sealed class FailedValue(EvaluationErrorReason.ParseExpressionFailed reason) : PineValueInProcess
+    {
+        public EvaluationErrorReason.ParseExpressionFailed Reason { get; } = reason;
+    }
+
+    internal EvaluationErrorReason.ParseExpressionFailed? Failure => (this as FailedValue)?.Reason;
+
+    internal static PineValueInProcess CreateFailure(EvaluationErrorReason.ParseExpressionFailed failure) =>
+        new FailedValue(failure);
 
     private ImmutableSliceBuilder? _sliceBuilder;
 
@@ -823,6 +834,9 @@ public class PineValueInProcess
     /// <returns>The fully evaluated <see cref="PineValue"/>.</returns>
     public PineValue Evaluate()
     {
+        if (Failure is { } failure)
+            throw new ParseExpressionException(EvaluationError.RenderParseFailure(failure));
+
         var profile = PineVMWorkProfile.Current;
         profile?.Count(PineVMWorkProfile.Metric.EvaluateCalls);
 

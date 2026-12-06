@@ -54,9 +54,15 @@ type Expression
 
 ### Eval Expression
 
-An `Eval` expression parses an expression from a given value and then evaluates that expression for a given environment value. In that new evaluation context, the `Environment` expression variant evaluates to that given environment value.
+`Eval` interprets a value as encoded Pine code in a new environment. The
+environment operand is demanded only to the extent that the interpreted
+expression uses it. For example, `Eval(Encode(LitralExpression 7), loop)`
+returns `7` without evaluating the environment.
 
-If the value given for the encoded expression is not a valid encoding of an expression, the program crashes.
+Evaluation recognizes one encoded node at a time. A malformed node fails
+evaluation if it is demanded; it neither invalidates a well-formed parent nor
+denotes `[]`. Only the canonical Pine true value selects the true branch of
+a conditional. A malformed condition is an evaluation failure, not false.
 
 #### Expression Encoding
 
@@ -89,18 +95,22 @@ without expression encoding. A list expression can contain any number of
 items; therefore, the empty list expression is encoded as
 `[ String("List") ]`.
 
-An encoded expression is valid exactly when:
+A node is well-formed exactly when:
 
 1. It is a nonempty `ListValue`.
-2. Its first item is the string encoding of one of the tags in the table.
+2. Its first item is the canonical string encoding of a tag in the table.
 3. It has exactly the shape and number of items specified for that tag. The
    `List` tag is the only variable-length form.
-4. Every item shown as `Encode(...)` is itself a valid encoded expression.
-5. For `Builtin`, the function item is a valid encoded string.
+4. For `Builtin`, the function item is the canonical string encoding of a
+   known builtin. An incorrect name or arity fails before demanding the input.
 
 The order of items is significant. In particular, `Conditional` stores the
 false branch before the true branch, and `Eval` stores the encoded-expression
 operand before the environment operand.
+
+Full-tree validators additionally require each item shown as `Encode(...)` to
+be a valid encoded expression. Successful evaluation does not imply that
+full-tree validation would succeed.
 
 #### Recursive Functions
 
@@ -110,51 +120,35 @@ For example, a compiler can use an environment shaped like `[ functionBodies, ar
 
 This representation requires neither symbolic function references nor cyclic values: the encoded bodies are finite data containing expressions that retrieve code from the environment. The environment layout is a frontend convention, not a Pine language requirement.
 
-#### Deferring Branch Decoding with Eval
+### Demand, Divergence, and Host Stops
 
-Decoding an expression is strict. A decoder validates the complete recursive encoding before evaluating the decoded expression. Consequently, an invalid encoding in either branch of an encoded `Conditional` makes the whole encoded expression invalid, even if evaluation would not select that branch.
+Evaluation is non-strict: computations whose results are not needed must not
+cause the requested observation to fail or block. List construction reveals
+the list's length without computing its elements. Selecting or slicing a list
+does not require materializing elements outside the requested result.
 
-A frontend language can nevertheless avoid decoding the contents of branches that are not selected. It can embed the encoding of each branch as literal data and use `Eval` to decode and evaluate the selected branch:
+In the examples below, `bad` is a malformed encoding in an expression
+position, and `loop` is a valid computation that never returns.
 
-```Elm
-defer : Expression -> Expression
-defer expression =
-    EvalExpression
-        (LitralExpression (Encode(expression)))
-        EnvironmentExpression
+| Requested observation | Outcome |
+| --- | --- |
+| `Eval(bad, loop)` | Malformed-code failure, without waiting for the environment. |
+| `Eval(Encode(LitralExpression 7), loop)` | `7`. |
+| Evaluate an encoded conditional whose selected branch returns `7` and whose other branch is `bad` | `7`. |
+| Observe the length of an encoded list expression with children `bad` and `Encode(LitralExpression 7)` | `2`. |
+| Materialize that entire list | Malformed-code failure. |
+| `head([7, loop])` | `7`. |
+| `length([loop])` | `1`. |
+| Materialize `[7, loop]` | No completed value. |
 
-compiledConditional : Expression
-compiledConditional =
-    ConditionalExpression
-        compiledCondition
-        (defer compiledFalseBranch)
-        (defer compiledTrueBranch)
-```
+Cancellation and exhaustion of a request quota are host stops, not Pine
+values. An invalid runtime state is an implementation error, not a Pine
+failure or a host quota stop.
 
-The outer expression has a valid encoding. Each `Encode(expression)` appears as the value of a `LitralExpression`, so it is embedded as data and is not part of the recursive encoding of the outer expression. Because a `Conditional` evaluates only its selected branch, only the selected branch needs to be decoded. `EnvironmentExpression` passes the current environment to that branch.
-
-A lazy crash follows as a consequence of this pattern. A frontend can use a value that is not a valid expression encoding instead of `Encode(expression)`:
-
-```Elm
-crashExpression : Expression
-crashExpression =
-    EvalExpression
-        (LitralExpression (BlobValue []))
-        EnvironmentExpression
-```
-
-Every expression encoding is a `ListValue`, so `BlobValue []` is invalid. The containing expression remains valid because the blob is literal data. The program crashes only if evaluation reaches `crashExpression` and `Eval` tries to decode the blob.
-
-An implementation that eagerly decodes expressions and reuses their parsed representations can avoid the runtime cost of the `Eval` wrapper. While parsing, it may recognize an expression of this form:
-
-```Elm
-EvalExpression
-    (LitralExpression encodedExpression)
-    EnvironmentExpression
-```
-
-If `encodedExpression` is a valid expression encoding, the implementation may replace the `Eval` internally with the decoded expression. This inlining preserves behavior because the decoded expression receives the same environment as the `Eval`. If `encodedExpression` is invalid, parsing the containing expression must still succeed; the implementation must retain the `Eval` or an equivalent internal `Crash` representation so that the program crashes only if evaluation reaches it. An internal `Crash` representation is an implementation detail, not an additional Pine expression variant, and has no expression encoding.
-
+The direct interpreter implements these demand semantics from the start. The
+[VM's canonical evaluator](pine-intermediate-vm-implementation-guide.md#single-pass-canonical-evaluation)
+evaluates eagerly but reports malformed-code failures only when the requested
+observation needs them. It does not avoid unused divergent computations.
 
 ### Builtin Expression
 

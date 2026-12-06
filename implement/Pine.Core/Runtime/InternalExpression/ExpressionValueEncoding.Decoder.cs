@@ -9,7 +9,7 @@ namespace Pine.Core.Runtime.InternalExpression;
 
 public static partial class ExpressionValueEncoding
 {
-    private enum Kind
+    internal enum Kind
     {
         Literal, List, Eval, Builtin, Conditional, Environment, Label, BuiltinBinary, Length_Equal_Binary, HeadSkip
     }
@@ -154,63 +154,70 @@ public static partial class ExpressionValueEncoding
 
         var tag = list.Items.Span[0];
         var fields = list.Items[1..];
+        var header = ReadHeader(tag, fields.Length);
 
-        if (tag.Equals(s_literalTag))
+        if (header.IsErr)
+            return header.Error;
+
+        switch (header.Value)
         {
-            return
-                fields.Length is 1
-                ?
-                new Shape(Kind.Literal, Payload: fields.Span[0])
-                :
-                "Invalid literal arity.";
+            case Kind.Literal:
+                return new Shape(Kind.Literal, Payload: fields.Span[0]);
+
+            case Kind.Environment:
+                return new Shape(Kind.Environment);
+
+            case Kind.List:
+                return new Shape(Kind.List, Items: fields);
+
+            case Kind.Eval:
+                return new Shape(Kind.Eval, First: fields.Span[0], Second: fields.Span[1]);
+
+            case Kind.Conditional:
+                return
+                    new Shape(
+                        Kind.Conditional,
+                        First: fields.Span[0],
+                        Second: fields.Span[1],
+                        Third: fields.Span[2]);
+
+            case Kind.Label:
+                return new Shape(Kind.Label, Payload: fields.Span[0], First: fields.Span[1]);
+
+            case Kind.Builtin:
+                if (!TryParseBuiltinName(fields.Span[0], out var function))
+                    return "Unknown Pine builtin function or noncanonical name.";
+
+                var builtin = new Shape(Kind.Builtin, First: fields.Span[1], Function: function);
+                return fuse ? Fuse(builtin) : builtin;
+
+            default:
+                throw new NotImplementedException(nameof(ReadShape) + " does not handle node: " + header.Value);
         }
+    }
+
+    internal static ValueResult<string, Kind> ReadHeader(PineValue tag, int fieldCount)
+    {
+        if (tag.Equals(s_literalTag))
+            return fieldCount is 1 ? Kind.Literal : "Invalid literal arity.";
 
         if (tag.Equals(s_environmentTag))
-            return fields.Length is 0 ? new Shape(Kind.Environment) : "Invalid environment arity.";
+            return fieldCount is 0 ? Kind.Environment : "Invalid environment arity.";
 
         if (tag.Equals(s_listTag))
-            return new Shape(Kind.List, Items: fields);
+            return Kind.List;
 
         if (tag.Equals(s_evalTag))
-        {
-            return
-                fields.Length is 2
-                ?
-                new Shape(Kind.Eval, First: fields.Span[0], Second: fields.Span[1])
-                :
-                "Invalid Eval arity.";
-        }
+            return fieldCount is 2 ? Kind.Eval : "Invalid Eval arity.";
 
         if (tag.Equals(s_conditionalTag))
-        {
-            return
-                fields.Length is 3
-                ?
-                new Shape(Kind.Conditional, First: fields.Span[0], Second: fields.Span[1], Third: fields.Span[2])
-                :
-                "Invalid conditional arity.";
-        }
+            return fieldCount is 3 ? Kind.Conditional : "Invalid conditional arity.";
 
         if (tag.Equals(s_labelTag))
-        {
-            if (fields.Length is not 2)
-                return "Invalid label arity.";
-
-            return new Shape(Kind.Label, Payload: fields.Span[0], First: fields.Span[1]);
-        }
+            return fieldCount is 2 ? Kind.Label : "Invalid label arity.";
 
         if (tag.Equals(s_builtinTag))
-        {
-            if (fields.Length != 2)
-                return "Invalid builtin arity.";
-
-            if (!TryParseBuiltinName(fields.Span[0], out var function))
-                return "Unknown Pine builtin function or noncanonical name.";
-
-            var input = fields.Span[1];
-            var builtin = new Shape(Kind.Builtin, First: input, Function: function);
-            return fuse ? Fuse(builtin) : builtin;
-        }
+            return fieldCount is 2 ? Kind.Builtin : "Invalid builtin arity.";
 
         var unknown = StringEncoding.StringFromValueWithoutResultAllocation(tag);
         return unknown.IsOk ? "Unknown expression tag: " + unknown.Value : "Invalid expression tag: " + unknown.Error;
