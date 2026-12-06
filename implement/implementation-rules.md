@@ -30,6 +30,10 @@ dotnet  run  --  --help
 
 Use `dotnet run -- --report-xunit-trx` for xUnit's TRX reporter, as used by GitHub Actions. Use `dotnet test --project <path-to-test.csproj> --report-trx` for the Microsoft TRX extension, as used by Azure Pipelines. Both write `.trx` files to `TestResults` by default.
 
+### Updating Playwright
+
+Keep the `Microsoft.Playwright` version in `Pine.WebBrowserTesting.csproj` and the browser image tag in `WebBrowserProcessOptions.DefaultContainerImage` on the same release. The image provides the Chromium build expected by the packaged Playwright driver. On Linux, the driver runs on the host even when Chromium runs in Docker and requires `libatomic.so.1` (`libatomic1` on Debian and Ubuntu).
+
 ## Formatting C# Code
 
 Before submitting a pull request, format any added or changed C# code using the command `dotnet  format`
