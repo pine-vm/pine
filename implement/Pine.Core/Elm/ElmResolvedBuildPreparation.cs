@@ -303,7 +303,12 @@ public static class ElmResolvedBuildPreparation
         var prepared =
             declarationDemand || !report.Configuration.ModuleNameMappings.IsEmpty
             ?
-            PrepareDeclarationSources(build, appSources, string.Join("/", manifestPath), sourceParseCache, contentParseCache)
+            PrepareDeclarationSources(
+                build,
+                appSources,
+                string.Join("/", manifestPath),
+                sourceParseCache,
+                contentParseCache)
             :
             ValidateImports(build, appSources, string.Join("/", manifestPath));
 
@@ -504,7 +509,11 @@ public static class ElmResolvedBuildPreparation
                     (owner is null ? "" : "elm-packages/" + owner + "/") + string.Join("/", file.path);
 
                 var parsedResult =
-                    contentParseCache is not null ? contentParseCache.Parse(file.fileContent) : ParseSource(file.fileContent);
+                    contentParseCache is not null
+                    ?
+                    contentParseCache.Parse(file.fileContent)
+                    :
+                    ParseSource(file.fileContent);
 
                 var parsed =
                     parsedResult

@@ -1536,7 +1536,10 @@ internal static class ElmSyntaxDiagnostics
                         FoundSyntaxKind.Literal,
                         hexEnd.Offset == hexBegin.Offset
                         ?
-                        Error(hexEnd.Here, hexEnd.Here, new ElmSyntaxProblem.Number(NumberProblem.Hex, integer.ToString()))
+                        Error(
+                            hexEnd.Here,
+                            hexEnd.Here,
+                            new ElmSyntaxProblem.Number(NumberProblem.Hex, integer.ToString()))
                         :
                         error);
             }

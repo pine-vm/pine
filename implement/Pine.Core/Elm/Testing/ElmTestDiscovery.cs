@@ -116,10 +116,10 @@ public static class ElmTestDiscovery
             .Select(
                 file =>
                 (file.path,
-                    Parsed: Parse(
-                        sourceParseCache?.Parse(file.fileContent) ??
-                        ElmSyntaxParser.ParseModuleText(Encoding.UTF8.GetString(file.fileContent.Span)),
-                        string.Join('/', file.path))))
+                Parsed: Parse(
+                    sourceParseCache?.Parse(file.fileContent) ??
+                    ElmSyntaxParser.ParseModuleText(Encoding.UTF8.GetString(file.fileContent.Span)),
+                    string.Join('/', file.path))))
             .ToArray();
 
         if (roots.Length == 0)

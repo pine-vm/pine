@@ -11,9 +11,13 @@ namespace Pine.Core.Elm.Syntax;
 public sealed class ElmSourceParseCache
 {
     private readonly Lock _gate = new();
+
     private readonly Dictionary<ReadOnlyMemory<byte>, LinkedListNode<Entry>> _byContent = new(new ContentComparer());
+
     private readonly LinkedList<Entry> _recent = new();
+
     private readonly int _sourceByteBudget;
+
     private long _weight;
 
     /// <summary>Creates a cache with an eight-MiB source weight budget.</summary>
