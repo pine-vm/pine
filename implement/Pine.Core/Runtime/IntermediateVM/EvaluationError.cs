@@ -46,7 +46,8 @@ public abstract record EvaluationErrorReason
     public sealed record CancellationRequested : EvaluationErrorReason;
 
     /// <summary>
-    /// A value supplied to an eval instruction could not be parsed as a Pine expression.
+    /// A demanded <c>Eval</c> node is malformed. The encoded node and its environment are
+    /// reported when available without forcing otherwise undemanded computations.
     /// </summary>
     public sealed record ParseExpressionFailed(
         string ParseError,

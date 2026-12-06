@@ -43,6 +43,32 @@ The VM checks the token:
 Cancellation is cooperative. Native or precompiled work that does not observe
 the token cannot be interrupted while it is running.
 
+## Malformed code and demand recovery
+
+The VM uses the same compiled evaluator, full-tree parse caches, and
+specializations for requests that do not encounter a decoding error. A
+full-tree parse rejection is not by itself a Pine evaluation failure. On an
+`Eval` decoding error, the VM replays the original request in a direct
+interpreter that decodes one node at a time. It keeps list elements and `Eval`
+environments suspended until they are needed. The replay materializes the
+requested result before returning and does not put failed or partial values
+in the invocation cache.
+
+Replay uses the same cancellation token and shares the request's invocation
+and loop budgets with the compiled attempt, counting repeated tail `Eval`
+steps as loop iterations. Its live demand stack also obeys the configured
+stack-depth limit. Cancellation, quota exhaustion,
+and invalid VM state do not trigger replay. Unused divergence can therefore
+still block or stop a request. Explicit host instruction and continuation
+overrides have no canonical replay contract.
+
+Generated C# dispatchers and spread workers expose the compiled calling
+convention: they report a decoding failure to the host without referencing
+the interpreter or embedding the original expression for replay.
+`PineCSharpAssembly.Evaluate` retries by demand using the compiler's retained
+canonical entry. When generated code runs as a VM leaf, the VM instead
+owns recovery and charges it to the request.
+
 ## Structured evaluation errors
 
 `EvaluationError` contains a reason, evaluation work counters, and a bounded stack
@@ -50,6 +76,10 @@ trace ordered from the innermost frame to the outermost. Each stack-trace entry
 retains the expression, frame input, selected instructions, and instruction
 pointer. These objects are retained by reference, avoiding expression hashing,
 input materialization, or display formatting on the evaluation path.
+
+After replay, the reason describes the demanded failure or host stop, and
+the retained VM stack describes the compiled attempt. A malformed node's
+environment may be absent from the reason; diagnostics do not force it.
 
 Consumers that need human-readable output can call
 `EvaluationError.RenderDisplayString`. Rendering performs potentially expensive

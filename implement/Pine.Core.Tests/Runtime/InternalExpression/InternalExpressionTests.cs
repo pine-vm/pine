@@ -1197,7 +1197,7 @@ public class InternalExpressionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Eval_rejects_noncanonical_values_including_constructed_code_with_and_without_optimizations(
+    public void Eval_rejects_demanded_noncanonical_nodes_including_constructed_code_with_and_without_optimizations(
         bool optimize)
     {
         var vm =
@@ -1236,9 +1236,14 @@ public class InternalExpressionTests
                         value,
                         Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Unbounded);
 
-                var error = result.IsErrOrNull();
-                error.Should().NotBeNull();
-                error!.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>();
+                if (value.Items.Span[0].Equals(StringEncoding.ValueFromString("Conditional")))
+                {
+                    result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
+                }
+                else
+                {
+                    result.IsErrOrNull()!.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>();
+                }
             }
         }
     }
