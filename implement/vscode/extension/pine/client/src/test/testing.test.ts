@@ -249,6 +249,25 @@ suite('Native Elm testing adapter', () => {
         }
     });
 
+    test('Discovers once after four quiet seconds following a burst of invalidations', async () => {
+        const f = fixture();
+        try {
+            f.transport.changes.fire({ workspaceRevision: 1 });
+            await sleep(600);
+            f.transport.changes.fire({ workspaceRevision: 2 });
+            await sleep(600);
+            const lastChange = performance.now();
+            f.transport.changes.fire({ workspaceRevision: 3 });
+            assert.strictEqual(f.transport.discoverCount, 0);
+
+            await until(() => f.transport.discoverCount > 0);
+            assert.ok(performance.now() - lastChange >= 3900, 'Discovery should wait for the latest invalidation');
+            assert.strictEqual(f.transport.discoverCount, 1);
+        } finally {
+            f.dispose();
+        }
+    });
+
     test('Ignores superseded discovery, preserves explicit errors, and removes disappeared tests on complete replacement', async () => {
         const f = fixture();
         let first: (result: TestInventory) => void;
@@ -353,7 +372,7 @@ suite('Native Elm testing adapter', () => {
                 await f.adapter.refresh();
                 await until(() => f.transport.requests.length === 2);
                 f.transport.changes.fire({ workspaceRevision: 3 });
-                await sleep(600);
+                await f.adapter.refresh();
                 assert.strictEqual(f.transport.requests.length, 2, 'An unchanged snapshot must not re-run continuously');
                 assert.strictEqual(f.transport.requests[1].version, replacementVersion);
                 assert.strictEqual(maximum, 1);

@@ -336,6 +336,10 @@ Revisions increase within the server session. Clients interested in current stat
 debounce changes and rediscover without a version. Retained historical inventories
 and active runs remain unchanged.
 
+The Pine VS Code client waits four seconds after the last invalidation before
+requesting automatic rediscovery. An explicit refresh or manual run can request
+discovery immediately; the server does not impose a second delay.
+
 ### `pine/tests/source` - request
 
 ```typescript

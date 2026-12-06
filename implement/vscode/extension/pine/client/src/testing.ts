@@ -6,6 +6,8 @@ import {
     TestInventory, TestLocation, TestingTransport, selectedLeafIds, stableTestKey
 } from './testingProtocol';
 
+const TEST_DISCOVERY_DEBOUNCE_MS = 4_000;
+
 interface Selection {
     projectUri: string;
     kind: 'project' | 'file' | 'item';
@@ -200,7 +202,7 @@ export class PineTestController implements vscode.Disposable {
         this.refreshTimer = setTimeout(() => {
             this.refreshTimer = undefined;
             void this.refresh();
-        }, 250);
+        }, TEST_DISCOVERY_DEBOUNCE_MS);
     }
 
     public refresh(token?: vscode.CancellationToken): Promise<void> {
