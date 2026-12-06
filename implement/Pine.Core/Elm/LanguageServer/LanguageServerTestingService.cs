@@ -1,5 +1,6 @@
 using Pine.Core.Addressing;
 using Pine.Core.Elm.ElmCompilerInDotnet;
+using Pine.Core.Elm.Syntax;
 using Pine.Core.Elm.Testing;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
@@ -53,7 +54,8 @@ public sealed class LanguageServerTestingService(
     IElmPackageProvider? packageProvider = null,
     Func<PineTestsEvent, Task>? publishEvent = null,
     Action<string>? log = null,
-    ElmTestDiscoveryCaches? discoveryCaches = null) : IDisposable
+    ElmTestDiscoveryCaches? discoveryCaches = null,
+    ElmSourceParseCache? sourceParseCache = null) : IDisposable
 {
     /// <summary>Maximum number of immutable versions retained per source root by one server connection.</summary>
     public const int RetainedVersions = 16;
@@ -497,7 +499,8 @@ public sealed class LanguageServerTestingService(
                                 packageProvider: packageProvider,
                                 cancellationToken: token,
                                 manifestPath: manifestPath,
-                                caches: _caches.Value.Discovery);
+                                caches: _caches.Value.Discovery,
+                                sourceParseCache: sourceParseCache);
 
                         token.ThrowIfCancellationRequested();
 

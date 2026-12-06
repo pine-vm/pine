@@ -335,6 +335,19 @@ public partial class ModuleParseErrorTests
         styledText.Should().Contain(firstSuggestion).And.Contain(secondSuggestion);
     }
 
+    [Fact]
+    public void SyntaxError_AnnotationNamesPreserveSourceTextAndRange()
+    {
+        const string Source = "module Input exposing (..)\r\n\r\n-- \U0001F331\r\ncafé : Int\r\nthé = 1\r\n";
+
+        var error = ElmSyntaxDiagnostics.Parse(Source).Single().Error;
+        var parse = error.Kind.Should().BeOfType<ErrorKind.Parse>().Subject;
+        var mismatch = parse.Problem.Should().BeOfType<ElmSyntaxProblem.AnnotationNameMismatch>().Subject;
+
+        mismatch.AnnotatedName.Should().Be(new LocatedIdentifier("café", new Range(new(4, 1), new(4, 5))));
+        mismatch.DefinedName.Should().Be("thé");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

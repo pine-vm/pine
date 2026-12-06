@@ -5,6 +5,7 @@ using Pine.Core.Elm.Syntax;
 using Pine.Core.Elm.Syntax.Interpreter;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
+using Pine.Core.Functional;
 using Pine.Core.Internal;
 using Pine.Core.IO;
 using Pine.Core.PineLanguage;
@@ -89,7 +90,8 @@ public static class ElmTestDiscovery
         string? projectDirectory = null,
         IReadOnlyList<string>? manifestPath = null,
         ElmTestExecutionSettings? executionSettings = null,
-        ElmTestDiscoveryCaches? caches = null)
+        ElmTestDiscoveryCaches? caches = null,
+        ElmSourceParseCache? sourceParseCache = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var watch = Stopwatch.StartNew();
@@ -113,7 +115,11 @@ public static class ElmTestDiscovery
                     !nestedProjects.Any(nested => file.path.Take(nested.Length).SequenceEqual(nested)))
             .Select(
                 file =>
-                (file.path, Parsed: Parse(Encoding.UTF8.GetString(file.fileContent.Span), string.Join('/', file.path))))
+                (file.path,
+                Parsed: Parse(
+                    sourceParseCache?.Parse(file.fileContent) ??
+                    ElmSyntaxParser.ParseModuleText(Encoding.UTF8.GetString(file.fileContent.Span)),
+                    string.Join('/', file.path))))
             .ToArray();
 
         if (roots.Length == 0)
@@ -148,7 +154,8 @@ public static class ElmTestDiscovery
                 resolutionConfiguration,
                 packageProvider,
                 cancellationToken,
-                projectDirectory).GetAwaiter().GetResult();
+                projectDirectory,
+                contentParseCache: sourceParseCache).GetAwaiter().GetResult();
 
         var declarations =
             roots.OrderBy(root => ModuleName(root.Parsed), StringComparer.Ordinal)
@@ -989,11 +996,13 @@ public static class ElmTestDiscovery
         :
         throw new InvalidOperationException("Expected an Elm string in test discovery.");
 
-    private static Concrete.File Parse(string text, string path)
+    private static Concrete.File Parse(string text, string path) =>
+        Parse(ElmSyntaxParser.ParseModuleText(text), path);
+
+    private static Concrete.File Parse(Result<Concrete.ParseError, Concrete.File> result, string path)
     {
         var parsed =
-            ElmSyntaxParser.ParseModuleText(text)
-            .Extract(
+            result.Extract(
                 error => throw new InvalidOperationException("Failed parsing Elm test module '" + path + "': " + error));
 
         if (parsed.IncompleteDeclarations.Count > 0 || parsed.AdditionalParseErrors.Count > 0)

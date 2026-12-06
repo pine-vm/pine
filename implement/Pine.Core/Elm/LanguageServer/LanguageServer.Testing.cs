@@ -67,7 +67,8 @@ public partial class LanguageServer
                         CaptureTestingWorkspaceAsync,
                         testCommitSource,
                         publishEvent: parameters => _publishTestingEvent?.Invoke(parameters) ?? Task.CompletedTask,
-                        log: Log);
+                        log: Log,
+                        sourceParseCache: sourceParseCache);
         }
     }
 

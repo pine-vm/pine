@@ -62,6 +62,7 @@ public static class ElmResolvedBuildPreparation
     /// <param name="provider">Package data provider; defaults to the registry with the configured offline policy.</param>
     /// <param name="cancellationToken">Cancels resolution and source acquisition.</param>
     /// <param name="projectDirectory">Optional filesystem project root for loading declared parent sources.</param>
+    /// <param name="contentParseCache">Optional cache of original source syntax shared between requests.</param>
     public static Task<ElmResolvedBuild> PrepareForDeclarationDemandAsync(
         FileTree projectTree,
         IReadOnlyList<string> manifestPath,
@@ -69,8 +70,9 @@ public static class ElmResolvedBuildPreparation
         ElmDependencyResolutionConfiguration configuration,
         IElmPackageProvider? provider = null,
         CancellationToken cancellationToken = default,
-        string? projectDirectory = null) =>
-        PrepareForDeclarationDemandAsync(
+        string? projectDirectory = null,
+        ElmSourceParseCache? contentParseCache = null) =>
+        PrepareSourcesAsync(
             projectTree,
             manifestPath,
             rootFilePaths,
@@ -78,7 +80,9 @@ public static class ElmResolvedBuildPreparation
             provider,
             cancellationToken,
             projectDirectory,
-            sourceParseCache: null);
+            declarationDemand: true,
+            sourceParseCache: null,
+            contentParseCache: contentParseCache);
 
     /// <summary>Prepares declaration-demand sources with caller-owned, source-text-keyed parsing.</summary>
     public static Task<ElmResolvedBuild> PrepareForDeclarationDemandAsync(
@@ -110,7 +114,8 @@ public static class ElmResolvedBuildPreparation
         CancellationToken cancellationToken,
         string? projectDirectory,
         bool declarationDemand,
-        IDictionary<string, Result<ParseError, ConcreteSyntax.File>>? sourceParseCache)
+        IDictionary<string, Result<ParseError, ConcreteSyntax.File>>? sourceParseCache,
+        ElmSourceParseCache? contentParseCache = null)
     {
         provider ??=
             new ElmRegistryPackageProvider(configuration.Offline, compilerVersion: configuration.CompilerVersion);
@@ -298,7 +303,12 @@ public static class ElmResolvedBuildPreparation
         var prepared =
             declarationDemand || !report.Configuration.ModuleNameMappings.IsEmpty
             ?
-            PrepareDeclarationSources(build, appSources, string.Join("/", manifestPath), sourceParseCache)
+            PrepareDeclarationSources(
+                build,
+                appSources,
+                string.Join("/", manifestPath),
+                sourceParseCache,
+                contentParseCache)
             :
             ValidateImports(build, appSources, string.Join("/", manifestPath));
 
@@ -480,7 +490,8 @@ public static class ElmResolvedBuildPreparation
         ElmResolvedBuild build,
         FileTree appSources,
         string projectManifestPath,
-        IDictionary<string, Result<ParseError, ConcreteSyntax.File>>? sourceParseCache)
+        IDictionary<string, Result<ParseError, ConcreteSyntax.File>>? sourceParseCache,
+        ElmSourceParseCache? contentParseCache)
     {
         var byPath = new Dictionary<string, PreparedModule>(StringComparer.Ordinal);
 
@@ -497,21 +508,17 @@ public static class ElmResolvedBuildPreparation
                 var path =
                     (owner is null ? "" : "elm-packages/" + owner + "/") + string.Join("/", file.path);
 
-                var sourceText = Encoding.UTF8.GetString(file.fileContent.Span);
-
                 var parsedResult =
-                    sourceParseCache is not null && sourceParseCache.TryGetValue(sourceText, out var cached)
+                    contentParseCache is not null
                     ?
-                    cached
+                    contentParseCache.Parse(file.fileContent)
                     :
-                    ElmSyntaxParser.ParseModuleText(sourceText);
+                    ParseSource(file.fileContent);
 
                 var parsed =
                     parsedResult
                     .Extract(
                         error => throw new InvalidOperationException($"Cannot parse Elm source '{path}': {error}"));
-
-                sourceParseCache?[sourceText] = parsedResult;
 
                 var name = string.Join(".", ConcreteSyntax.Module.GetModuleName(parsed.ModuleDefinition.Value).Value);
 
@@ -523,6 +530,21 @@ public static class ElmResolvedBuildPreparation
                         $"and '{owner ?? "the selected project"}'. Package sources must not overwrite project sources.");
                 }
             }
+        }
+
+        Result<ParseError, ConcreteSyntax.File> ParseSource(ReadOnlyMemory<byte> content)
+        {
+            var text = Encoding.UTF8.GetString(content.Span);
+
+            if (sourceParseCache is not null && sourceParseCache.TryGetValue(text, out var cached))
+                return cached;
+
+            var parsed = ElmSyntaxParser.ParseModuleText(text);
+
+            if (parsed is Result<ParseError, ConcreteSyntax.File>.Ok)
+                sourceParseCache?[text] = parsed;
+
+            return parsed;
         }
 
         Add(appSources, null);

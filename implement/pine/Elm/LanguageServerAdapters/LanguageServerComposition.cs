@@ -164,6 +164,7 @@ public static class LanguageServerComposition
                 logDelegate);
 
         var documentTextSource = new MutableDocumentTextSource();
+        var sourceParseCache = new Core.Elm.Syntax.ElmSourceParseCache();
 
         var syntaxDiagnosticsProvider =
             new ElmSyntaxDiagnosticsProvider(documentTextSource);
@@ -178,7 +179,8 @@ public static class LanguageServerComposition
                     manifestPath,
                     [],
                     Core.Elm.ElmPackageSubstitutions.DefaultBuild.Value,
-                    cancellationToken: cancellationToken));
+                    cancellationToken: cancellationToken,
+                    contentParseCache: sourceParseCache));
 
         var languageServer =
             new Core.Elm.LanguageServer.LanguageServer(
@@ -193,7 +195,8 @@ public static class LanguageServerComposition
                     collectInvocationCacheStatistics: collectInvocationCacheStatistics),
                 logDelegate: logDelegate,
                 formattingDiagnosticsProvider: syntaxDiagnosticsProvider,
-                testCommitSource: new GitElmTestCommitSource());
+                testCommitSource: new GitElmTestCommitSource(),
+                sourceParseCache: sourceParseCache);
 
         documentTextSource.Inner = languageServer;
 
