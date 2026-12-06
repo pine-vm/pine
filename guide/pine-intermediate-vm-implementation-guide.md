@@ -7,8 +7,10 @@ budget. When that path encounters malformed code or exceeds its budget, the
 VM evaluates the request by demand with the original quota. The speculative
 stop is not cached as an answer. When demand succeeds after speculation
 stopped, the VM remembers the expression as a poor candidate for speculation.
-`EvaluationConfig.SpeculativeWorkLimit = 0`
-starts directly with demand evaluation.
+For canonical Pine, the speculative attempt caps invocations, loop iterations,
+and live frames at 1,000,000 each by default, subject to lower request limits.
+Lower `EvaluationConfig.SpeculativeWorkLimit` to spend less work on a
+discarded attempt; zero starts directly with demand evaluation.
 Intermediate-code diagnostics distinguish a `SpeculationStopped` event from a
 terminal `EvaluationStopped` event; an abandoned attempt does not expose a
 Pine failure as the request's outcome.

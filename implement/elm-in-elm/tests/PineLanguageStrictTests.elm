@@ -220,10 +220,17 @@ decodingTests =
                         )
                         values
                     )
-        , test "canonical validation rejects unknown builtin names" <|
-            \_ ->
-                PineLanguageStrict.parseExpressionFromValue (tagged "Builtin" [ PineLanguageStrict.valueFromString "unknown", literal ])
-                    |> expectErrorContaining "Unknown builtin function"
+        , describe "canonical validation rejects invalid builtin names"
+            (List.map
+                (\( description, name ) ->
+                    test description <|
+                        \_ ->
+                            tagged "Builtin" [ PineLanguageStrict.valueFromString name, literal ]
+                                |> PineLanguageStrict.parseExpressionFromValue
+                                |> expectErrorContaining "Unknown builtin function"
+                )
+                [ ( "unknown builtin", "unknown" ), ( "empty builtin name", "" ) ]
+            )
         , test "nested decoding errors identify the operand" <|
             \_ ->
                 PineLanguageStrict.parseExpressionFromValue (tagged "List" [ literal, malformed ])
@@ -828,8 +835,6 @@ expressionExamples =
            , ( "empty list", ListExpression [] )
            , ( "nested list", ListExpression [ literal, ListExpression [ EnvironmentExpression, ListExpression [] ] ] )
            , ( "builtin", BuiltinExpression "length" EnvironmentExpression )
-           , ( "unknown builtin", BuiltinExpression "unknown" literal )
-           , ( "empty builtin name", BuiltinExpression "" literal )
            , ( "true conditional with an invalid unselected branch", ConditionalExpression (LitralExpression PineLanguageStrict.trueValue) invalidEval literal )
            , ( "false conditional with an invalid unselected branch", ConditionalExpression (LitralExpression PineLanguageStrict.falseValue) literal invalidEval )
            , ( "conditional depending on the environment", ConditionalExpression EnvironmentExpression literal (ListExpression []) )

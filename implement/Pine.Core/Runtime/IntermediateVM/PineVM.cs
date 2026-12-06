@@ -812,10 +812,10 @@ public partial class PineVM : ICancellablePineVM
         int? StackDepthLimit)
     {
         /// <summary>
-        /// Maximum invocations and loop iterations in the eager intermediate-code attempt.
+        /// Maximum invocations, loop iterations, and live stack frames in the eager intermediate-code attempt.
         /// Zero starts with demand evaluation. This budget is separate from the request quotas.
         /// </summary>
-        public int SpeculativeWorkLimit { get; init; } = 8_192;
+        public int SpeculativeWorkLimit { get; init; } = 1_000_000;
 
         /// <summary>Forces the root return value before taking final counters; otherwise preserves lazy results.</summary>
         public bool MaterializeResult { get; init; }
