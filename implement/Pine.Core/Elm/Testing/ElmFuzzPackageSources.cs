@@ -11,7 +11,7 @@ internal static class ElmFuzzPackageSources
     public static ElmPackageSubstitution Test(bool legacy = false) =>
         ElmPackageSubstitution.Create(
             "elm-explorations/test",
-            legacy ? "pine-elm-test-1.2.2-compat-v1" : "pine-elm-test-2.2.1-fuzz-v3",
+            legacy ? "pine-elm-test-1.2.2-compat-v2" : "pine-elm-test-2.2.1-fuzz-v4",
             legacy ? ["1.2.2"] : ["2.2.0", "2.2.1"],
             TestSources(legacy),
             [

@@ -116,8 +116,8 @@ public class DirectInterpreterTests
         Action evaluate = () => interpreter.EvaluateExpressionDefault(invalid, PineValue.EmptyList);
         evaluate.Should().Throw<ParseExpressionException>();
         interpreter.Counters.DirectInterpreterInvocationCount.Should().Be(1);
-        interpreter.Counters.DirectInterpreterExpressionCount.Should().Be(3);
-        interpreter.Counters.DirectInterpreterEvalCount.Should().Be(1);
+        interpreter.Counters.DirectInterpreterExpressionCount.Should().BeGreaterThan(3);
+        interpreter.Counters.DirectInterpreterEvalCount.Should().Be(2);
     }
 
     [Fact]

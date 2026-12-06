@@ -6,6 +6,7 @@
   "scope": "Elm unit, fuzz and HTML test sources; no JavaScript kernels.",
   "adaptations": [
     "Use native Debug.toString and handle evaluation errors at the Pine VM boundary.",
+    "Demand generated fuzz inputs even when the property ignores them.",
     "Preserve listing metadata for todo and empty groups without evaluating properties.",
     "Expose assigned seed states and explicit fuzzWith run counts in runner records.",
     "Retain generated-example counts, original/shrunk inputs and random-choice tapes in expectations.",

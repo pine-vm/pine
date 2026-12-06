@@ -56,8 +56,8 @@ type Expression
 
 `Eval` interprets a value as encoded Pine code in a new environment. The
 environment operand is demanded only to the extent that the interpreted
-expression uses it. For example, `Eval(Encode(LitralExpression 7), loop)`
-returns `7` without evaluating the environment.
+expression uses it. For example, `Eval(Encode(LitralExpression 7), badEval)`
+returns `7` even if evaluating `badEval` would fail.
 
 Evaluation recognizes one encoded node at a time. A malformed node fails
 evaluation if it is demanded; it neither invalidates a well-formed parent nor
@@ -122,33 +122,42 @@ This representation requires neither symbolic function references nor cyclic val
 
 ### Demand, Divergence, and Host Stops
 
-Evaluation is non-strict: computations whose results are not needed must not
-cause the requested observation to fail or block. List construction reveals
-the list's length without computing its elements. Selecting or slicing a list
-does not require materializing elements outside the requested result.
+Failure is non-strict: malformed code in a computation the caller does not need
+cannot turn the requested observation into a Pine failure. A list's length
+does not demand its elements. Selection, reversal, and slicing can carry list
+elements forward without evaluating them; only the elements needed by the
+requested observation are demanded. Full materialization demands every
+element of the returned list, including nested elements.
 
-In the examples below, `bad` is a malformed encoding in an expression
-position, and `loop` is a valid computation that never returns.
+Builtins can inspect just the shape of an input where that determines their
+result. For example, `equal` can reject unequal list lengths without comparing
+their elements, and it can stop after finding a mismatch. Equal list values
+must agree all the way down, so `equal([value, value])` demands the entire
+value, even when both operands refer to the same computation. A list-valued
+condition is not the true value and does not require observing its elements.
+
+In the examples below, `bad` is malformed encoded code and `badEval` is an
+expression that invokes `Eval` on such code.
 
 | Requested observation | Outcome |
 | --- | --- |
-| `Eval(bad, loop)` | Malformed-code failure, without waiting for the environment. |
-| `Eval(Encode(LitralExpression 7), loop)` | `7`. |
+| `Eval(bad, badEval)` | Failure at `bad`, not at the environment operand. |
+| `Eval(Encode(LitralExpression 7), badEval)` | `7`. |
 | Evaluate an encoded conditional whose selected branch returns `7` and whose other branch is `bad` | `7`. |
 | Observe the length of an encoded list expression with children `bad` and `Encode(LitralExpression 7)` | `2`. |
 | Materialize that entire list | Malformed-code failure. |
-| `head([7, loop])` | `7`. |
-| `length([loop])` | `1`. |
-| Materialize `[7, loop]` | No completed value. |
+| `head([7, badEval])` | `7`. |
+| `length([badEval])` | `1`. |
+| Materialize `[7, badEval]` | Malformed-code failure. |
 
 Cancellation and exhaustion of a request quota are host stops, not Pine
 values. An invalid runtime state is an implementation error, not a Pine
 failure or a host quota stop.
 
-The direct interpreter implements these demand semantics from the start. The
-[VM's canonical evaluator](pine-intermediate-vm-implementation-guide.md#single-pass-canonical-evaluation)
-evaluates eagerly but reports malformed-code failures only when the requested
-observation needs them. It does not avoid unused divergent computations.
+This version does not contain non-termination. An implementation can start
+undemanded work eagerly, and an unused computation that never returns can
+still block the request or consume a host quota. Divergence does not denote
+`[]`. See [failure recovery in the intermediate VM](pine-intermediate-vm-implementation-guide.md#malformed-code-and-demand-recovery).
 
 ### Builtin Expression
 

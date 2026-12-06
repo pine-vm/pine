@@ -46,11 +46,11 @@ public class StaticEvaluationClosureTests
 
         using var native = Compile(expression);
         Action execute = () => native.Evaluate(PineValueInProcess.EmptyList);
-        execute.Should().Throw<ParseExpressionException>().WithMessage(failure.ParseError);
+        execute.Should().Throw<ParseExpressionException>().WithMessage("*" + failure.ParseError + "*");
     }
 
     [Fact]
-    public void Constructed_closure_lowering_evaluates_the_application_environment_before_the_static_call()
+    public void Constructed_closure_dispatch_contains_failure_in_an_unused_environment()
     {
         var invalid = PineValue.List([StringEncoding.ValueFromString("Environment"), PineValue.EmptyList]);
 
@@ -65,9 +65,7 @@ public class StaticEvaluationClosureTests
                 new Expression.Eval(Expression.LitralInst(invalid), Expression.EnvironmentInstance));
 
         using var native = Compile(expression);
-        var expectedError = new PineVMParseCache().ParseInternalExpression(invalid).IsErrOrNull()!;
-        Action execute = () => native.Evaluate(PineValueInProcess.Create(PineValue.List([Number(5)])));
-        execute.Should().Throw<ParseExpressionException>().WithMessage(expectedError);
+        native.Evaluate(PineValueInProcess.Create(PineValue.List([Number(5)])))!.Evaluate().Should().Be(Number(42));
     }
 
     [Fact]

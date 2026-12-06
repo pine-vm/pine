@@ -444,6 +444,38 @@ public class PineCSharpCompilerTests
     }
 
     [Fact]
+    public void Pine_CSharp_vm_owns_recovery_and_quota_for_a_generated_leaf()
+    {
+        var scenario = PineCSharpScenarios.Load("failing-unused-argument");
+        using var loaded = Load(Compile(scenario, "generic"));
+        var leaf = loaded.CreateLeaf();
+        var encoded = ExpressionEncoding.EncodeExpressionAsValue(scenario.Entry);
+        var calls = 0;
+
+        var vm =
+            CreateVM(
+                new Dictionary<PineValue, Core.Runtime.PrecompiledLeaf>
+                {
+                    [encoded] =
+                    input =>
+                    {
+                        calls++;
+                        return leaf(input);
+                    }
+                });
+
+        var caller = new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList);
+        var limited = VM.EvaluationConfig.Unbounded with { InvocationCountLimit = 1 };
+
+        var error = vm.EvaluateExpressionOnCustomStack(caller, encoded, limited).IsErrOrNull()!;
+        error.Reason.Should().Be(new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.InvocationCount, 1));
+        calls.Should().Be(1);
+
+        vm.EvaluateExpression(caller, encoded).IsOkOrNull().Should().Be(NumberValue(42));
+        calls.Should().Be(2);
+    }
+
+    [Fact]
     public void Pine_CSharp_specialization_guards_compare_materialized_paths_without_wrapping_them()
     {
         var noncanonical = PineValue.Blob([4, 0, 1]);

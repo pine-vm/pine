@@ -90,6 +90,9 @@ public class ElmTestTests
                         , Test.test "first-class crash" (\_ -> apply Debug.todo "first-class crash message")
                         , Test.fuzz (Fuzz.constant "property crash") "fuzz crash" (\message -> Debug.todo message)
                         , Test.fuzz (Fuzz.map Debug.todo (Fuzz.constant "generator crash")) "generator crash" (\_ -> Expect.pass)
+                        , Test.fuzz (Fuzz.map (\message -> (1, [ Debug.todo message ])) (Fuzz.constant "nested sample crash"))
+                            "nested generator crash" (\_ -> Expect.pass)
+                        , Test.fuzz (Fuzz.map choose (Fuzz.constant False)) "unreachable generator crash" (\_ -> Expect.pass)
                         , Test.test "unreachable crash" (\_ -> choose False)
                         , Test.test "still runs" (\_ -> Expect.pass)
                         ]
@@ -116,7 +119,7 @@ public class ElmTestTests
                 fuzzOptions: fuzzOptions);
 
         var completed = run.Should().BeOfType<ElmTestRun.Completed>().Which;
-        completed.Tests.Should().HaveCount(6);
+        completed.Tests.Should().HaveCount(8);
 
         foreach (var (name, message) in new[]
         {
@@ -124,10 +127,11 @@ public class ElmTestTests
             ("first-class crash", "first-class crash message"),
             ("fuzz crash", "property crash"),
             ("generator crash", "generator crash"),
+            ("nested generator crash", "nested sample crash"),
         })
         {
             var test = completed.Tests.Single(test => test.Path.Last() == name);
-            test.Kind.Should().Be(CompletedTestKind.Failed);
+            test.Kind.Should().Be(CompletedTestKind.Failed, "{0} crashes", name);
 
             test.Failure.Should().BeOfType<MessageFailure>().Which.Message
                 .Should().Contain("Debug.todo:").And.Contain(message);
@@ -139,8 +143,10 @@ public class ElmTestTests
             }
         }
 
-        completed.Tests.Where(test => test.Path.Last() is "unreachable crash" or "still runs")
-            .Should().OnlyContain(test => test.Kind == CompletedTestKind.Passed);
+        completed.Tests
+            .Where(
+            test => test.Path.Last() is "unreachable crash" or "unreachable generator crash" or "still runs")
+            .Should().HaveCount(3).And.OnlyContain(test => test.Kind == CompletedTestKind.Passed);
 
         ElmTestRunner.RenderTestResults(completed.Tests, includeTestDetails: true).PlainText
             .Should().Contain("TEST RUN FAILED").And.Contain("Debug.todo:").And.Contain("unit crash");

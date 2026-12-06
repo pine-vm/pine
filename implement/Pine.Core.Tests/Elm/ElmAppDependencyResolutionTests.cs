@@ -1373,7 +1373,7 @@ public class ElmAppDependencyResolutionTests
         report.Packages["elm-explorations/test"].Identity.Version.ToString().Should().Be("1.2.2");
 
         report.Packages["elm-explorations/test"].SubstitutionImplementationId.Should().Be(
-            "pine-elm-test-1.2.2-compat-v1");
+            "pine-elm-test-1.2.2-compat-v2");
 
         report.Packages["elm-explorations/test"].ExposedModules.Should().Contain("Test.Html.Query");
         report.Packages["elm/html"].SubstitutionImplementationId.Should().Be("pine-pure-html-1.0.0-v1");

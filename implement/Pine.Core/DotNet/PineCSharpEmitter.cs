@@ -60,6 +60,8 @@ internal sealed partial class PineCSharpEmitter
 
     private int _assignmentIndex;
 
+    private bool _emittedParseError;
+
     private PineBlockId? _continueTarget;
 
     private bool _mutualLoop;
@@ -209,7 +211,7 @@ internal sealed partial class PineCSharpEmitter
         _literalModuleAlias = alias;
     }
 
-    public PineCSharpCompilation Emit()
+    public PineCSharpCompilation Emit(Expression? canonicalEntry = null)
     {
         var methods =
             new StringBuilder().AppendLine("public static class " + _options.ClassName).AppendLine("{");
@@ -367,7 +369,10 @@ internal sealed partial class PineCSharpEmitter
                 _options,
                 declarations,
                 new(hasLoops, hasRecursion || hasMutualRecursion, hasMutualRecursion),
-                _dispatchMethodName);
+                _dispatchMethodName)
+            {
+                RecoveryExpression = _emittedParseError ? canonicalEntry : null
+            };
     }
 
     private void EmitEntry(StringBuilder text)
@@ -1740,6 +1745,8 @@ internal sealed partial class PineCSharpEmitter
                 return;
 
             case StackInstructionKind.Parse_Error_Const:
+                _emittedParseError = true;
+
                 text.AppendLine(
                     "throw new global::Pine.Core.CodeAnalysis.ParseExpressionException(" +
                     Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(instruction.ParseError!, quote: true) +

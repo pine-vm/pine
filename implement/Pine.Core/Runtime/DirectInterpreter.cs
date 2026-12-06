@@ -2,6 +2,7 @@ using Pine.Core.CodeAnalysis;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
+using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
 
@@ -10,7 +11,7 @@ namespace Pine.Core.Runtime;
 
 /// <summary>
 /// A minimal, direct interpreter for Pine <see cref="Expression"/> trees.
-/// Evaluates expressions by recursive traversal without an intermediate representation or compilation step.
+/// Evaluates expressions without compilation, retrying by demand if eager traversal encounters malformed code.
 /// <para>
 /// Optionally caches results of <see cref="Expression.Eval"/> evaluations keyed by
 /// (<see cref="EvalCacheEntryKey.ExprValue"/>, <see cref="EvalCacheEntryKey.EnvValue"/>) pairs.
@@ -79,29 +80,28 @@ public class DirectInterpreter : IPineVM
     public PineValue EvaluateExpressionDefault(Expression expression, PineValue environment)
     {
         _counters.InvocationCount++;
-        return EvaluateExpressionDefaultCore(expression, environment);
+
+        try
+        {
+            return EvaluateExpressionDefaultCore(expression, environment);
+        }
+        catch (ParseExpressionException)
+        {
+            return EvaluateByDemand(expression, environment);
+        }
     }
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
-    public PineValue EvaluateListExpression(Expression.List listExpression, PineValue environment)
-    {
-        _counters.InvocationCount++;
-        return EvaluateListExpressionCore(listExpression, environment);
-    }
+    public PineValue EvaluateListExpression(Expression.List listExpression, PineValue environment) =>
+        EvaluateExpressionDefault(listExpression, environment);
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
-    public PineValue EvaluateParseAndEvalExpression(Expression.Eval parseAndEval, PineValue environment)
-    {
-        _counters.InvocationCount++;
-        return EvaluateParseAndEvalExpressionCore(parseAndEval, environment);
-    }
+    public PineValue EvaluateParseAndEvalExpression(Expression.Eval parseAndEval, PineValue environment) =>
+        EvaluateExpressionDefault(parseAndEval, environment);
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
-    public PineValue EvaluateBuiltinExpression(PineValue environment, Expression.Builtin application)
-    {
-        _counters.InvocationCount++;
-        return EvaluateBuiltinExpressionCore(environment, application);
-    }
+    public PineValue EvaluateBuiltinExpression(PineValue environment, Expression.Builtin application) =>
+        EvaluateExpressionDefault(application, environment);
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
     public PineValue EvaluateBuiltinExpressionGeneric(PineValue environment, Expression.Builtin application)
@@ -109,15 +109,32 @@ public class DirectInterpreter : IPineVM
         _counters.InvocationCount++;
         _counters.ExpressionCount++;
         _counters.BuiltinCount++;
-        return EvaluateBuiltinExpressionGenericCore(environment, application);
+
+        try
+        {
+            return EvaluateBuiltinExpressionGenericCore(environment, application);
+        }
+        catch (ParseExpressionException)
+        {
+            return EvaluateByDemand(application, environment);
+        }
     }
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
-    public PineValue EvaluateConditionalExpression(PineValue environment, Expression.Conditional conditional)
-    {
-        _counters.InvocationCount++;
-        return EvaluateConditionalExpressionCore(environment, conditional);
-    }
+    public PineValue EvaluateConditionalExpression(PineValue environment, Expression.Conditional conditional) =>
+        EvaluateExpressionDefault(conditional, environment);
+
+    private PineValue EvaluateByDemand(Expression expression, PineValue environment) =>
+        new DemandEvaluator(IntermediateVM.PineVM.EvaluationConfig.Unbounded, default, _counters)
+        .Evaluate(expression, environment)
+        .Unpack(
+            fromErr:
+            reason => reason is EvaluationErrorReason.ParseExpressionFailed failed
+            ?
+            throw new ParseExpressionException(EvaluationError.RenderParseFailure(failed))
+            :
+            throw new InvalidOperationException("Unexpected stop in unbounded direct evaluation: " + reason),
+            fromOk: value => value);
 
     /// <summary>
     /// Evaluates a Pine <see cref="Expression"/> in the given environment, returning the resulting <see cref="PineValue"/>.
