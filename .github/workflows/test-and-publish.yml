@@ -75,11 +75,11 @@ jobs:
 
     - name: Run Pine Core tests
       run: |
-        dotnet  run  --project=./implement/Pine.Core.Tests/Pine.Core.Tests.csproj  --  --report-xunit-trx  --diagnostic
+        dotnet  run  --project=./implement/Pine.Core.Tests/Pine.Core.Tests.csproj  --  --report-xunit-trx  --diagnostic  --output Detailed  --show-stdout All  --show-stderr All
 
     - name: Run integration tests
       run: |
-        dotnet  run  --project=./implement/Pine.IntegrationTests/Pine.IntegrationTests.csproj  --  --report-xunit-trx  --diagnostic
+        dotnet  run  --project=./implement/Pine.IntegrationTests/Pine.IntegrationTests.csproj  --  --report-xunit-trx  --diagnostic  --output Detailed  --show-stdout All  --show-stderr All
 
     - name: Publish test results
       uses: actions/upload-artifact@v7
