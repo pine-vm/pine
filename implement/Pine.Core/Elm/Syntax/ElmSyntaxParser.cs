@@ -821,6 +821,9 @@ public class ElmSyntaxParser
 
     private class Tokenizer(string input)
     {
+        private readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> _identifiers =
+            new Dictionary<string, string>(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+
         private readonly string _input = input;
 
         private int _position;
@@ -1181,9 +1184,13 @@ public class ElmSyntaxParser
 
                 Location end = new(_line, _column);
 
-                var identifier = _input[tokenStart.._position];
+                var text = _input.AsSpan(tokenStart, _position - tokenStart);
 
-                identifier = string.IsInterned(identifier) ?? identifier;
+                if (!_identifiers.TryGetValue(text, out var identifier))
+                {
+                    identifier = text.ToString();
+                    _identifiers.Dictionary.Add(identifier, identifier);
+                }
 
                 return new Token(TokenType.Identifier, identifier, start, end);
             }

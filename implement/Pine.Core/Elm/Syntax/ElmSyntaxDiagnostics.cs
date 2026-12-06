@@ -17,15 +17,17 @@ internal static class ElmSyntaxDiagnostics
 {
     internal sealed record Diagnostic(ParseError Error, Range? Declaration, bool PreserveTree = false);
 
-    private sealed record Token(string Text, Range Range, FoundSyntaxKind Kind,
+    private readonly record struct Token(int Offset, int Length, Location Start, Location End, FoundSyntaxKind Kind,
         ParseError? LexicalError = null)
     {
-        public Location Start => Range.Start;
+        public Range Range => new(Start, End);
 
-        public Location End => Range.End;
+        public ReadOnlySpan<char> Text(string source) => source.AsSpan(Offset, Length);
 
-        public FoundSyntax Found => new(Kind, Text);
+        public FoundSyntax Found(string source) => new(Kind, Text(source).ToString());
     }
+
+    private sealed record LexedSource(string Source, List<Token> Tokens);
 
     private sealed record Failure(ParseError Error);
 
@@ -66,8 +68,8 @@ internal static class ElmSyntaxDiagnostics
 
     internal static IReadOnlyList<Diagnostic> Parse(string source)
     {
-        var tokens = Lex(source);
-        var initial = new Reader(tokens, 0, tokens[0].Start);
+        var lexed = Lex(source);
+        var initial = new Reader(lexed, 0, lexed.Tokens[0].Start);
 
         var prefix =
             initial.Current.LexicalError is { } lexicalError
@@ -94,7 +96,7 @@ internal static class ElmSyntaxDiagnostics
                 new ModuleState(header.State, []),
                 state => !state.Reader.End,
                 ReadDeclaration,
-                tokens.Length);
+                lexed.Tokens.Count);
 
         return [.. module.Diagnostics.Reverse()];
     }
@@ -120,7 +122,7 @@ internal static class ElmSyntaxDiagnostics
         var advanced =
             result.State.Index <= begin
             ?
-            result.State with { Index = Math.Min(begin + 1, reader.Tokens.Length - 1) }
+            result.State with { Index = Math.Min(begin + 1, reader.Tokens.Count - 1) }
             :
             result.State;
 
@@ -140,7 +142,7 @@ internal static class ElmSyntaxDiagnostics
                     !(state.Current.Start.Column is 1 &&
                     (state.Lower || state.At("type") || state.At("port") || state.At("import"))),
                 state => state with { Index = state.Index + 1 },
-                reader.Tokens.Length - afterLine.Index);
+                reader.Tokens.Count - afterLine.Index);
 
         var last = reader.Tokens[Math.Max(begin, recovered.Index - 1)].End;
 
@@ -157,17 +159,21 @@ internal static class ElmSyntaxDiagnostics
     }
 
     private readonly record struct Reader(
-        ImmutableArray<Token> Tokens,
+        LexedSource Lexed,
         int Index,
         Location Construct,
         int Indent = 1,
         SyntaxErrorSite Site = default)
     {
-        public Token Current => Tokens[Math.Min(Index, Tokens.Length - 1)];
+        public List<Token> Tokens => Lexed.Tokens;
+
+        public Token Current => Tokens[Math.Min(Index, Tokens.Count - 1)];
 
         public Token Previous => Tokens[Math.Max(0, Index - 1)];
 
-        public bool At(string text) => Current.Text == text;
+        private ReadOnlySpan<char> Text(Token token) => token.Text(Lexed.Source);
+
+        public bool At(string text) => Text(Current).SequenceEqual(text);
 
         public bool End => Current.Kind is FoundSyntaxKind.EndOfFile;
 
@@ -217,7 +223,7 @@ internal static class ElmSyntaxDiagnostics
                             problem ??
                             new ElmSyntaxProblem.Grammar(
                                 branch,
-                                Current.Found,
+                                Current.Found(Lexed.Source),
                                 Site,
                                 Current.Start.Column <= Indent ? Indent + 1 : null,
                                 Current.Start.Column <= Indent ? Current.Start.Column : null))));
@@ -238,7 +244,7 @@ internal static class ElmSyntaxDiagnostics
             At(text) ? Take() : Fail(branch, position, context: context);
 
         private ValueResult ReadWhile(Func<Reader, bool> more, Func<Reader, ValueResult> read) =>
-            ReadWhile(this, more, read, Tokens.Length - Index);
+            ReadWhile(this, more, read, Tokens.Count - Index);
 
         // Specialize repetition to avoid allocating predicate/step adapters for every grammar atom.
         private static ValueResult ReadWhile(
@@ -282,8 +288,8 @@ internal static class ElmSyntaxDiagnostics
                     s.Previous.End))
             .AndThen(s => s.ReadExposing())
             .AndThen(
-                s => s.Current.Text.StartsWith("{-|", StringComparison.Ordinal) &&
-                    s.Current.Text.Contains("@docs", StringComparison.Ordinal)
+                s => s.Text(s.Current).StartsWith("{-|", StringComparison.Ordinal) &&
+                    s.Text(s.Current).Contains("@docs", StringComparison.Ordinal)
                 ?
                 s.Take()
                 :
@@ -300,7 +306,7 @@ internal static class ElmSyntaxDiagnostics
                 At("module") ? SyntaxErrorBranch.FreshModule : SyntaxErrorBranch.FreshType)
             .AndThen(
                 s => s.ReadWhile(
-                    r => r.Current.Text.StartsWith("{-|", StringComparison.Ordinal),
+                    r => r.Text(r.Current).StartsWith("{-|", StringComparison.Ordinal),
                     r => r.Take()
                     .AndThen(a => a.Require(!a.End, SyntaxErrorBranch.DeclExpecting))
                     .AndThen(a => a.Require(a.Current.Start.Column is 1, SyntaxErrorBranch.DocCommentFresh))
@@ -417,7 +423,7 @@ internal static class ElmSyntaxDiagnostics
                             :
                             new Items(value.State.Expect(",", SyntaxErrorBranch.ExposingEnd), item.Count + 1);
                     },
-                    Tokens.Length - Index);
+                    Tokens.Count - Index);
 
             return
                 items.Done
@@ -564,7 +570,7 @@ internal static class ElmSyntaxDiagnostics
             .AndThen(s => s.Require(!s.End && s.Lower, SyntaxErrorBranch.ExpectingDefinition))
             .AndThen(s => s.Take())
             .AndThen(
-                s => s.Previous.Text == name.Text
+                s => s.Text(s.Previous).SequenceEqual(s.Text(name))
                 ?
                 s
                 :
@@ -573,14 +579,14 @@ internal static class ElmSyntaxDiagnostics
                     s.Previous.Start,
                     problem:
                     new ElmSyntaxProblem.AnnotationNameMismatch(
-                        new LocatedIdentifier(name.Text, name.Range),
-                        s.Previous.Text)))
+                        new LocatedIdentifier(s.Text(name).ToString(), name.Range),
+                        s.Text(s.Previous).ToString())))
             .AndThen(
                 s => s.At(":")
                 ?
                 s.Fail(
                     SyntaxErrorBranch.ExpectedToken,
-                    problem: new ElmSyntaxProblem.AnnotationNameRepeated(name.Text))
+                    problem: new ElmSyntaxProblem.AnnotationNameRepeated(s.Text(name).ToString()))
                 :
                 s);
 
@@ -644,19 +650,23 @@ internal static class ElmSyntaxDiagnostics
 
         private ValueResult ReadPatternAtom()
         {
-            if (Current.Text.StartsWith('_') && Current.Text.Length > 1)
+            var text = Text(Current);
+
+            if (text.Length > 1 && text[0] is '_')
             {
+                var prefixLength = text.IndexOfAnyExcept('_');
+
                 return
                     Fail(
                         SyntaxErrorBranch.ExpectedToken,
                         Current.Start,
                         new Location(Current.End.Row, Current.End.Column - 1),
                         problem:
-                        new ElmSyntaxProblem.Wildcard(Current.Text, Current.Text.TakeWhile(c => c is '_').Count()));
+                        new ElmSyntaxProblem.Wildcard(text.ToString(), prefixLength < 0 ? text.Length : prefixLength));
             }
 
             if (Current.Kind is FoundSyntaxKind.Literal &&
-                char.IsDigit(Current.Text[0]) && Current.Text.Contains('.', StringComparison.Ordinal))
+                char.IsDigit(text[0]) && text.Contains('.'))
             {
                 return Fail(SyntaxErrorBranch.PatternFloat, end: Current.End);
             }
@@ -664,7 +674,7 @@ internal static class ElmSyntaxDiagnostics
             if (Lower || Upper || At("_"))
             {
                 var prefix = Lower || Upper ? new ValueResult(this) : Take();
-                return prefix.AndThen(s => s.Previous.Text is "_" && !s.Lower && !s.Upper ? s : s.ReadPatternName());
+                return prefix.AndThen(s => s.Text(s.Previous) is "_" && !s.Lower && !s.Upper ? s : s.ReadPatternName());
             }
 
             if (Current.Kind is FoundSyntaxKind.Literal)
@@ -759,12 +769,12 @@ internal static class ElmSyntaxDiagnostics
                     s
                     :
                     s.Fail(
-                        op.Text is "?" ? SyntaxErrorBranch.ModuleBadChar : SyntaxErrorBranch.ExprOperatorRight,
+                        s.Text(op) is "?" ? SyntaxErrorBranch.ModuleBadChar : SyntaxErrorBranch.ExprOperatorRight,
                         s.Previous.End,
                         problem:
                         new ElmSyntaxProblem.Grammar(
-                            op.Text is "?" ? SyntaxErrorBranch.ModuleBadChar : SyntaxErrorBranch.ExprOperatorRight,
-                            op.Found,
+                            s.Text(op) is "?" ? SyntaxErrorBranch.ModuleBadChar : SyntaxErrorBranch.ExprOperatorRight,
+                            op.Found(s.Lexed.Source),
                             s.Site)))
                 .AndThen(s => s.ReadExpressionAtom());
         }
@@ -971,15 +981,16 @@ internal static class ElmSyntaxDiagnostics
                 return false;
 
             var tokens = Tokens;
+            var source = Lexed.Source;
             var row = Current.Start.Row;
 
             var scan =
                 Repeat(
                     (Index, Nesting: 0, Answer: (bool?)null),
-                    state => state.Answer is null && state.Index < tokens.Length && tokens[state.Index].Start.Row == row,
+                    state => state.Answer is null && state.Index < tokens.Count && tokens[state.Index].Start.Row == row,
                     state =>
                     {
-                        var text = tokens[state.Index].Text;
+                        var text = tokens[state.Index].Text(source);
 
                         var nesting =
                             state.Nesting + (text is "(" or "[" or "{" ? 1 : text is ")" or "]" or "}" ? -1 : 0);
@@ -993,7 +1004,7 @@ internal static class ElmSyntaxDiagnostics
 
                         return (state.Index + 1, nesting, answer);
                     },
-                    Tokens.Length - Index);
+                    Tokens.Count - Index);
 
             return scan.Answer is true;
         }
@@ -1006,8 +1017,8 @@ internal static class ElmSyntaxDiagnostics
             var list = close is "]";
 
             if (!type && !pattern && !list && (Current.Kind is FoundSyntaxKind.Operator || At("=")) &&
-                !(At("-") && Index + 1 < Tokens.Length && Tokens[Index + 1].Start == Current.End &&
-                Tokens[Index + 1].Text != close))
+                !(At("-") && Index + 1 < Tokens.Count && Tokens[Index + 1].Start == Current.End &&
+                !Text(Tokens[Index + 1]).SequenceEqual(close)))
             {
                 return
                     Require(
@@ -1023,7 +1034,7 @@ internal static class ElmSyntaxDiagnostics
                     new Items(this),
                     item => item.Result.Error is null && !item.Done,
                     item => ReadSequenceItem(item, close, type, pattern, start),
-                    Tokens.Length - Index).Result;
+                    Tokens.Count - Index).Result;
         }
 
         private static Items ReadSequenceItem(Items item, string close, bool type, bool pattern, Location start)
@@ -1126,7 +1137,7 @@ internal static class ElmSyntaxDiagnostics
                     new Items(this),
                     item => item.Result.Error is null && !item.Done,
                     item => ReadRecordItem(item, type, pattern, start),
-                    Tokens.Length - Index).Result;
+                    Tokens.Count - Index).Result;
         }
 
         private static Items ReadRecordItem(Items item, bool type, bool pattern, Location start)
@@ -1219,7 +1230,7 @@ internal static class ElmSyntaxDiagnostics
 
         private ValueResult ReadTrailing() =>
             Fail(
-                Current.Text switch
+                Text(Current) switch
                 {
                     "->" => SyntaxErrorBranch.ExprBadArrow,
                     ":" => SyntaxErrorBranch.ExprBadColon,
@@ -1236,7 +1247,7 @@ internal static class ElmSyntaxDiagnostics
                 end: At("->") ? Current.End : null);
     }
 
-    private static bool Keyword(string text) =>
+    private static bool Keyword(ReadOnlySpan<char> text) =>
         text is "module" or "exposing" or "import" or "as" or
         "type" or "port" or "if" or "then" or "else" or "let" or "in" or "case" or "of";
 
@@ -1315,7 +1326,7 @@ internal static class ElmSyntaxDiagnostics
             Lexer end,
             FoundSyntaxKind kind = FoundSyntaxKind.Character,
             ParseError? error = null) =>
-            new(end, new Token(Source[Offset..end.Offset], new Range(Here, end.Here), kind, error));
+            new(end, new Token(Offset, end.Offset - Offset, Here, end.Here, kind, error));
 
         public Lexeme Read()
         {
@@ -1358,7 +1369,7 @@ internal static class ElmSyntaxDiagnostics
             if (char.IsLetter(c) || c is '_')
             {
                 var end = Advance().SkipIdentifier();
-                var text = Source[Offset..end.Offset];
+                var text = Source.AsSpan(Offset, end.Offset - Offset);
 
                 return
                     TokenTo(
@@ -1502,7 +1513,7 @@ internal static class ElmSyntaxDiagnostics
         private Lexeme ReadNumber()
         {
             var digits = Advance().SkipDigits();
-            var integer = Source[Offset..digits.Offset];
+            var integer = Source.AsSpan(Offset, digits.Offset - Offset);
 
             ParseError? error =
                 integer.Length > 1 && Peek() is '0'
@@ -1510,7 +1521,7 @@ internal static class ElmSyntaxDiagnostics
                 Error(
                     new Location(Row, Column + 1),
                     new Location(Row, Column + 1),
-                    new ElmSyntaxProblem.Number(NumberProblem.LeadingZero, integer))
+                    new ElmSyntaxProblem.Number(NumberProblem.LeadingZero, integer.ToString()))
                 :
                 null;
 
@@ -1525,7 +1536,7 @@ internal static class ElmSyntaxDiagnostics
                         FoundSyntaxKind.Literal,
                         hexEnd.Offset == hexBegin.Offset
                         ?
-                        Error(hexEnd.Here, hexEnd.Here, new ElmSyntaxProblem.Number(NumberProblem.Hex, integer))
+                        Error(hexEnd.Here, hexEnd.Here, new ElmSyntaxProblem.Number(NumberProblem.Hex, integer.ToString()))
                         :
                         error);
             }
@@ -1535,7 +1546,7 @@ internal static class ElmSyntaxDiagnostics
             var fractionError =
                 digits.Peek() is '.' && !char.IsDigit(digits.Peek(1))
                 ?
-                Error(digits.Here, digits.Here, new ElmSyntaxProblem.Number(NumberProblem.Dot, integer))
+                Error(digits.Here, digits.Here, new ElmSyntaxProblem.Number(NumberProblem.Dot, integer.ToString()))
                 :
                 error;
 
@@ -1555,7 +1566,7 @@ internal static class ElmSyntaxDiagnostics
                     Error(
                         exponentDigits.Here,
                         exponentDigits.Here,
-                        new ElmSyntaxProblem.Number(NumberProblem.End, integer))
+                        new ElmSyntaxProblem.Number(NumberProblem.End, integer.ToString()))
                     :
                     fractionError);
         }
@@ -1746,21 +1757,22 @@ internal static class ElmSyntaxDiagnostics
     private static ParseError Grammar(Location start, Location end, SyntaxErrorBranch branch) =>
         Error(start, end, new ElmSyntaxProblem.Grammar(branch));
 
-    private static ImmutableArray<Token> Lex(string source)
+    private static LexedSource Lex(string source)
     {
-        var lexed =
-            Repeat(
-                (Cursor: new Lexer(source), Tokens: ImmutableStack<Token>.Empty),
-                state => !state.Cursor.End,
-                state =>
-                {
-                    var next = state.Cursor.Read();
-                    return (next.Cursor, next.Token is { } token ? state.Tokens.Push(token) : state.Tokens);
-                },
-                source.Length);
+        var tokens = new List<Token>();
+        var cursor = new Lexer(source);
 
-        var end = new Token("", new Range(lexed.Cursor.Here, lexed.Cursor.Here), FoundSyntaxKind.EndOfFile);
-        return [.. lexed.Tokens.Push(end).Reverse()];
+        while (!cursor.End)
+        {
+            var next = cursor.Read();
+            cursor = next.Cursor;
+
+            if (next.Token is { } token)
+                tokens.Add(token);
+        }
+
+        tokens.Add(new Token(cursor.Offset, 0, cursor.Here, cursor.Here, FoundSyntaxKind.EndOfFile));
+        return new(source, tokens);
     }
 
     private readonly record struct ShaderState(
