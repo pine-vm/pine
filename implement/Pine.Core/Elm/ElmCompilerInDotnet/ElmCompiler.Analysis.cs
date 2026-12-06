@@ -220,7 +220,12 @@ public partial class ElmCompiler
 
         var parsed =
             ReadSourceFiles(
-                sources, includeBundledKernelModules, sourceParseCache, diagnostics, parsedSources, compilerModuleNamesByPath);
+                sources,
+                includeBundledKernelModules,
+                sourceParseCache,
+                diagnostics,
+                parsedSources,
+                compilerModuleNamesByPath);
 
         var files = parsed.Select(source => source.File).ToList();
 

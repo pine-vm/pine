@@ -39,7 +39,9 @@ public partial class LanguageServer
         }
 
         var errors =
-            ElmSyntaxErrorRenderer.CollectErrors(sourceParseCache?.Parse(text) ?? ElmSyntaxParser.ParseModuleText(text));
+            ElmSyntaxErrorRenderer.CollectErrors(
+                sourceParseCache?.Parse(text) ?? ElmSyntaxParser.ParseModuleText(text));
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var actions = new List<CodeAction>();

@@ -1589,14 +1589,19 @@ public class ElmSyntaxParser
 
         // Only the active declaration must remain available for lookahead and recovery rewinds.
         private Token[] _lookahead = new Token[32];
+
         private int _bufferedCount;
 
         private int _current;
+
         private Location _lastTokenEnd = new(1, 1);
+
         private List<Token>? _comments;
+
         private List<int>? _docCommentIndices;
 
         private Token _endOfFileToken;
+
         private bool _sourceEnded;
 
         public ParseError? LexicalError { get; private set; }

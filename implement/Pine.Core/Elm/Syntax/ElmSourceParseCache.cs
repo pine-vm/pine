@@ -48,16 +48,24 @@ public sealed class ElmSourceParseCache
         try
         {
             var status =
-                Utf8.FromUtf16(text, buffer.AsSpan(0, byteCount), out _, out var byteCountWritten,
+                Utf8.FromUtf16(
+                    text,
+                    buffer.AsSpan(0, byteCount),
+                    out _,
+                    out var byteCountWritten,
                     replaceInvalidSequences: false);
 
             return
                 status switch
                 {
                     OperationStatus.Done => Parse(buffer.AsMemory(0, byteCountWritten), text),
+
                     // Replacement encoding could alias distinct input strings with invalid UTF-16.
-                    OperationStatus.InvalidData or OperationStatus.NeedMoreData => ElmSyntaxParser.ParseModuleText(text),
-                    _ => throw new InvalidOperationException("Could not encode editor text for the Elm syntax cache: " + status)
+                    OperationStatus.InvalidData or OperationStatus.NeedMoreData =>
+                    ElmSyntaxParser.ParseModuleText(text),
+
+                    _ =>
+                    throw new InvalidOperationException("Could not encode editor text for the Elm syntax cache: " + status)
                 };
         }
         finally
@@ -94,8 +102,15 @@ public sealed class ElmSourceParseCache
             else
             {
                 ReadOnlyMemory<byte> owned = utf8.ToArray();
-                node = _recent.AddFirst(new Entry(
-                    owned, weight, new(() => ElmSyntaxParser.ParseModuleText(originalText ?? Encoding.UTF8.GetString(owned.Span)))));
+
+                node =
+                    _recent.AddFirst(
+                        new Entry(
+                            owned,
+                            weight,
+                            new(
+                                () => ElmSyntaxParser.ParseModuleText(originalText ?? Encoding.UTF8.GetString(owned.Span)))));
+
                 _byContent.Add(owned, node);
                 _weight += weight;
                 Trim();
