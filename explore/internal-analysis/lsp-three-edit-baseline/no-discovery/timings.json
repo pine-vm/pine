@@ -1,0 +1,67 @@
+{
+  "git_revision": "521092278c76ed2b22b9e4a57367d38301024c29",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "server_info": {
+    "name": "Pine language server",
+    "version": "0.5.17"
+  },
+  "target": "pine-elm-syntax/src/ElmSyntax/Concrete/Parser/FromString.elm",
+  "source_sha256": "7d5e53630f3ee85afeeca852fe4f8baf33fa2200ce49567db834c6a3003d5df3",
+  "process_cpu_ticks_per_second": 100,
+  "discovery_enabled": false,
+  "debounce_ms": 250.0,
+  "settle_ms": 100.0,
+  "warmup_document_update": {
+    "accept_ms": 17335,
+    "diagnostics_ms": 804,
+    "rpc_ms": 18147
+  },
+  "warmup_discovery": null,
+  "edits": [
+    {
+      "version": 2,
+      "character": "1",
+      "line": 7108,
+      "text_length": 291367,
+      "sent_ms": 100.466,
+      "completed_ms": 1266.221,
+      "settled_ms": 1366.503,
+      "process_cpu_ms": 2190.0,
+      "document_update": {
+        "accept_ms": 252,
+        "diagnostics_ms": 893,
+        "rpc_ms": 1152
+      }
+    },
+    {
+      "version": 3,
+      "character": "1",
+      "line": 7109,
+      "text_length": 291368,
+      "sent_ms": 1367.035,
+      "completed_ms": 2055.754,
+      "settled_ms": 2156.006,
+      "process_cpu_ms": 1130.0,
+      "document_update": {
+        "accept_ms": 330,
+        "diagnostics_ms": 347,
+        "rpc_ms": 680
+      }
+    },
+    {
+      "version": 4,
+      "character": "2",
+      "line": 7110,
+      "text_length": 291369,
+      "sent_ms": 2156.284,
+      "completed_ms": 2708.889,
+      "settled_ms": 2809.109,
+      "process_cpu_ms": 760.0,
+      "document_update": {
+        "accept_ms": 224,
+        "diagnostics_ms": 318,
+        "rpc_ms": 545
+      }
+    }
+  ]
+}

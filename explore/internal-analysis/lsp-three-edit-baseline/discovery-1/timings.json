@@ -1,0 +1,143 @@
+{
+  "git_revision": "521092278c76ed2b22b9e4a57367d38301024c29",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "server_info": {
+    "name": "Pine language server",
+    "version": "0.5.17"
+  },
+  "target": "pine-elm-syntax/src/ElmSyntax/Concrete/Parser/FromString.elm",
+  "source_sha256": "7d5e53630f3ee85afeeca852fe4f8baf33fa2200ce49567db834c6a3003d5df3",
+  "process_cpu_ticks_per_second": 100,
+  "discovery_enabled": true,
+  "debounce_ms": 250.0,
+  "settle_ms": 100.0,
+  "warmup_document_update": {
+    "accept_ms": 16553,
+    "diagnostics_ms": 629,
+    "rpc_ms": 17196
+  },
+  "warmup_discovery": {
+    "elm-make-ecmascript": {
+      "rpc_ms": 3490.815,
+      "items": 97,
+      "tree_hash": "f6ccfcd9a903cd2ac3f41b268d362e8594522a1c3e96fc1f4a325dffb90c3d0d"
+    },
+    ".": {
+      "rpc_ms": 9059.248,
+      "items": 1043,
+      "tree_hash": "f6ccfcd9a903cd2ac3f41b268d362e8594522a1c3e96fc1f4a325dffb90c3d0d"
+    },
+    "pine-elm-syntax": {
+      "rpc_ms": 3174.499,
+      "items": 315,
+      "tree_hash": "f6ccfcd9a903cd2ac3f41b268d362e8594522a1c3e96fc1f4a325dffb90c3d0d"
+    }
+  },
+  "edits": [
+    {
+      "version": 2,
+      "character": "1",
+      "line": 7108,
+      "text_length": 291367,
+      "sent_ms": 100.558,
+      "completed_ms": 6562.687,
+      "settled_ms": 6662.953,
+      "process_cpu_ms": 9570.0,
+      "document_update": {
+        "accept_ms": 311,
+        "diagnostics_ms": 1072,
+        "rpc_ms": 1389
+      },
+      "discovery": {
+        "sent_ms": 352.086,
+        "projects": {
+          "elm-make-ecmascript": {
+            "rpc_ms": 1742.305,
+            "items": 97,
+            "tree_hash": "425bdd473aab4a137b199a2d80b5656ce9965646dea3ed5c9cacbaaebabea316"
+          },
+          ".": {
+            "rpc_ms": 6210.473,
+            "items": 1043,
+            "tree_hash": "425bdd473aab4a137b199a2d80b5656ce9965646dea3ed5c9cacbaaebabea316"
+          },
+          "pine-elm-syntax": {
+            "rpc_ms": 1531.596,
+            "items": 315,
+            "tree_hash": "425bdd473aab4a137b199a2d80b5656ce9965646dea3ed5c9cacbaaebabea316"
+          }
+        }
+      }
+    },
+    {
+      "version": 3,
+      "character": "1",
+      "line": 7109,
+      "text_length": 291368,
+      "sent_ms": 6663.205,
+      "completed_ms": 13643.578,
+      "settled_ms": 13744.107,
+      "process_cpu_ms": 9080.0,
+      "document_update": {
+        "accept_ms": 241,
+        "diagnostics_ms": 960,
+        "rpc_ms": 1204
+      },
+      "discovery": {
+        "sent_ms": 6914.269,
+        "projects": {
+          "elm-make-ecmascript": {
+            "rpc_ms": 1841.828,
+            "items": 97,
+            "tree_hash": "54a4a1a3ea92dfbd34506f62e1cffa97f4dee7c83baae4f23cad818f643e8a9d"
+          },
+          ".": {
+            "rpc_ms": 6729.194,
+            "items": 1043,
+            "tree_hash": "54a4a1a3ea92dfbd34506f62e1cffa97f4dee7c83baae4f23cad818f643e8a9d"
+          },
+          "pine-elm-syntax": {
+            "rpc_ms": 1346.883,
+            "items": 315,
+            "tree_hash": "54a4a1a3ea92dfbd34506f62e1cffa97f4dee7c83baae4f23cad818f643e8a9d"
+          }
+        }
+      }
+    },
+    {
+      "version": 4,
+      "character": "2",
+      "line": 7110,
+      "text_length": 291369,
+      "sent_ms": 13744.355,
+      "completed_ms": 20196.742,
+      "settled_ms": 20296.985,
+      "process_cpu_ms": 8530.0,
+      "document_update": {
+        "accept_ms": 234,
+        "diagnostics_ms": 923,
+        "rpc_ms": 1159
+      },
+      "discovery": {
+        "sent_ms": 13996.278,
+        "projects": {
+          "elm-make-ecmascript": {
+            "rpc_ms": 1566.002,
+            "items": 97,
+            "tree_hash": "ffb467164b95da2c8bc529114b21d601adbdd5ab234833d11e0dcfd8e530c249"
+          },
+          ".": {
+            "rpc_ms": 6200.348,
+            "items": 1043,
+            "tree_hash": "ffb467164b95da2c8bc529114b21d601adbdd5ab234833d11e0dcfd8e530c249"
+          },
+          "pine-elm-syntax": {
+            "rpc_ms": 1331.809,
+            "items": 315,
+            "tree_hash": "ffb467164b95da2c8bc529114b21d601adbdd5ab234833d11e0dcfd8e530c249"
+          }
+        }
+      }
+    }
+  ]
+}
