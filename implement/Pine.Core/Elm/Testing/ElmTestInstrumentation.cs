@@ -1062,7 +1062,8 @@ public sealed class ElmTestInstrumentation : IDisposable
                     null,
                     _owner.Options.StackDepthLimit)
                 {
-                    MaterializeResult = true
+                    MaterializeResult = true,
+                    UseRawCompiledExecution = true
                 };
 
             var result = _vm.EvaluateExpressionOnCustomStack(expression, environment, config, linked.Token);

@@ -347,7 +347,7 @@ public class ElmSyntaxConcreteParserPrecompiledLeavesEffectivenessTests
         Action<PineValue, PineValueInProcess>? reportEnterPrecompiledLeaf) =>
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: _ => { },
             compilationEnvClasses: null,
             disableReductionInCompilation: true,

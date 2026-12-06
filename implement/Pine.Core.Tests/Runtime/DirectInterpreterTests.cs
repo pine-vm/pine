@@ -52,13 +52,13 @@ public class DirectInterpreterTests
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
             DirectInterpreterInvocationCount: 1
-            DirectInterpreterExpressionCount: 10
-            DirectInterpreterLiteralCount: 3
+            DirectInterpreterExpressionCount: 8
+            DirectInterpreterLiteralCount: 2
             DirectInterpreterListCount: 2
             DirectInterpreterEvalCount: 0
             DirectInterpreterBuiltinCount: 1
             DirectInterpreterConditionalCount: 1
-            DirectInterpreterEnvironmentCount: 2
+            DirectInterpreterEnvironmentCount: 1
             """);
     }
 
@@ -97,9 +97,9 @@ public class DirectInterpreterTests
         first.DirectInterpreterExpressionCount.Should().Be(6);
         first.BuildListItemCount.Should().Be(2);
         second.DirectInterpreterInvocationCount.Should().Be(1);
-        second.DirectInterpreterExpressionCount.Should().Be(3);
+        second.DirectInterpreterExpressionCount.Should().Be(2);
         second.DirectInterpreterEvalCount.Should().Be(1);
-        second.DirectInterpreterLiteralCount.Should().Be(2);
+        second.DirectInterpreterLiteralCount.Should().Be(1);
         second.BuildListItemCount.Should().Be(0);
     }
 

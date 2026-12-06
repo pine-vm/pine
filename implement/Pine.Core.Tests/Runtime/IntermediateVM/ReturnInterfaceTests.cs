@@ -958,7 +958,7 @@ public class ReturnInterfaceTests
         bool disableDirect = false) =>
         VM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: null,
             compilationEnvClasses:
             constraints?.ToDictionary(

@@ -139,7 +139,7 @@ public class EvaluationQuotaTests
         var vm =
             IntermediatePineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: IntermediatePineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -248,7 +248,7 @@ public class EvaluationQuotaTests
         var vm =
             IntermediatePineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: IntermediatePineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -289,7 +289,7 @@ public class EvaluationQuotaTests
         var vm =
             IntermediatePineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: IntermediatePineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,

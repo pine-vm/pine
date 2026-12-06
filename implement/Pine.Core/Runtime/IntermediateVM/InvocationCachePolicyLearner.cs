@@ -274,7 +274,7 @@ public sealed class InvocationCachePolicyLearner
                 _createVM(cache).EvaluateExpressionOnCustomStack(
                     request.Expression,
                     request.Environment,
-                    Options.EvaluationConfig with { MaterializeResult = true },
+                    Options.EvaluationConfig with { MaterializeResult = true, UseRawCompiledExecution = true },
                     cancellationToken);
 
             if (report.IsOkOrNull() is not { } success)

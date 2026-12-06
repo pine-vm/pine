@@ -285,7 +285,7 @@ public class InvocationCachePolicyLearnerTests
     internal static Core.Runtime.IntermediateVM.PineVM CreateVM(IInvocationCacheAccess cache) =>
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: null,
             compilationEnvClasses: null,
             disableReductionInCompilation: true,

@@ -273,7 +273,7 @@ public class InlineSmallNonRecursiveCalleeRegressionTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: false,

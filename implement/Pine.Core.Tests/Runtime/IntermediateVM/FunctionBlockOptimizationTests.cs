@@ -380,7 +380,7 @@ public class FunctionBlockOptimizationTests(ITestOutputHelper output)
         VM.CreateCustom(
             expressionTemplatePlanCache: new(),
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: null,
             compilationEnvClasses: null,
             disableReductionInCompilation: !reduce,

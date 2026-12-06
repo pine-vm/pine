@@ -31,13 +31,17 @@ public static class LanguageServerComposition
     /// Creates the virtual machine used to run the language service program.
     /// </summary>
     public static IPineVM CreatePineVM() =>
-        PineVMResettingCache.Create(resetCacheEntriesThresholdDefault: 10_000);
+        PineVMResettingCache.Create(
+            resetCacheEntriesThresholdDefault: 10_000,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled);
 
     /// <summary>
     /// Creates an exclusively owned language-service VM using the supplied worker cache.
     /// </summary>
     public static IPineVM CreatePineVM(IInvocationCacheAccess invocationCache) =>
-        IntermediateVM.SetupVM.Create(invocationCache: invocationCache);
+        IntermediateVM.SetupVM.Create(
+            invocationCache: invocationCache,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled);
 
     /// <summary>
     /// Store caching the compiled language service program between processes.
@@ -80,6 +84,7 @@ public static class LanguageServerComposition
                 (invocationCache, sharedCaches) =>
                 IntermediateVM.SetupVM.Create(
                     invocationCache: invocationCache,
+                    evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                     parseCache: sharedCaches.ParsedExpressions,
                     expressionCompilationCache: sharedCaches.ExpressionCompilations,
                     expressionEncodingCache: sharedCaches.EncodedExpressions,

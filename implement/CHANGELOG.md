@@ -1,5 +1,13 @@
 # Pine Changelog - Implement
 
+## 2026-12-06 - Changed Pine Language Failure Semantics to Support Non-Strict Evaluation
+
+See `explore\2026-12-06-changing-failure-semantics-to-support-non-strict-evaluation.md`
+
++ In demand evaluation, `Eval` decodes one node at a time and evaluates its environment only as needed. For example, the direct interpreter can take the length of a list without evaluating its elements.
++ Demanded malformed code, including unknown builtin names, still fails. Cancellation and quota exhaustion remain host stops, not Pine values, and eval-cache keys must be concrete and failure-free.
++ This is a breaking semantic change for callers that relied on `Eval` to validate unused code. Use the full-tree decoder for validation. See [Demand, Divergence, and Host Stops](../guide/pine-language.md#demand-divergence-and-host-stops).
+
 ## 2026-11-03 - Elm testing in the language server and VS Code
 
 + Added opt-in Pine testing protocol v1 for complete, source-located test discovery, streamed execution, cancellation and fuzz replay, including groups, skipped tests and `Test.only` exclusions.

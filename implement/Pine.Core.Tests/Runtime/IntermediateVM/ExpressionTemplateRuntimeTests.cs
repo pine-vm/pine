@@ -1152,7 +1152,7 @@ public class ExpressionTemplateRuntimeTests
             ordinaryError.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Subject;
 
         reason.ExpressionValue.Should().Be(malformed);
-        reason.EnvironmentValue.Evaluate().Should().Be(argument);
+        reason.EnvironmentValue!.Evaluate().Should().Be(argument);
         reason.ParseError.Should().Be(ordinaryReason.ParseError);
     }
 
@@ -1231,7 +1231,7 @@ public class ExpressionTemplateRuntimeTests
 
         var parseError = (EvaluationErrorReason.ParseExpressionFailed)error.Reason;
         parseError.ExpressionValue.Should().Be(PineValue.EmptyBlob);
-        parseError.EnvironmentValue.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(41));
+        parseError.EnvironmentValue!.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(41));
     }
 
     [Theory]
@@ -1321,7 +1321,7 @@ public class ExpressionTemplateRuntimeTests
     }
 
     [Fact]
-    public void Fused_eval_preserves_environment_evaluation_order()
+    public void Raw_compiled_fused_eval_preserves_environment_evaluation_order()
     {
         var innerInvalidExpression = StringEncoding.ValueFromString("inner-invalid");
         var outerInvalidExpression = StringEncoding.ValueFromString("outer-invalid");
@@ -1359,7 +1359,7 @@ public class ExpressionTemplateRuntimeTests
 
         directAction.Should()
             .Throw<ParseExpressionException>()
-            .WithMessage("*outer-invalid*");
+            .WithMessage("*Expected a nonempty expression list*");
     }
 
     [Fact]
@@ -1518,7 +1518,7 @@ public class ExpressionTemplateRuntimeTests
         IntermediatePineVM.CreateCustom(
             expressionTemplatePlanCache: templateCache ?? new PineVMExpressionTemplatePlanCache(),
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: IntermediatePineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: null,
             compilationEnvClasses: null,
             disableReductionInCompilation: true,

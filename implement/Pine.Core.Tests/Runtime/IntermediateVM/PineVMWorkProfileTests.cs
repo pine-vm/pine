@@ -217,7 +217,10 @@ public class PineVMWorkProfileTests
 
         var template = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(Expression.EnvironmentInstance, 3)!;
         var apply = new Expression.Eval(Expression.EnvironmentInstance, Expression.LitralInst(PineValue.EmptyBlob));
-        var config = ProfiledVM.EvaluationConfig.Default with { MaterializeResult = true };
+
+        var config =
+            ProfiledVM.EvaluationConfig.Default with { MaterializeResult = true, UseRawCompiledExecution = true };
+
         vm.EvaluateExpressionOnCustomStack(apply, template, config).IsOkOrNull().Should().NotBeNull();
         var factories = profile[PineVMWorkProfile.Metric.TemplateCacheFactoryRuns];
         factories.Should().BeGreaterThan(0);

@@ -108,7 +108,7 @@ public class EvaluationCancellationTests
             .EvaluateExpressionOnCustomStack(
                 expression,
                 environment,
-                s_unboundedConfig,
+                s_unboundedConfig with { UseRawCompiledExecution = true },
                 reportEnteredStackFrame:
                 (in enteredFrame) =>
                 {

@@ -1,5 +1,28 @@
 # Pine Intermediate VM Implementation Guide
 
+## Single-pass canonical evaluation
+
+The VM uses the canonical evaluator for expressions that can encounter
+malformed code through `Eval`. It evaluates eagerly and stores malformed-code
+failures in `PineValueInProcess`, including at individual positions in a list.
+An observation such as `length` can use the list's shape without demanding a
+failed item. Returning that item, or the whole list, reports the failure.
+There is no replay. Cancellation, quota exhaustion, and invalid VM state
+remain host stops or errors, not stored failures.
+
+The direct interpreter shares the node-local evaluator but can defer unused
+computations. The eager path does not attempt to avoid nontermination in unused
+code. Cache entries require already-concrete inputs and completed values;
+evaluation does not force an input just to construct a cache key. Full-tree
+validation is a separate operation.
+
+Expressions without `Eval` can still use the compiled stack machine. Hosts
+that need raw compiled instruction diagnostics or execute strict, trusted Elm
+workloads can opt into `EvaluationConfig.RawCompiled`. The raw engine stops on
+the first parse error and does not implement failure-as-data propagation.
+Compiled frame reports, instruction events, and precompiled leaves apply only
+to the compiled path.
+
 ## Evaluation termination
 
 The intermediate VM does not attempt to detect infinite recursion or other
@@ -13,13 +36,13 @@ cancellation.
 `PineVM.EvaluationConfig` supports independent limits for:
 
 - invocations, including eval and direct stack-frame invocations;
-- loop iterations, counted when the VM takes a backward jump;
+- loop iterations, counted on backward jumps in intermediate code or successive tail `Eval` steps in the demand evaluator;
 - live stack depth.
 
 A `null` limit disables that quota. `EvaluationConfig.Default`, used by the
 ordinary `EvaluateExpression` entry point unless the VM has a custom default,
 allows 10,000,000 invocations, 10,000,000 loop iterations, and 100,000 live
-stack frames. `EvaluationConfig.Unbounded` explicitly disables all limits.
+stack frames. `EvaluationConfig.Unbounded` disables the request quotas.
 Evaluation returns an
 `EvaluationErrorReason.QuotaExhausted` after the corresponding counter or stack
 depth exceeds the configured limit. Counter totals imported from direct
@@ -40,6 +63,7 @@ The VM checks the token:
 - before an invocation;
 - whenever any jump instruction is executed.
 
+The demand evaluator checks cancellation at reduction and dependency boundaries.
 Cancellation is cooperative. Native or precompiled work that does not observe
 the token cannot be interrupted while it is running.
 
@@ -54,6 +78,8 @@ input materialization, or display formatting on the evaluation path.
 Consumers that need human-readable output can call
 `EvaluationError.RenderDisplayString`. Rendering performs potentially expensive
 derivations such as expression encoding and hashing only on demand.
+Malformed-code errors need not include a complete offending value or an
+environment: rendering an error must not demand unrelated data.
 
 ## Instruction semantics and inspection
 
@@ -146,9 +172,11 @@ with distinct cache entries. `CachedWorkCountersFormatting` renders this work
 separately; phase reports and JSON preserve both categories without adding cached
 work to evaluation totals or invocation/loop budgets.
 
-`EvaluationConfig.MaterializeResult` defaults to `false`, preserving lazy root
-results. Consumers that will materialize the result immediately, such as Elm test
-instrumentation, set it to `true` so the final snapshot includes that work.
+The canonical evaluator materializes its root result before reporting success.
+On the compiled path, `EvaluationConfig.MaterializeResult` defaults to `false`,
+preserving lazy root results. Consumers that will materialize the result
+immediately, such as Elm test instrumentation, set it to `true` so the final
+snapshot includes that work.
 Evaluation counters exclude compilation and diagnostic serialization. Even execution
 work comparisons require a controlled invocation-cache policy and configuration.
 

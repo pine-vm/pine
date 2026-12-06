@@ -56,7 +56,10 @@ public static class ElmTestRunner
         new(
             InvocationCountLimit: null,
             LoopIterationCountLimit: null,
-            StackDepthLimit: 100_000);
+            StackDepthLimit: 100_000)
+        {
+            UseRawCompiledExecution = true
+        };
 
     /// <summary>Test-scoped terminal substitutions for the pinned Elm test/fuzz engine and pure PCG generator.</summary>
     public static readonly Lazy<ElmDependencyResolutionConfiguration> DefaultResolutionConfiguration =

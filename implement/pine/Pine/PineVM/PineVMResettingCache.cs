@@ -19,25 +19,28 @@ public class PineVMResettingCache : IPineVM
     private readonly int? _resetCacheEntriesThresholdDefault;
 
     private PineVMResettingCache(
-        int? resetCacheEntriesThresholdDefault)
+        int? resetCacheEntriesThresholdDefault,
+        Core.Runtime.IntermediateVM.PineVM.EvaluationConfig? evaluationConfigDefault)
     {
         _resetCacheEntriesThresholdDefault = resetCacheEntriesThresholdDefault;
 
         _pineVMCache = [];
 
         _pineVM =
-            SetupVM.Create(evalCache: _pineVMCache);
+            SetupVM.Create(evalCache: _pineVMCache, evaluationConfigDefault: evaluationConfigDefault);
     }
 
     /// <summary>
     /// Create an instance for a given reset threshold.
     /// </summary>
     public static PineVMResettingCache Create(
-        int? resetCacheEntriesThresholdDefault)
+        int? resetCacheEntriesThresholdDefault,
+        Core.Runtime.IntermediateVM.PineVM.EvaluationConfig? evaluationConfigDefault = null)
     {
         return
             new PineVMResettingCache(
-                resetCacheEntriesThresholdDefault: resetCacheEntriesThresholdDefault);
+                resetCacheEntriesThresholdDefault,
+                evaluationConfigDefault);
     }
 
     public Result<string, PineValue> EvaluateExpression(Expression expression, PineValue environment)

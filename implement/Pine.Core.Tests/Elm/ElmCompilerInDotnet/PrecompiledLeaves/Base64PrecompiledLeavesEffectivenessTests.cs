@@ -144,7 +144,7 @@ public class Base64PrecompiledLeavesEffectivenessTests
         bool enableDefaultPrecompiledLeaves) =>
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: _ => { },
             compilationEnvClasses: null,
             disableReductionInCompilation: true,

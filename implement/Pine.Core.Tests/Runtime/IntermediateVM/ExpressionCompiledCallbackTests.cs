@@ -177,7 +177,7 @@ public class ExpressionCompiledCallbackTests
             expressionTemplatePlanCache: new PineVMExpressionTemplatePlanCache(),
             inlineCallRegionBudget: inlineCallRegionBudget,
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: null,
             compilationEnvClasses: classes,
             disableReductionInCompilation: true,
@@ -204,7 +204,7 @@ public class ExpressionCompiledCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -294,7 +294,7 @@ public class ExpressionCompiledCallbackTests
         Core.Runtime.IntermediateVM.PineVM CreateVm() =>
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: observe ? report => applicationReports.Add(report) : null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -388,7 +388,7 @@ public class ExpressionCompiledCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -457,7 +457,7 @@ public class ExpressionCompiledCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: reports.Add,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -510,7 +510,7 @@ public class ExpressionCompiledCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -574,7 +574,7 @@ public class ExpressionCompiledCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -630,7 +630,7 @@ public class ExpressionCompiledCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -662,7 +662,7 @@ public class ExpressionCompiledCallbackTests
         Core.Runtime.IntermediateVM.PineVM CreateVm() =>
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -708,7 +708,7 @@ public class ExpressionCompiledCallbackTests
         Core.Runtime.IntermediateVM.PineVM CreateVm() =>
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: false,

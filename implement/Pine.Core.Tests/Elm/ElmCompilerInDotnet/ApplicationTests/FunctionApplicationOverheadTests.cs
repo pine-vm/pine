@@ -290,7 +290,7 @@ public class FunctionApplicationOverheadTests
     private readonly Core.Runtime.IntermediateVM.PineVM _vm =
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: _ => { },
             compilationEnvClasses: null,
             disableReductionInCompilation: true,
@@ -501,7 +501,7 @@ public class FunctionApplicationOverheadTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: _ => { },
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,

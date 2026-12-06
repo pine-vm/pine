@@ -14,7 +14,7 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 public class DirectInterpreterCompilationCacheTests
 {
     [Fact]
-    public void Caller_can_reuse_eval_cache_across_root_evaluations()
+    public void Evaluating_a_constant_root_does_not_force_an_environment_to_fill_the_eval_cache()
     {
         var appCodeTree =
             TestCase.FileTreeFromElmModulesWithoutPackages(
@@ -43,8 +43,7 @@ public class DirectInterpreterCompilationCacheTests
                 DirectInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache))
             .Extract(error => throw new Exception(error));
 
-        evalCache.Should().NotBeEmpty();
-        var entryCountAfterFirstCompilation = evalCache.Count;
+        evalCache.Should().BeEmpty();
 
         var secondCompilation =
             ElmCompiler.CompileInteractiveEnvironment(
@@ -63,6 +62,6 @@ public class DirectInterpreterCompilationCacheTests
             .Extract(error => throw new Exception(error));
 
         secondEvaluated.Should().Be(firstEvaluated);
-        evalCache.Should().HaveCount(entryCountAfterFirstCompilation);
+        evalCache.Should().BeEmpty();
     }
 }

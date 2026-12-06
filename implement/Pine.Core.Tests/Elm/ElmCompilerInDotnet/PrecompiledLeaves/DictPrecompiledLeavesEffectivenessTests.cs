@@ -104,7 +104,7 @@ public class DictPrecompiledLeavesEffectivenessTests
         IReadOnlyDictionary<PineValue, PrecompiledLeaf> precompiledLeaves) =>
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: _ => { },
             compilationEnvClasses: null,
             disableReductionInCompilation: true,

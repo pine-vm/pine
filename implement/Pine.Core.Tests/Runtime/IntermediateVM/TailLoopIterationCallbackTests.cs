@@ -53,7 +53,7 @@ public class TailLoopIterationCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -155,7 +155,7 @@ public class TailLoopIterationCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -234,7 +234,7 @@ public class TailLoopIterationCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,
@@ -290,7 +290,7 @@ public class TailLoopIterationCallbackTests
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: true,

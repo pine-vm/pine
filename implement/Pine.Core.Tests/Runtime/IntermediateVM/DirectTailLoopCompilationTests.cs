@@ -557,7 +557,7 @@ public class DirectTailLoopCompilationTests
         System.Action<EvaluationReport>? reportFunctionApplication = null) =>
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
-            evaluationConfigDefault: null,
+            evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
             reportFunctionApplication: reportFunctionApplication,
             compilationEnvClasses: null,
             disableReductionInCompilation: true,

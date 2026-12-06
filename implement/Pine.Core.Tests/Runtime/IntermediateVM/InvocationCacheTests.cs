@@ -40,7 +40,7 @@ public class InvocationCacheTests
             VM.CreateCustom(
                 expressionTemplatePlanCache: new PineVMExpressionTemplatePlanCache(),
                 evalCache: cache,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: VM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: null,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: false,

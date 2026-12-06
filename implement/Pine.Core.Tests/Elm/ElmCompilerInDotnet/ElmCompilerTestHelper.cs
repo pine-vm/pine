@@ -349,7 +349,7 @@ public class ElmCompilerTestHelper
     }
 
     /// <summary>
-    /// Create a profiling VM without precompiled leaves or evaluation-result caching.
+    /// Create a VM for profiling compiled Elm without precompiled leaves or evaluation-result caching.
     /// </summary>
     public static Core.Runtime.IntermediateVM.PineVM PineVMForProfiling(
         Action<EvaluationReport> reportFunctionApplication,
@@ -362,7 +362,7 @@ public class ElmCompilerTestHelper
         var vm =
             Core.Runtime.IntermediateVM.PineVM.CreateCustom(
                 evalCache: null,
-                evaluationConfigDefault: null,
+                evaluationConfigDefault: Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.RawCompiled,
                 reportFunctionApplication: reportFunctionApplication,
                 compilationEnvClasses: null,
                 disableReductionInCompilation: false,
