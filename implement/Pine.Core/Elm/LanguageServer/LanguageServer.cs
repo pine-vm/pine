@@ -42,6 +42,7 @@ namespace Pine.Core.Elm.LanguageServer;
 /// </param>
 /// <param name="timeProvider">Optional clock for periodic cache-statistics logging.</param>
 /// <param name="testCommitSource">Optional host adapter for exact local Git test snapshots.</param>
+/// <param name="sourceParseCache">Optional original source parse cache shared with application diagnostics.</param>
 public partial class LanguageServer(
     ILanguageServiceSessionFactory sessionFactory,
     ILanguageServerWorkspace workspace,
@@ -52,7 +53,8 @@ public partial class LanguageServer(
     System.Action<string>? logDelegate = null,
     IDiagnosticsProvider? formattingDiagnosticsProvider = null,
     System.TimeProvider? timeProvider = null,
-    IElmTestCommitSource? testCommitSource = null)
+    IElmTestCommitSource? testCommitSource = null,
+    ElmSourceParseCache? sourceParseCache = null)
     : IDocumentTextSource, System.IDisposable
 {
     private readonly Lock _statisticsLogLock = new();

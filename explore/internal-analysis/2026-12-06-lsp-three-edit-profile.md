@@ -200,7 +200,7 @@ separate allocation/GC capture. The CPU captures cannot supply those numbers.
 |---|---|
 | **Coalesce automatic discovery in `PineTestController` (implemented).** Extend the existing timer to four seconds, keeping cancellation, generation validation, and explicit refresh paths in the client. | For a three-edit burst whose gaps are below four seconds, dispatch one wave of three project requests instead of potentially three waves (up to **6 fewer requests / 67%**). The elapsed time to inventory starts with a longer quiet window: an isolated edit trades up to **3.75 s** of additional waiting for no reduction in discovery work. See the burst measurements below rather than extrapolating from the paced baseline. |
 | **Reuse discovery results by project-relevant inputs.** In `LanguageServerTestingService` and `ElmTestDiscovery`, separate the immutable response version and location mapping from the dependency graph and test-construction results. Cache by manifest/resolution and ordered reachable semantic inputs; remap current locations and preserve run snapshot identity. | A comment-only edit that does not alter any demanded declaration may avoid another full construction, including **10.72–11.04 sampled thread-s** of trampoline and **8.63–8.70** of canonicalization across the paced replay (only **2.42–2.68** and **0.87–0.88** respectively outside poll frames). A practical first target is **50% less process CPU in a warm discovery wave** after cache warmup, with unchanged inventories, correct updated locations, and no loss of invalidation on a semantic edit. Treat the observed **23.10–23.30 process CPU-s** discovery/control gap as the ceiling for eliminating all incremental discovery work over the three paced edits, not as the expected gain of this cache. Record cache-hit ratio and allocation bytes per warm wave. |
-| **Share exact-content parses between root selection, resolved source preparation, and diagnostics.** Pass a bounded, concurrency-safe parse cache into `PrepareForDeclarationDemandAsync` and reuse its entries from `ElmTestDiscovery.Parse` and the compiler diagnostics path; include syntax mode and cache lifetime in the key policy. | Parser coverage outside poll frames is about **3.04 thread-s** over three edits. A **50–75% reduction** on unchanged project/package inputs is a measurable target (**1.5–2.3 sampled thread-s**), not a process CPU forecast. The 19 test modules total **449,477 UTF-8 bytes**; reusing all unchanged roots can avoid **57 direct parses** across three waves and the decoded text payload for approximately **1.35 MB of UTF-8 input**. Measure CST allocation bytes saved and retained cache size separately, including a changed-file and cold-cache run. |
+| **Share exact-content parses between root selection, resolved source preparation, and diagnostics (implemented).** Pass a bounded, concurrency-safe original-syntax cache into `PrepareForDeclarationDemandAsync` and reuse its entries from `ElmTestDiscovery` and compiler diagnostics preparation. | The original paced capture had about **3.04 thread-s** of parser coverage outside poll frames. A **50–75% reduction** was the pre-intervention target (**1.5–2.3 sampled thread-s**), not a process CPU forecast. The 19 test modules total **449,477 UTF-8 bytes**; reusing all unchanged roots can avoid **57 direct parses** across three waves and decoding approximately **1.35 MB of UTF-8 input**. See the [measured comparison](#measured-parser-and-source-cache-changes) for the burst workload. |
 | **Share current workspace capture and its hash across projects.** In `CaptureTestingWorkspaceAsync` and `ResolveSnapshotAsync`, coalesce same-revision/same-source-root enumerations, UTF-8 encodings and hash computation; keep project-specific resolution separate and keep existing revision checks. | Three requests become one capture per wave for this workspace. Two avoided copies of **3.31 MB** of UTF-8 file content save about **6.62 MB in managed byte-array payload per completed wave**, or **19.85 MB** over the paced replay before array headers and disk-decoded strings. Capture plus hashing covered **0.40–0.45 sampled thread-s**; if both scale with copies, removing two of three captures targets **0.27–0.30 sampled thread-s** over three waves. |
 | **Reduce the residual diagnostics work using an incremental project analysis.** In `ElmCompilerDiagnosticsProvider`, reuse the resolved build and module/declaration indexes; invalidate by source and changed exports and republish locations for the edited file. Do not delay or disable document acceptance. | The no-discovery control spent **1.56 s** of elapsed time in diagnostics across three edits; getting diagnostics **25–50% faster** would save **0.39–0.78 s** on that path, assuming it remains on the critical path. Compare allocation bytes per diagnostics pass and the number of declarations reanalyzed; this target does not claim a CPU or GC improvement of the same size. |
 | **Reduce full-buffer encoding in the scheduled language-service update.** `ScheduledLanguageServiceSession.AddFileAsync` makes a UTF-8 array and a base64 string. A text/byte-native `AddWorkspaceFile` path would eliminate base64, independently of a later incremental LSP sync protocol. | The three buffers create **2.33 MB of base64 UTF-16 payload**; eliminating both the intermediate UTF-8 arrays and base64 would save **3.21 MB** per replay in payload sizes alone. Validate the additional copies inside Pine separately. This is a heap-churn target, not a comparable CPU target: the whole scheduler accounts for only **0.74–0.79 sampled thread-s** over the discovery-enabled replay. Check document acceptance and hover/definition consistency when changing representation. |
@@ -241,6 +241,82 @@ not latency percentiles or a guarantee for other typing patterns. No heap baseli
 was collected; avoiding six obsolete captures would avoid up to **19.85 MB** of UTF-8
 backing payload if all six would otherwise reach snapshot encoding.
 
+## Measured parser and source-cache changes
+
+The Release [allocation probe](lsp-three-edit-baseline/parse-allocations.cs) runs the
+handwritten C# parser on the saved `FromString.elm` text. Each result is the median
+of seven batches of 20 calls after 40 warmup calls, using elapsed time and
+`GC.GetAllocatedBytesForCurrentThread`. The individual stages are separate calls
+and their elapsed measurements should not be added together.
+
+| Parser variant | Full module | Diagnostics pass | Diagnostics lexer |
+|---|---:|---:|---:|
+| Before | 24.02 ms / 15.37 MB | 13.74 ms / 7.45 MB | 10.84 ms / 6.44 MB |
+| Append-only diagnostics buffer and offset-backed tokens | 14.93 ms / 13.59 MB | 6.52 ms / 5.67 MB | 3.58 ms / 4.27 MB |
+| Also reuse identical identifier strings within each CST tokenizer | 13.31 ms / 12.99 MB | 6.69 ms / 5.67 MB | 3.95 ms / 4.27 MB |
+
+The lexer changes together reduced full-parse elapsed time **45%** and managed
+allocations **15%** for this file. The diagnostics pass now compares source spans
+and materializes token text and ranges only when building an error. The CST
+tokenizer uses a span lookup rather than consulting the global intern pool after
+allocating a substring. Its per-tokenizer dictionary is released with the tokenizer;
+only strings referenced by the tree remain live.
+
+The language server also shares one exact-content cache between discovery's test
+roots, resolved project/package preparation, and the same preparation for
+application diagnostics. It checks bytes before decoding and concurrent misses
+for one input share one parse. Results retain original ranges and syntax errors;
+namespace rewrites remain specific to each resolved build. The LRU budget is
+8 MiB of **source weight** (at least 4 KiB per entry), not a claim about retained
+heap size. Novel edit contents still require a parse. The cache does not skip
+package resolution, namespace rewriting, the compiler's separate header lookups,
+or test interpretation. The four-second client delay is unchanged.
+
+For the end-to-end comparison, three Release binaries replayed the same three
+unsaved edits 1.5 s apart after warming the workspace: the pre-optimization build
+at `07ef56d`, the lexer-only revision `505788b`, and a build with both changes.
+Each sent three discovery requests after the last edit; all three runs returned
+the same inventory counts and tree hashes. The captures contain the core binary
+hash, raw runtime counters, and Speedscope stacks for each variant.
+
+| Three-edit burst | Server CPU | Parser stacks, sampled thread-s (without `PollGCWorker`) | Managed allocations, approx. | Diagnostics elapsed, sum | Last edit to inventory |
+|---|---:|---:|---:|---:|---:|
+| [Before](lsp-three-edit-baseline/parse-baseline/) | 11.23 s | 1.108 (0.880) | 6.15 GB | 1.10 s | 9.98 s |
+| [Lexer changes only](lsp-three-edit-baseline/parse-lexer/) | 10.26 s | 0.814 (0.387) | 6.13 GB | 0.90 s | 9.86 s |
+| [Lexer changes and shared cache](lsp-three-edit-baseline/parse-shared-cache/) | 10.10 s | 0.043 (0.031) | 5.84 GB | 0.84 s | 9.78 s |
+
+The cache removed **95% of the remaining sampled parser coverage** and about
+**286 MB** of process allocations relative to the lexer-only build. The lexer
+changes help the individual parses that remain, even though their allocation
+savings are small compared with the whole server's discovery workload. Together
+the changes cut **1.13 s of process CPU** and about **307 MB of allocations** in
+this capture, but only **0.20 s** from the wait for inventory. This is one
+instrumented run per variant, not a significance test: a fresh non-counter replay
+of the same baseline used **10.35 s** of CPU. The direct parser measures and stack
+reduction are better evidence of where the savings came from than the absolute
+process timings.
+
+Process allocation totals sum the one-second `dotnet.gc.heap.total_allocated`
+increments, including the short idle sampling margins. The maximum observed sum
+of reported last-collection generation sizes was 3.20 GB before, 3.24 GB with
+the lexer alone, and 3.04 GB with both changes. These are GC-dependent samples,
+not peak live memory or the retained size of the parse cache.
+
+The original paced replay is a second comparison: it waits for each discovery
+wave to finish before sending the next edit, with the recorder's original 250 ms
+delay on **both** binaries. It does not change the shipped four-second debounce.
+
+| Three completed discovery waves | Server CPU | Parser stacks, sampled thread-s (without `PollGCWorker`) | Managed allocations, approx. |
+|---|---:|---:|---:|
+| [Before](lsp-three-edit-baseline/parse-paced-baseline/) | 27.40 s | 3.027 (2.405) | 15.83 GB |
+| [Lexer changes and shared cache](lsp-three-edit-baseline/parse-paced-shared-cache/) | 25.30 s | 0.082 (0.058) | 14.78 GB |
+
+Across those three waves, both changes together saved **2.10 s of server CPU
+(8%)** and **1.05 GB of allocation (7%)**. Inventory contents matched for each
+edit. The paced run did not show a uniform edit-latency improvement: aggregate
+diagnostics elapsed time rose from 1.06 s to 2.16 s while discovery overlapped it.
+These single captures do not establish the cause of that timing difference.
+
 ## Reproduce
 
 The capture host was Ubuntu 26.04, Linux x86-64, AMD Ryzen 7 PRO 8700GE, .NET SDK 10.0.115,
@@ -266,3 +342,14 @@ the first two are baseline artifacts. The Speedscope export omits the absolute a
 directory from its process label. Uncompress the profile with `gzip -dc` and open the
 resulting JSON in Speedscope. `--workspace`, `--server`, and `--trace` let the same recorder
 target another checkout, a different Release apphost, or a separately installed profiler.
+
+For an allocation-enabled burst, add `--counters "$(command -v dotnet-counters)"`
+to the replay command (the optional tool writes `runtime-counters.csv`). Run the
+isolated probe against each saved Release `Pine.Core.dll`:
+
+```sh
+dotnet run -c Release -p:EnableTrimAnalyzer=false \
+    explore/internal-analysis/lsp-three-edit-baseline/parse-allocations.cs -- \
+    implement/Pine.Core/bin/Release/net10.0/Pine.Core.dll \
+    implement/elm-in-elm/pine-elm-syntax/src/ElmSyntax/Concrete/Parser/FromString.elm
+```

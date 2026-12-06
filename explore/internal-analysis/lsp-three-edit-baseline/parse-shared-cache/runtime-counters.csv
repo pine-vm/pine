@@ -1,0 +1,96 @@
+Timestamp,Provider,Counter Name,Counter Type,Mean/Increment
+12/06/2026 22:39:35,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:35,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,3930688
+12/06/2026 22:39:35,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:35,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,1873032
+12/06/2026 22:39:35,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1383577632
+12/06/2026 22:39:36,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:36,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,3930688
+12/06/2026 22:39:36,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:36,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,1873032
+12/06/2026 22:39:36,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1383577632
+12/06/2026 22:39:36,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,48496
+12/06/2026 22:39:37,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:37,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,220640
+12/06/2026 22:39:37,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:37,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,593016
+12/06/2026 22:39:37,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1383577632
+12/06/2026 22:39:37,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,437305432
+12/06/2026 22:39:38,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:38,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,564480
+12/06/2026 22:39:38,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:38,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,1725512
+12/06/2026 22:39:38,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1383577632
+12/06/2026 22:39:38,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,384900712
+12/06/2026 22:39:39,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:39,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,5919632
+12/06/2026 22:39:39,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:39,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,489992
+12/06/2026 22:39:39,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1383577632
+12/06/2026 22:39:39,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,34804208
+12/06/2026 22:39:40,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:40,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4803712
+12/06/2026 22:39:40,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:40,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,480136
+12/06/2026 22:39:40,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1398537520
+12/06/2026 22:39:40,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,408637480
+12/06/2026 22:39:41,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:41,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4803712
+12/06/2026 22:39:41,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:41,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,480136
+12/06/2026 22:39:41,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1398537520
+12/06/2026 22:39:41,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,32752
+12/06/2026 22:39:42,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:42,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4803712
+12/06/2026 22:39:42,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:42,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,480136
+12/06/2026 22:39:42,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1398537520
+12/06/2026 22:39:42,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,31848
+12/06/2026 22:39:43,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,491214472
+12/06/2026 22:39:43,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4803712
+12/06/2026 22:39:43,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:43,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,480136
+12/06/2026 22:39:43,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1398537520
+12/06/2026 22:39:43,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,32024
+12/06/2026 22:39:44,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,505289680
+12/06/2026 22:39:44,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,3334600
+12/06/2026 22:39:44,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:44,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:44,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1557273888
+12/06/2026 22:39:44,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,1213382360
+12/06/2026 22:39:45,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,513465960
+12/06/2026 22:39:45,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,1440696
+12/06/2026 22:39:45,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:45,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:45,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1674088280
+12/06/2026 22:39:45,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,918051296
+12/06/2026 22:39:46,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,633558024
+12/06/2026 22:39:46,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,1210032
+12/06/2026 22:39:46,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:46,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:46,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1758985536
+12/06/2026 22:39:46,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,663613384
+12/06/2026 22:39:47,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,734221376
+12/06/2026 22:39:47,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,2422104
+12/06/2026 22:39:47,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:47,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:47,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1837069936
+12/06/2026 22:39:47,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,669453768
+12/06/2026 22:39:48,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,935548024
+12/06/2026 22:39:48,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4806800
+12/06/2026 22:39:48,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:48,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:48,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1911754344
+12/06/2026 22:39:48,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,754421856
+12/06/2026 22:39:49,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1102354480
+12/06/2026 22:39:49,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4348992
+12/06/2026 22:39:49,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:49,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:49,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1937811352
+12/06/2026 22:39:49,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,359144032
+12/06/2026 22:39:50,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1102354480
+12/06/2026 22:39:50,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,4348992
+12/06/2026 22:39:50,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,318472
+12/06/2026 22:39:50,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,0
+12/06/2026 22:39:50,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,1937811352
+12/06/2026 22:39:50,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,32720

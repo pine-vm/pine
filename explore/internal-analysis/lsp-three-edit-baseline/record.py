@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import pty
 import re
 import shutil
 import signal
@@ -208,6 +209,8 @@ async def replay(args, client, trace_path):
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         env=dict(os.environ, NO_COLOR="1"),
     )
+    counters = None
+    counter_input = None
     try:
         async with asyncio.timeout(30):
             # Redirected dotnet-trace does not print the interactive readiness prompt.
@@ -216,6 +219,21 @@ async def replay(args, client, trace_path):
                     output = (await trace.stdout.read()).decode(errors="replace")
                     raise RuntimeError(f"dotnet-trace exited before recording:\n{output}")
                 await asyncio.sleep(0.010)
+        if args.counters:
+            # dotnet-counters flushes CSV when it receives Q from an interactive terminal.
+            counter_input, counter_terminal = pty.openpty()
+            try:
+                counters = await asyncio.create_subprocess_exec(
+                    args.counters, "collect", "--process-id", str(pid),
+                    "--counters", "System.Runtime[dotnet.gc.heap.total_allocated,dotnet.gc.last_collection.heap.size]",
+                    "--format", "csv", "--output", str(args.output.resolve() / "runtime-counters.csv"),
+                    stdin=counter_terminal,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                )
+            finally:
+                os.close(counter_terminal)
+            # Let the one-second allocation intervals begin before sending the first edit.
+            await asyncio.sleep(2)
         start = time.monotonic()
         await asyncio.sleep(SETTLE)
         edits = []
@@ -276,12 +294,26 @@ async def replay(args, client, trace_path):
             edits.append(edit)
             print(f"Version {version}: {edit['process_cpu_ms']:.0f} ms process CPU", flush=True)
 
+        if counters:
+            await asyncio.sleep(1.2)
+            if counters.returncode is None:
+                os.write(counter_input, b"q\n")
+            counter_output, _ = await asyncio.wait_for(counters.communicate(), timeout=10)
+            if counters.returncode != 0:
+                raise RuntimeError(f"dotnet-counters failed:\n{counter_output.decode(errors='replace')}")
+            if not (args.output.resolve() / "runtime-counters.csv").is_file():
+                raise RuntimeError("dotnet-counters did not write runtime-counters.csv")
+
         trace.send_signal(signal.SIGINT)
         output, _ = await trace.communicate()
         print(output.decode(errors="replace").rstrip(), flush=True)
         if trace.returncode != 0:
             raise RuntimeError(f"dotnet-trace exited with {trace.returncode}")
     finally:
+        if counters:
+            await stop(counters)
+        if counter_input is not None:
+            os.close(counter_input)
         await stop(trace)
 
     await client.request("shutdown")
@@ -343,6 +375,7 @@ if __name__ == "__main__":
     parser.add_argument("--workspace", type=Path, default=ROOT / "implement/elm-in-elm")
     parser.add_argument("--server", type=Path, default=ROOT / "implement/pine/bin/Release/net10.0/pine")
     parser.add_argument("--trace", default=shutil.which("dotnet-trace") or str(Path.home() / ".dotnet/tools/dotnet-trace"))
+    parser.add_argument("--counters", metavar="DOTNET_COUNTERS", help="Also collect one-second .NET allocation and heap metrics")
     parser.add_argument("--no-discovery", action="store_true")
     parser.add_argument("--debounce-ms", type=int, default=BASELINE_DEBOUNCE_MS, help="Client refresh delay in milliseconds")
     parser.add_argument("--burst-ms", type=int, help="Minimum gap between edits; cancel earlier refreshes at the gap")
