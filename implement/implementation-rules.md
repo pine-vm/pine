@@ -8,9 +8,7 @@ Adhere to [Parse, don’t validate](https://lexi-lambda.github.io/blog/2019/11/0
 
 ## Running Tests in .NET
 
-Since the .NET projects in this repository use the new [`Microsoft.Testing.Platform`](https://learn.microsoft.com/en-us/dotnet/core/testing/microsoft-testing-platform-intro?tabs=dotnetcli) the `dotnet test` command does not always work as usual.
-
-To run tests in a .NET project, run the command `dotnet  run` from the directory containing the `.csproj` file.
+The test projects use [Microsoft.Testing.Platform](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test#mtp-mode-of-dotnet-test). Run `dotnet run` from the test project directory, or use `dotnet test --project <path-to-test.csproj>` with the .NET 10 SDK. The repository's `global.json` selects Microsoft.Testing.Platform for `dotnet test`.
 
 ### Running Specific Tests in .NET
 
@@ -20,13 +18,17 @@ To filter tests to run by C# method name, use a command like this:
 dotnet  run  --  --filter-method="*method_name*"
 ```
 
-> Warning: Running a command like `dotnet  test  --filter=method_name` does not work as expected, as it will silently ignore the filter and run all tests instead. (This issue been reported for example at <https://github.com/dotnet/sdk/issues/45927> and <https://github.com/dotnet/sdk/issues/49210>)
+With `dotnet test`, pass `--filter-method="*method_name*"` directly (without the `--` separator).
 
 The command-line interface of the test framework offers many more options, like filtering tests by various attributes, configuring a timeout and more. To see an overview of available options, run the following command from the directory containing the `.csproj` file:
 
 ```cmd
 dotnet  run  --  --help
 ```
+
+### Generating TRX reports
+
+Use `dotnet run -- --report-xunit-trx` for xUnit's TRX reporter, as used by GitHub Actions. Use `dotnet test --project <path-to-test.csproj> --report-trx` for the Microsoft TRX extension, as used by Azure Pipelines. Both write `.trx` files to `TestResults` by default.
 
 ## Formatting C# Code
 
