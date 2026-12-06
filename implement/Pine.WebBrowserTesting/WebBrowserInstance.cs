@@ -69,17 +69,18 @@ public sealed class WebBrowserInstance : IAsyncDisposable
             {
                 case WebBrowserExecutionMode.Container:
                     var localPlaywrightPackage =
-                        new DirectoryInfo(
-                            Path.Combine(
-                                AppContext.BaseDirectory,
-                                ".playwright",
-                                "package"));
+                        Path.Combine(
+                            AppContext.BaseDirectory,
+                            ".playwright",
+                            "package");
 
-                    if (!File.Exists(Path.Combine(localPlaywrightPackage.FullName, "cli.js")))
+                    var playwrightCliPath = Path.Combine(localPlaywrightPackage, "cli.js");
+
+                    if (!File.Exists(playwrightCliPath))
                     {
                         throw new FileNotFoundException(
                             "Could not find the Playwright driver package copied to the application output.",
-                            Path.Combine(localPlaywrightPackage.FullName, "cli.js"));
+                            playwrightCliPath);
                     }
 
                     containerNetwork = new NetworkBuilder().Build();
@@ -115,7 +116,9 @@ public sealed class WebBrowserInstance : IAsyncDisposable
                                 parameters.User = "pwuser";
                             })
                         .WithEntrypoint("/bin/sh", "-c")
-                        .WithResourceMapping(localPlaywrightPackage, "/pine-playwright")
+                        .WithResourceMapping(
+                            DirectoryPath.Of(localPlaywrightPackage),
+                            DirectoryPath.Of("/pine-playwright"))
                         .WithCommand(
                             "node /pine-playwright/cli.js run-server --port " +
                             PlaywrightPort +
