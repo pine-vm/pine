@@ -8,6 +8,17 @@ Discussion of the language semantics can also be found on the following sites:
 + <https://github.com/elm/compiler/blob/cce7a8bbd8fe690fc83fa795f8d7e02505d1f25f/hints/shadowing.md>
 + <https://github.com/jfmengels/blog/blob/e9c701ebffc6dfdec5c9c1038bfcca2e3f0bdd07/content/blog/safe-unsafe-operations-in-elm.md> (<https://jfmengels.net/safe-unsafe-operations-in-elm/>)
 
+## Representing a Crash as Data
+
+An Elm frontend can lower a computation to an explicit outcome such as
+`Returned value` or `Crashed diagnostic`. Both are ordinary Pine data. An Elm
+caller can distinguish `Returned []` from `Crashed "example"` and observe a
+crash only on a selected branch. The
+[outcome demonstration](../implement/Pine.Core.Tests/Elm/ElmCompilerInDotnet/ElmCompilerTests/RuntimeErrorParityTests.cs)
+uses a scoped `Debug.todo` implementation with this return type. It does not
+change the production `Debug.todo` API; the production compiler can still
+report a demanded runtime diagnostic as an evaluation error.
+
 ## Imports and References
 
 Elm's module system provides fine-grained control over which names are brought into scope when importing modules. This section explains how Elm handles imports, name resolution, and what happens when names from different modules overlap.

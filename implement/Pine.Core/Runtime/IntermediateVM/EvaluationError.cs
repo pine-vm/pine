@@ -50,8 +50,8 @@ public abstract record EvaluationErrorReason
     /// </summary>
     public sealed record ParseExpressionFailed(
         string ParseError,
-        PineValue ExpressionValue,
-        PineValueInProcess EnvironmentValue)
+        PineValue? ExpressionValue,
+        PineValueInProcess? EnvironmentValue)
         : EvaluationErrorReason;
 
     /// <summary>
@@ -113,11 +113,7 @@ public sealed record EvaluationError(
                 "Evaluation cancellation requested.",
 
                 EvaluationErrorReason.ParseExpressionFailed parseExpressionFailed =>
-                "Failed to parse expression from value: " + parseExpressionFailed.ParseError +
-                " - expressionValue is " +
-                PineVM.DescribeValueForErrorMessage(parseExpressionFailed.ExpressionValue) +
-                " - environmentValue is " +
-                PineVM.DescribeValueForErrorMessage(parseExpressionFailed.EnvironmentValue.Evaluate()),
+                RenderParseFailure(parseExpressionFailed),
 
                 EvaluationErrorReason.InstructionPointerOutOfBounds =>
                 "Instruction pointer out of bounds. Missing explicit return instruction.",
@@ -162,6 +158,12 @@ public sealed record EvaluationError(
 
         return text.ToString();
     }
+
+    internal static string RenderParseFailure(EvaluationErrorReason.ParseExpressionFailed reason) =>
+        "Failed to parse expression from value: " + reason.ParseError +
+        (reason.ExpressionValue is { } code ? " - expressionValue is " + PineVM.DescribeValueForErrorMessage(code) : "") +
+        (reason.EnvironmentValue?.EvaluatedOrNull is { } environment ?
+            " - environmentValue is " + PineVM.DescribeValueForErrorMessage(environment) : "");
 
     private static string RenderQuotaExhausted(EvaluationErrorReason.QuotaExhausted quotaExhausted)
     {

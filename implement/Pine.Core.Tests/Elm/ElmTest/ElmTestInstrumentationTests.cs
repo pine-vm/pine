@@ -498,6 +498,33 @@ public class ElmTestInstrumentationTests
     }
 
     [Fact]
+    public void An_abandoned_eager_attempt_does_not_consume_the_test_invocation_budget()
+    {
+        using var profile =
+            new ElmTestInstrumentation(
+                new()
+                {
+                    InvocationBudget = 1,
+                    DisablePrecompiledLeaves = true,
+                });
+
+        var loop = new Expression.Eval(Expression.EnvironmentInstance, Expression.EnvironmentInstance);
+        var code = ExpressionEncoding.EncodeExpressionAsValue(loop);
+        var literal = IntegerEncoding.EncodeSignedInteger(7);
+        var request =
+            Expression.BuiltinInst(
+                "head",
+                Expression.ListInst([Expression.LitralInst(literal), loop]));
+
+        var vm = profile.CreateVm(new ConcurrentInvocationCache(), new PineVMSharedCaches());
+        vm.EvaluateExpression(request, code).IsOkOrNull().Should().Be(literal);
+
+        var summary = profile.GetSummary();
+        summary.StopReason.Should().BeNull();
+        summary.Counters.InvocationCount.Should().BeLessThanOrEqualTo(1);
+    }
+
+    [Fact]
     public void Wall_clock_budget_cooperatively_stops_recursive_eval()
     {
         using var profile =

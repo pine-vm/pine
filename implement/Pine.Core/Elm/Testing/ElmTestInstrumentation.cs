@@ -929,7 +929,8 @@ public sealed class ElmTestInstrumentation : IDisposable
                 evaluationEvent.LoadCountersByOrigin
                 ?? throw new InvalidOperationException("Instrumented evaluation must report work origins.");
 
-            _owner.ObserveWork(_phase, loadOrigins(), ref _observed);
+            if (!evaluationEvent.IsSpeculative || evaluationEvent.Kind is EvaluationEventKind.EvaluationStopped)
+                _owner.ObserveWork(_phase, loadOrigins(), ref _observed);
 
             if (!_owner.RecordDiagnostics)
             {
@@ -980,7 +981,9 @@ public sealed class ElmTestInstrumentation : IDisposable
                     break;
 
                 case EvaluationEventKind.EvaluationStopped:
-                    _owner.AnnounceStop(_owner.DescribeStopReason(evaluationEvent.StopReason));
+                case EvaluationEventKind.SpeculationStopped:
+                    if (evaluationEvent.Kind is EvaluationEventKind.EvaluationStopped)
+                        _owner.AnnounceStop(_owner.DescribeStopReason(evaluationEvent.StopReason));
 
                     foreach (var frame in evaluationEvent.LoadStackTrace())
                     {
@@ -995,6 +998,13 @@ public sealed class ElmTestInstrumentation : IDisposable
                     }
 
                     _owner.Capture(evaluationEvent.LoadStackTrace);
+
+                    if (evaluationEvent.Kind is EvaluationEventKind.SpeculationStopped)
+                    {
+                        _active.Clear();
+                        _owner._loadCurrentCounters = null;
+                    }
+
                     break;
 
                 default:
@@ -1003,7 +1013,7 @@ public sealed class ElmTestInstrumentation : IDisposable
 
             var now = _owner._elapsed.Elapsed.Ticks;
 
-            if (evaluationEvent.Kind is not EvaluationEventKind.EvaluationStopped &&
+            if (evaluationEvent.Kind is not (EvaluationEventKind.EvaluationStopped or EvaluationEventKind.SpeculationStopped) &&
                 _owner.Options.SnapshotInterval > TimeSpan.Zero && now >= _owner._nextSampleTicks)
             {
                 _owner._nextSampleTicks =
@@ -1077,15 +1087,11 @@ public sealed class ElmTestInstrumentation : IDisposable
             {
                 if (error.Reason is EvaluationErrorReason.QuotaExhausted or EvaluationErrorReason.CancellationRequested)
                 {
-                    if (_owner._stopReason is null)
-                    {
-                        _owner.AnnounceStop(
-                            error.Reason is EvaluationErrorReason.CancellationRequested
-                            ?
-                            "Cancellation requested before VM execution."
-                            :
-                            error.ToString());
-                    }
+                    _owner.AnnounceStop(
+                        _owner._stopReason ??
+                        (error.Reason is EvaluationErrorReason.CancellationRequested && token.IsCancellationRequested
+                            ? "Caller cancellation requested."
+                            : _owner.DescribeStopReason(error.Reason)));
 
                     throw new ElmTestInstrumentationStoppedException(_owner._stopReason!);
                 }

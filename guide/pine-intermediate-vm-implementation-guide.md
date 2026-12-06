@@ -1,5 +1,25 @@
 # Pine Intermediate VM Implementation Guide
 
+## Demand and speculative execution
+
+The intermediate VM can try its eager compiled path with a separate bounded
+budget. When that path encounters malformed code or exceeds its budget, the
+VM evaluates the request by demand with the original quota. The speculative
+stop is not cached as an answer. When demand succeeds after speculation
+stopped, the VM remembers the expression as a poor candidate for speculation.
+`EvaluationConfig.SpeculativeWorkLimit = 0`
+starts directly with demand evaluation.
+Intermediate-code diagnostics distinguish a `SpeculationStopped` event from a
+terminal `EvaluationStopped` event; an abandoned attempt does not expose a
+Pine failure as the request's outcome.
+
+The demand evaluator reduces suspensions on an explicit stack and can inspect
+the length or selected items of a list without forcing other items. Dynamic
+`Eval` validates the current node's tag and arity without decoding its
+children or materializing its environment. Its result cache accepts only
+concrete keys and completed values, never keys containing suspended or
+failed computations. Full-tree validation is a separate operation.
+
 ## Evaluation termination
 
 The intermediate VM does not attempt to detect infinite recursion or other
@@ -13,13 +33,14 @@ cancellation.
 `PineVM.EvaluationConfig` supports independent limits for:
 
 - invocations, including eval and direct stack-frame invocations;
-- loop iterations, counted when the VM takes a backward jump;
+- loop iterations, counted on backward jumps in intermediate code or successive tail `Eval` steps in the demand evaluator;
 - live stack depth.
 
 A `null` limit disables that quota. `EvaluationConfig.Default`, used by the
 ordinary `EvaluateExpression` entry point unless the VM has a custom default,
 allows 10,000,000 invocations, 10,000,000 loop iterations, and 100,000 live
-stack frames. `EvaluationConfig.Unbounded` explicitly disables all limits.
+stack frames. `EvaluationConfig.Unbounded` disables the request quotas, not
+the separate speculative budget.
 Evaluation returns an
 `EvaluationErrorReason.QuotaExhausted` after the corresponding counter or stack
 depth exceeds the configured limit. Counter totals imported from direct
@@ -40,6 +61,7 @@ The VM checks the token:
 - before an invocation;
 - whenever any jump instruction is executed.
 
+The demand evaluator checks cancellation at reduction and dependency boundaries.
 Cancellation is cooperative. Native or precompiled work that does not observe
 the token cannot be interrupted while it is running.
 
@@ -54,6 +76,8 @@ input materialization, or display formatting on the evaluation path.
 Consumers that need human-readable output can call
 `EvaluationError.RenderDisplayString`. Rendering performs potentially expensive
 derivations such as expression encoding and hashing only on demand.
+Malformed-code errors need not include a complete offending value or an
+environment: rendering an error must not demand unrelated data.
 
 ## Instruction semantics and inspection
 

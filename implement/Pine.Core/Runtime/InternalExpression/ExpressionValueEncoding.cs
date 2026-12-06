@@ -25,6 +25,8 @@ public static partial class ExpressionValueEncoding
 
     private static readonly PineValue.ListValue s_environment = PineValue.List([s_environmentTag]);
 
+    internal static bool IsEncodedEnvironment(PineValue value) => s_environment.Equals(value);
+
     private static readonly PineValue[] s_builtinNames =
         [
         .. Enum.GetValues<BuiltinFunction>().Select(

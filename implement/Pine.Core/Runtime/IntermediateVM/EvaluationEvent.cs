@@ -18,6 +18,8 @@ public enum EvaluationEventKind
     BackwardJump,
     /// <summary>Evaluation is stopping without a return value.</summary>
     EvaluationStopped,
+    /// <summary>An eager attempt was abandoned; the request continues by demand.</summary>
+    SpeculationStopped,
 }
 
 /// <summary>
@@ -36,6 +38,7 @@ public enum EvaluationEventKind
 /// <param name="StopReason">Reason for an evaluation-stop event; null for other events.</param>
 /// <param name="Instructions">Compiled body containing the reported instruction pointer.</param>
 /// <param name="LoadCountersByOrigin">Queries evaluation origins and separate cached-derivation work during the callback.</param>
+/// <param name="IsSpeculative">Whether the reported work belongs to an eager attempt that may be discarded.</param>
 public readonly record struct EvaluationEvent(
     EvaluationEventKind Kind,
     long FrameIndex,
@@ -48,7 +51,8 @@ public readonly record struct EvaluationEvent(
     Func<IEnumerable<EvaluationStackTraceFrame>> LoadStackTrace,
     EvaluationErrorReason? StopReason = null,
     StackFrameInstructions? Instructions = null,
-    Func<EvalWorkCountersByOrigin>? LoadCountersByOrigin = null)
+    Func<EvalWorkCountersByOrigin>? LoadCountersByOrigin = null,
+    bool IsSpeculative = false)
 {
     /// <summary>Materializes the frame's canonical expression only when read.</summary>
     public Expression Expression => Identity.CanonicalExpression;

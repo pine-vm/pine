@@ -1236,6 +1236,13 @@ public class InternalExpressionTests
                         value,
                         Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Unbounded);
 
+                if (value.Items.Span[0].Equals(StringEncoding.ValueFromString("Conditional")))
+                {
+                    // This fixture has a malformed false branch, but selects the true branch.
+                    result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
+                    continue;
+                }
+
                 var error = result.IsErrOrNull();
                 error.Should().NotBeNull();
                 error!.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>();

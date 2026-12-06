@@ -11,6 +11,7 @@ using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 using Retained = Pine.Core.Runtime.InternalExpression.Expression;
@@ -31,6 +32,9 @@ namespace Pine.Core.Runtime.IntermediateVM;
 public partial class PineVM : ICancellablePineVM
 {
     internal const int DefaultInlineCallRegionBudget = 8_192;
+
+    private static int ClampSequenceCount(BigInteger count) =>
+        (int)BigInteger.Clamp(count, 0, int.MaxValue);
 
     private readonly IInvocationCacheAccess? _invocationCache;
 
@@ -90,6 +94,8 @@ public partial class PineVM : ICancellablePineVM
     private readonly PineVMWorkProfile? _workProfile;
 
     private readonly InternalExpressionCompilation.StaticDispatchCache _staticDispatchCache;
+
+    private readonly ConditionalWeakTable<Expression, object> _unproductiveSpeculation = new();
 
     private sealed class DeferredTemplateMaterializationAccounting
     {
@@ -805,6 +811,12 @@ public partial class PineVM : ICancellablePineVM
         int? LoopIterationCountLimit,
         int? StackDepthLimit)
     {
+        /// <summary>
+        /// Maximum invocations and loop iterations in the eager intermediate-code attempt.
+        /// Zero starts with demand evaluation. This budget is separate from the request quotas.
+        /// </summary>
+        public int SpeculativeWorkLimit { get; init; } = 8_192;
+
         /// <summary>Forces the root return value before taking final counters; otherwise preserves lazy results.</summary>
         public bool MaterializeResult { get; init; }
 
@@ -866,20 +878,90 @@ public partial class PineVM : ICancellablePineVM
         PineValue rootEnvironment,
         EvaluationConfig config,
         ReportEnteredStackFrame? reportEnteredStackFrame,
-        System.Threading.CancellationToken cancellationToken) =>
-        EvaluateInternalExpressionOnCustomStack(
-            rootExpression,
-            rootEnvironment,
-            config,
-            reportEnteredStackFrame,
-            cancellationToken);
+        System.Threading.CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(config.SpeculativeWorkLimit);
+
+        // Explicit instruction overrides execute host-supplied VM code, not Pine syntax.
+        if (_expressionCompilationOverrides is not null)
+            return EvaluateInternalExpressionOnCustomStack(
+                rootExpression, rootEnvironment, config, reportEnteredStackFrame, cancellationToken);
+
+        EvaluationError? speculativeStop = null;
+
+        if (config.SpeculativeWorkLimit > 0 && !_unproductiveSpeculation.TryGetValue(rootExpression, out _))
+        {
+            int Budget(int? limit) => Math.Min(limit ?? config.SpeculativeWorkLimit, config.SpeculativeWorkLimit);
+            var attempt = new SpeculativeAttempt(config);
+
+            var speculative =
+                EvaluateInternalExpressionOnCustomStack(
+                    rootExpression,
+                    rootEnvironment,
+                    config with
+                    {
+                        InvocationCountLimit = Budget(config.InvocationCountLimit),
+                        LoopIterationCountLimit = Budget(config.LoopIterationCountLimit),
+                        StackDepthLimit = Budget(config.StackDepthLimit)
+                    },
+                    reportEnteredStackFrame,
+                    cancellationToken,
+                    attempt);
+
+            speculativeStop = speculative.IsErrOrNull();
+
+            // A selected custom implementation can supply behavior that canonical evaluation cannot replay.
+            if (attempt.UsedHostOverride || speculativeStop?.Reason is not (
+                EvaluationErrorReason.ParseExpressionFailed or EvaluationErrorReason.QuotaExhausted))
+                return speculative;
+        }
+
+        var demand = new DemandEvaluator(config, cancellationToken);
+        var result = demand.Evaluate(rootExpression, rootEnvironment);
+        var counters = demand.Counters;
+        var origins = new EvalWorkCountersByOrigin(VirtualMachine: counters, default, default);
+
+        if (result is Result<EvaluationErrorReason, PineValue>.Err err)
+        {
+            // A trace from the eager attempt is only diagnostic; demand must independently confirm the stop.
+            if (_reportEvaluationEvent is null &&
+                err.Value is EvaluationErrorReason.QuotaExhausted && err.Value == speculativeStop?.Reason)
+                return speculativeStop;
+
+            return new EvaluationError(err.Value, StackTrace: [], counters) { CountersByOrigin = origins };
+        }
+
+        if (result is not Result<EvaluationErrorReason, PineValue>.Ok ok)
+            throw new NotImplementedException(nameof(EvaluateExpressionOnCustomStack) + " does not handle result variant: " + result.GetType().Name);
+
+        if (speculativeStop is not null)
+            _unproductiveSpeculation.GetValue(rootExpression, static _ => new object());
+
+        return new EvaluationReport(
+            ExpressionIdentity.FromCanonical(rootExpression),
+            StackFrameInput.GenericFromEnvironmentValue(rootEnvironment),
+            counters,
+            PineValueInProcess.Create(ok.Value),
+            ExpressionStackTrace: [])
+        {
+            CountersByOrigin = origins
+        };
+    }
+
+    private sealed class SpeculativeAttempt(EvaluationConfig requestConfig)
+    {
+        public EvaluationConfig RequestConfig { get; } = requestConfig;
+
+        public bool UsedHostOverride;
+    }
 
     private Result<EvaluationError, EvaluationReport> EvaluateInternalExpressionOnCustomStack(
         Expression canonicalRootExpression,
         PineValue rootEnvironment,
         EvaluationConfig config,
         ReportEnteredStackFrame? reportEnteredStackFrame,
-        System.Threading.CancellationToken cancellationToken)
+        System.Threading.CancellationToken cancellationToken,
+        SpeculativeAttempt? speculativeAttempt = null)
     {
         using var workScope =
             PineVMWorkProfile.EnterEvaluation(_workProfile, cancellationToken, _expressionTemplatePlanCache);
@@ -1059,7 +1141,8 @@ public partial class PineVM : ICancellablePineVM
                     loadEventStack!,
                     reason,
                     frame.Instructions,
-                    loadEventOrigins);
+                    loadEventOrigins,
+                    IsSpeculative: speculativeAttempt is { UsedHostOverride: false });
 
             report(in evaluationEvent);
         }
@@ -1067,7 +1150,13 @@ public partial class PineVM : ICancellablePineVM
         void ReportStopped(EvaluationErrorReason reason)
         {
             if (stack.TryPeek(out var frame))
-                FireEvaluationEvent(EvaluationEventKind.EvaluationStopped, frame, reason);
+            {
+                if (speculativeAttempt is { UsedHostOverride: false } &&
+                    reason is (EvaluationErrorReason.ParseExpressionFailed or EvaluationErrorReason.QuotaExhausted))
+                    FireEvaluationEvent(EvaluationEventKind.SpeculationStopped, frame);
+                else
+                    FireEvaluationEvent(EvaluationEventKind.EvaluationStopped, frame, reason);
+            }
         }
 
         if (CheckCancellation() is { } initialCancellationError)
@@ -1145,6 +1234,12 @@ public partial class PineVM : ICancellablePineVM
 
                 if (precompiledDelegate is not null)
                 {
+                    if (speculativeAttempt is not null)
+                    {
+                        speculativeAttempt.UsedHostOverride = true;
+                        config = speculativeAttempt.RequestConfig;
+                    }
+
                     var precompiledResult = precompiledDelegate();
 
                     switch (precompiledResult)
@@ -2238,13 +2333,8 @@ public partial class PineVM : ICancellablePineVM
 
                             if (indexValue.AsInteger() is { } skipCount)
                             {
-                                var skipCountInt = (int)skipCount;
-
-                                var skipCountClamped =
-                                    skipCountInt < 0 ? 0 : skipCountInt;
-
                                 resultValue =
-                                    prevValue.GetElementAt((int)skipCount);
+                                    prevValue.GetElementAt(ClampSequenceCount(skipCount));
                             }
 
                             currentFrame.PushInstructionResult(resultValue);
@@ -2275,7 +2365,7 @@ public partial class PineVM : ICancellablePineVM
                             if (skipCountValue.AsInteger() is { } skipCount)
                             {
                                 resultValue =
-                                    PineValueInProcess.Skip((int)skipCount, prevValue);
+                                    PineValueInProcess.Skip(ClampSequenceCount(skipCount), prevValue);
                             }
 
                             currentFrame.PushInstructionResult(resultValue);
@@ -2312,7 +2402,7 @@ public partial class PineVM : ICancellablePineVM
                             if (takeCountValue.AsInteger() is { } takeCount)
                             {
                                 resultValue =
-                                    PineValueInProcess.Take((int)takeCount, prevValue);
+                                    PineValueInProcess.Take(ClampSequenceCount(takeCount), prevValue);
                             }
 
                             currentFrame.PushInstructionResult(resultValue);
@@ -2519,7 +2609,8 @@ public partial class PineVM : ICancellablePineVM
                                 if (skipCountValue.AsInteger() is { } skipCount)
                                 {
                                     resultValue =
-                                        PineValueInProcess.Slice((int)skipCount, (int)takeCount, prevValue);
+                                        PineValueInProcess.Slice(
+                                            ClampSequenceCount(skipCount), ClampSequenceCount(takeCount), prevValue);
                                 }
                             }
 
@@ -2544,8 +2635,7 @@ public partial class PineVM : ICancellablePineVM
 
                             if (skipCountValue.AsInteger() is { } skipCount)
                             {
-                                var skipCountInt =
-                                    skipCount < 0 ? 0 : (int)skipCount;
+                                var skipCountInt = ClampSequenceCount(skipCount);
 
                                 resultValue =
                                     PineValueInProcess.Slice(skipCountInt, takeCount, prevValue);
@@ -3958,8 +4048,7 @@ public partial class PineVM : ICancellablePineVM
 
                             if (skipCountValue.AsInteger() is { } skipCount)
                             {
-                                var skipCountInt =
-                                    skipCount < 0 ? 0 : (int)skipCount;
+                                var skipCountInt = Math.Min(ClampSequenceCount(skipCount), slicedValue.GetLength());
 
                                 resultValue =
                                     slicedValue.SliceSkipVarEqualConst(

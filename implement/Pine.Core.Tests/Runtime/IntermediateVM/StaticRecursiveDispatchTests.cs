@@ -551,7 +551,7 @@ public class StaticRecursiveDispatchTests
     }
 
     [Fact]
-    public void Static_argument_projection_preserves_unused_failing_evaluations()
+    public void Static_argument_projection_does_not_demand_unused_failing_evaluations()
     {
         var callee = Path(0);
         var failure = new Expression.Eval(Expression.LitralInst(PineValue.EmptyList), Expression.EnvironmentInstance);
@@ -562,7 +562,7 @@ public class StaticRecursiveDispatchTests
                 Expression.ListInst([Number(42), failure]));
 
         CreateVM([], reduce: false).EvaluateExpression(call, PineValue.EmptyList)
-            .IsErrOrNull().Should().NotBeNull();
+            .IsOkOrNull().Should().Be(NumberValue(42));
     }
 
     [Theory]

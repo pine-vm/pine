@@ -465,6 +465,9 @@ public static class ExpressionEncoding2026
                     "Failed to parse builtin function name: " + functionResult.Error);
         }
 
+        if (!Runtime.InternalExpression.ExpressionValueEncoding.TryParseBuiltinName(functionBlob, out _))
+            return ParseExpressionResult.Err("Unknown Pine builtin function or noncanonical name.");
+
         var inputResult = childParser.Parse(items.Span[2]);
 
         if (!inputResult.IsOk)

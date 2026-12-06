@@ -1151,8 +1151,8 @@ public class ExpressionTemplateRuntimeTests
         var ordinaryReason =
             ordinaryError.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Subject;
 
-        reason.ExpressionValue.Should().Be(malformed);
-        reason.EnvironmentValue.Evaluate().Should().Be(argument);
+        reason.ExpressionValue.Should().Be(legacyLiteral);
+        reason.EnvironmentValue.Should().BeNull();
         reason.ParseError.Should().Be(ordinaryReason.ParseError);
     }
 
@@ -1231,7 +1231,7 @@ public class ExpressionTemplateRuntimeTests
 
         var parseError = (EvaluationErrorReason.ParseExpressionFailed)error.Reason;
         parseError.ExpressionValue.Should().Be(PineValue.EmptyBlob);
-        parseError.EnvironmentValue.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(41));
+        parseError.EnvironmentValue.Should().BeNull();
     }
 
     [Theory]
@@ -1282,7 +1282,7 @@ public class ExpressionTemplateRuntimeTests
         {
             var error = result.IsErrOrNull();
             error.Should().NotBeNull();
-            error!.CachedWorkCounters.Should().Be(lastCached);
+            error!.CachedWorkCounters.Should().Be(default(CachedWorkCounters));
             error.Counters.Should().Be(error.CountersByOrigin.Total);
         }
         else
@@ -1321,7 +1321,7 @@ public class ExpressionTemplateRuntimeTests
     }
 
     [Fact]
-    public void Fused_eval_preserves_environment_evaluation_order()
+    public void Fused_eval_reports_the_demanded_code_failure_before_either_environment()
     {
         var innerInvalidExpression = StringEncoding.ValueFromString("inner-invalid");
         var outerInvalidExpression = StringEncoding.ValueFromString("outer-invalid");
@@ -1352,14 +1352,14 @@ public class ExpressionTemplateRuntimeTests
             .BeOfType<EvaluationErrorReason.ParseExpressionFailed>()
             .Subject;
 
-        parseError.ExpressionValue.Should().Be(outerInvalidExpression);
+        parseError.ExpressionValue.Should().Be(PineValue.EmptyList);
 
         var directAction =
             () => EvaluateWithDirectInterpreter(expression);
 
         directAction.Should()
             .Throw<ParseExpressionException>()
-            .WithMessage("*outer-invalid*");
+            .WithMessage("*Expected a nonempty expression list*");
     }
 
     [Fact]

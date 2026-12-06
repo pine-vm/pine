@@ -75,10 +75,10 @@ public static class BuiltinFunctionSpecialized
 
         if (value is PineValue.BlobValue blobValue)
         {
-            var remainingCount = blobValue.Bytes.Length - (int)skipCount;
-
-            if (remainingCount <= 0)
+            if (blobValue.Bytes.Length <= skipCount)
                 return PineValue.EmptyBlob;
+
+            var remainingCount = blobValue.Bytes.Length - (int)skipCount;
 
             if (remainingCount is 1)
             {
@@ -128,10 +128,10 @@ public static class BuiltinFunctionSpecialized
         {
             var listItems = listValue.Items.Span;
 
-            var remainingCount = listItems.Length - (int)skipCount;
-
-            if (remainingCount <= 0)
+            if (listItems.Length <= skipCount)
                 return PineValue.EmptyList;
+
+            var remainingCount = listItems.Length - (int)skipCount;
 
             var skipped = new PineValue[remainingCount];
 
