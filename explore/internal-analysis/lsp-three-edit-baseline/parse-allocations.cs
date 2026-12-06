@@ -20,6 +20,7 @@ BindingFlags methodFlags = BindingFlags.Static | BindingFlags.Public | BindingFl
 var parser = assembly.GetType("Pine.Core.Elm.Syntax.ElmSyntaxParser", throwOnError: true)!;
 var diagnostics = assembly.GetType("Pine.Core.Elm.Syntax.ElmSyntaxDiagnostics", throwOnError: true)!;
 var parseModule = parser.GetMethod("ParseModuleText", methodFlags)!;
+var parseHeader = parser.GetMethod("ParseModuleHeader", methodFlags)!;
 var parseDiagnostics = diagnostics.GetMethod("Parse", methodFlags)!;
 var lexDiagnostics = diagnostics.GetMethod("Lex", methodFlags)!;
 object[] input = [source];
@@ -29,6 +30,7 @@ if (parseModule.Invoke(null, input)?.GetType().Name != "Ok")
     throw new InvalidOperationException("The benchmark input did not parse.");
 
 Measure("full module", parseModule);
+Measure("module header", parseHeader);
 Measure("diagnostics pass", parseDiagnostics);
 Measure("diagnostics lexer", lexDiagnostics);
 

@@ -1,8 +1,10 @@
 using Pine.Core.Elm.Syntax.Concrete;
 using Pine.Core.Functional;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.Unicode;
 using System.Threading;
 
 namespace Pine.Core.Elm.Syntax;
@@ -31,7 +33,40 @@ public sealed class ElmSourceParseCache
     }
 
     /// <summary>Gets the original parse result, including errors, for the supplied bytes.</summary>
-    public Result<ParseError, File> Parse(ReadOnlyMemory<byte> utf8)
+    public Result<ParseError, File> Parse(ReadOnlyMemory<byte> utf8) => Parse(utf8, originalText: null);
+
+    /// <summary>Looks up editor text in the same cache as UTF-8 project sources.</summary>
+    public Result<ParseError, File> Parse(string text)
+    {
+        var byteCount = Encoding.UTF8.GetByteCount(text);
+
+        if (Math.Max(byteCount, 4096) > _sourceByteBudget)
+            return ElmSyntaxParser.ParseModuleText(text);
+
+        var buffer = ArrayPool<byte>.Shared.Rent(byteCount);
+
+        try
+        {
+            var status =
+                Utf8.FromUtf16(text, buffer.AsSpan(0, byteCount), out _, out var byteCountWritten,
+                    replaceInvalidSequences: false);
+
+            return
+                status switch
+                {
+                    OperationStatus.Done => Parse(buffer.AsMemory(0, byteCountWritten), text),
+                    // Replacement encoding could alias distinct input strings with invalid UTF-16.
+                    OperationStatus.InvalidData or OperationStatus.NeedMoreData => ElmSyntaxParser.ParseModuleText(text),
+                    _ => throw new InvalidOperationException("Could not encode editor text for the Elm syntax cache: " + status)
+                };
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
+    }
+
+    private Result<ParseError, File> Parse(ReadOnlyMemory<byte> utf8, string? originalText)
     {
         // Charge small files a minimum weight to bound the number of retained trees as well as input bytes.
         var weight = Math.Max(utf8.Length, 4096);
@@ -59,7 +94,8 @@ public sealed class ElmSourceParseCache
             else
             {
                 ReadOnlyMemory<byte> owned = utf8.ToArray();
-                node = _recent.AddFirst(new Entry(owned, weight, new(() => ParseUncached(owned))));
+                node = _recent.AddFirst(new Entry(
+                    owned, weight, new(() => ElmSyntaxParser.ParseModuleText(originalText ?? Encoding.UTF8.GetString(owned.Span)))));
                 _byContent.Add(owned, node);
                 _weight += weight;
                 Trim();

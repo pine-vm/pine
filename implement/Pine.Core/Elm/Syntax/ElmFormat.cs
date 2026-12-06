@@ -49,13 +49,16 @@ public static class ElmFormat
     /// A result containing either the formatted source code on success,
     /// or an error message describing why parsing/formatting failed.
     /// </returns>
-    public static Result<ParseError, string> FormatModuleText(string moduleText)
-    {
-        // Detect linebreak style from original content and use it for rendering
-        var linebreakStyle =
-            Rendering.DetectLinebreakStyle(moduleText) ?? LinebreakStyle.LF;
+    public static Result<ParseError, string> FormatModuleText(string moduleText) =>
+        FormatParsedModuleText(moduleText, ElmSyntaxParser.ParseModuleText(moduleText));
 
-        return FormatModuleText(moduleText, linebreakStyle);
+    /// <summary>Formats syntax already parsed from the same original module text.</summary>
+    public static Result<ParseError, string> FormatParsedModuleText(
+        string moduleText,
+        Result<ParseError, File> parseResult)
+    {
+        var linebreakStyle = Rendering.DetectLinebreakStyle(moduleText) ?? LinebreakStyle.LF;
+        return parseResult.Map(file => FormatFile(file, linebreakStyle));
     }
 
     /// <summary>
@@ -69,23 +72,11 @@ public static class ElmFormat
     /// </returns>
     public static Result<ParseError, string> FormatModuleText(
         string moduleText,
-        LinebreakStyle linebreakStyle)
-    {
-        var result = FormatModuleTextReportingSyntaxErrors(moduleText, linebreakStyle);
+        LinebreakStyle linebreakStyle) =>
+        ElmSyntaxParser.ParseModuleText(moduleText).Map(file => FormatFile(file, linebreakStyle));
 
-        if (result.IsErrOrNullable() is { } err)
-        {
-            return err;
-        }
-
-        if (result.IsOkOrNull() is not { } ok)
-        {
-            throw new System.NotImplementedException(
-                "Unexpected null result from FormatModuleTextReportingSyntaxErrors: " + result.ToString());
-        }
-
-        return ok.FormattedText;
-    }
+    private static string FormatFile(File file, LinebreakStyle linebreakStyle) =>
+        Rendering.ToString(Avh4Format.Format(file), linebreakStyle);
 
     /// <summary>
     /// Formats Elm module source code, preserving the original linebreak style (LF or CRLF),
@@ -132,9 +123,7 @@ public static class ElmFormat
                 "Unexpected result type from ElmSyntaxParser.ParseModuleText: " + parseResult.ToString());
         }
 
-        var formatted = Avh4Format.Format(parsed);
-
-        var rendered = Rendering.ToString(formatted, linebreakStyle);
+        var rendered = FormatFile(parsed, linebreakStyle);
 
         IReadOnlyList<ModuleSyntaxError> syntaxErrors =
             [

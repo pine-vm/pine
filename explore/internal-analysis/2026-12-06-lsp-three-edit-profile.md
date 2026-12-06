@@ -317,6 +317,43 @@ edit. The paced run did not show a uniform edit-latency improvement: aggregate
 diagnostics elapsed time rose from 1.06 s to 2.16 s while discovery overlapped it.
 These single captures do not establish the cause of that timing difference.
 
+## Streaming native CST parser
+
+The .NET parser now scans the original string on demand instead of building a
+whole-file token array before constructing the concrete syntax tree. It keeps
+value tokens for lookahead and recovery, reuses that buffer at top-level
+declaration boundaries, and collects comments as it goes. Header-only parsing
+stops at the first non-import token after the header.
+
+| `FromString.elm`, Release allocation probe | Before streaming | Streaming |
+|---|---:|---:|
+| Full module | 13.21 ms / 13.07 MB | 14.61 ms / 11.48 MB |
+| Module header | 2.82 ms / 2.65 MB | 0.02 ms / 0.031 MB |
+
+This trades about **1.4 ms more elapsed time on a full cache miss** for **1.59 MB
+less allocation (12%)** on this file. Header-only parsing allocates **99% less**.
+The full parse still runs the structured diagnostic grammar and its lexer;
+that pass alone accounted for about 5.67 MB in the streaming build. These
+isolated measurements are per invocation, not an estimate of editor latency or
+peak live heap.
+
+The original CST and structured errors are shared by native syntax diagnostics,
+code actions, in-process formatting, discovery, and build preparation. Compiler
+diagnostics also reuse the resolved build's path-to-module mapping instead of
+scanning headers for prepared trees. The Pine VM still parses text into its own
+syntax representation and maintains its last-good semantic state. Sharing a
+native CST with that service would require a representation boundary change,
+not just another cache lookup.
+
+In one four-second-debounce replay, the three projects returned the same final
+overlay hash and inventory counts (1,024, 315, and 97) as the shared-cache
+capture. Full native module parsing covered 0.042 sampled thread-seconds versus
+0.043 before streaming; the VM scheduler covered 0.705 of 9.491 sampled
+thread-seconds in the new replay. Process CPU was 9.80 s versus 10.10 s, and
+last-edit-to-inventory time was 9.66 s versus 9.78 s. The new replay did not use
+the allocation-counter collector, and both differences are small relative to
+run-to-run variation. This confirms inventory parity, not a typing speedup.
+
 ## Reproduce
 
 The capture host was Ubuntu 26.04, Linux x86-64, AMD Ryzen 7 PRO 8700GE, .NET SDK 10.0.115,

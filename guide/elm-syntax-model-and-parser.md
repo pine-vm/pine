@@ -80,12 +80,24 @@ operation belongs to the concrete model; it does not require the
 
 ## Concrete Parser Design
 
-Overall structure of the concrete syntax parser:
+The .NET concrete parser reads directly from the source string. It scans tokens
+on demand, keeps value tokens for lookahead and recovery within the active
+declaration, and discards consumed tokens at declaration boundaries. It collects
+comments as they are scanned; it does not allocate or retain a whole-file token
+array for tree construction. Header-only parsing stops after the imports on
+success. The structured diagnostic grammar still runs separately for full
+module parses to preserve the error and recovery contract described above.
 
-+ First, scan and collect all comments and declaration ranges, skipping all multiline string literals.
-+ For each declaration range collected in the first pass, slice the substring of the declaration from the string of the whole module. Parse the declaration on that substring, with the absolute row offset as input so that the parsed concrete syntax nodes come out with the final row values.
+The .NET language-server host caches original syntax by source content across
+test discovery, compiler preparation, and in-process editor diagnostics,
+formatting and code actions. Compiler diagnostics use the resolved build's path
+mapping to look up prepared syntax without rescanning its headers. The Pine VM
+language service still owns its own semantic indexes and parses the supplied
+document text.
 
-This structure benefits efficiency and response times:
+The Elm `FromString` parser used inside the Pine VM scans comments and declaration
+ranges, skipping multiline literals, then parses each declaration substring with
+its absolute starting row. This structure benefits efficiency and response times:
 
 + Inputs to a declaration parse depend on its text and starting row, not on the
   entire module. PineVM can reuse a cached result when both inputs are unchanged.

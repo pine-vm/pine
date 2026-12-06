@@ -1,3 +1,4 @@
+using Pine.Core.Elm.Syntax;
 using Pine.Core.Functional;
 using System;
 using System.Collections.Generic;
@@ -11,8 +12,10 @@ namespace Pine.Core.Elm.LanguageServer;
 /// document itself.
 /// </summary>
 /// <param name="documentTextSource">Provides the current text of the document.</param>
+/// <param name="sourceParseCache">Optional original syntax shared with other workspace features.</param>
 public class ElmSyntaxDiagnosticsProvider(
-    IDocumentTextSource documentTextSource)
+    IDocumentTextSource documentTextSource,
+    ElmSourceParseCache? sourceParseCache = null)
     : IDiagnosticsProvider
 {
     /// <inheritdoc/>
@@ -43,7 +46,13 @@ public class ElmSyntaxDiagnosticsProvider(
         }
 
         var diagnostics =
-            LanguageServer.ComputeSyntaxErrorDiagnostics(documentText);
+            sourceParseCache is null
+            ?
+            LanguageServer.ComputeSyntaxErrorDiagnostics(documentText)
+            :
+            LanguageServer.ComputeSyntaxErrorDiagnostics(
+                documentText,
+                ElmSyntaxErrorRenderer.CollectErrors(sourceParseCache.Parse(documentText)));
 
         IReadOnlyList<DocumentDiagnostics> documentDiagnostics =
             diagnostics.Count is 0

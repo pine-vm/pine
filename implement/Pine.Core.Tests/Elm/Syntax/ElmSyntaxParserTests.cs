@@ -11,6 +11,23 @@ namespace Pine.Core.Tests.Elm.Syntax;
 
 public class ElmSyntaxParserTests
 {
+    [Fact]
+    public void ModuleHeader_StopsBeforeTokenizingTheBody()
+    {
+        const string Prefix = "module Test exposing (..)\n\nimport Alfa\n\nvalue = ";
+        var source = Prefix + "[" + string.Join(", ", Enumerable.Repeat("123", 16_384)) + "]\n";
+        ElmSyntaxParser.ParseModuleHeader(Prefix);
+
+        var before = System.GC.GetAllocatedBytesForCurrentThread();
+        var result = ElmSyntaxParser.ParseModuleHeader(source);
+        var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+        var header = result.Extract(error => throw new System.InvalidOperationException(error));
+        header.ModuleName.Should().Equal("Test");
+        header.ImportedModuleNames.Should().ContainSingle().Which.Should().Equal("Alfa");
+        allocated.Should().BeLessThan(32 * 1024);
+    }
+
     [Theory]
     [InlineData("{-| selected -}\nvalue = 1", "{-| selected -}")]
     [InlineData("{-| selected -}\n\nvalue = 1", null)]
