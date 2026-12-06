@@ -38,7 +38,10 @@ public partial class LanguageServer
             text = openText;
         }
 
-        var errors = ElmSyntaxErrorRenderer.CollectErrors(ElmSyntaxParser.ParseModuleText(text));
+        var errors =
+            ElmSyntaxErrorRenderer.CollectErrors(
+                sourceParseCache?.Parse(text) ?? ElmSyntaxParser.ParseModuleText(text));
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var actions = new List<CodeAction>();

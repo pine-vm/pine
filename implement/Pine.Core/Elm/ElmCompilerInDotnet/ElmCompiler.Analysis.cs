@@ -73,7 +73,8 @@ public partial class ElmCompiler
                 build.CompilerModuleSyntax,
                 validateSourceImports: false,
                 bundledModuleNames: BundledModuleNames(build),
-                moduleTypeInterfaces: build.CompilerModuleTypeInterfaces);
+                moduleTypeInterfaces: build.CompilerModuleTypeInterfaces,
+                compilerModuleNamesByPath: build.CompilerModuleNames);
 
         return
             [
@@ -205,7 +206,8 @@ public partial class ElmCompiler
         IReadOnlyDictionary<string, File>? parsedSources = null,
         bool validateSourceImports = true,
         IReadOnlySet<string>? bundledModuleNames = null,
-        IReadOnlyDictionary<string, ElmModuleTypeInterface>? moduleTypeInterfaces = null)
+        IReadOnlyDictionary<string, ElmModuleTypeInterface>? moduleTypeInterfaces = null,
+        IReadOnlyDictionary<string, string>? compilerModuleNamesByPath = null)
     {
         moduleTypeInterfaces ??=
             includeBundledKernelModules
@@ -217,7 +219,13 @@ public partial class ElmCompiler
         var diagnostics = new List<ElmCompilerDiagnostic>();
 
         var parsed =
-            ReadSourceFiles(sources, includeBundledKernelModules, sourceParseCache, diagnostics, parsedSources);
+            ReadSourceFiles(
+                sources,
+                includeBundledKernelModules,
+                sourceParseCache,
+                diagnostics,
+                parsedSources,
+                compilerModuleNamesByPath);
 
         var files = parsed.Select(source => source.File).ToList();
 
@@ -549,7 +557,8 @@ public partial class ElmCompiler
         bool includeBundledKernelModules,
         IDictionary<string, Result<ParseError, File>>? cache,
         List<ElmCompilerDiagnostic> diagnostics,
-        IReadOnlyDictionary<string, File>? parsedSources = null)
+        IReadOnlyDictionary<string, File>? parsedSources = null,
+        IReadOnlyDictionary<string, string>? compilerModuleNamesByPath = null)
     {
         var combined =
             includeBundledKernelModules
@@ -564,16 +573,27 @@ public partial class ElmCompiler
             .Where(source => source.path[^1].EndsWith(".elm", StringComparison.OrdinalIgnoreCase)))
         {
             var path = string.Join("/", source.path);
-            var text = Encoding.UTF8.GetString(source.fileContent.Span);
-            var header = ElmSyntaxParser.ParseModuleHeader(text).IsOkOrNull();
+            Result<ParseError, File> result;
 
-            var result =
-                parsedSources is not null && header is not null &&
-                parsedSources.TryGetValue(string.Join(".", header.ModuleName), out var supplied)
-                ?
-                Result<ParseError, File>.ok(supplied)
-                :
-                ParseSource(text, cache);
+            if (parsedSources is not null &&
+                compilerModuleNamesByPath?.TryGetValue(path, out var compilerName) is true &&
+                parsedSources.TryGetValue(compilerName, out var prepared))
+            {
+                result = prepared;
+            }
+            else
+            {
+                var text = Encoding.UTF8.GetString(source.fileContent.Span);
+
+                result =
+                    parsedSources is { Count: > 0 } &&
+                    ElmSyntaxParser.ParseModuleHeader(text).IsOkOrNull() is { } header &&
+                    parsedSources.TryGetValue(string.Join(".", header.ModuleName), out var supplied)
+                    ?
+                    supplied
+                    :
+                    ParseSource(text, cache);
+            }
 
             if (result.IsErrOrNullable() is { } error)
             {

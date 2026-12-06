@@ -30,7 +30,25 @@ public class ElmSourceParseCacheTests
 
         results[0].IsOkOrNull().Should().NotBeNull();
         results.Should().AllSatisfy(result => result.Should().BeSameAs(results[0]));
-        cache.Parse(Encoding.UTF8.GetBytes(source + "-- edit\n")).Should().NotBeSameAs(results[0]);
+        cache.Parse(source).Should().BeSameAs(results[0]);
+
+        var edited = source + "-- edit\n";
+        var editedResult = cache.Parse(edited);
+        editedResult.Should().NotBeSameAs(results[0]);
+        cache.Parse(Encoding.UTF8.GetBytes(edited)).Should().BeSameAs(editedResult);
+    }
+
+    [Fact]
+    public void ElmSourceParseCache_DoesNotAliasEditorTextThatRequiresReplacementEncoding()
+    {
+        var cache = new ElmSourceParseCache();
+        const string Source = "module A exposing (..)\n\nvalue = 1\n-- \uD800\n";
+        var replaced = cache.Parse(Encoding.UTF8.GetBytes(Source));
+
+        var parsed = cache.Parse(Source).IsOkOrNull();
+        parsed.Should().NotBeNull();
+        parsed!.Comments.Should().ContainSingle().Which.Value.Should().Be("-- \uD800");
+        cache.Parse(Source).Should().NotBeSameAs(replaced);
     }
 
     [Fact]

@@ -158,19 +158,14 @@ public class ElmSyntaxParser
             treeSource = new string(characters);
         }
 
-        var tokenizer = new Tokenizer(treeSource);
-
-        if (!TryUnwrap(tokenizer.Tokenize(), out var tokens, out var tokenizeErr))
-        {
-            return diagnostics.Count > 0 ? diagnostics[0].Error : tokenizeErr;
-        }
-
-        var parser = new Parser(tokens);
-
+        var parser = new Parser(treeSource);
         var parsed = parser.ParseFile();
 
+        if (parser.LexicalError is { } lexicalError)
+            return diagnostics.Count > 0 ? diagnostics[0].Error : lexicalError;
+
         if (!parsed.IsOk || parsed.Value is not { } file)
-            return diagnostics.Count > 0 ? diagnostics[0].Error : parsed.Error;
+            return diagnostics.Count > 0 ? diagnostics[0].Error : parser.ReadLexicalErrorToEnd() ?? parsed.Error;
 
         if (diagnostics.Count is 0)
             return file;
@@ -353,12 +348,11 @@ public class ElmSyntaxParser
     public static Result<string, ModuleHeaderInfo> ParseModuleHeader(
         string elmModuleText)
     {
-        var tokenizer = new Tokenizer(elmModuleText);
-        var tokens = tokenizer.TokenizePrefix(out var tokenizeError);
-        var header = new Parser(tokens).ParseModuleHeaderWithRecovery();
+        var parser = new Parser(elmModuleText);
+        var header = parser.ParseModuleHeaderWithRecovery();
 
         return
-            header.IsErrOrNull() is not null && tokenizeError is { } error
+            header.IsErrOrNull() is not null && parser.ReadLexicalErrorToEnd() is { } error
             ?
             ParseError.RenderDisplayString(error)
             :
@@ -379,16 +373,10 @@ public class ElmSyntaxParser
     public static Result<string, SyntaxTypes.Expression> ParseExpression(
         string elmExpressionText)
     {
-        var tokenizer = new Tokenizer(elmExpressionText);
-
-        if (!TryUnwrap(tokenizer.Tokenize(), out var tokens, out var tokenizeErr))
-        {
-            return ParseError.RenderDisplayString(tokenizeErr);
-        }
-
-        var parser = new Parser(tokens);
-
-        return parser.ParseExpressionTopLevel();
+        var parser = new Parser(elmExpressionText);
+        var result = parser.ParseExpressionTopLevel();
+        var error = result.IsErrOrNull() is not null ? parser.ReadLexicalErrorToEnd() : parser.LexicalError;
+        return error is { } lexicalError ? ParseError.RenderDisplayString(lexicalError) : result;
     }
 
     /// <summary>
@@ -430,16 +418,10 @@ public class ElmSyntaxParser
     public static Result<string, DeclarationOrExpression> ParseDeclarationOrExpression(
         string elmText)
     {
-        var tokenizer = new Tokenizer(elmText);
-
-        if (!TryUnwrap(tokenizer.Tokenize(), out var tokens, out var tokenizeErr))
-        {
-            return ParseError.RenderDisplayString(tokenizeErr);
-        }
-
-        var parser = new Parser(tokens);
-
-        return parser.ParseDeclarationOrExpressionTopLevel();
+        var parser = new Parser(elmText);
+        var result = parser.ParseDeclarationOrExpressionTopLevel();
+        var error = result.IsErrOrNull() is not null ? parser.ReadLexicalErrorToEnd() : parser.LexicalError;
+        return error is { } lexicalError ? ParseError.RenderDisplayString(lexicalError) : result;
     }
 
     private readonly record struct InfixOperatorInfo(
@@ -529,7 +511,7 @@ public class ElmSyntaxParser
             };
     }
 
-    private record Token(
+    private readonly record struct Token(
         TokenType Type,
         string Lexeme,
         Location Start,
@@ -627,10 +609,10 @@ public class ElmSyntaxParser
         {
             var token = tokens[tokenIndex];
 
-            if (previousToken is not null)
+            if (previousToken is { } previous)
             {
                 // Add newlines if tokens are on different rows
-                var rowDiff = token.Start.Row - previousToken.End.Row;
+                var rowDiff = token.Start.Row - previous.End.Row;
 
                 if (rowDiff > 0)
                 {
@@ -643,7 +625,7 @@ public class ElmSyntaxParser
                 else
                 {
                     // Same row - add spaces between tokens
-                    var columnDiff = token.Start.Column - previousToken.End.Column;
+                    var columnDiff = token.Start.Column - previous.End.Column;
 
                     if (columnDiff > 0)
                         sb.Append(' ', columnDiff);
@@ -832,58 +814,46 @@ public class ElmSyntaxParser
 
         private int _column = 1;
 
-        public ParseResult<Token[]> Tokenize()
+        public bool TryReadNext(out Token token, out ParseError? error)
         {
-            var tokens = TokenizePrefix(out var error);
-            return error is { } failure ? failure : tokens;
-        }
-
-        public Token[] TokenizePrefix(out ParseError? error)
-        {
-            var tokens = new List<Token>();
             error = null;
+            SkipWhitespace();
 
-            while (!IsAtEnd())
+            if (IsAtEnd())
             {
-                SkipWhitespace();
-
-                if (IsAtEnd())
-                {
-                    break;
-                }
-
-                if (!TryUnwrap(NextToken(), out var token, out var err))
-                {
-                    error = err;
-                    break;
-                }
-
-                tokens.Add(token);
+                token = default;
+                return false;
             }
 
-            return [.. tokens];
+            if (TryUnwrap(NextToken(), out token, out var failure))
+                return true;
+
+            error = failure;
+            return false;
         }
 
         private void SkipWhitespace()
         {
-            while (!IsAtEnd() && char.IsWhiteSpace(Peek()))
+            while (_position < _input.Length)
             {
-                if (Peek() is not '\r')
-                {
-                    Advance();
-                    continue;
-                }
+                var character = _input[_position];
 
-                Advance();
+                if (!char.IsWhiteSpace(character))
+                    return;
 
-                if (Peek() is '\n')
+                _position++;
+
+                if (character is '\r' or '\n')
                 {
-                    Advance();
+                    if (character is '\r' && Peek() is '\n')
+                        _position++;
+
+                    _line++;
+                    _column = 1;
                 }
                 else
                 {
-                    _line++;
-                    _column = 1;
+                    _column++;
                 }
             }
         }
@@ -1613,33 +1583,50 @@ public class ElmSyntaxParser
         }
     }
 
-    private class Parser(
-        ReadOnlyMemory<Token> tokens)
+    private sealed class Parser(string source)
     {
-        private int _current = 0;
+        private readonly Tokenizer _tokenizer = new(source);
 
-        private Token? _endOfFileToken;
+        // Only the active declaration must remain available for lookahead and recovery rewinds.
+        private Token[] _lookahead = new Token[32];
+
+        private int _bufferedCount;
+
+        private int _current;
+
+        private Location _lastTokenEnd = new(1, 1);
+
+        private List<Token>? _comments;
+
+        private List<int>? _docCommentIndices;
+
+        private Token _endOfFileToken;
+
+        private bool _sourceEnded;
+
+        public ParseError? LexicalError { get; private set; }
+
+        public ParseError? ReadLexicalErrorToEnd()
+        {
+            if (_sourceEnded)
+                return LexicalError;
+
+            // An eager lexical failure used to take precedence over a grammar failure.
+            ParseError? error;
+
+            while (_tokenizer.TryReadNext(out _, out error))
+            {
+            }
+
+            return error;
+        }
 
         // Entry point: parse the entire file and return a File record.
         public ParseResult<SyntaxTypes.File> ParseFile()
         {
-            var allComments = new List<Token>();
-            var docCommentIndices = new List<int>();
-
-            for (var i = 0; i < tokens.Length; i++)
-            {
-                var token = tokens.Span[i];
-
-                if (token.Type is not TokenType.Comment)
-                    continue;
-
-                if (token.Lexeme.StartsWith("{-|", StringComparison.Ordinal))
-                    docCommentIndices.Add(allComments.Count);
-
-                allComments.Add(token);
-            }
-
-            var attachedComments = new bool[allComments.Count];
+            var allComments = _comments = [];
+            var docCommentIndices = _docCommentIndices = [];
+            var attachedComments = new HashSet<int>();
             var nextDocComment = 0;
             var nextComment = 0;
             var lastNonDocCommentRow = 0;
@@ -1653,6 +1640,7 @@ public class ElmSyntaxParser
             }
 
             ConsumeAllTrivia();
+            DiscardConsumed();
 
             // Parse the imports (if any). Failures here are not recoverable: unlike the imports
             // parsed inside the declarations loop below, there are no preceding declarations to
@@ -1669,6 +1657,7 @@ public class ElmSyntaxParser
                 imports.Add(import);
 
                 ConsumeAllTrivia();
+                DiscardConsumed();
             }
 
             var declarations = new List<Node<SyntaxTypes.Declaration>>();
@@ -1820,17 +1809,18 @@ public class ElmSyntaxParser
                     declarations.Add(declarationOk);
 
                     if (docCommentIndex >= 0 && GetDocumentation(declarationOk.Value) is not null)
-                        attachedComments[docCommentIndex] = true;
+                        attachedComments.Add(docCommentIndex);
                 }
 
                 ConsumeAllTrivia();
+                DiscardConsumed();
             }
 
             var commentsGlobalList = new List<Node<string>>(allComments.Count);
 
             for (var i = 0; i < allComments.Count; i++)
             {
-                if (!attachedComments[i])
+                if (!attachedComments.Contains(i))
                 {
                     var token = allComments[i];
                     commentsGlobalList.Add(new Node<string>(token.Range, token.Lexeme));
@@ -1884,6 +1874,7 @@ public class ElmSyntaxParser
             var moduleName = SyntaxTypes.Module.GetModuleName(moduleDefinition.Value).Value;
 
             ConsumeAllTrivia();
+            DiscardConsumed();
 
             // Parse imports with error recovery: if an import fails to parse, stop parsing imports
             // but don't fail the whole call. This allows modules with incomplete imports to still
@@ -1897,6 +1888,7 @@ public class ElmSyntaxParser
 
                 importedModuleNames.Add(import.Value.ModuleName.Value);
                 ConsumeAllTrivia();
+                DiscardConsumed();
             }
 
             return new ModuleHeaderInfo(moduleName, importedModuleNames);
@@ -2882,12 +2874,7 @@ public class ElmSyntaxParser
 
                 ConsumeAllTrivia();
 
-                var rangeStart =
-                    docComment is null
-                    ?
-                    typeKeywordToken.Start
-                    :
-                    docComment.Range.Start;
+                var rangeStart = docComment?.Start ?? typeKeywordToken.Start;
 
                 return
                     new Node<SyntaxTypes.Declaration>(
@@ -2895,13 +2882,11 @@ public class ElmSyntaxParser
                         new SyntaxTypes.Declaration.AliasDeclaration(
                             new SyntaxTypes.TypeAlias(
                                 Documentation:
-                                docComment is null
+                                docComment is { } documentation
                                 ?
-                                null
+                                new Node<string>(documentation.Range, documentation.Lexeme)
                                 :
-                                new Node<string>(
-                                    docComment.Range,
-                                    docComment.Lexeme),
+                                null,
                                 TypeTokenLocation: typeKeywordToken.Start,
                                 AliasTokenLocation: aliasKeyword.Start,
                                 Name:
@@ -3044,12 +3029,7 @@ public class ElmSyntaxParser
                     }
                 }
 
-                var rangeStart =
-                    docComment is null
-                    ?
-                    typeKeywordToken.Start
-                    :
-                    docComment.Range.Start;
+                var rangeStart = docComment?.Start ?? typeKeywordToken.Start;
 
                 return
                     new Node<SyntaxTypes.Declaration>(
@@ -3063,13 +3043,11 @@ public class ElmSyntaxParser
                         new SyntaxTypes.Declaration.ChoiceTypeDeclaration(
                             new SyntaxTypes.ChoiceTypeStruct(
                                 Documentation:
-                                docComment is null
+                                docComment is { } documentation
                                 ?
-                                null
+                                new Node<string>(documentation.Range, documentation.Lexeme)
                                 :
-                                new Node<string>(
-                                    MakeRange(docComment.Start, docComment.End),
-                                    docComment.Lexeme),
+                                null,
                                 TypeTokenLocation: typeKeywordToken.Start,
                                 Name:
                                 new Node<string>(
@@ -3217,13 +3195,11 @@ public class ElmSyntaxParser
             var functionStruct =
                 new SyntaxTypes.FunctionStruct(
                     Documentation:
-                    docComment is null
+                    docComment is { } documentation
                     ?
-                    null
+                    new Node<string>(documentation.Range, documentation.Lexeme)
                     :
-                    new Node<string>(
-                        docComment.Range,
-                        docComment.Lexeme),
+                    null,
                     Signature:
                     signature,
                     Declaration:
@@ -3234,12 +3210,7 @@ public class ElmSyntaxParser
             var declaration =
                 new SyntaxTypes.Declaration.FunctionDeclaration(functionStruct);
 
-            var rangeStart =
-                docComment is null
-                ?
-                functionFirstNameToken.Start
-                :
-                docComment.Start;
+            var rangeStart = docComment?.Start ?? functionFirstNameToken.Start;
 
             return
                 new Node<SyntaxTypes.Declaration.FunctionDeclaration>(
@@ -3252,9 +3223,12 @@ public class ElmSyntaxParser
             var listDepth = 0;
             Location? unclosedListEndLocation = null;
 
-            for (var i = startIndex; i < tokens.Length; i++)
+            for (var i = startIndex; ; i++)
             {
-                var token = tokens.Span[i];
+                var token = TokenAt(i);
+
+                if (token.Type is TokenType.EndOfFile)
+                    break;
 
                 if (token.Type is TokenType.OpenBracket)
                 {
@@ -3710,7 +3684,7 @@ public class ElmSyntaxParser
 
                 // Capture the end position before consuming the closing brace
                 // This includes any trailing whitespace after the last field
-                var recordDefinitionEnd = tokens.Span[_current - 1].End;
+                var recordDefinitionEnd = _lookahead[_current - 1].End;
 
                 if (!TryUnwrap(Consume(TokenType.CloseBrace), out var closingToken, out var closingTokenErr))
                     return closingTokenErr;
@@ -3729,7 +3703,7 @@ public class ElmSyntaxParser
                         First: firstField,
                         Rest: restFields);
 
-                if (genericName is not null && pipeTokenLocation is { } pipeLocation)
+                if (genericName is { } generic && pipeTokenLocation is { } pipeLocation)
                 {
                     return
                         new Node<SyntaxTypes.TypeAnnotation>(
@@ -3737,15 +3711,15 @@ public class ElmSyntaxParser
                             new SyntaxTypes.TypeAnnotation.GenericRecord(
                                 GenericName:
                                 new Node<string>(
-                                    genericName.Range,
-                                    genericName.Lexeme),
+                                    generic.Range,
+                                    generic.Lexeme),
                                 PipeLocation: pipeLocation,
                                 RecordDefinition:
                                 new Node<SyntaxTypes.RecordDefinition>(
                                     MakeRange(
-                                        genericName.Range.End with
+                                        generic.End with
                                         {
-                                            Column = genericName.Range.End.Column + 2
+                                            Column = generic.End.Column + 2
                                         },
                                         recordDefinitionEnd),
                                     new SyntaxTypes.RecordDefinition(fieldsList))));
@@ -4479,25 +4453,18 @@ public class ElmSyntaxParser
                 if (!TryUnwrap(Consume(TokenType.OpenParen), out var parenOpenToken, out var parenOpenErr))
                     return parenOpenErr;
 
-                var nextTwoTokens = tokens.Span[_current..];
-
-                if (nextTwoTokens.Length >= 2)
+                if (Peek.Type is TokenType.Operator && TokenAt(_current + 1).Type is TokenType.CloseParen)
                 {
-                    if (nextTwoTokens[0].Type is TokenType.Operator &&
-                        nextTwoTokens[1].Type is TokenType.CloseParen)
-                    {
-                        if (!TryUnwrap(Consume(TokenType.Operator), out var operatorToken, out var operatorErr))
-                            return operatorErr;
+                    if (!TryUnwrap(Consume(TokenType.Operator), out var operatorToken, out var operatorErr))
+                        return operatorErr;
 
-                        if (!TryUnwrap(Consume(TokenType.CloseParen), out var parenCloseToken, out var parenCloseErr))
-                            return parenCloseErr;
+                    if (!TryUnwrap(Consume(TokenType.CloseParen), out var parenCloseToken, out var parenCloseErr))
+                        return parenCloseErr;
 
-                        return
-                            new Node<SyntaxTypes.Expression>(
-                                MakeRange(parenOpenToken.Start, parenCloseToken.End),
-                                new SyntaxTypes.Expression.PrefixOperator(operatorToken.Lexeme));
-
-                    }
+                    return
+                        new Node<SyntaxTypes.Expression>(
+                            MakeRange(parenOpenToken.Start, parenCloseToken.End),
+                            new SyntaxTypes.Expression.PrefixOperator(operatorToken.Lexeme));
                 }
 
                 ConsumeAllTrivia();
@@ -5641,14 +5608,14 @@ public class ElmSyntaxParser
                     First: firstField,
                     Rest: restFieldsUpdate);
 
-            if (updatedRecord is not null)
+            if (updatedRecord is { } recordToken)
             {
                 var recordUpdateExpr =
                     new SyntaxTypes.Expression.RecordUpdateExpression(
                         RecordName:
                         new Node<string>(
-                            updatedRecord.Range,
-                            updatedRecord.Lexeme),
+                            recordToken.Range,
+                            recordToken.Lexeme),
                         PipeLocation: pipeLocation,
                         Fields: fieldsList);
 
@@ -5688,7 +5655,7 @@ public class ElmSyntaxParser
             new(start, end);
 
         private bool IsAtEnd() =>
-            _current >= tokens.Length;
+            _current >= _bufferedCount && Peek.Type is TokenType.EndOfFile;
 
         /// <summary>
         /// Returns the next token without consuming it. Once the cursor has moved past the last
@@ -5697,33 +5664,67 @@ public class ElmSyntaxParser
         /// indexing out of bounds, so every existing <c>Peek.Type is ...</c>/<c>Peek.Lexeme</c> check
         /// keeps working — including at the end of input — without throwing.
         /// </summary>
-        private Token Peek =>
-            _current < tokens.Length
-            ?
-            tokens.Span[_current]
-            :
-            EndOfFileToken;
+        private ref readonly Token Peek => ref TokenAt(_current);
 
-        private Token EndOfFileToken
+        private ref readonly Token TokenAt(int index)
         {
-            get
-            {
-                if (_endOfFileToken is { } cached)
-                    return cached;
+            if (index < _bufferedCount)
+                return ref _lookahead[index];
 
-                var location =
-                    tokens.Length is 0
-                    ?
-                    new Location(1, 1)
-                    :
-                    tokens.Span[tokens.Length - 1].End;
-
-                return _endOfFileToken = new Token(TokenType.EndOfFile, "", location, location);
-            }
+            return ref ReadThrough(index);
         }
 
-        private Token Advance() =>
-            tokens.Span[_current++];
+        private ref readonly Token ReadThrough(int index)
+        {
+            while (index >= _bufferedCount)
+            {
+                if (_sourceEnded)
+                    return ref _endOfFileToken;
+
+                if (!_tokenizer.TryReadNext(out var token, out var error))
+                {
+                    LexicalError = error;
+                    _endOfFileToken = new Token(TokenType.EndOfFile, "", _lastTokenEnd, _lastTokenEnd);
+                    _sourceEnded = true;
+                    return ref _endOfFileToken;
+                }
+
+                if (_bufferedCount == _lookahead.Length)
+                    Array.Resize(ref _lookahead, _bufferedCount * 2);
+
+                _lookahead[_bufferedCount++] = token;
+                _lastTokenEnd = token.End;
+
+                if (token.Type is TokenType.Comment && _comments is { } comments)
+                {
+                    if (token.Lexeme.StartsWith("{-|", StringComparison.Ordinal))
+                        _docCommentIndices!.Add(comments.Count);
+
+                    comments.Add(token);
+                }
+            }
+
+            return ref _lookahead[index];
+        }
+
+        private void DiscardConsumed()
+        {
+            // Recovery may have read to EOF. Keep the cursor in place rather than shifting
+            // the remaining tokens on every declaration when no more tokens will be appended.
+            if (_sourceEnded)
+                return;
+
+            var remaining = _bufferedCount - _current;
+
+            if (remaining > 0)
+                Array.Copy(_lookahead, _current, _lookahead, 0, remaining);
+
+            Array.Clear(_lookahead, remaining, _current);
+            _bufferedCount = remaining;
+            _current = 0;
+        }
+
+        private Token Advance() => TokenAt(_current++);
 
         private static string[] TokenLexemes(IReadOnlyList<Token> tokenList, int count)
         {
@@ -5824,7 +5825,8 @@ public class ElmSyntaxParser
                         new ElmSyntaxProblem.Expected(new ExpectedSyntax.Keyword(expectedLexeme), Classify(nextToken)));
             }
 
-            return Advance();
+            _current++;
+            return nextToken;
         }
 
         /// <summary>
@@ -5877,7 +5879,7 @@ public class ElmSyntaxParser
 
         private void ConsumeAllTrivia()
         {
-            while (!IsAtEnd() && Peek.Type is TokenType.Comment)
+            while (Peek.Type is TokenType.Comment)
             {
                 _current++;
             }

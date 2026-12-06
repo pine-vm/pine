@@ -103,7 +103,8 @@ public static class LanguageServerComposition
     /// <see cref="FormatViaAvh4EnvironmentVariableName"/>.
     /// </summary>
     public static IDocumentFormatter CreateDocumentFormatter(
-        Action<string>? logDelegate = null)
+        Action<string>? logDelegate = null,
+        Core.Elm.Syntax.ElmSourceParseCache? sourceParseCache = null)
     {
         var useAvh4Binary =
             Environment.GetEnvironmentVariable(FormatViaAvh4EnvironmentVariableName);
@@ -117,7 +118,13 @@ public static class LanguageServerComposition
             return new Avh4ElmDocumentFormatter();
         }
 
-        return new InProcessElmDocumentFormatter();
+        return
+            sourceParseCache is null
+            ?
+            new InProcessElmDocumentFormatter()
+            :
+            new InProcessElmDocumentFormatter(
+                text => Core.Elm.Syntax.ElmFormat.FormatParsedModuleText(text, sourceParseCache.Parse(text)));
     }
 
     /// <summary>
@@ -167,7 +174,7 @@ public static class LanguageServerComposition
         var sourceParseCache = new Core.Elm.Syntax.ElmSourceParseCache();
 
         var syntaxDiagnosticsProvider =
-            new ElmSyntaxDiagnosticsProvider(documentTextSource);
+            new ElmSyntaxDiagnosticsProvider(documentTextSource, sourceParseCache);
 
         var diagnosticsProvider =
             new ElmCompilerDiagnosticsProvider(
@@ -188,7 +195,7 @@ public static class LanguageServerComposition
                 workspace: workspace,
                 elmPackageSource: elmPackageSource,
                 diagnosticsProvider: diagnosticsProvider,
-                documentFormatter: CreateDocumentFormatter(logDelegate),
+                documentFormatter: CreateDocumentFormatter(logDelegate, sourceParseCache),
                 options:
                 new LanguageServerOptions(
                     serverVersion: pineAppVersionId,
