@@ -141,16 +141,12 @@ public static class FormatCommandShared
             try
             {
                 var fullPath = Path.GetFullPath(path);
-                var workingTree = GitCore.GitWorkingTree.Discover(fullPath);
 
                 if (File.Exists(fullPath))
                 {
                     if (fullPath.EndsWith(fileExtension, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (workingTree?.ShouldIncludeFile(fullPath) ?? true)
-                        {
-                            files.Add(fullPath);
-                        }
+                        files.Add(fullPath);
                     }
                     else
                     {
@@ -163,6 +159,18 @@ public static class FormatCommandShared
                 }
                 else if (Directory.Exists(fullPath))
                 {
+                    var workingTree =
+                        GitCore.GitWorkingTree.Discover(
+                            fullPath,
+                            options:
+                            new GitCore.GitWorkingTreeOptions
+                            {
+                                IndexChecksumPolicy = GitCore.GitIndexChecksumPolicy.ValidateIfPresent,
+                            });
+
+                    // Validate the index even when the directory has no matching files.
+                    workingTree?.ReadIndex();
+
                     files.AddRange(
                         Directory.GetFiles(
                             fullPath,

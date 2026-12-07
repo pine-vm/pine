@@ -619,13 +619,14 @@ public class FormatCommandSharedTests
 
 
     [Theory]
-    [InlineData(".cs", false)]
-    [InlineData(".cs", true)]
-    [InlineData(".elm", false)]
-    [InlineData(".elm", true)]
+    [InlineData(".cs", false, false)]
+    [InlineData(".cs", true, true)]
+    [InlineData(".elm", false, true)]
+    [InlineData(".elm", true, false)]
     public void Execute_filters_workspace_files_from_directories(
         string extension,
-        bool scanSubdirectory)
+        bool scanSubdirectory,
+        bool omitChecksum)
     {
         var directory = CreateTempDirectory();
         var sourceDirectory = Path.Combine(directory, "src");
@@ -656,6 +657,14 @@ public class FormatCommandSharedTests
             File.WriteAllText(nestedPath, "nested");
 
             RunGit(directory, "add", "--force", trackedPath);
+
+            if (omitChecksum)
+            {
+                var indexPath = Path.Combine(directory, ".git", "index");
+                var index = File.ReadAllBytes(indexPath);
+                index.AsSpan(^20..).Clear();
+                File.WriteAllBytes(indexPath, index);
+            }
 
             var (console, output) = CreateConsole();
             var (errorConsole, errorOutput) = CreateConsole();
@@ -692,13 +701,14 @@ public class FormatCommandSharedTests
 
 
     [Theory]
-    [InlineData(".cs", false)]
-    [InlineData(".cs", true)]
-    [InlineData(".elm", false)]
-    [InlineData(".elm", true)]
-    public void Execute_filters_explicit_ignored_workspace_files(
+    [InlineData(".cs", false, false)]
+    [InlineData(".cs", true, true)]
+    [InlineData(".elm", false, true)]
+    [InlineData(".elm", true, false)]
+    public void Execute_formats_explicit_ignored_files_without_reading_git_index(
         string extension,
-        bool verifyNoChanges)
+        bool verifyNoChanges,
+        bool corruptChecksum)
     {
         var directory = CreateTempDirectory();
         var filePath = Path.Combine(directory, "Ignored" + extension);
@@ -708,15 +718,21 @@ public class FormatCommandSharedTests
             InitializeGit(directory);
             File.WriteAllText(Path.Combine(directory, ".gitignore"), "Ignored*\n");
             File.WriteAllText(filePath, "ignored");
+            RunGit(directory, "add", ".gitignore");
 
-            var (console, output) = CreateConsole();
-            var (errorConsole, _) = CreateConsole();
+            if (corruptChecksum)
+            {
+                CorruptIndexChecksum(directory);
+            }
+
+            var (console, _) = CreateConsole();
+            var (errorConsole, errorOutput) = CreateConsole();
 
             var exitCode =
                 FormatCommandShared.Execute(
                     paths: [filePath],
                     fileExtension: extension,
-                    formatFile: _ => throw new InvalidOperationException("Ignored files should not be formatted"),
+                    formatFile: content => new FormatFileResult.Changed("formatted " + content),
                     skipPrompt: true,
                     verifyNoChanges: verifyNoChanges,
                     commandLabel: "format",
@@ -724,9 +740,51 @@ public class FormatCommandSharedTests
                     console: console,
                     errorConsole: errorConsole);
 
-            exitCode.Should().Be(0);
-            output.ToString().Should().Contain($"No {extension} files found.");
-            File.ReadAllText(filePath).Should().Be("ignored");
+            exitCode.Should().Be(verifyNoChanges ? 100 : 0);
+            errorOutput.ToString().Should().BeEmpty();
+            File.ReadAllText(filePath).Should().Be(verifyNoChanges ? "ignored" : "formatted ignored");
+        }
+        finally
+        {
+            Filesystem.DeleteLocalDirectoryRecursive(directory);
+        }
+    }
+
+
+    [Fact]
+    public void Execute_rejects_invalid_index_checksum_before_formatting_any_paths()
+    {
+        var directory = CreateTempDirectory();
+        var emptyDirectory = Path.Combine(directory, "empty");
+        var filePath = Path.Combine(directory, "Source.cs");
+
+        try
+        {
+            InitializeGit(directory);
+            Directory.CreateDirectory(emptyDirectory);
+            File.WriteAllText(filePath, "before");
+            RunGit(directory, "add", filePath);
+            CorruptIndexChecksum(directory);
+
+            var (console, _) = CreateConsole();
+            var (errorConsole, errorOutput) = CreateConsole();
+
+            var exitCode =
+                FormatCommandShared.Execute(
+                    paths: [filePath, emptyDirectory],
+                    fileExtension: ".cs",
+                    formatFile: _ => new FormatFileResult.Changed("after"),
+                    skipPrompt: true,
+                    verifyNoChanges: false,
+                    commandLabel: "format",
+                    colorMode: CommandLineColorMode.Never,
+                    console: console,
+                    errorConsole: errorConsole);
+
+            exitCode.Should().Be(1);
+            errorOutput.ToString().Should().Contain(emptyDirectory);
+            errorOutput.ToString().Should().Contain("Git index checksum does not match");
+            File.ReadAllText(filePath).Should().Be("before");
         }
         finally
         {
@@ -838,6 +896,15 @@ public class FormatCommandSharedTests
         RunGit(directory, "init", "--quiet", "--template=", "--object-format=sha1");
         RunGit(directory, "config", "core.excludesFile", "");
         Directory.CreateDirectory(Path.Combine(directory, ".git", "info"));
+    }
+
+
+    private static void CorruptIndexChecksum(string directory)
+    {
+        var indexPath = Path.Combine(directory, ".git", "index");
+        var index = File.ReadAllBytes(indexPath);
+        index[^1] ^= 1;
+        File.WriteAllBytes(indexPath, index);
     }
 
 
