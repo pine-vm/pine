@@ -56,10 +56,10 @@ internal sealed class ExpressionCompilationConfiguration : IEquatable<Expression
                 pair => pair.Key,
                 pair => (IReadOnlyList<PineValueClass>)[.. pair.Value]);
 
-        OverrideTargets = overrideTargets?.ToFrozenSet() ?? FrozenSet<Retained>.Empty;
-        NativeLeafTargets = nativeLeafTargets?.ToFrozenSet() ?? FrozenSet<PineValue>.Empty;
+        OverrideTargets = overrideTargets?.ToFrozenSet() ?? [];
+        NativeLeafTargets = nativeLeafTargets?.ToFrozenSet() ?? [];
         ProtectedNativeLeafTargets = protectedNativeLeafTargets?.ToFrozenSet() ?? NativeLeafTargets;
-        AlwaysCacheExpressions = alwaysCacheExpressions?.ToFrozenSet() ?? FrozenSet<PineValue>.Empty;
+        AlwaysCacheExpressions = alwaysCacheExpressions?.ToFrozenSet() ?? [];
         SkipInlining = skipInlining;
 
         var environmentsHash = 0;

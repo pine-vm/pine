@@ -1643,8 +1643,7 @@ public static class FormatCSharpFile
                 trailingList.Add(c);
             }
 
-            if (trailingList is not null)
-                trailingList.Add(s_lineFeed);
+            trailingList?.Add(s_lineFeed);
 
             fmt =
                 fmt.WithTrailingTrivia(trailingList is null ? s_statementLineEnd : new SyntaxTriviaList(trailingList));

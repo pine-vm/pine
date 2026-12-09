@@ -63,8 +63,7 @@ public sealed partial record PineControlFlowGraph
             start = index + 1;
         }
 
-        if (operations is not null)
-            operations.AddRange(block.Operations.AsSpan()[start..]);
+        operations?.AddRange(block.Operations.AsSpan()[start..]);
 
         if (block.Operations is { Length: > 0 } &&
             block.Operations[^1] is { Instruction.Kind: StackInstructionKind.Length, Results.Length: 1 } last &&

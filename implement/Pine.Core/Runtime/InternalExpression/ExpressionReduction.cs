@@ -1854,8 +1854,7 @@ internal static class ExpressionReduction
                             if (mappedItems is null && mappedItem != list.Items[i])
                                 mappedItems = [.. list.Items];
 
-                            if (mappedItems is not null)
-                                mappedItems[i] = mappedItem;
+                            mappedItems?[i] = mappedItem;
 
                             referencesOriginalEnv = referencesOriginalEnv || itemReferencesOriginalEnv;
                         }
@@ -2299,8 +2298,7 @@ internal static class ExpressionReduction
             if (newItems is null && reducedChild != items[i])
                 newItems = [.. items];
 
-            if (newItems is not null)
-                newItems[i] = reducedChild;
+            newItems?[i] = reducedChild;
         }
 
         // If none of the subexpressions changed, return the original; else build a new list.
@@ -2936,8 +2934,7 @@ internal static class ExpressionReduction
                         if (items is null && rewritten != list.Items[index])
                             items = [.. list.Items];
 
-                        if (items is not null)
-                            items[index] = rewritten;
+                        items?[index] = rewritten;
                     }
 
                     return

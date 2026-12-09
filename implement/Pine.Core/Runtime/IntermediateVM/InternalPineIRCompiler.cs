@@ -32,7 +32,7 @@ internal class InternalPineIRCompiler
         ImmutableDictionary<Expression, int> LocalsSet)
     {
         internal ImmutableDictionary<Expression, (ReturnValueLayout Layout, int FirstLocal)> ReturnValues { get; init; } =
-            ImmutableDictionary<Expression, (ReturnValueLayout, int)>.Empty;
+            [];
 
         internal int ReservedLocals { get; init; }
 

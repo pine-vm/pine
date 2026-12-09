@@ -221,8 +221,7 @@ internal abstract record TemplateValueRecipe
                     "InstantiateShared does not handle recipe variant: " + recipe.GetType().Name);
         }
 
-        if (instantiated is not null)
-            instantiated[recipe] = value;
+        instantiated?[recipe] = value;
 
         return value;
     }

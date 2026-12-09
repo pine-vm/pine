@@ -142,8 +142,7 @@ internal static class ExpressionFusion
                     if (items is null && !ReferenceEquals(mapped, list.Items[index]))
                         items = [.. list.Items];
 
-                    if (items is not null)
-                        items[index] = mapped;
+                    items?[index] = mapped;
                 }
 
                 return items is null ? list : new Expression.List(ImmutableCollectionsMarshal.AsImmutableArray(items));

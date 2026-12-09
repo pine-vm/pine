@@ -2420,6 +2420,29 @@ public partial class PineVM : ICancellablePineVM
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
 
+                            if (itemsCount is 1)
+                            {
+                                currentFrame.PushInstructionResult(
+                                    PineValueInProcess.CreateList1(currentFrame.PopTopmostFromStack()));
+
+                                ++buildListCount;
+                                buildListItemCount += 1;
+                                continue;
+                            }
+
+                            if (itemsCount is 2)
+                            {
+                                var item1 = currentFrame.PopTopmostFromStack();
+                                var item0 = currentFrame.PopTopmostFromStack();
+
+                                currentFrame.PushInstructionResult(
+                                    PineValueInProcess.CreateList2(item0, item1));
+
+                                ++buildListCount;
+                                buildListItemCount += 2;
+                                continue;
+                            }
+
                             var items = new PineValueInProcess[itemsCount];
                             _workProfile?.ChildArray(items.Length);
 
@@ -2450,6 +2473,18 @@ public partial class PineVM : ICancellablePineVM
                                 currentInstruction.TakeCount
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
+
+                            if (prefixItems.Count is 1 && itemsCount is 1)
+                            {
+                                currentFrame.PushInstructionResult(
+                                    PineValueInProcess.CreateList2(
+                                        prefixItems[0],
+                                        currentFrame.PopTopmostFromStack()));
+
+                                ++buildListCount;
+                                buildListItemCount += 2;
+                                continue;
+                            }
 
                             var items = new PineValueInProcess[prefixItems.Count + itemsCount];
                             _workProfile?.ChildArray(items.Length);
@@ -2495,6 +2530,20 @@ public partial class PineVM : ICancellablePineVM
                             // Pop the target list first (it's on top after the items)
                             var targetList = currentFrame.PopTopmostFromStack();
 
+                            if (itemsCount is 1)
+                            {
+                                var item0 = currentFrame.PopTopmostFromStack();
+
+                                currentFrame.PushInstructionResult(
+                                    targetList.IsList()
+                                    ?
+                                    PineValueInProcess.PrependItem(item0, targetList)
+                                    :
+                                    PineValueInProcess.EmptyList);
+
+                                continue;
+                            }
+
                             // Pop items in reverse order (last pushed is first popped)
                             var items = new PineValueInProcess[itemsCount];
                             _workProfile?.ChildArray(items.Length);
@@ -2525,6 +2574,23 @@ public partial class PineVM : ICancellablePineVM
                                 currentInstruction.TakeCount
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count for Append_List_Items");
+
+                            if (itemsCount is 1)
+                            {
+                                var item0 = currentFrame.PopTopmostFromStack();
+                                var targetList1 = currentFrame.PopTopmostFromStack();
+
+                                currentFrame.PushInstructionResult(
+                                    targetList1.IsList()
+                                    ?
+                                    PineValueInProcess.ConcatBinary(
+                                        targetList1,
+                                        PineValueInProcess.CreateList1(item0))
+                                    :
+                                    PineValueInProcess.EmptyList);
+
+                                continue;
+                            }
 
                             // Pop items in reverse order (last pushed is first popped)
                             var items = new PineValueInProcess[itemsCount];
@@ -4066,15 +4132,12 @@ public partial class PineVM : ICancellablePineVM
     {
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheProbes);
 
-        if (_workProfile is not null)
-        {
-            _workProfile.Count(
+        _workProfile?.Count(
                 _expressionTemplatePlanCache.Entries.ContainsKey(templateValue)
                 ?
                 PineVMWorkProfile.Metric.TemplateCacheHits
                 :
                 PineVMWorkProfile.Metric.TemplateCacheMisses);
-        }
 
         var resolution =
             _expressionTemplatePlanCache.Entries.GetOrAdd(
