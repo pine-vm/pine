@@ -336,21 +336,47 @@ public static class BuiltinFunction
     /// Decodes every item in the input list as a signed Pine integer and returns their sum.
     /// Invalid input yields an empty list instead of an encoded integer.
     /// </summary>
-    public static PineValue int_add(PineValue value) =>
-        FunctionExpectingListOfBigIntAndProducingBigInt(
-            integers =>
-            integers.Aggregate(seed: BigInteger.Zero, func: (aggregate, next) => aggregate + next),
-            value);
+    public static PineValue int_add(PineValue value)
+    {
+        if (value is not PineValue.ListValue listValue)
+            return PineValue.EmptyList;
+
+        var items = listValue.Items.Span;
+        var sum = BigInteger.Zero;
+
+        for (var index = 0; index < items.Length; ++index)
+        {
+            if (SignedIntegerFromValueRelaxed(items[index]) is not { } operand)
+                return PineValue.EmptyList;
+
+            sum += operand;
+        }
+
+        return IntegerEncoding.EncodeSignedInteger(sum);
+    }
 
     /// <summary>
     /// Decodes every item in the input list as a signed Pine integer and returns their product.
     /// Invalid input yields an empty list instead of an encoded integer.
     /// </summary>
-    public static PineValue int_mul(PineValue value) =>
-        FunctionExpectingListOfBigIntAndProducingBigInt(
-            integers =>
-            integers.Aggregate(seed: BigInteger.One, func: (aggregate, next) => aggregate * next),
-            value);
+    public static PineValue int_mul(PineValue value)
+    {
+        if (value is not PineValue.ListValue listValue)
+            return PineValue.EmptyList;
+
+        var items = listValue.Items.Span;
+        var product = BigInteger.One;
+
+        for (var index = 0; index < items.Length; ++index)
+        {
+            if (SignedIntegerFromValueRelaxed(items[index]) is not { } operand)
+                return PineValue.EmptyList;
+
+            product *= operand;
+        }
+
+        return IntegerEncoding.EncodeSignedInteger(product);
+    }
 
     /// <summary>
     /// Reports whether the input list of signed Pine integers is already in nondecreasing order.
