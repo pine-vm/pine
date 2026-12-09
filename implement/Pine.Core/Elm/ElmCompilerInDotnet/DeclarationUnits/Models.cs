@@ -17,12 +17,18 @@ public sealed record SyntaxPath(ValueList<SyntaxStep> Steps)
     public static SyntaxPath Root { get; } = new([]);
 
     /// <summary>Descends into a structural child.</summary>
-    public SyntaxPath Append(SyntaxStepKind kind, int index = 0, string name = "", int occurrence = 0) =>
-        new(new ValueList<SyntaxStep>([.. Steps, new(kind, index, name, occurrence)]));
+    public SyntaxPath Append(SyntaxStepKind kind, int index = 0, string name = "", int occurrence = 0)
+    {
+        var source = Steps.Items;
+        var next = new SyntaxStep[source.Length + 1];
+        source.AsSpan().CopyTo(next);
+        next[source.Length] = new(kind, index, name, occurrence);
+        return new(ValueList<SyntaxStep>.FromOwnedArray(next));
+    }
 }
 
 /// <summary>One edge in the range-free syntax tree, following ElmSyntax.Path.</summary>
-public sealed record SyntaxStep(SyntaxStepKind Kind, int Index, string Name, int Occurrence);
+public readonly record struct SyntaxStep(SyntaxStepKind Kind, int Index, string Name, int Occurrence);
 
 /// <summary>Declaration-local structural edges.</summary>
 public enum SyntaxStepKind

@@ -115,29 +115,32 @@ public partial class Canonicalization
             ImplicitImportConfig implicitImportConfig,
             IReadOnlyDictionary<string, ModuleExports>? moduleExports = null)
         {
+            var moduleLevelTypes = ModuleLevelTypes ?? ModuleLevelDeclarations;
+            var moduleLevelValues = ModuleLevelValues ?? ModuleLevelDeclarations;
+
             // Merge implicit type imports into the type import map
             // Skip names that are already declared locally in this module
-            var mergedTypeImportMap = TypeImportMap;
+            var mergedTypeImportMap = TypeImportMap.ToBuilder();
 
             foreach (var (typeName, moduleName) in implicitImportConfig.TypeImports)
             {
                 if (!mergedTypeImportMap.ContainsKey(typeName) &&
-                    !(ModuleLevelTypes ?? ModuleLevelDeclarations).Contains(typeName))
+                    !moduleLevelTypes.Contains(typeName))
                 {
-                    mergedTypeImportMap = mergedTypeImportMap.Add(typeName, [moduleName]);
+                    mergedTypeImportMap.Add(typeName, [moduleName]);
                 }
             }
 
             // Merge implicit value imports into the value import map
             // Skip names that are already declared locally in this module
-            var mergedValueImportMap = ValueImportMap;
+            var mergedValueImportMap = ValueImportMap.ToBuilder();
 
             foreach (var (valueName, moduleName) in implicitImportConfig.ValueImports)
             {
                 if (!mergedValueImportMap.ContainsKey(valueName) &&
-                    !(ModuleLevelValues ?? ModuleLevelDeclarations).Contains(valueName))
+                    !moduleLevelValues.Contains(valueName))
                 {
-                    mergedValueImportMap = mergedValueImportMap.Add(valueName, [moduleName]);
+                    mergedValueImportMap.Add(valueName, [moduleName]);
                 }
             }
 
@@ -147,63 +150,83 @@ public partial class Canonicalization
             foreach (var (typeName, moduleName) in implicitImportConfig.TypeImports)
             {
                 if (!mergedValueImportMap.ContainsKey(typeName) &&
-                    !(ModuleLevelValues ?? ModuleLevelDeclarations).Contains(typeName))
+                    !moduleLevelValues.Contains(typeName))
                 {
-                    mergedValueImportMap = mergedValueImportMap.Add(typeName, [moduleName]);
+                    mergedValueImportMap.Add(typeName, [moduleName]);
                 }
             }
 
             // Build operator to function mapping by merging the implicit import config operators
             // with any already-collected operators (e.g., from imported module infix declarations)
-            var mergedOperatorToFunction = OperatorToFunction;
+            ImmutableDictionary<string, (IReadOnlyList<string> ModuleName, string FunctionName)>.Builder mergedOperatorToFunction;
+
+            if (OperatorToFunction is ImmutableDictionary<string, (IReadOnlyList<string> ModuleName, string FunctionName)> concreteOperators)
+            {
+                mergedOperatorToFunction = concreteOperators.ToBuilder();
+            }
+            else
+            {
+                mergedOperatorToFunction =
+                    ImmutableDictionary.CreateBuilder<string, (IReadOnlyList<string> ModuleName, string FunctionName)>();
+
+                mergedOperatorToFunction.AddRange(OperatorToFunction);
+            }
 
             foreach (var kvp in implicitImportConfig.OperatorToFunction)
             {
                 if (!mergedOperatorToFunction.ContainsKey(kvp.Key))
                 {
-                    mergedOperatorToFunction =
-                        mergedOperatorToFunction.Add(
-                            kvp.Key,
-                            ([.. kvp.Value.ModuleName], kvp.Value.FunctionName));
+                    mergedOperatorToFunction.Add(
+                        kvp.Key,
+                        ([.. kvp.Value.ModuleName], kvp.Value.FunctionName));
                 }
             }
 
             // Merge implicit module aliases into the alias map
             // This enables e.g. using "Cmd" as an alias for "Platform.Cmd"
-            var mergedAliasMap = AliasMap;
+            var mergedAliasMap = AliasMap.ToBuilder();
 
             foreach (var importedModule in implicitImportConfig.ModuleImports)
             {
-                mergedAliasMap =
-                    mergedAliasMap.SetItem(
-                        "module:" + (importedModule.Alias ?? string.Join(".", importedModule.ModuleName)),
-                        importedModule.ModuleName);
+                var moduleKey =
+                    importedModule.ModuleName is [var singleSegment]
+                    ?
+                    singleSegment
+                    :
+                    string.Join(".", importedModule.ModuleName);
+
+                var qualifier = importedModule.Alias ?? moduleKey;
+                mergedAliasMap["module:" + qualifier] = importedModule.ModuleName;
 
                 if (importedModule.Alias is { } alias && !mergedAliasMap.ContainsKey(alias))
                 {
-                    mergedAliasMap = mergedAliasMap.Add(alias, importedModule.ModuleName);
+                    mergedAliasMap.Add(alias, importedModule.ModuleName);
                 }
 
-                if (moduleExports?.TryGetValue(string.Join(".", importedModule.ModuleName), out var exports) is true)
+                if (moduleExports?.TryGetValue(moduleKey, out var exports) is true)
                 {
-                    var qualifier = importedModule.Alias ?? string.Join(".", importedModule.ModuleName);
-
-                    foreach (var name in exports.ValueExports.Union(exports.TypeExports))
-                    {
-                        if (!mergedAliasMap.ContainsKey(qualifier + "." + name))
-                            mergedAliasMap = mergedAliasMap.Add(qualifier + "." + name, importedModule.ModuleName);
-                    }
+                    var prefix = qualifier + ".";
+                    var typePrefix = "type:" + prefix;
+                    var valuePrefix = "value:" + prefix;
 
                     foreach (var name in exports.TypeExports)
                     {
-                        mergedAliasMap =
-                            mergedAliasMap.SetItem("type:" + qualifier + "." + name, importedModule.ModuleName);
+                        var qualified = prefix + name;
+
+                        if (!mergedAliasMap.ContainsKey(qualified))
+                            mergedAliasMap.Add(qualified, importedModule.ModuleName);
+
+                        mergedAliasMap[typePrefix + name] = importedModule.ModuleName;
                     }
 
                     foreach (var name in exports.ValueExports)
                     {
-                        mergedAliasMap =
-                            mergedAliasMap.SetItem("value:" + qualifier + "." + name, importedModule.ModuleName);
+                        var qualified = prefix + name;
+
+                        if (!mergedAliasMap.ContainsKey(qualified))
+                            mergedAliasMap.Add(qualified, importedModule.ModuleName);
+
+                        mergedAliasMap[valuePrefix + name] = importedModule.ModuleName;
                     }
                 }
             }
@@ -211,10 +234,10 @@ public partial class Canonicalization
             return
                 this with
                 {
-                    TypeImportMap = mergedTypeImportMap,
-                    ValueImportMap = mergedValueImportMap,
-                    OperatorToFunction = mergedOperatorToFunction,
-                    AliasMap = mergedAliasMap
+                    TypeImportMap = mergedTypeImportMap.ToImmutable(),
+                    ValueImportMap = mergedValueImportMap.ToImmutable(),
+                    OperatorToFunction = mergedOperatorToFunction.ToImmutable(),
+                    AliasMap = mergedAliasMap.ToImmutable()
                 };
         }
     }
@@ -484,11 +507,172 @@ public partial class Canonicalization
         return resultDictionary;
     }
 
+    /// <summary>
+    /// Precomputed implicit-import overlay shared across modules in a single canonicalization run.
+    /// </summary>
+    private sealed class DefaultImportOverlay
+    {
+        public ImplicitImportConfig Config { get; }
+
+        public ImmutableDictionary<string, ModuleName> BaseAliasMap { get; }
+
+        public HashSet<string> OverwriteAliasKeys { get; }
+
+        public ImmutableDictionary<string, (ModuleName ModuleName, string FunctionName)> DefaultOperators { get; }
+
+        public DefaultImportOverlay(
+            ImplicitImportConfig implicitImportConfig,
+            IReadOnlyDictionary<string, ModuleExports>? moduleExports)
+        {
+            Config = implicitImportConfig;
+            var aliasBuilder = ImmutableDictionary.CreateBuilder<string, ModuleName>();
+            var overwriteKeys = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var importedModule in implicitImportConfig.ModuleImports)
+            {
+                var moduleKey =
+                    importedModule.ModuleName is [var singleSegment]
+                    ?
+                    singleSegment
+                    :
+                    string.Join(".", importedModule.ModuleName);
+
+                var qualifier = importedModule.Alias ?? moduleKey;
+                var moduleAliasKey = "module:" + qualifier;
+                aliasBuilder[moduleAliasKey] = importedModule.ModuleName;
+                overwriteKeys.Add(moduleAliasKey);
+
+                if (importedModule.Alias is { } alias && !aliasBuilder.ContainsKey(alias))
+                {
+                    aliasBuilder.Add(alias, importedModule.ModuleName);
+                }
+
+                if (moduleExports?.TryGetValue(moduleKey, out var exports) is true)
+                {
+                    var prefix = qualifier + ".";
+                    var typePrefix = "type:" + prefix;
+                    var valuePrefix = "value:" + prefix;
+
+                    foreach (var name in exports.TypeExports)
+                    {
+                        var qualified = prefix + name;
+
+                        if (!aliasBuilder.ContainsKey(qualified))
+                            aliasBuilder.Add(qualified, importedModule.ModuleName);
+
+                        var typeKey = typePrefix + name;
+                        aliasBuilder[typeKey] = importedModule.ModuleName;
+                        overwriteKeys.Add(typeKey);
+                    }
+
+                    foreach (var name in exports.ValueExports)
+                    {
+                        var qualified = prefix + name;
+
+                        if (!aliasBuilder.ContainsKey(qualified))
+                            aliasBuilder.Add(qualified, importedModule.ModuleName);
+
+                        var valueKey = valuePrefix + name;
+                        aliasBuilder[valueKey] = importedModule.ModuleName;
+                        overwriteKeys.Add(valueKey);
+                    }
+                }
+            }
+
+            BaseAliasMap = aliasBuilder.ToImmutable();
+            OverwriteAliasKeys = overwriteKeys;
+
+            var operatorBuilder =
+                ImmutableDictionary.CreateBuilder<string, (ModuleName ModuleName, string FunctionName)>();
+
+            foreach (var kvp in implicitImportConfig.OperatorToFunction)
+                operatorBuilder[kvp.Key] = ([.. kvp.Value.ModuleName], kvp.Value.FunctionName);
+
+            DefaultOperators = operatorBuilder.ToImmutable();
+        }
+    }
+
+    private static CanonicalizationContext ApplyDefaultImportOverlay(
+        CanonicalizationContext context,
+        DefaultImportOverlay overlay)
+    {
+        var implicitImportConfig = overlay.Config;
+        var moduleLevelTypes = context.ModuleLevelTypes ?? context.ModuleLevelDeclarations;
+        var moduleLevelValues = context.ModuleLevelValues ?? context.ModuleLevelDeclarations;
+
+        var mergedTypeImportMap = context.TypeImportMap.ToBuilder();
+
+        foreach (var (typeName, moduleName) in implicitImportConfig.TypeImports)
+        {
+            if (!mergedTypeImportMap.ContainsKey(typeName) && !moduleLevelTypes.Contains(typeName))
+                mergedTypeImportMap.Add(typeName, [moduleName]);
+        }
+
+        var mergedValueImportMap = context.ValueImportMap.ToBuilder();
+
+        foreach (var (valueName, moduleName) in implicitImportConfig.ValueImports)
+        {
+            if (!mergedValueImportMap.ContainsKey(valueName) && !moduleLevelValues.Contains(valueName))
+                mergedValueImportMap.Add(valueName, [moduleName]);
+        }
+
+        foreach (var (typeName, moduleName) in implicitImportConfig.TypeImports)
+        {
+            if (!mergedValueImportMap.ContainsKey(typeName) && !moduleLevelValues.Contains(typeName))
+                mergedValueImportMap.Add(typeName, [moduleName]);
+        }
+
+        ImmutableDictionary<string, (ModuleName ModuleName, string FunctionName)> mergedOperatorToFunction;
+
+        if (context.OperatorToFunction.Count is 0)
+        {
+            mergedOperatorToFunction = overlay.DefaultOperators;
+        }
+        else
+        {
+            var operatorBuilder = overlay.DefaultOperators.ToBuilder();
+
+            foreach (var kvp in context.OperatorToFunction)
+                operatorBuilder[kvp.Key] = kvp.Value;
+
+            mergedOperatorToFunction = operatorBuilder.ToImmutable();
+        }
+
+        ImmutableDictionary<string, ModuleName> mergedAliasMap;
+
+        if (context.AliasMap.Count is 0)
+        {
+            mergedAliasMap = overlay.BaseAliasMap;
+        }
+        else
+        {
+            var aliasBuilder = overlay.BaseAliasMap.ToBuilder();
+
+            foreach (var (key, value) in context.AliasMap)
+            {
+                if (!overlay.OverwriteAliasKeys.Contains(key))
+                    aliasBuilder[key] = value;
+            }
+
+            mergedAliasMap = aliasBuilder.ToImmutable();
+        }
+
+        return
+            context with
+            {
+                TypeImportMap = mergedTypeImportMap.ToImmutable(),
+                ValueImportMap = mergedValueImportMap.ToImmutable(),
+                OperatorToFunction = mergedOperatorToFunction,
+                AliasMap = mergedAliasMap
+            };
+    }
+
     private static CanonicalizationContext BuildContext(
         File module,
         ImmutableDictionary<string, ModuleExports> exports,
         ImmutableDictionary<string, ImmutableList<(string Operator, string FunctionName)>> infixes,
-        ImplicitImportConfig implicitImports)
+        ImplicitImportConfig implicitImports,
+        DefaultImportOverlay? defaultOverlay = null)
     {
         var (types, values, aliases) = BuildImportMaps(module.Imports, exports);
         var moduleName = Module.GetModuleName(module.ModuleDefinition.Value).Value;
@@ -546,7 +730,7 @@ public partial class Canonicalization
                 valueNames.Add("subscription");
         }
 
-        return
+        var context =
             new CanonicalizationContext(
                 new(moduleName),
                 types,
@@ -557,8 +741,14 @@ public partial class Canonicalization
                 operators,
                 [],
                 ModuleLevelTypes: typeNames.ToImmutable(),
-                ModuleLevelValues: valueNames.ToImmutable())
-            .WithDefaults(implicitImports, exports);
+                ModuleLevelValues: valueNames.ToImmutable());
+
+        return
+            defaultOverlay is not null
+            ?
+            ApplyDefaultImportOverlay(context, defaultOverlay)
+            :
+            context.WithDefaults(implicitImports, exports);
     }
 
     private static ImmutableHashSet<string> BuildLocalDeclarations(File module)

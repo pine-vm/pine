@@ -167,16 +167,20 @@ public partial class ElmSyntaxInterpreter
 
         var invocationCounter = new InvocationCounter(onApplication);
 
+        var builtinResolvers =
+            enableDefaultBuiltins
+            ?
+            ExtendBuiltinFunctionResolversWithAliases(
+                prepared.Declarations,
+                s_builtinFunctionResolvers)
+            :
+            null;
+
         var resolvers = new List<System.Func<Application, ApplicationResolution?>>();
 
-        if (enableDefaultBuiltins)
+        if (builtinResolvers is not null)
         {
-            resolvers.Add(
-                ApplicationResolver(
-                    ExtendBuiltinFunctionResolversWithAliases(
-                        prepared.Declarations,
-                        s_builtinFunctionResolvers)));
-
+            resolvers.Add(ApplicationResolver(builtinResolvers));
             resolvers.Add(ResolveNativeFunction);
         }
 
@@ -190,7 +194,10 @@ public partial class ElmSyntaxInterpreter
             new DefaultApplicationResolver(
                 CombineResolvers(resolvers),
                 prepared,
-                enableDefaultBuiltins).Resolve;
+                resolverIndex,
+                builtinResolvers,
+                enableDefaultBuiltins,
+                invocationCounter).Resolve;
 
         var rootContext =
             new ApplicationContext(

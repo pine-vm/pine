@@ -77,7 +77,24 @@ public partial class ElmSyntaxInterpreter
         public sealed record ChoiceConstructor(
             DeclQualifiedName DeclarationName,
             ValueConstructor Constructor)
-            : DeclarationResolverCandidate(DeclarationName);
+            : DeclarationResolverCandidate(DeclarationName)
+        {
+            public PineValueInProcess TagNameValue { get; } = PineValueInProcess.Create(Constructor.NameValue);
+
+            public PineValueInProcess? ZeroArgValue { get; } =
+                Constructor.Arguments.Count is not 0
+                ?
+                null
+                :
+                Constructor.Name switch
+                {
+                    "True" => PineValueInProcess.KernelTrueValue,
+                    "False" => PineValueInProcess.KernelFalseValue,
+
+                    _ =>
+                    ElmValueInProcess.CreateChoice(PineValueInProcess.Create(Constructor.NameValue), [])
+                };
+        }
     }
 
     private sealed class PreparedDeclarationResolverIndex
@@ -201,8 +218,33 @@ public partial class ElmSyntaxInterpreter
             Application application,
             IReadOnlyList<string>? requiredNamespaces)
         {
-            var requestedName = application.FunctionName.DeclName;
-            var requestedNamespaces = application.FunctionName.Namespaces;
+            if (!TryResolveDirect(
+                application.FunctionName,
+                application.Arguments,
+                requiredNamespaces,
+                out var resolvedValue,
+                out var continueWithFunction))
+            {
+                return null;
+            }
+
+            return
+                continueWithFunction is not null
+                ?
+                continueWithFunction
+                :
+                new ApplicationResolution.Resolved(resolvedValue!);
+        }
+
+        public bool TryResolveDirect(
+            DeclQualifiedName functionName,
+            IReadOnlyList<PineValueInProcess> arguments,
+            IReadOnlyList<string>? requiredNamespaces,
+            out PineValueInProcess? resolvedValue,
+            out ApplicationResolution.ContinueWithFunction? continueWithFunction)
+        {
+            var requestedName = functionName.DeclName;
+            var requestedNamespaces = functionName.Namespaces;
 
             var effectiveRequiredNamespaces =
                 requestedNamespaces.Count is not 0
@@ -211,49 +253,59 @@ public partial class ElmSyntaxInterpreter
                 :
                 requiredNamespaces;
 
+            IReadOnlyList<DeclarationResolverCandidate>? candidates;
+
             if (effectiveRequiredNamespaces is not null)
             {
                 if (!_candidatesByQualifiedName.TryGetValue(
                     new QualifiedCallableName(effectiveRequiredNamespaces, requestedName),
-                    out var qualifiedCandidates))
+                    out candidates))
                 {
-                    return null;
+                    resolvedValue = null;
+                    continueWithFunction = null;
+                    return false;
                 }
-
-                return ResolveFirstCandidate(application, qualifiedCandidates);
+            }
+            else if (!_candidatesBySimpleName.TryGetValue(requestedName, out candidates))
+            {
+                resolvedValue = null;
+                continueWithFunction = null;
+                return false;
             }
 
-            if (!_candidatesBySimpleName.TryGetValue(requestedName, out var candidates))
-                return null;
-
-            return ResolveFirstCandidate(application, candidates);
-        }
-
-        private static ApplicationResolution? ResolveFirstCandidate(
-            Application application,
-            IReadOnlyList<DeclarationResolverCandidate> candidates)
-        {
             for (var index = 0; index < candidates.Count; index++)
             {
-                if (ResolveCandidate(application, candidates[index]) is { } resolution)
-                    return resolution;
+                if (TryResolveCandidateDirect(
+                    arguments,
+                    candidates[index],
+                    out resolvedValue,
+                    out continueWithFunction))
+                {
+                    return true;
+                }
             }
 
-            return null;
+            resolvedValue = null;
+            continueWithFunction = null;
+            return false;
         }
 
-        private static ApplicationResolution? ResolveCandidate(
-            Application application,
-            DeclarationResolverCandidate candidate)
+        private static bool TryResolveCandidateDirect(
+            IReadOnlyList<PineValueInProcess> arguments,
+            DeclarationResolverCandidate candidate,
+            out PineValueInProcess? resolvedValue,
+            out ApplicationResolution.ContinueWithFunction? continueWithFunction)
         {
             switch (candidate)
             {
                 case DeclarationResolverCandidate.Function function:
-                    return function.Resolution;
+                    resolvedValue = null;
+                    continueWithFunction = function.Resolution;
+                    return true;
 
                 case DeclarationResolverCandidate.RecordAlias recordAlias:
                     {
-                        if (recordAlias.Fields.Count == application.Arguments.Count)
+                        if (recordAlias.Fields.Count == arguments.Count)
                         {
                             var fields =
                                 new List<(string FieldName, PineValue FieldNameValue, PineValueInProcess FieldValue)>(
@@ -264,25 +316,29 @@ public partial class ElmSyntaxInterpreter
                                 fields.Add(
                                     (recordAlias.Fields[i].FieldName,
                                     recordAlias.Fields[i].FieldNameValue,
-                                    application.Arguments[i]));
+                                    arguments[i]));
                             }
 
-                            return
-                                new ApplicationResolution.Resolved(
-                                    BuildRecordValue([.. fields.OrderBy(f => f.FieldName)]));
+                            resolvedValue = BuildRecordValue([.. fields.OrderBy(f => f.FieldName)]);
+                            continueWithFunction = null;
+                            return true;
                         }
 
-                        if (application.Arguments.Count < recordAlias.Fields.Count)
+                        if (arguments.Count < recordAlias.Fields.Count)
                         {
-                            return
-                                new ApplicationResolution.Resolved(
-                                    new ElmRecordTypeConstructorInProcess(
-                                        typeName: recordAlias.DeclarationName,
-                                        fieldNames: [.. recordAlias.Fields],
-                                        arguments: [.. application.Arguments]));
+                            resolvedValue =
+                                new ElmRecordTypeConstructorInProcess(
+                                    typeName: recordAlias.DeclarationName,
+                                    fieldNames: [.. recordAlias.Fields],
+                                    arguments: [.. arguments]);
+
+                            continueWithFunction = null;
+                            return true;
                         }
 
-                        return null;
+                        resolvedValue = null;
+                        continueWithFunction = null;
+                        return false;
                     }
 
                 case DeclarationResolverCandidate.ChoiceConstructor choiceConstructor:
@@ -290,46 +346,37 @@ public partial class ElmSyntaxInterpreter
                         var constructor = choiceConstructor.Constructor;
                         var constructorArity = constructor.Arguments.Count;
 
-                        if (constructorArity == application.Arguments.Count)
+                        if (constructorArity == arguments.Count)
                         {
-                            if (constructorArity is 0 && constructor.Name is "True")
-                            {
-                                return
-                                    new ApplicationResolution.Resolved(
-                                        PineValueInProcess.KernelTrueValue);
-                            }
+                            resolvedValue =
+                                choiceConstructor.ZeroArgValue ??
+                                BuildTaggedValue(choiceConstructor.TagNameValue, arguments);
 
-                            if (constructorArity is 0 && constructor.Name is "False")
-                            {
-                                return
-                                    new ApplicationResolution.Resolved(
-                                        PineValueInProcess.KernelFalseValue);
-                            }
-
-                            return
-                                new ApplicationResolution.Resolved(
-                                    BuildTaggedValue(
-                                        PineValueInProcess.Create(constructor.NameValue),
-                                        application.Arguments));
+                            continueWithFunction = null;
+                            return true;
                         }
 
-                        if (application.Arguments.Count < constructorArity)
+                        if (arguments.Count < constructorArity)
                         {
-                            return
-                                new ApplicationResolution.Resolved(
-                                    new ElmChoiceTagConstructorInProcess(
-                                        typeName: choiceConstructor.DeclarationName,
-                                        tagName: constructor.Name,
-                                        totalArity: constructorArity,
-                                        arguments: [.. application.Arguments]));
+                            resolvedValue =
+                                new ElmChoiceTagConstructorInProcess(
+                                    typeName: choiceConstructor.DeclarationName,
+                                    tagName: constructor.Name,
+                                    totalArity: constructorArity,
+                                    arguments: [.. arguments]);
+
+                            continueWithFunction = null;
+                            return true;
                         }
 
-                        return null;
+                        resolvedValue = null;
+                        continueWithFunction = null;
+                        return false;
                     }
 
                 default:
                     throw new System.NotImplementedException(
-                        "ResolveCandidate does not handle candidate variant: " +
+                        "TryResolveCandidateDirect does not handle candidate variant: " +
                         candidate.GetType().Name);
             }
         }

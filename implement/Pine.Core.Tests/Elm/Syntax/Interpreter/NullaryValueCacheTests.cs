@@ -722,4 +722,290 @@ public class NullaryValueCacheTests
         _ = Run(program, Engine.EvaluationConfig.Default with { ExpressionObservers = observers });
         return (new(program.Declarations), new(observers));
     }
+
+    [Fact]
+    public void Non_replaying_observers_run_once_and_stay_isolated_from_replaying_observers()
+    {
+        var body = Sum();
+        var program = Program(body);
+        var observations = 0;
+
+        var observers =
+            new Dictionary<Engine.PreparedExpression, Action<PineValueInProcess>>(ReferenceEqualityComparer.Instance)
+            {
+                [body] = _ => observations++
+            };
+
+        var nonReplaying =
+            Engine.EvaluationConfig.Default with
+            {
+                ExpressionObservers = observers,
+                ReplayNullaryObservations = false
+            };
+
+        var replaying =
+            Engine.EvaluationConfig.Default with
+            {
+                ExpressionObservers = observers,
+                ReplayNullaryObservations = true
+            };
+
+        AddCount(Run(program, nonReplaying).Logger).Should().Be(1);
+        observations.Should().Be(1);
+
+        AddCount(Run(program, nonReplaying).Logger).Should().Be(0);
+        observations.Should().Be(1);
+
+        // Switching back to ReplayNullaryObservations = true on the same observer map uses an independent store.
+        AddCount(Run(program, replaying).Logger).Should().Be(1);
+        observations.Should().Be(3);
+
+        AddCount(Run(program, replaying).Logger).Should().Be(0);
+        observations.Should().Be(5);
+    }
+
+    [Fact]
+    public void Deeply_nested_nullary_observations_replay_in_exact_order()
+    {
+        var leafBody = Sum();
+        var midLeft = Identifier("Test.leaf");
+        var midRight = Literal(7);
+        var midBody = new Engine.PreparedExpression.ListExpr([midLeft, midRight, Identifier("Test.leaf")]);
+        var outerBody = new Engine.PreparedExpression.ListExpr([Literal(1), Identifier("Test.mid"), Literal(2)]);
+
+        var program =
+            Program(
+                ("Test.leaf", leafBody),
+                ("Test.mid", midBody),
+                ("Test.outer", outerBody),
+                ("Test.root",
+                new Engine.PreparedExpression.ListExpr([Identifier("Test.outer"), Identifier("Test.outer")])));
+
+        var resolver = Engine.BuildResolvers(program.Declarations);
+        var observed = new List<string>();
+
+        var config =
+            Engine.EvaluationConfig.Default with
+            {
+                ExpressionObservers =
+                new Dictionary<Engine.PreparedExpression, Action<PineValueInProcess>>(
+                    ReferenceEqualityComparer.Instance)
+                {
+                    [leafBody] = v => observed.Add("leaf:" + v.AsInteger()),
+                    [midLeft] = v => observed.Add("midLeft:" + v.AsInteger()),
+                    [midRight] = v => observed.Add("midRight:" + v.AsInteger()),
+                    [midBody] = _ => observed.Add("midBody"),
+                    [outerBody] = _ => observed.Add("outerBody")
+                }
+            };
+
+        var cached = Run(program, config, resolver);
+        var cachedLog = observed.ToArray();
+        observed.Clear();
+        var reference = Run(program, config, application => resolver(application));
+        cachedLog.Should().Equal(observed);
+        AddCount(cached.Logger).Should().Be(1);
+        AddCount(reference.Logger).Should().Be(4);
+    }
+
+    private sealed class DictionaryNullaryValueStore : Engine.INullaryValueStore
+    {
+        public Dictionary<DeclQualifiedName, PineValueInProcess> Stored { get; } = [];
+
+        public int Hits { get; private set; }
+
+        public bool TryGet(
+            DeclQualifiedName name,
+            [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out PineValueInProcess value)
+        {
+            if (Stored.TryGetValue(name, out value))
+            {
+                Hits++;
+                return true;
+            }
+
+            return false;
+        }
+
+        public void Set(DeclQualifiedName name, PineValueInProcess value) => Stored[name] = value;
+    }
+
+    private sealed class FilteredTestObserver(
+        Dictionary<Engine.PreparedExpression, Func<PineValueInProcess, bool>> handlers)
+        : Engine.IExpressionObserver
+    {
+        public void OnEnterFunction(Engine.PreparedFunctionImplementation function) { }
+
+        public bool ShouldObserve(Engine.PreparedExpression expression) => handlers.ContainsKey(expression);
+
+        public bool OnResult(Engine.PreparedExpression expression, PineValueInProcess value) =>
+            handlers[expression](value);
+    }
+
+    [Fact]
+    public void Filtered_observers_and_nullary_store_persist_only_pure_unmatched_values()
+    {
+        var pureBody = Sum();
+        var matchedLeafBody = Literal(99);
+        var directCallerBody = new Engine.PreparedExpression.ListExpr([Identifier("Test.matchedLeaf")]);
+        var hitCallerBody = new Engine.PreparedExpression.ListExpr([Identifier("Test.matchedLeaf")]);
+        var closureBody = new Engine.PreparedExpression.LambdaExpression([new AST.Pattern.VarPattern("x")], Literal(1));
+
+        var program =
+            Program(
+                ("Test.pureData", pureBody),
+                ("Test.matchedLeaf", matchedLeafBody),
+                ("Test.directCaller", directCallerBody),
+                ("Test.hitCaller", hitCallerBody),
+                ("Test.closureVal", closureBody),
+                ("Test.root",
+                new Engine.PreparedExpression.ListExpr(
+                    [
+                    Identifier("Test.pureData"),
+                    Identifier("Test.directCaller"),
+                    Identifier("Test.hitCaller"),
+                    Identifier("Test.closureVal")
+                    ])));
+
+        var store = new DictionaryNullaryValueStore();
+        var matchedCalls = 0;
+
+        var filtered =
+            new Dictionary<Engine.PreparedExpression, Func<PineValueInProcess, bool>>(
+                ReferenceEqualityComparer.Instance)
+            {
+                [pureBody] = _ => false,
+                [matchedLeafBody] =
+                _ =>
+                {
+                    matchedCalls++;
+                    return true;
+                }
+            };
+
+        var config =
+            Engine.EvaluationConfig.Default with
+            {
+                ExpressionObserver = new FilteredTestObserver(filtered),
+                ReplayNullaryObservations = false,
+                NullaryValueStore = store
+            };
+
+        AddCount(Run(program, config).Logger).Should().Be(1);
+        matchedCalls.Should().Be(1);
+
+        // Only pureData is persisted: matchedLeaf, directCaller, hitCaller, root had matched observations,
+        // and closureVal contains an opaque closure.
+        store.Stored.Keys.Should().Equal([Name("Test.pureData")]);
+
+        // A brand-new Program snapshot with the same external store hits pureData without re-evaluating Sum().
+        var secondProgram =
+            Program(
+                ("Test.pureData", Sum()),
+                ("Test.root", Identifier("Test.pureData")));
+
+        var secondConfig =
+            Engine.EvaluationConfig.Default with
+            {
+                ReplayNullaryObservations = false,
+                NullaryValueStore = store
+            };
+
+        var (secondResult, secondLogger) = Run(secondProgram, secondConfig);
+
+        secondResult.Extract(error => throw new Exception(error.ToString())).AsInteger().Should().Be(
+            new BigInteger(30));
+
+        AddCount(secondLogger).Should().Be(0);
+        store.Hits.Should().Be(1);
+    }
+
+    private sealed class RecordingObserver : Engine.IExpressionObserver
+    {
+        public List<Engine.PreparedExpression> Checked { get; } = [];
+
+        public List<string> EnteredFunctions { get; } = [];
+
+        public void OnEnterFunction(Engine.PreparedFunctionImplementation function) =>
+            EnteredFunctions.Add(function.Name);
+
+        public bool ShouldObserve(Engine.PreparedExpression expression)
+        {
+            Checked.Add(expression);
+            return false;
+        }
+
+        public bool OnResult(Engine.PreparedExpression expression, PineValueInProcess value) => false;
+    }
+
+    [Fact]
+    public void Operator_application_and_prefix_operator_dispatch_without_synthetic_ast_nodes()
+    {
+        var left = Literal(10);
+        var right = Literal(20);
+
+        var opExpr =
+            new Engine.PreparedExpression.OperatorApplication(
+                "customAdd",
+                Pine.Core.Elm.Syntax.Concrete.InfixDirection.Left,
+                left,
+                right);
+
+        var prefixExpr = new Engine.PreparedExpression.PrefixOperator("customAdd");
+
+        var addImpl =
+            new Engine.PreparedFunctionImplementation(
+                "addImpl",
+                [new AST.Pattern.VarPattern("a"), new AST.Pattern.VarPattern("b")],
+                new Engine.PreparedExpression.Application(
+                    Identifier("Pine_builtin.int_add"),
+                    [new Engine.PreparedExpression.ListExpr([Identifier("a"), Identifier("b")])]));
+
+        var program =
+            new Engine.Prepared(
+                ImmutableDictionary<DeclQualifiedName, Engine.PreparedDeclaration>.Empty
+                .Add(Name("Test.addImpl"), new Engine.PreparedDeclaration.FunctionDeclaration(new(null, addImpl)))
+                .Add(
+                    Name("Test.root"),
+                    new Engine.PreparedDeclaration.FunctionDeclaration(
+                        new(
+                            null,
+                            new(
+                                "root",
+                                [],
+                                new Engine.PreparedExpression.ListExpr(
+                                    [
+                                    opExpr,
+                                    new Engine.PreparedExpression.Application(prefixExpr, [Literal(3), Literal(4)])
+                                    ]))))));
+
+        var observer = new RecordingObserver();
+        var resolver = Engine.BuildResolvers(program.Declarations);
+        var operators = new Dictionary<string, DeclQualifiedName> { ["customAdd"] = Name("Test.addImpl") };
+        var logger = new FunctionStepCountingInvocationLogger();
+        using var scope = Engine.BeginInstrumentationScope(logger);
+
+        var result =
+            Engine.Interpret(
+                Name("Test.root"),
+                [],
+                resolver,
+                operators,
+                Engine.EvaluationConfig.Default with { ExpressionObserver = observer })
+            .Extract(error => throw new Exception(error.ToString()));
+
+        result.GetElementAt(0).AsInteger().Should().Be(new BigInteger(30));
+        result.GetElementAt(1).AsInteger().Should().Be(new BigInteger(7));
+        logger.DirectApplicationCounts[Name("Test.addImpl")].Should().Be(2);
+        observer.EnteredFunctions.Should().Contain(["root", "addImpl"]);
+        // No synthetic Application or Identifier nodes were created and probed against observers.
+        observer.Checked.Should().Contain(opExpr);
+        observer.Checked.Should().Contain(prefixExpr);
+
+        observer.Checked.OfType<Engine.PreparedExpression.Application>().All(
+            app => ReferenceEquals(app.Function, prefixExpr) ||
+                (app.Function is Engine.PreparedExpression.Identifier id &&
+                id.QualifiedName == Name("Pine_builtin.int_add")))
+            .Should().BeTrue();
+    }
 }

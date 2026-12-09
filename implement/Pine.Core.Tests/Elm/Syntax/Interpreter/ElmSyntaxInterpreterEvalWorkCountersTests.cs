@@ -134,7 +134,7 @@ public class ElmSyntaxInterpreterEvalWorkCountersTests
 
         snapshot.ShouldBeWithDiff(
             """
-            InstructionLoopCount: 28
+            InstructionLoopCount: 26
             DirectFunctionApplicationCount: 4
             FunctionValueApplicationCount: 0
             PineBuiltinInvocationCount: 2
@@ -155,7 +155,7 @@ public class ElmSyntaxInterpreterEvalWorkCountersTests
 
         snapshot.ShouldBeWithDiff(
             """
-            InstructionLoopCount: 380
+            InstructionLoopCount: 370
             DirectFunctionApplicationCount: 43
             FunctionValueApplicationCount: 10
             PineBuiltinInvocationCount: 21
@@ -176,7 +176,7 @@ public class ElmSyntaxInterpreterEvalWorkCountersTests
 
         snapshot.ShouldBeWithDiff(
             """
-            InstructionLoopCount: 254
+            InstructionLoopCount: 253
             DirectFunctionApplicationCount: 22
             FunctionValueApplicationCount: 10
             PineBuiltinInvocationCount: 10
@@ -203,7 +203,7 @@ public class ElmSyntaxInterpreterEvalWorkCountersTests
 
         snapshot.ShouldBeWithDiff(
             """
-            InstructionLoopCount: 1_241
+            InstructionLoopCount: 1_211
             DirectFunctionApplicationCount: 161
             FunctionValueApplicationCount: 10
             PineBuiltinInvocationCount: 80
@@ -226,7 +226,7 @@ public class ElmSyntaxInterpreterEvalWorkCountersTests
         // recursive calls and predicate checks are performed in both cases.
         snapshot.ShouldBeWithDiff(
             """
-            InstructionLoopCount: 1_136
+            InstructionLoopCount: 1_111
             DirectFunctionApplicationCount: 151
             FunctionValueApplicationCount: 5
             PineBuiltinInvocationCount: 75

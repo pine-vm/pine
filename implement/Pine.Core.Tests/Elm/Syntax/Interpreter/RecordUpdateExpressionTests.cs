@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pine.Core.Elm;
+using Pine.Core.Functional;
 using Xunit;
 
 using ElmInterpreter = Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter;
@@ -91,6 +92,22 @@ public class RecordUpdateExpressionTests
             { point | x = Pine_builtin.int_add [ point.x, 5 ] }
             """)
             .Should().Be("{ x = 15, y = 20 }");
+    }
+
+    [Fact]
+    public void Update_rejects_non_record_before_evaluating_field_values()
+    {
+        var result =
+            InterpreterTestHelper.Evaluate(
+                """
+                let
+                    point =
+                        1234
+                in
+                { point | x = Debug.todo "field expression should not run" }
+                """);
+
+        result.IsErrOrNull()!.Message.Should().Contain(ElmRuntimeErrorMessages.RecordUpdateOnNonRecord);
     }
 
     [Fact]

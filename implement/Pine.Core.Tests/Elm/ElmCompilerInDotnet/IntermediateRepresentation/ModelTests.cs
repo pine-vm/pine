@@ -213,7 +213,7 @@ public class ModelTests
         id.Name.Namespaces.Should().Equal("Test");
         id.GetHashCode().Should().Be(hash);
 
-        var invalid = () => new Model.FunctionId.Source(id.Name with { DeclName = "different" });
+        var invalid = () => new Model.FunctionId.Source(id.Name with { FullName = "Test.different" });
         invalid.Should().Throw<ArgumentException>();
     }
 

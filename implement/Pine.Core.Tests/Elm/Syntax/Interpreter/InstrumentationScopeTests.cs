@@ -1,9 +1,7 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm.Syntax.Interpreter;
-using Pine.Core.Encodings;
 using Pine.Core.Functional;
-using System;
 using System.Linq;
 using Xunit;
 
@@ -23,17 +21,23 @@ namespace Pine.Core.Tests.Elm.Syntax.Interpreter;
 /// </summary>
 public class InstrumentationScopeTests
 {
-    private static readonly Lazy<ElmInterpreter.Prepared> s_prepared =
-        new(
-            () => InterpreterTestHelper.PrepareKernelModules(
-                "List.elm",
-                "Basics.elm",
-                "Maybe.elm",
-                "Char.elm"));
-
     [Fact]
     public void Ambient_logger_attributes_direct_applications_per_function()
     {
+        var prepared =
+            InterpreterTestHelper.PrepareModulesFromSources(
+                [
+                    """
+                    module Instrumentation exposing (root)
+
+                    root value =
+                        pair value
+
+                    pair value =
+                        ( value, value )
+                    """
+                ]);
+
         var logger = new FunctionStepCountingInvocationLogger();
 
         using (ElmInterpreter.BeginInstrumentationScope(logger))
@@ -42,13 +46,11 @@ public class InstrumentationScopeTests
 
             // Uses the direct-call Interpret path, which does not accept a logger argument and
             // therefore relies on the ambient logger installed by the scope.
-            var arguments = new[] { PineValueInProcess.Create(IntegerEncoding.EncodeSignedInteger(5)) };
-
             var result =
                 ElmInterpreter.Interpret(
-                    DeclQualifiedName.Create(["List"], "range"),
-                    [PineValueInProcess.Create(IntegerEncoding.EncodeSignedInteger(1)), .. arguments],
-                    s_prepared.Value);
+                    DeclQualifiedName.Create(["Instrumentation"], "root"),
+                    [PineValueInProcess.CreateInteger(5)],
+                    prepared);
 
             result.IsOkOrNull().Should().NotBeNull();
         }
@@ -63,12 +65,12 @@ public class InstrumentationScopeTests
         logger.DirectApplicationCounts.Values.Sum()
             .Should().Be(logger.Counters.DirectFunctionApplicationCount);
 
-        // The recursive helper List.rangeHelp is dispatched from the body, so it must appear in
+        // The helper is dispatched from the body, so it must appear in
         // the per-function breakdown. (The root call itself enters via the direct-call path and
         // is not re-counted as a nested application.)
         logger.DirectApplicationCounts.Keys
             .Select(name => name.FullName)
-            .Should().Contain("List.rangeHelp");
+            .Should().Contain("Instrumentation.pair");
 
         // The "top functions" view is ordered by descending step count.
         var top = logger.TopFunctionsByStepCount();

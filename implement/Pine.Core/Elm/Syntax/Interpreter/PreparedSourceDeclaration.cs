@@ -89,16 +89,35 @@ public sealed record PreparedDeclarationInput(Abstract.Declaration Syntax)
 /// Contains no resolver, runtime closure, observer, cancellation token or captured test value.
 /// Expression paths are derived lazily from the exact retained prepared-expression identities.
 /// </summary>
-public sealed class PreparedSourceDeclaration(
-    Abstract.Declaration syntax, Engine.PreparedDeclaration prepared)
+public sealed class PreparedSourceDeclaration
 {
+    private readonly Lazy<Abstract.Declaration> _syntax;
+
+    /// <summary>Creates a prepared declaration with an already materialized canonical syntax tree.</summary>
+    public PreparedSourceDeclaration(Abstract.Declaration syntax, Engine.PreparedDeclaration prepared)
+    {
+        _syntax = new Lazy<Abstract.Declaration>(syntax);
+        Prepared = prepared;
+        _paths = CreateLazyPaths(prepared);
+    }
+
+    internal PreparedSourceDeclaration(Func<Abstract.Declaration> syntaxFactory, Engine.PreparedDeclaration prepared)
+    {
+        _syntax = new Lazy<Abstract.Declaration>(syntaxFactory);
+        Prepared = prepared;
+        _paths = CreateLazyPaths(prepared);
+    }
+
     /// <summary>Range-free canonical syntax, also consumed by closure compilation.</summary>
-    public Abstract.Declaration Syntax { get; } = syntax;
+    public Abstract.Declaration Syntax => _syntax.Value;
 
     /// <summary>Pure interpreter preparation preserving the source expression shape.</summary>
-    public Engine.PreparedDeclaration Prepared { get; } = prepared;
+    public Engine.PreparedDeclaration Prepared { get; }
 
-    private readonly Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ElmSyntaxExpressionPath Path)>> _paths =
+    private readonly Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ElmSyntaxExpressionPath Path)>> _paths;
+
+    private static Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ElmSyntaxExpressionPath Path)>> CreateLazyPaths(
+        Engine.PreparedDeclaration prepared) =>
         new(
             () => prepared is Engine.PreparedDeclaration.FunctionDeclaration function
             ?
@@ -121,7 +140,22 @@ public sealed class PreparedSourceDeclaration(
 
     /// <summary>Attaches current binding identities and fresh observer sites without repeating preparation.</summary>
     public PreparedSourceDeclaration Rebind(Func<DeclQualifiedName, DeclQualifiedName> bindings) =>
-        PreparedSourceRebinding.Apply(this, bindings);
+        PreparedSourceRebinding.Apply(this, bindings, lazySyntax: false);
+
+    /// <summary>
+    /// Attaches current binding identities and fresh observer sites for interpretation while deferring
+    /// canonical abstract-syntax rebinding until <see cref="Syntax"/> is demanded (e.g. during compilation).
+    /// </summary>
+    internal PreparedSourceDeclaration RebindLazySyntax(
+        Func<DeclQualifiedName, DeclQualifiedName> bindings,
+        bool referenceSlotsOnly = false,
+        bool identityBindings = false) =>
+        PreparedSourceRebinding.Apply(
+            this,
+            bindings,
+            lazySyntax: true,
+            referenceSlotsOnly: referenceSlotsOnly,
+            identityBindings: identityBindings);
 
     /// <summary>Lossless binary storage of the original syntax and retained preparation.</summary>
     public static ICacheCodec<PreparedSourceDeclaration> Codec { get; } =

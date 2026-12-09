@@ -246,6 +246,8 @@ public partial class ElmSyntaxInterpreter
             DeclQualifiedName.Create(["Char"], "isAlphaNum"),
             ResolveCharIsAlphaNum);
 
+        RegisterListBuiltins(builder);
+
         return builder.ToImmutable();
     }
 
@@ -269,15 +271,16 @@ public partial class ElmSyntaxInterpreter
                     [.. parameters.Select(parameter => PreparedExpression.Identifier.Create([], parameter))])),
             parameters);
 
-    private static ApplicationResolution? ResolveNativeFunction(Application application)
+    private static ApplicationResolution? ResolveNativeFunction(Application application) =>
+        ResolveNativeFunctionDirect(application.FunctionName);
+
+    private static ApplicationResolution.ContinueWithFunction? ResolveNativeFunctionDirect(DeclQualifiedName name)
     {
-        if (application.FunctionName.Namespaces.Count is not 1 ||
-            application.FunctionName.Namespaces[0] is not "Basics")
+        if (name.Namespaces.Count is not 1 ||
+            name.Namespaces[0] is not "Basics")
         {
             return null;
         }
-
-        var name = application.FunctionName;
 
         var parameters =
             name.DeclName switch
@@ -2172,7 +2175,7 @@ public partial class ElmSyntaxInterpreter
         }
 
         CollectDictPairs(node.Left, accumulator);
-        accumulator.Add(PineValueInProcess.CreateList([node.Key, node.Value]));
+        accumulator.Add(PineValueInProcess.CreateList2(node.Key, node.Value));
         CollectDictPairs(node.Right, accumulator);
     }
 

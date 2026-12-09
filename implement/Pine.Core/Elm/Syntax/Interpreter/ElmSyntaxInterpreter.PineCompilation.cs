@@ -495,7 +495,7 @@ public partial class ElmSyntaxInterpreter
                             body);
 
                 case PineValueInProcess data:
-                    if (data.GetType() != typeof(PineValueInProcess))
+                    if (!data.IsConcreteDataValue)
                     {
                         throw new NotImplementedException(
                             nameof(CompileValue) + " does not handle value variant: " + data.GetType().Name);

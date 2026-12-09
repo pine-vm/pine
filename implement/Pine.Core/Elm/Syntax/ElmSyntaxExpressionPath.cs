@@ -180,7 +180,7 @@ public sealed record ElmSyntaxExpressionPath(ImmutableArray<ElmSyntaxExpressionP
         switch (expression)
         {
             case Concrete.Expression.Negation negation:
-                return index == 0 ? negation.Expression : null;
+                return index is 0 ? negation.Expression : null;
 
             case Concrete.Expression.ListExpr list:
                 return index < list.Elements.Count ? list.Elements[index] : null;

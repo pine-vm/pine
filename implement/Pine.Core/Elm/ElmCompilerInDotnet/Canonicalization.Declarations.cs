@@ -42,6 +42,10 @@ public sealed record DeclarationCanonicalizationResult(
     public IReadOnlyDictionary<DeclQualifiedName, DeclarationUnits.CanonicalDeclaration> Transformations { get; init; } =
         ImmutableDictionary<DeclQualifiedName, DeclarationUnits.CanonicalDeclaration>.Empty;
 
+    /// <summary>Direct per-declaration reference-slot namespace arrays, avoiding source-range projection on discovery paths.</summary>
+    internal IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<string[]>> SlotNamespaces { get; init; } =
+        ImmutableDictionary<DeclQualifiedName, IReadOnlyList<string[]>>.Empty;
+
     /// <summary>Actual canonical body transformations performed by this invocation, excluding cache hits.</summary>
     public int TransformationCount { get; init; }
 }
@@ -137,7 +141,9 @@ public partial class Canonicalization
         IReadOnlyDictionary<string, ElmModuleTypeInterface>? moduleTypeInterfaces = null,
         bool useSourceModuleTypeInterfaces = true,
         bool preserveOperatorApplications = false,
-        bool allowUnboundQualifiedReferences = false)
+        bool allowUnboundQualifiedReferences = false,
+        bool includeConcretePresentation = true,
+        bool includeSourceReferences = true)
     {
         if (roots.Count is 0)
         {
@@ -161,14 +167,7 @@ public partial class Canonicalization
             .Select(group => group.Key)
             .ToHashSet(StringComparer.Ordinal);
 
-        var contexts =
-            files.ToDictionary(
-                file => file,
-                file =>
-                BuildContext(file, exports, infixes, implicitImports) with
-                {
-                    PreserveOperatorApplications = preserveOperatorApplications
-                });
+        var contexts = new Dictionary<File, CanonicalizationContext>();
 
         var declarations = new Dictionary<DeclQualifiedName, List<(File file, Node<Declaration> declaration)>>();
 
@@ -194,19 +193,19 @@ public partial class Canonicalization
                     case Declaration.FunctionDeclaration:
                     case Declaration.PortDeclaration:
                     case Declaration.InfixDeclaration:
-                        Add(name.DeclName, false, declaration);
+                        AddQualified(name, false, declaration);
                         break;
 
                     case Declaration.AliasDeclaration alias:
-                        Add(name.DeclName, true, declaration);
+                        AddQualified(name, true, declaration);
 
                         if (alias.TypeAlias.TypeAnnotation.Value is TypeAnnotation.Record)
-                            Add(name.DeclName, false, declaration);
+                            AddQualified(name, false, declaration);
 
                         break;
 
                     case Declaration.ChoiceTypeDeclaration choice:
-                        Add(name.DeclName, true, declaration);
+                        AddQualified(name, true, declaration);
 
                         foreach (var constructor in choice.TypeDeclaration.Constructors)
                             Add(constructor.Value.Name.Value, false, declaration);
@@ -219,10 +218,11 @@ public partial class Canonicalization
                 }
             }
 
-            void Add(string name, bool type, Node<Declaration> declaration)
-            {
-                var qualifiedName = DeclQualifiedName.Create(moduleName, name);
+            void Add(string name, bool type, Node<Declaration> declaration) =>
+                AddQualified(DeclQualifiedName.Create(moduleName, name), type, declaration);
 
+            void AddQualified(DeclQualifiedName qualifiedName, bool type, Node<Declaration> declaration)
+            {
                 if (!symbols.TryGetValue((qualifiedName, type), out var candidates))
                     symbols.Add((qualifiedName, type), candidates = []);
 
@@ -243,14 +243,24 @@ public partial class Canonicalization
             symbols.ToDictionary(
                 entry => entry.Key,
                 entry =>
-                entry.Value.Count is not 1 || duplicateScopes.Contains(string.Join(".", entry.Key.Name.Namespaces))
-                ?
-                (SymbolResolution)ambiguous
-                :
-                new SymbolResolution.Declaration(
-                    DeclQualifiedName.Create(
-                        entry.Key.Name.Namespaces,
-                        GetDeclarationName(entry.Value[0].declaration.Value))));
+                {
+                    if (entry.Value.Count is not 1 ||
+                        duplicateScopes.Contains(string.Join(".", entry.Key.Name.Namespaces)))
+                    {
+                        return (SymbolResolution)ambiguous;
+                    }
+
+                    var ownerDeclName = GetDeclarationName(entry.Value[0].declaration.Value);
+
+                    var ownerName =
+                        string.Equals(ownerDeclName, entry.Key.Name.DeclName, StringComparison.Ordinal)
+                        ?
+                        entry.Key.Name
+                        :
+                        DeclQualifiedName.Create(entry.Key.Name.Namespaces, ownerDeclName);
+
+                    return new SymbolResolution.Declaration(ownerName);
+                });
 
         var moduleNames = files.Select(file => Module.GetModuleName(file.ModuleDefinition.Value).Value).ToArray();
 
@@ -288,10 +298,24 @@ public partial class Canonicalization
             }
         }
 
-        foreach (var file in files)
+        var defaultOverlay = new DefaultImportOverlay(implicitImports, exports);
+
+        CanonicalizationContext GetContext(File file)
         {
-            contexts[file] =
-                contexts[file] with { LookupSymbol = LookupSymbol, LookupAvailability = LookupAvailability };
+            if (!contexts.TryGetValue(file, out var context))
+            {
+                context =
+                    BuildContext(file, exports, infixes, implicitImports, defaultOverlay) with
+                    {
+                        PreserveOperatorApplications = preserveOperatorApplications,
+                        LookupSymbol = LookupSymbol,
+                        LookupAvailability = LookupAvailability
+                    };
+
+                contexts[file] = context;
+            }
+
+            return context;
         }
 
         foreach (var file in files.Where(
@@ -317,7 +341,7 @@ public partial class Canonicalization
                 }
 
                 var dependencies = new HashSet<DeclQualifiedName>();
-                var context = contexts[file] with { ResolveReference = ResolveSignatureReference };
+                var context = GetContext(file) with { ResolveReference = ResolveSignatureReference };
                 var annotation = CanonicalizeTypeAnnotationNode(signature.Value.TypeAnnotation, context);
 
                 if (annotation.Errors.Count is 0)
@@ -363,85 +387,185 @@ public partial class Canonicalization
 
         bool HasUnavailableKernelReferences(File file)
         {
-            bool Unavailable(IReadOnlyList<string> name) =>
-                name is ["Elm", "Kernel", ..] or ["PineUnavailable", _, "Elm", "Kernel", ..] &&
-                !moduleNames.Any(module => ModuleNameComparer.Equal(module, name));
+            bool Unavailable(IReadOnlyList<string> name)
+            {
+                if (name.Count < 2)
+                    return false;
 
-            if (file.Imports.Any(import => Unavailable(import.Value.ModuleName.Value)))
-                return true;
+                var isKernel =
+                    (name[0] is "Elm" && name[1] is "Kernel") ||
+                    (name.Count >= 4 && name[0] is "PineUnavailable" && name[2] is "Elm" && name[3] is "Kernel");
 
-            return
-                file.Declarations.Any(
-                    declaration =>
-                    declaration.Value is Declaration.FunctionDeclaration function &&
-                    UsesKernel(function.Function.Declaration.Value.Expression));
+                if (!isKernel)
+                    return false;
 
-            bool UsesKernel(Node<Expression> node) =>
-                node.Value switch
+                return !sourceExports.ContainsKey(string.Join(".", name));
+            }
+
+            for (var index = 0; index < file.Imports.Count; index++)
+            {
+                if (Unavailable(file.Imports[index].Value.ModuleName.Value))
+                    return true;
+            }
+
+            for (var index = 0; index < file.Declarations.Count; index++)
+            {
+                if (file.Declarations[index].Value is Declaration.FunctionDeclaration function &&
+                    UsesKernel(function.Function.Declaration.Value.Expression))
                 {
-                    Expression.Identifier identifier =>
-                    Unavailable(identifier.ModuleName),
+                    return true;
+                }
+            }
 
-                    Expression.Application application =>
-                    UsesKernel(application.Function) || application.Arguments.Any(UsesKernel),
+            return false;
 
-                    Expression.OperatorApplication application =>
-                    UsesKernel(application.Left) || UsesKernel(application.Right),
+            bool UsesKernel(Node<Expression> node)
+            {
+                switch (node.Value)
+                {
+                    case Expression.Identifier identifier:
+                        return Unavailable(identifier.ModuleName);
 
-                    Expression.IfBlock conditional =>
-                    UsesKernel(conditional.Condition) || UsesKernel(conditional.ThenBlock) ||
-                    UsesKernel(conditional.ElseBlock),
+                    case Expression.Application application:
+                        if (UsesKernel(application.Function))
+                            return true;
 
-                    Expression.CaseExpression cases =>
-                    UsesKernel(cases.CaseBlock.Expression) ||
-                    cases.CaseBlock.Cases.Any(arm => UsesKernel(arm.Expression)),
-
-                    Expression.LetExpression let =>
-                    UsesKernel(let.Value.Expression) ||
-                    let.Value.Declarations.Any(
-                        declaration => declaration.Value switch
+                        for (var index = 0; index < application.Arguments.Count; index++)
                         {
-                            Expression.LetDeclaration.LetFunction function =>
-                            UsesKernel(function.Function.Declaration.Value.Expression),
+                            if (UsesKernel(application.Arguments[index]))
+                                return true;
+                        }
 
-                            Expression.LetDeclaration.LetDestructuring destructuring =>
-                            UsesKernel(destructuring.Expression),
+                        return false;
 
-                            _ =>
-                            throw new NotImplementedException(
-                                $"{nameof(HasUnavailableKernelReferences)} does not handle let declaration variant: {declaration.Value.GetType().Name}")
-                        }),
+                    case Expression.OperatorApplication application:
+                        return UsesKernel(application.Left) || UsesKernel(application.Right);
 
-                    Expression.LambdaExpression lambda => UsesKernel(lambda.Lambda.Expression),
-                    Expression.Parenthesized parenthesized => UsesKernel(parenthesized.Expression),
-                    Expression.Negation negation => UsesKernel(negation.Expression),
-                    Expression.ListExpr list => list.Elements.Any(UsesKernel),
-                    Expression.TupledExpression tuple => tuple.Elements.Any(UsesKernel),
-                    Expression.RecordExpr record => record.Fields.Any(field => UsesKernel(field.ValueExpr)),
-                    Expression.RecordAccess access => UsesKernel(access.Record),
+                    case Expression.IfBlock conditional:
+                        return
+                            UsesKernel(conditional.Condition) ||
+                            UsesKernel(conditional.ThenBlock) ||
+                            UsesKernel(conditional.ElseBlock);
 
-                    Expression.RecordUpdateExpression update =>
-                    update.Fields.Any(field => UsesKernel(field.ValueExpr)),
+                    case Expression.CaseExpression cases:
+                        if (UsesKernel(cases.CaseBlock.Expression))
+                            return true;
 
-                    Expression.UnitExpr or Expression.StringLiteral or Expression.MultilineStringLiteral or
-                    Expression.CharLiteral or Expression.IntegerLiteral or Expression.FloatLiteral or
-                    Expression.PrefixOperator or Expression.RecordAccessFunction or Expression.GLSLExpression =>
-                    false,
+                        for (var index = 0; index < cases.CaseBlock.Cases.Count; index++)
+                        {
+                            if (UsesKernel(cases.CaseBlock.Cases[index].Expression))
+                                return true;
+                        }
 
-                    _ =>
-                    throw new NotImplementedException(
-                        $"{nameof(HasUnavailableKernelReferences)} does not handle expression variant: {node.Value.GetType().Name}")
-                };
+                        return false;
+
+                    case Expression.LetExpression let:
+                        if (UsesKernel(let.Value.Expression))
+                            return true;
+
+                        for (var index = 0; index < let.Value.Declarations.Count; index++)
+                        {
+                            switch (let.Value.Declarations[index].Value)
+                            {
+                                case Expression.LetDeclaration.LetFunction function:
+                                    if (UsesKernel(function.Function.Declaration.Value.Expression))
+                                        return true;
+
+                                    break;
+
+                                case Expression.LetDeclaration.LetDestructuring destructuring:
+                                    if (UsesKernel(destructuring.Expression))
+                                        return true;
+
+                                    break;
+
+                                default:
+                                    throw new NotImplementedException(
+                                        $"{nameof(HasUnavailableKernelReferences)} does not handle let declaration variant: {let.Value.Declarations[index].Value.GetType().Name}");
+                            }
+                        }
+
+                        return false;
+
+                    case Expression.LambdaExpression lambda:
+                        return UsesKernel(lambda.Lambda.Expression);
+
+                    case Expression.Parenthesized parenthesized:
+                        return UsesKernel(parenthesized.Expression);
+
+                    case Expression.Negation negation:
+                        return UsesKernel(negation.Expression);
+
+                    case Expression.ListExpr list:
+                        for (var index = 0; index < list.Elements.Count; index++)
+                        {
+                            if (UsesKernel(list.Elements[index]))
+                                return true;
+                        }
+
+                        return false;
+
+                    case Expression.TupledExpression tuple:
+                        for (var index = 0; index < tuple.Elements.Count; index++)
+                        {
+                            if (UsesKernel(tuple.Elements[index]))
+                                return true;
+                        }
+
+                        return false;
+
+                    case Expression.RecordExpr record:
+                        for (var index = 0; index < record.Fields.Count; index++)
+                        {
+                            if (UsesKernel(record.Fields[index].ValueExpr))
+                                return true;
+                        }
+
+                        return false;
+
+                    case Expression.RecordAccess access:
+                        return UsesKernel(access.Record);
+
+                    case Expression.RecordUpdateExpression update:
+                        for (var index = 0; index < update.Fields.Count; index++)
+                        {
+                            if (UsesKernel(update.Fields[index].ValueExpr))
+                                return true;
+                        }
+
+                        return false;
+
+                    case Expression.UnitExpr:
+                    case Expression.StringLiteral:
+                    case Expression.MultilineStringLiteral:
+                    case Expression.CharLiteral:
+                    case Expression.IntegerLiteral:
+                    case Expression.FloatLiteral:
+                    case Expression.PrefixOperator:
+                    case Expression.RecordAccessFunction:
+                    case Expression.GLSLExpression:
+                        return false;
+
+                    default:
+                        throw new NotImplementedException(
+                            $"{nameof(HasUnavailableKernelReferences)} does not handle expression variant: {node.Value.GetType().Name}");
+                }
+            }
         }
 
         var pending = new Queue<DeclQualifiedName>();
         var predecessors = new Dictionary<DeclQualifiedName, DeclQualifiedName?>();
         var results = new Dictionary<DeclQualifiedName, CanonicalizationResult<Node<Declaration>>>();
         var references = new Dictionary<DeclQualifiedName, IReadOnlyList<DeclQualifiedName>>();
-        var sourceReferences = new Dictionary<DeclQualifiedName, IReadOnlyList<DeclarationReference>>();
+        var slotNamespaces = new Dictionary<DeclQualifiedName, IReadOnlyList<string[]>>();
+
+        var sourceReferences =
+            includeSourceReferences ? new Dictionary<DeclQualifiedName, IReadOnlyList<DeclarationReference>>() : null;
+
         var unitPreparations = new Dictionary<DeclQualifiedName, UnitPreparation>();
         var semanticStorage = cache?.Semantic ?? new DeclarationUnits.DeclarationUnitCache();
         var transformationCount = 0;
+        var hasErrors = false;
 
         foreach (var root in roots.Distinct().Order())
         {
@@ -460,7 +584,7 @@ public partial class Canonicalization
         while (pending.TryDequeue(out var name))
         {
             var (file, declaration) = declarations[name][0];
-            var context = contexts[file];
+            var context = GetContext(file);
 
             var preparation =
                 PrepareUnitDeclaration(
@@ -469,54 +593,100 @@ public partial class Canonicalization
                     semanticStorage,
                     InterfaceShape,
                     frozen: canonicalizedDependencies?.Contains(name) is true,
-                    allowUnboundQualifiedReferences: allowUnboundQualifiedReferences);
+                    allowUnboundQualifiedReferences: allowUnboundQualifiedReferences,
+                    includeConcretePresentation: includeConcretePresentation);
 
             unitPreparations.Add(name, preparation);
 
             if (preparation.Transformed)
                 transformationCount++;
 
+            if (preparation.Presentation.Errors.Count > 0)
+                hasErrors = true;
+
             results[name] = preparation.Presentation;
             references[name] = [.. preparation.Slots.SelectMany(slot => slot.Dependencies).Distinct().Order()];
 
-            sourceReferences[name] =
-                [
-                .. preparation.Canonical.References.Select(
-                    reference =>
-                    {
-                        var slot = preparation.Slots[reference.Slot];
+            if (preparation.Slots.Count is 0)
+            {
+                slotNamespaces[name] = [];
+            }
+            else
+            {
+                var namespaces = new string[preparation.Slots.Count][];
 
-                        return
-                            new DeclarationReference(
-                                slot.Owner ?? slot.Reference,
-                                DeclQualifiedName.Create(slot.Reference.Namespaces, reference.Symbol),
-                                DeclarationUnits.SourceLookup.RangeAtPath(declaration, reference.Path, true) ??
-                                throw new InvalidOperationException("Resolved reference has no corresponding source path."),
-                                reference.IsType)
-                            {
-                                IsTypeOnly = reference.IsTypeOnly
-                            };
-                    })
-                ];
+                for (var index = 0; index < preparation.Slots.Count; index++)
+                {
+                    var ns = preparation.Slots[index].Reference.Namespaces;
+                    namespaces[index] = ns is string[] array ? array : [.. ns];
+                }
+
+                slotNamespaces[name] = namespaces;
+            }
+
+            sourceReferences?[name] = BuildDeclarationReferences(declaration, preparation);
 
             foreach (var dependency in references[name])
                 Demand(dependency, name);
 
         }
 
+        if (sourceReferences is null && hasErrors)
+        {
+            sourceReferences =
+                new Dictionary<DeclQualifiedName, IReadOnlyList<DeclarationReference>>(unitPreparations.Count);
+
+            foreach (var (name, preparation) in unitPreparations)
+                sourceReferences[name] = BuildDeclarationReferences(declarations[name][0].declaration, preparation);
+        }
+
         return
             new DeclarationCanonicalizationResult(results, new DeclarationDependencyChains(predecessors))
             {
                 Dependencies = references,
-                References = sourceReferences,
+                References =
+                (IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<DeclarationReference>>?)sourceReferences ??
+                ImmutableDictionary<DeclQualifiedName, IReadOnlyList<DeclarationReference>>.Empty,
                 Transformations = unitPreparations.ToDictionary(entry => entry.Key, entry => entry.Value.Canonical),
+                SlotNamespaces = slotNamespaces,
                 TransformationCount = transformationCount,
-                UnitExports = BuildUnits(unitPreparations, references, semanticStorage),
+                UnitExports = CreateDemandUnitExports(unitPreparations, references, semanticStorage),
                 TypeOnlyFunctionSignatures =
                 ElmModuleTypeInterface.FunctionSignatures(moduleTypeInterfaces).SetItems(
                     sourceSignatures.Concat(effectOperations).Select(
                         entry => KeyValuePair.Create(entry.Key.FullName, entry.Value.Type)))
             };
+
+        static IReadOnlyList<DeclarationReference> BuildDeclarationReferences(
+            Node<Declaration> declaration,
+            UnitPreparation preparation)
+        {
+            var refs = preparation.Canonical.References;
+
+            if (refs.Count is 0)
+                return [];
+
+            var array = new DeclarationReference[refs.Count];
+
+            for (var index = 0; index < refs.Count; index++)
+            {
+                var reference = refs[index];
+                var slot = preparation.Slots[reference.Slot];
+
+                array[index] =
+                    new DeclarationReference(
+                        slot.Owner ?? slot.Reference,
+                        DeclQualifiedName.Create(slot.Reference.Namespaces, reference.Symbol),
+                        DeclarationUnits.SourceLookup.RangeAtPath(declaration, reference.Path, true) ??
+                        throw new InvalidOperationException("Resolved reference has no corresponding source path."),
+                        reference.IsType)
+                    {
+                        IsTypeOnly = reference.IsTypeOnly
+                    };
+            }
+
+            return array;
+        }
 
         void Demand(DeclQualifiedName name, DeclQualifiedName? predecessor)
         {

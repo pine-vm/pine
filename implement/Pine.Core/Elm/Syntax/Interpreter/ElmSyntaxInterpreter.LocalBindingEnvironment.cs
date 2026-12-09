@@ -19,11 +19,15 @@ public partial class ElmSyntaxInterpreter
     {
         private readonly LocalBindingEnvironment? _parent;
 
-        private readonly IReadOnlyDictionary<string, PineValueInProcess>? _localBindings;
-
         private readonly PreparedParameterBindingLayout? _bindingLayout;
 
-        private readonly PineValueInProcess[]? _bindingValues;
+        // When _bindingLayout is null: holds IReadOnlyDictionary<string, PineValueInProcess>.
+        // When _bindingLayout.BindingCount is 1 or 2: holds slot 0 (PineValueInProcess) directly.
+        // When _bindingLayout.BindingCount >= 3: holds PineValueInProcess[].
+        private readonly object? _slot0;
+
+        // When _bindingLayout.BindingCount is 2: holds slot 1 directly.
+        private readonly PineValueInProcess? _slot1;
 
         private readonly bool _localBindingsMayMutate;
 
@@ -39,7 +43,7 @@ public partial class ElmSyntaxInterpreter
             bool localBindingsMayMutate)
         {
             _parent = parent;
-            _localBindings = localBindings;
+            _slot0 = localBindings;
             _localBindingsMayMutate = localBindingsMayMutate;
         }
 
@@ -50,7 +54,29 @@ public partial class ElmSyntaxInterpreter
         {
             _parent = parent;
             _bindingLayout = bindingLayout;
-            _bindingValues = bindingValues;
+            _slot0 = bindingValues;
+        }
+
+        private LocalBindingEnvironment(
+            LocalBindingEnvironment parent,
+            PreparedParameterBindingLayout bindingLayout,
+            PineValueInProcess value0)
+        {
+            _parent = parent;
+            _bindingLayout = bindingLayout;
+            _slot0 = value0;
+        }
+
+        private LocalBindingEnvironment(
+            LocalBindingEnvironment parent,
+            PreparedParameterBindingLayout bindingLayout,
+            PineValueInProcess value0,
+            PineValueInProcess value1)
+        {
+            _parent = parent;
+            _bindingLayout = bindingLayout;
+            _slot0 = value0;
+            _slot1 = value1;
         }
 
         public IEnumerable<string> Keys =>
@@ -102,17 +128,29 @@ public partial class ElmSyntaxInterpreter
                     localBindingsMayMutate: false);
         }
 
+        internal LocalBindingEnvironment CreateChild1(
+            PreparedParameterBindingLayout bindingLayout,
+            PineValueInProcess value0) =>
+            new(this, bindingLayout, value0);
+
+        internal LocalBindingEnvironment CreateChild2(
+            PreparedParameterBindingLayout bindingLayout,
+            PineValueInProcess value0,
+            PineValueInProcess value1) =>
+            new(this, bindingLayout, value0, value1);
+
         internal LocalBindingEnvironment CreateChild(
             PreparedParameterBindingLayout bindingLayout,
             PineValueInProcess[] bindingValues) =>
-            bindingLayout.BindingCount is 0
-            ?
-            this
-            :
-            new LocalBindingEnvironment(
-                parent: this,
-                bindingLayout: bindingLayout,
-                bindingValues: bindingValues);
+            bindingLayout.BindingCount switch
+            {
+                0 => this,
+                1 => new LocalBindingEnvironment(this, bindingLayout, bindingValues[0]),
+                2 => new LocalBindingEnvironment(this, bindingLayout, bindingValues[0], bindingValues[1]),
+
+                _ =>
+                new LocalBindingEnvironment(this, bindingLayout, bindingValues)
+            };
 
         public LocalBindingEnvironment CreateMutableChild(
             Dictionary<string, PineValueInProcess> bindings) =>
@@ -137,11 +175,19 @@ public partial class ElmSyntaxInterpreter
             if (_bindingLayout is { } layout)
             {
                 return
-                    new LocalBindingEnvironment(
-                        parent: snapshottedParent,
-                        bindingLayout: layout,
-                        bindingValues: _bindingValues!);
+                    layout.BindingCount switch
+                    {
+                        1 => new LocalBindingEnvironment(snapshottedParent, layout, (PineValueInProcess)_slot0!),
+
+                        2 =>
+                        new LocalBindingEnvironment(snapshottedParent, layout, (PineValueInProcess)_slot0!, _slot1!),
+
+                        _ =>
+                        new LocalBindingEnvironment(snapshottedParent, layout, (PineValueInProcess[])_slot0!)
+                    };
             }
+
+            var localBindings = (IReadOnlyDictionary<string, PineValueInProcess>)_slot0!;
 
             return
                 new LocalBindingEnvironment(
@@ -149,9 +195,9 @@ public partial class ElmSyntaxInterpreter
                     localBindings:
                     _localBindingsMayMutate
                     ?
-                    SnapshotLayer(_localBindings!)
+                    SnapshotLayer(localBindings)
                     :
-                    _localBindings!,
+                    localBindings,
                     localBindingsMayMutate: false);
         }
 
@@ -160,27 +206,51 @@ public partial class ElmSyntaxInterpreter
 
         public bool TryGetValue(string key, out PineValueInProcess value)
         {
-            if (_bindingLayout is { } layout)
+            for (var current = this; current is not null; current = current._parent)
             {
-                if (layout.TryGetSlot(key, out var slot))
+                if (current._bindingLayout is { } layout)
                 {
-                    value = _bindingValues![slot];
+                    var count = layout.BindingCount;
+
+                    if (count is 1)
+                    {
+                        if (string.Equals(key, layout.Name0, System.StringComparison.Ordinal))
+                        {
+                            value = (PineValueInProcess)current._slot0!;
+                            return true;
+                        }
+                    }
+                    else if (count is 2)
+                    {
+                        if (string.Equals(key, layout.Name0, System.StringComparison.Ordinal))
+                        {
+                            value = (PineValueInProcess)current._slot0!;
+                            return true;
+                        }
+
+                        if (string.Equals(key, layout.Name1, System.StringComparison.Ordinal))
+                        {
+                            value = current._slot1!;
+                            return true;
+                        }
+                    }
+                    else if (layout.TryGetSlot(key, out var slot))
+                    {
+                        value = ((PineValueInProcess[])current._slot0!)[slot];
+                        return true;
+                    }
+                }
+                else if (((IReadOnlyDictionary<string, PineValueInProcess>)current._slot0!).TryGetValue(
+                    key,
+                    out var localValue))
+                {
+                    value = localValue;
                     return true;
                 }
             }
-            else if (_localBindings!.TryGetValue(key, out var localValue))
-            {
-                value = localValue;
-                return true;
-            }
 
-            if (_parent is null)
-            {
-                value = default!;
-                return false;
-            }
-
-            return _parent.TryGetValue(key, out value);
+            value = default!;
+            return false;
         }
 
         public IEnumerator<KeyValuePair<string, PineValueInProcess>> GetEnumerator()
@@ -195,23 +265,34 @@ public partial class ElmSyntaxInterpreter
             GetEnumerator();
 
         private int LocalBindingCount =>
-            _bindingLayout?.BindingCount ?? _localBindings!.Count;
+            _bindingLayout?.BindingCount ?? ((IReadOnlyDictionary<string, PineValueInProcess>)_slot0!).Count;
 
         private IEnumerable<KeyValuePair<string, PineValueInProcess>> EnumerateLocalBindings()
         {
             if (_bindingLayout is { } layout)
             {
-                for (var slot = 0; slot < layout.BindingCount; ++slot)
+                var count = layout.BindingCount;
+
+                if (count is 1)
                 {
-                    yield return
-                        new KeyValuePair<string, PineValueInProcess>(
-                            layout.NameAt(slot),
-                            _bindingValues![slot]);
+                    yield return new KeyValuePair<string, PineValueInProcess>(layout.Name0!, (PineValueInProcess)_slot0!);
+                }
+                else if (count is 2)
+                {
+                    yield return new KeyValuePair<string, PineValueInProcess>(layout.Name0!, (PineValueInProcess)_slot0!);
+                    yield return new KeyValuePair<string, PineValueInProcess>(layout.Name1!, _slot1!);
+                }
+                else
+                {
+                    var values = (PineValueInProcess[])_slot0!;
+
+                    for (var slot = 0; slot < count; ++slot)
+                        yield return new KeyValuePair<string, PineValueInProcess>(layout.NameAt(slot), values[slot]);
                 }
             }
             else
             {
-                foreach (var binding in _localBindings!)
+                foreach (var binding in (IReadOnlyDictionary<string, PineValueInProcess>)_slot0!)
                     yield return binding;
             }
         }

@@ -1,7 +1,6 @@
 using Pine.Core.CodeAnalysis;
 using Pine.Core.DotNet.Builtins;
 using Pine.Core.Encodings;
-using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
@@ -46,7 +45,26 @@ public class PineValueInProcess
         public void Dispose() => s_templateMaterializationReporter.Value = _previous;
     }
 
+    private enum PayloadKind : byte
+    {
+        EvaluatedOnly = 0,
+        List = 1,
+        List1 = 2,
+        List2 = 3,
+        Slice = 4,
+        Concat = 5,
+        IntegerRelaxed = 6,
+        IntegerStrict = 7,
+        DeferredTemplate = 8,
+    }
+
     private PineValue? _evaluated;
+
+    private object? _payload;
+
+    private int _length = -1;
+
+    private byte _kind;
 
     private sealed class FailedValue(EvaluationErrorReason.ParseExpressionFailed reason) : PineValueInProcess
     {
@@ -58,25 +76,93 @@ public class PineValueInProcess
     internal static PineValueInProcess CreateFailure(EvaluationErrorReason.ParseExpressionFailed failure) =>
         new FailedValue(failure);
 
-    private ImmutableSliceBuilder? _sliceBuilder;
+    private sealed class List1Value : PineValueInProcess, IReadOnlyList<PineValueInProcess>
+    {
+        public List1Value(PineValueInProcess item0)
+        {
+            _payload = item0;
+            _length = 1;
+            _kind = (byte)PayloadKind.List1;
+        }
 
-    private ImmutableConcatBuilder? _concatBuilder;
+        public PineValueInProcess Item0 => (PineValueInProcess)_payload!;
 
-    private BigInteger? _integer;
+        public int Count => 1;
 
-    private bool _integerIsStrict;
+        public PineValueInProcess this[int index] =>
+            index is 0 ? (PineValueInProcess)_payload! : throw new ArgumentOutOfRangeException(nameof(index));
 
-    private int? _length;
+        public IEnumerator<PineValueInProcess> GetEnumerator()
+        {
+            yield return (PineValueInProcess)_payload!;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class List2Value : PineValueInProcess, IReadOnlyList<PineValueInProcess>
+    {
+        internal readonly PineValueInProcess Item1;
+
+        public List2Value(PineValueInProcess item0, PineValueInProcess item1)
+        {
+            _payload = item0;
+            Item1 = item1;
+            _length = 2;
+            _kind = (byte)PayloadKind.List2;
+        }
+
+        public PineValueInProcess Item0 => (PineValueInProcess)_payload!;
+
+        public int Count => 2;
+
+        public PineValueInProcess this[int index] =>
+            index switch
+            {
+                0 => (PineValueInProcess)_payload!,
+                1 => Item1,
+                _ => throw new ArgumentOutOfRangeException(nameof(index))
+            };
+
+        public IEnumerator<PineValueInProcess> GetEnumerator()
+        {
+            yield return (PineValueInProcess)_payload!;
+            yield return Item1;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    internal bool IsConcreteDataValue =>
+        GetType() == typeof(PineValueInProcess) || this is List1Value or List2Value;
+
+    private IReadOnlyList<PineValueInProcess>? DirectListOrNull =>
+        (PayloadKind)_kind switch
+        {
+            PayloadKind.List => (IReadOnlyList<PineValueInProcess>)_payload!,
+            PayloadKind.List1 => (List1Value)this,
+            PayloadKind.List2 => (List2Value)this,
+            PayloadKind.DeferredTemplate => ((DeferredTemplateValue)_payload!).ListItems,
+
+            _ =>
+            null
+        };
+
+    private ImmutableSliceBuilder? SliceBuilderOrNull =>
+        _kind == (byte)PayloadKind.Slice ? (ImmutableSliceBuilder)_payload! : null;
+
+    private ImmutableConcatBuilder? ConcatBuilderOrNull =>
+        _kind == (byte)PayloadKind.Concat ? (ImmutableConcatBuilder)_payload! : null;
+
+    private bool HasDirectList =>
+        _kind is (byte)PayloadKind.List or (byte)PayloadKind.List1 or (byte)PayloadKind.List2 ||
+        (_kind == (byte)PayloadKind.DeferredTemplate && ((DeferredTemplateValue)_payload!).ListItems is not null);
+
+    private bool HasInteger =>
+        Volatile.Read(ref _kind) is (byte)PayloadKind.IntegerRelaxed or (byte)PayloadKind.IntegerStrict;
 
     /// <summary>
-    /// Track a list without involving the general <see cref="PineValue.ListValue"/> system.
-    /// </summary>
-    private IReadOnlyList<PineValueInProcess>? _list;
-
-    private DeferredTemplateValue? _deferredTemplateValue;
-
-    /// <summary>
-    /// Read-only view of a contiguous range of the in-process items in <see cref="_list"/>: the
+    /// Read-only view of a contiguous range of the in-process items in a list: the
     /// counterpart of <see cref="ImmutableSliceBuilder"/> for lists that are not evaluated to a
     /// <see cref="PineValue.ListValue"/>. <see cref="Skip(int, PineValueInProcess)"/> and
     /// <see cref="Take(int, PineValueInProcess)"/> use it so that slicing (for example taking the
@@ -148,7 +234,8 @@ public class PineValueInProcess
         ExpressionTemplatePlan TemplatePlan,
         CollectedTemplateEnvironments Environments,
         Func<IReadOnlyList<PineValueInProcess>, PineValue> Materialize,
-        Action? ReportMaterialization);
+        Action? ReportMaterialization,
+        IReadOnlyList<PineValueInProcess>? ListItems = null);
 
     // Bindings share descendant nodes, never a parent or the root-binding lookup.
     private sealed class BoundTemplateRecipe(
@@ -323,8 +410,9 @@ public class PineValueInProcess
         new()
         {
             _evaluated = PineValue.EmptyList,
-            _list = [],
+            _payload = Array.Empty<PineValueInProcess>(),
             _length = 0,
+            _kind = (byte)PayloadKind.List,
         };
 
     /// <summary>
@@ -400,8 +488,8 @@ public class PineValueInProcess
 
             if (blob.Bytes.Length >= 2 &&
                 blob.Bytes.Span[0] is 2 or 4 &&
-                IntegerEncoding.ParseSignedIntegerStrict(blob) is Result<string, BigInteger>.Ok integer &&
-                ReusedInstanceForInteger(integer.Value) is { } reusedInteger)
+                IntegerEncoding.TryParseSignedIntegerStrict(blob.Bytes.Span, out var integer) &&
+                ReusedInstanceForInteger(integer) is { } reusedInteger)
             {
                 profile?.Count(PineVMWorkProfile.Metric.CreateReuses);
                 return reusedInteger;
@@ -447,8 +535,9 @@ public class PineValueInProcess
                 new PineValueInProcess
                 {
                     _evaluated = evaluated,
-                    _list = items,
+                    _payload = items,
                     _length = items.Length,
+                    _kind = (byte)PayloadKind.List,
                 };
         }
 
@@ -474,8 +563,9 @@ public class PineValueInProcess
             new PineValueInProcess
             {
                 _evaluated = evaluated,
-                _list = items,
-                _length = items.Count
+                _payload = items,
+                _length = items.Count,
+                _kind = (byte)PayloadKind.List,
             };
     }
 
@@ -485,13 +575,28 @@ public class PineValueInProcess
         if (!list.IsList())
             return EmptyList;
 
-        if (list._list is { } items && (items is PrependListView || items.Count >= PrependMinBackLength))
-            return CreateList(PrependListView.Prepend([item], items));
+        if (list.DirectListOrNull is { } items)
+        {
+            if (items.Count is 0)
+                return CreateList1(item);
+
+            if (items.Count is 1)
+                return CreateList2(item, items[0]);
+
+            if (items is PrependListView || items.Count >= PrependMinBackLength)
+                return CreateList(PrependListView.Prepend([item], items));
+        }
 
         var length = list.GetLength();
 
+        if (length is 0)
+            return CreateList1(item);
+
+        if (length is 1)
+            return CreateList2(item, list.GetElementAt(0));
+
         if (length >= ConcatDirectThreshold)
-            return ConcatBinary(CreateList([item]), list);
+            return ConcatBinary(CreateList1(item), list);
 
         var result = new PineValueInProcess[length + 1];
         result[0] = item;
@@ -525,7 +630,12 @@ public class PineValueInProcess
             for (var index = parts.Length - 3; index >= 0; index--)
                 values[index] = parts[index].Evaluate();
 
-            return new PineValueInProcess { _concatBuilder = new ImmutableConcatBuilder.Leaf(values) };
+            return
+                new PineValueInProcess
+                {
+                    _payload = new ImmutableConcatBuilder.Leaf(values),
+                    _kind = (byte)PayloadKind.Concat,
+                };
         }
 
         var result = parts[^1];
@@ -554,8 +664,9 @@ public class PineValueInProcess
                 new PineValueInProcess
                 {
                     _evaluated = evaluated,
-                    _integer = integer,
+                    _payload = integer,
                     _length = ((PineValue.BlobValue)evaluated).Bytes.Length,
+                    _kind = (byte)PayloadKind.IntegerRelaxed,
                 };
         }
 
@@ -569,6 +680,24 @@ public class PineValueInProcess
             ((PineValue.ListValue)evaluated).Items.Length;
 
         return value;
+    }
+
+    /// <summary>
+    /// Creates an in-process representation of a single-item list without allocating a backing array.
+    /// </summary>
+    public static PineValueInProcess CreateList1(PineValueInProcess item0)
+    {
+        PineVMWorkProfile.Current?.Count(PineVMWorkProfile.Metric.CreateListCalls);
+        return new List1Value(item0);
+    }
+
+    /// <summary>
+    /// Creates an in-process representation of a two-item list without allocating a backing array.
+    /// </summary>
+    public static PineValueInProcess CreateList2(PineValueInProcess item0, PineValueInProcess item1)
+    {
+        PineVMWorkProfile.Current?.Count(PineVMWorkProfile.Metric.CreateListCalls);
+        return new List2Value(item0, item1);
     }
 
     /// <summary>
@@ -593,8 +722,9 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _list = list,
+                _payload = list,
                 _length = list.Count,
+                _kind = (byte)PayloadKind.List,
             };
     }
 
@@ -626,11 +756,16 @@ public class PineValueInProcess
         var result =
             new PineValueInProcess
             {
-                _list = value._list,
                 _evaluated = value._evaluated,
                 _length = value._length,
-                _deferredTemplateValue =
-                new DeferredTemplateValue(templatePlan, environments, materialize, reportMaterialization)
+                _payload =
+                new DeferredTemplateValue(
+                    templatePlan,
+                    environments,
+                    materialize,
+                    reportMaterialization,
+                    value.DirectListOrNull),
+                _kind = (byte)PayloadKind.DeferredTemplate,
             };
 
         return
@@ -640,7 +775,8 @@ public class PineValueInProcess
     /// <summary>
     /// Returns the deferred template value without forcing its concrete Pine representation.
     /// </summary>
-    internal DeferredTemplateValue? DeferredTemplateValueOrNull => _deferredTemplateValue;
+    internal DeferredTemplateValue? DeferredTemplateValueOrNull =>
+        _kind == (byte)PayloadKind.DeferredTemplate ? (DeferredTemplateValue)_payload! : null;
 
     /// <summary>
     /// Create an in-process representation from an integer without immediately encoding it as a blob.
@@ -651,8 +787,8 @@ public class PineValueInProcess
         ReusedInstanceForInteger(integer) ??
         new PineValueInProcess
         {
-            _integer = integer,
-            _integerIsStrict = true
+            _payload = integer,
+            _kind = (byte)PayloadKind.IntegerStrict,
         };
 
     /// <summary>
@@ -752,7 +888,8 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _sliceBuilder = new ImmutableSliceBuilder(source, startIndex, takeCount, FinalValue: null),
+                _payload = new ImmutableSliceBuilder(source, startIndex, takeCount, FinalValue: null),
+                _kind = (byte)PayloadKind.Slice,
             };
     }
 
@@ -800,13 +937,7 @@ public class PineValueInProcess
     /// slice/concat builders, or values created only from an evaluated representation).
     /// </remarks>
     /// <returns>The in-process child items, or <c>null</c> when no direct list representation is available.</returns>
-    public IReadOnlyList<PineValueInProcess>? ListItemsOrNull()
-    {
-        if (_list is not null)
-            return _list;
-
-        return null;
-    }
+    public IReadOnlyList<PineValueInProcess>? ListItemsOrNull() => DirectListOrNull;
 
     /// <summary>
     /// Exposes unevaluated in-process child items without forcing evaluation.
@@ -817,12 +948,17 @@ public class PineValueInProcess
     /// <summary>
     /// Gets the cached integer representation without attempting a conversion.
     /// </summary>
-    public BigInteger? IntegerOrNull => _integer;
+    public BigInteger? IntegerOrNull =>
+        Volatile.Read(ref _kind) is (byte)PayloadKind.IntegerRelaxed or (byte)PayloadKind.IntegerStrict
+        ?
+        (BigInteger)_payload!
+        :
+        null;
 
     /// <summary>
     /// Gets the cached sequence length without attempting to derive it.
     /// </summary>
-    public int? LengthOrNull => _length;
+    public int? LengthOrNull => _length >= 0 ? _length : null;
 
     /// <summary>
     /// Materializes this instance into a concrete <see cref="PineValue"/>.
@@ -849,84 +985,110 @@ public class PineValueInProcess
         profile?.Count(PineVMWorkProfile.Metric.EvaluateUncached);
         profile?.Checkpoint();
 
-        if (_sliceBuilder is not null)
+        switch ((PayloadKind)Volatile.Read(ref _kind))
         {
-            _evaluated = _sliceBuilder.Evaluate();
-            return _evaluated;
-        }
+            case PayloadKind.Slice:
+                _evaluated = ((ImmutableSliceBuilder)_payload!).Evaluate();
+                return _evaluated;
 
-        if (_concatBuilder is not null)
-        {
-            _evaluated = _concatBuilder.Evaluate();
-            return _evaluated;
-        }
+            case PayloadKind.Concat:
+                _evaluated = ((ImmutableConcatBuilder)_payload!).Evaluate();
+                return _evaluated;
 
-        if (_integer is { } integer)
-        {
-            if (integer < int.MaxValue && integer > int.MinValue)
-            {
-                if (s_integersPositive is { } positiveCache && s_integersNegative is { } negativeCache)
+            case PayloadKind.IntegerRelaxed:
+            case PayloadKind.IntegerStrict:
                 {
-                    var int32 = (int)integer;
+                    var integer = (BigInteger)_payload!;
 
-                    if (int32 >= 0 && int32 < positiveCache.Count)
+                    if (integer < int.MaxValue && integer > int.MinValue)
                     {
-                        var reused = positiveCache[int32];
-                        _evaluated = reused.Evaluate();
-                        return _evaluated;
-                    }
-
-                    if (int32 < 0)
-                    {
-                        var index = -int32 - 1;
-
-                        if (index < negativeCache.Count)
+                        if (s_integersPositive is { } positiveCache && s_integersNegative is { } negativeCache)
                         {
-                            var reused = negativeCache[index];
-                            _evaluated = reused.Evaluate();
-                            return _evaluated;
+                            var int32 = (int)integer;
+
+                            if (int32 >= 0 && int32 < positiveCache.Count)
+                            {
+                                var reused = positiveCache[int32];
+                                _evaluated = reused.Evaluate();
+                                return _evaluated;
+                            }
+
+                            if (int32 < 0)
+                            {
+                                var index = -int32 - 1;
+
+                                if (index < negativeCache.Count)
+                                {
+                                    var reused = negativeCache[index];
+                                    _evaluated = reused.Evaluate();
+                                    return _evaluated;
+                                }
+                            }
                         }
                     }
+
+                    _evaluated = IntegerEncoding.EncodeSignedInteger(integer);
+                    return _evaluated;
                 }
-            }
 
-            _evaluated = IntegerEncoding.EncodeSignedInteger(integer);
-            return _evaluated;
+            case PayloadKind.DeferredTemplate:
+                {
+                    var deferredTemplateValue = (DeferredTemplateValue)_payload!;
+                    profile?.DeferredMaterialized(deferredTemplateValue.Environments.Count);
+                    _evaluated = deferredTemplateValue.Materialize(deferredTemplateValue.Environments);
+                    (s_templateMaterializationReporter.Value ?? deferredTemplateValue.ReportMaterialization)?.Invoke();
+
+                    return _evaluated;
+                }
+
+            case PayloadKind.List1:
+                {
+                    profile?.Count(PineVMWorkProfile.Metric.ConcreteChildArrays);
+                    profile?.Count(PineVMWorkProfile.Metric.ConcreteChildItems, 1);
+                    _evaluated = PineValue.List([((PineValueInProcess)_payload!).Evaluate()]);
+                    profile?.MaterializedList();
+                    return _evaluated;
+                }
+
+            case PayloadKind.List2:
+                {
+                    profile?.Count(PineVMWorkProfile.Metric.ConcreteChildArrays);
+                    profile?.Count(PineVMWorkProfile.Metric.ConcreteChildItems, 2);
+
+                    _evaluated =
+                        PineValue.List(
+                            [((PineValueInProcess)_payload!).Evaluate(), ((List2Value)this).Item1.Evaluate()]);
+
+                    profile?.MaterializedList();
+                    return _evaluated;
+                }
+
+            case PayloadKind.List:
+                {
+                    var list = (IReadOnlyList<PineValueInProcess>)_payload!;
+                    var evaluatedItems = new PineValue[list.Count];
+
+                    profile?.Count(PineVMWorkProfile.Metric.ConcreteChildArrays);
+                    profile?.Count(PineVMWorkProfile.Metric.ConcreteChildItems, evaluatedItems.Length);
+
+                    for (var i = 0; i < list.Count; i++)
+                    {
+                        if (profile is not null && (i & 4095) is 0)
+                            profile.Checkpoint(force: true);
+
+                        evaluatedItems[i] = list[i].Evaluate();
+                    }
+
+                    _evaluated = PineValue.List(evaluatedItems);
+                    profile?.MaterializedList();
+
+                    return _evaluated;
+                }
+
+            default:
+                throw new NotImplementedException(
+                    "Missing branch in PineValueInProcess.AsEvaluated (" + GetType().Name + ")");
         }
-
-        if (_deferredTemplateValue is { } deferredTemplateValue)
-        {
-            profile?.DeferredMaterialized(deferredTemplateValue.Environments.Count);
-            _evaluated = deferredTemplateValue.Materialize(deferredTemplateValue.Environments);
-            (s_templateMaterializationReporter.Value ?? deferredTemplateValue.ReportMaterialization)?.Invoke();
-
-            return _evaluated;
-        }
-
-        if (_list is not null)
-        {
-            var evaluatedItems =
-                new PineValue[_list.Count];
-
-            profile?.Count(PineVMWorkProfile.Metric.ConcreteChildArrays);
-            profile?.Count(PineVMWorkProfile.Metric.ConcreteChildItems, evaluatedItems.Length);
-
-            for (var i = 0; i < _list.Count; i++)
-            {
-                if (profile is not null && (i & 4095) is 0)
-                    profile.Checkpoint(force: true);
-
-                evaluatedItems[i] = _list[i].Evaluate();
-            }
-
-            _evaluated = PineValue.List(evaluatedItems);
-            profile?.MaterializedList();
-
-            return _evaluated;
-        }
-
-        throw new NotImplementedException(
-            "Missing branch in PineValueInProcess.AsEvaluated (" + GetType().Name + ")");
     }
 
     /// <summary>
@@ -938,7 +1100,7 @@ public class PineValueInProcess
             return evaluated as PineValue.BlobValue;
 
         return
-            _deferredTemplateValue is not null || IsBlob()
+            _kind == (byte)PayloadKind.DeferredTemplate || IsBlob()
             ?
             Evaluate() as PineValue.BlobValue
             :
@@ -954,7 +1116,7 @@ public class PineValueInProcess
             return evaluated as PineValue.ListValue;
 
         return
-            _deferredTemplateValue is not null || IsList()
+            _kind == (byte)PayloadKind.DeferredTemplate || IsList()
             ?
             Evaluate() as PineValue.ListValue
             :
@@ -971,19 +1133,23 @@ public class PineValueInProcess
     /// <returns>The parsed <see cref="BigInteger"/> or <c>null</c>.</returns>
     public BigInteger? AsInteger()
     {
-        if (_integer is not null)
-        {
-            return _integer;
-        }
+        var kind = (PayloadKind)Volatile.Read(ref _kind);
+
+        if (kind is PayloadKind.IntegerRelaxed or PayloadKind.IntegerStrict)
+            return (BigInteger)_payload!;
 
         if (EvaluateIfBlob() is not { } blob)
-        {
             return null;
+
+        var parsed = BuiltinFunction.SignedIntegerFromValueRelaxed(blob);
+
+        if (parsed is { } intVal && kind is PayloadKind.EvaluatedOnly)
+        {
+            _payload = intVal;
+            Volatile.Write(ref _kind, (byte)PayloadKind.IntegerRelaxed);
         }
 
-        _integer = BuiltinFunction.SignedIntegerFromValueRelaxed(blob);
-
-        return _integer;
+        return parsed;
     }
 
     /// <summary>
@@ -991,23 +1157,35 @@ public class PineValueInProcess
     /// </summary>
     public bool IsList()
     {
-        if (_list is not null)
-            return true;
+        switch ((PayloadKind)Volatile.Read(ref _kind))
+        {
+            case PayloadKind.List:
+            case PayloadKind.List1:
+            case PayloadKind.List2:
+                return true;
 
-        if (_deferredTemplateValue is not null)
-            return Evaluate() is PineValue.ListValue;
+            case PayloadKind.IntegerRelaxed:
+            case PayloadKind.IntegerStrict:
+                return false;
 
-        if (_evaluated is not null)
-            return _evaluated is PineValue.ListValue;
+            case PayloadKind.DeferredTemplate:
+                if (((DeferredTemplateValue)_payload!).ListItems is not null)
+                    return true;
 
-        if (_integer.HasValue)
-            return false;
+                return Evaluate() is PineValue.ListValue;
 
-        if (_sliceBuilder is not null)
-            return _sliceBuilder.IsList();
+            case PayloadKind.EvaluatedOnly:
+                if (_evaluated is not null)
+                    return _evaluated is PineValue.ListValue;
 
-        if (_concatBuilder is not null)
-            return _concatBuilder.IsList();
+                break;
+
+            case PayloadKind.Slice:
+                return ((ImmutableSliceBuilder)_payload!).IsList();
+
+            case PayloadKind.Concat:
+                return ((ImmutableConcatBuilder)_payload!).IsList();
+        }
 
         throw new NotImplementedException(
             "Missing branch in " + nameof(IsList));
@@ -1018,23 +1196,35 @@ public class PineValueInProcess
     /// </summary>
     public bool IsBlob()
     {
-        if (_list is not null)
-            return false;
+        switch ((PayloadKind)Volatile.Read(ref _kind))
+        {
+            case PayloadKind.List:
+            case PayloadKind.List1:
+            case PayloadKind.List2:
+                return false;
 
-        if (_deferredTemplateValue is not null)
-            return Evaluate() is PineValue.BlobValue;
+            case PayloadKind.IntegerRelaxed:
+            case PayloadKind.IntegerStrict:
+                return true;
 
-        if (_evaluated is not null)
-            return _evaluated is PineValue.BlobValue;
+            case PayloadKind.DeferredTemplate:
+                if (((DeferredTemplateValue)_payload!).ListItems is not null)
+                    return false;
 
-        if (_integer.HasValue)
-            return true;
+                return Evaluate() is PineValue.BlobValue;
 
-        if (_sliceBuilder is not null)
-            return _sliceBuilder.IsBlob();
+            case PayloadKind.EvaluatedOnly:
+                if (_evaluated is not null)
+                    return _evaluated is PineValue.BlobValue;
 
-        if (_concatBuilder is not null)
-            return _concatBuilder.IsBlob();
+                break;
+
+            case PayloadKind.Slice:
+                return ((ImmutableSliceBuilder)_payload!).IsBlob();
+
+            case PayloadKind.Concat:
+                return ((ImmutableConcatBuilder)_payload!).IsBlob();
+        }
 
         throw new NotImplementedException(
             "Missing branch in " + nameof(IsBlob));
@@ -1047,31 +1237,47 @@ public class PineValueInProcess
     /// <exception cref="NotImplementedException"></exception>
     public int GetLength()
     {
-        if (_length is { } cachedLength)
-            return cachedLength;
+        if (_length >= 0)
+            return _length;
 
-        if (_list is not null)
-            return (_length = _list.Count).Value;
-
-        if (_deferredTemplateValue is not null)
-            return (_length = BuiltinFunctionSpecialized.length_as_int(Evaluate())).Value;
-
-        if (_evaluated is not null)
-            return (_length = BuiltinFunctionSpecialized.length_as_int(_evaluated)).Value;
-
-        if (_integer.HasValue)
+        switch ((PayloadKind)Volatile.Read(ref _kind))
         {
-            var asEncoded = IntegerEncoding.EncodeSignedInteger(_integer.Value);
+            case PayloadKind.List1:
+                return _length = 1;
 
-            return (_length = BuiltinFunctionSpecialized.length_as_int(asEncoded)).Value;
-        }
+            case PayloadKind.List2:
+                return _length = 2;
 
-        if (_sliceBuilder is not null)
-            return (_length = _sliceBuilder.GetLength()).Value;
+            case PayloadKind.List:
+                return _length = ((IReadOnlyList<PineValueInProcess>)_payload!).Count;
 
-        if (_concatBuilder is not null)
-        {
-            return (_length = _concatBuilder.PredictLength()).Value;
+            case PayloadKind.DeferredTemplate:
+                if (((DeferredTemplateValue)_payload!).ListItems is { } deferredList)
+                    return _length = deferredList.Count;
+
+                return _length = BuiltinFunctionSpecialized.length_as_int(Evaluate());
+
+            case PayloadKind.EvaluatedOnly:
+                if (_evaluated is not null)
+                    return _length = BuiltinFunctionSpecialized.length_as_int(_evaluated);
+
+                break;
+
+            case PayloadKind.IntegerRelaxed:
+            case PayloadKind.IntegerStrict:
+                {
+                    if (_evaluated is not null)
+                        return _length = BuiltinFunctionSpecialized.length_as_int(_evaluated);
+
+                    var asEncoded = IntegerEncoding.EncodeSignedInteger((BigInteger)_payload!);
+                    return _length = BuiltinFunctionSpecialized.length_as_int(asEncoded);
+                }
+
+            case PayloadKind.Slice:
+                return _length = ((ImmutableSliceBuilder)_payload!).GetLength();
+
+            case PayloadKind.Concat:
+                return _length = ((ImmutableConcatBuilder)_payload!).PredictLength();
         }
 
         throw new NotImplementedException(
@@ -1086,10 +1292,10 @@ public class PineValueInProcess
         if (length < 0)
             return false;
 
-        if (_length is { } cachedLength)
-            return cachedLength == length;
+        if (_length >= 0)
+            return _length == length;
 
-        if (_list is { } list)
+        if (DirectListOrNull is { } list)
             return list.Count == length;
 
         if (_evaluated is { } evaluated)
@@ -1105,7 +1311,7 @@ public class PineValueInProcess
             };
         }
 
-        if (_integer is { } integer)
+        if (IntegerOrNull is { } integer)
             return BigInteger.Abs(integer).GetByteCount(isUnsigned: true) + 1 == length;
 
         return GetLength() == length;
@@ -1124,23 +1330,32 @@ public class PineValueInProcess
             return source;
         }
 
-        if (source._sliceBuilder is { } sliceBuilder)
+        if (source.SliceBuilderOrNull is { } sliceBuilder)
         {
             return
                 new PineValueInProcess
                 {
-                    _sliceBuilder = sliceBuilder.Skip(skipCount),
+                    _payload = sliceBuilder.Skip(skipCount),
+                    _kind = (byte)PayloadKind.Slice,
                 };
         }
 
-        if (source._list is { } list)
+        if (source.DirectListOrNull is { } list)
         {
-            if (list.Count <= skipCount)
+            var remaining = list.Count - skipCount;
+
+            if (remaining <= 0)
             {
                 return EmptyList;
             }
 
-            return CreateList(ListItemsSlice.Create(list, skipCount, list.Count - skipCount));
+            if (remaining is 1)
+                return CreateList1(list[skipCount]);
+
+            if (remaining is 2)
+                return CreateList2(list[skipCount], list[skipCount + 1]);
+
+            return CreateList(ListItemsSlice.Create(list, skipCount, remaining));
         }
 
         var evaluated = source.Evaluate();
@@ -1156,7 +1371,8 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _sliceBuilder = new ImmutableSliceBuilder(evaluated, skipCount, TakeCount: null, FinalValue: null),
+                _payload = new ImmutableSliceBuilder(evaluated, skipCount, TakeCount: null, FinalValue: null),
+                _kind = (byte)PayloadKind.Slice,
             };
     }
 
@@ -1168,30 +1384,39 @@ public class PineValueInProcess
         if (skipCount <= 0)
             return Take(takeCount, source);
 
-        if (source._sliceBuilder is { } sliceBuilder)
+        if (source.SliceBuilderOrNull is { } sliceBuilder)
         {
             var remaining = Math.Max(0, sliceBuilder.GetLength() - skipCount);
 
             return
                 new PineValueInProcess
                 {
-                    _sliceBuilder =
+                    _payload =
                     takeCount >= remaining
                     ?
                     sliceBuilder.Skip(skipCount)
                     :
                     sliceBuilder.Slice(skipCount, takeCount),
+                    _kind = (byte)PayloadKind.Slice,
                 };
         }
 
-        if (source._list is { } list)
+        if (source.DirectListOrNull is { } list)
         {
             var remaining = list.Count - skipCount;
 
             if (remaining <= 0 || takeCount <= 0)
                 return EmptyList;
 
-            return CreateList(ListItemsSlice.Create(list, skipCount, Math.Min(remaining, takeCount)));
+            var count = Math.Min(remaining, takeCount);
+
+            if (count is 1)
+                return CreateList1(list[skipCount]);
+
+            if (count is 2)
+                return CreateList2(list[skipCount], list[skipCount + 1]);
+
+            return CreateList(ListItemsSlice.Create(list, skipCount, count));
         }
 
         var evaluated = source.Evaluate();
@@ -1206,12 +1431,13 @@ public class PineValueInProcess
                 return
                     new PineValueInProcess
                     {
-                        _sliceBuilder =
+                        _payload =
                         new ImmutableSliceBuilder(
                             blobValue,
                             startIndex,
                             takeCount >= remaining ? remaining : Math.Max(0, takeCount),
                             FinalValue: null),
+                        _kind = (byte)PayloadKind.Slice,
                     };
             }
 
@@ -1224,12 +1450,13 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _sliceBuilder =
+                _payload =
                 new ImmutableSliceBuilder(
                     evaluated,
                     skipCount,
                     takeCount < remainingLength ? Math.Max(0, takeCount) : null,
                     FinalValue: null),
+                _kind = (byte)PayloadKind.Slice,
             };
     }
 
@@ -1291,16 +1518,17 @@ public class PineValueInProcess
             return source;
         }
 
-        if (source._sliceBuilder is { } sliceBuilder)
+        if (source.SliceBuilderOrNull is { } sliceBuilder)
         {
             return
                 new PineValueInProcess
                 {
-                    _sliceBuilder = sliceBuilder.Take(takeCount),
+                    _payload = sliceBuilder.Take(takeCount),
+                    _kind = (byte)PayloadKind.Slice,
                 };
         }
 
-        if (source._list is { } list)
+        if (source.DirectListOrNull is { } list)
         {
             if (list.Count <= takeCount)
             {
@@ -1311,6 +1539,12 @@ public class PineValueInProcess
             {
                 return EmptyList;
             }
+
+            if (takeCount is 1)
+                return CreateList1(list[0]);
+
+            if (takeCount is 2)
+                return CreateList2(list[0], list[1]);
 
             return CreateList(ListItemsSlice.Create(list, 0, takeCount));
         }
@@ -1325,7 +1559,8 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _sliceBuilder = new ImmutableSliceBuilder(evaluated, SkipCount: 0, takeCount, FinalValue: null),
+                _payload = new ImmutableSliceBuilder(evaluated, SkipCount: 0, takeCount, FinalValue: null),
+                _kind = (byte)PayloadKind.Slice,
             };
     }
 
@@ -1337,7 +1572,7 @@ public class PineValueInProcess
     /// </summary>
     public static PineValueInProcess TakeLast(int takeCount, PineValueInProcess source)
     {
-        if (source._sliceBuilder is { } sliceBuilder)
+        if (source.SliceBuilderOrNull is { } sliceBuilder)
         {
             var taken = sliceBuilder.TakeLast(takeCount);
 
@@ -1349,16 +1584,17 @@ public class PineValueInProcess
             return
                 new PineValueInProcess
                 {
-                    _sliceBuilder = taken,
+                    _payload = taken,
+                    _kind = (byte)PayloadKind.Slice,
                 };
         }
 
-        if (source._list is { } list && list.Count <= takeCount)
+        if (source.DirectListOrNull is { } list && list.Count <= takeCount)
         {
             return source;
         }
 
-        if (source._concatBuilder is { } concatBuilder &&
+        if (source.ConcatBuilderOrNull is { } concatBuilder &&
             concatBuilder.PredictLength() <= takeCount)
         {
             return source;
@@ -1392,7 +1628,7 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _sliceBuilder =
+                _payload =
                 takeCount <= 0
                 ?
                 new ImmutableSliceBuilder(evaluated, SkipCount: 0, TakeCount: 0, PineValue.EmptyList)
@@ -1402,6 +1638,7 @@ public class PineValueInProcess
                     SkipCount: ((PineValue.ListValue)evaluated).Items.Length - takeCount,
                     TakeCount: takeCount,
                     FinalValue: null),
+                _kind = (byte)PayloadKind.Slice,
             };
     }
 
@@ -1514,7 +1751,7 @@ public class PineValueInProcess
 
         if (length is 2)
         {
-            if (input._list is { } list &&
+            if (input.DirectListOrNull is { } list &&
                 list[0]._evaluated is not null &&
                 list[1]._evaluated is not null)
             {
@@ -1607,7 +1844,7 @@ public class PineValueInProcess
         PineValueInProcess front,
         PineValueInProcess back)
     {
-        if (back._list is not { } backList)
+        if (back.DirectListOrNull is not { } backList)
             return null;
 
         if (backList is not PrependListView && backList.Count < PrependMinBackLength)
@@ -1640,6 +1877,109 @@ public class PineValueInProcess
     }
 
     /// <summary>
+    /// Prepends a single item to a list without forcing evaluation of child items (preserving closures),
+    /// using <see cref="PrependListView"/> for large lists so repeated cons stays O(n).
+    /// </summary>
+    internal static PineValueInProcess PrependListItem(
+        PineValueInProcess item,
+        PineValueInProcess list)
+    {
+        var length = list.GetLength();
+
+        if (length is 0)
+            return CreateList1(item);
+
+        if (length is 1)
+            return CreateList2(item, list.GetElementAt(0));
+
+        if (list.DirectListOrNull is { } backList &&
+            (backList is PrependListView || backList.Count >= PrependMinBackLength))
+        {
+            return CreateList(PrependListView.Prepend([item], backList));
+        }
+
+        var items = new PineValueInProcess[length + 1];
+        PineVMWorkProfile.Current?.ChildArray(items.Length);
+        items[0] = item;
+
+        var structuralItems = list.UnevaluatedStructuralItemsOrNull();
+
+        if (structuralItems is not null)
+        {
+            for (var i = 0; i < length; ++i)
+                items[i + 1] = structuralItems[i];
+        }
+        else
+        {
+            for (var i = 0; i < length; ++i)
+                items[i + 1] = list.GetElementAt(i);
+        }
+
+        return CreateList(items);
+    }
+
+    /// <summary>
+    /// Appends two list values structurally without forcing evaluation of child items (preserving closures).
+    /// </summary>
+    internal static PineValueInProcess AppendLists(
+        PineValueInProcess left,
+        PineValueInProcess right)
+    {
+        var leftLength = left.GetLength();
+
+        if (leftLength is 0)
+            return right;
+
+        var rightLength = right.GetLength();
+
+        if (rightLength is 0)
+            return left;
+
+        if (leftLength is 1)
+            return PrependListItem(left.GetElementAt(0), right);
+
+        var items = new PineValueInProcess[leftLength + rightLength];
+        PineVMWorkProfile.Current?.ChildArray(items.Length);
+
+        var leftStructural = left.UnevaluatedStructuralItemsOrNull();
+
+        if (leftStructural is not null)
+        {
+            for (var i = 0; i < leftLength; ++i)
+                items[i] = leftStructural[i];
+        }
+        else
+        {
+            for (var i = 0; i < leftLength; ++i)
+                items[i] = left.GetElementAt(i);
+        }
+
+        var rightStructural = right.UnevaluatedStructuralItemsOrNull();
+
+        if (rightStructural is not null)
+        {
+            for (var i = 0; i < rightLength; ++i)
+                items[leftLength + i] = rightStructural[i];
+        }
+        else
+        {
+            for (var i = 0; i < rightLength; ++i)
+                items[leftLength + i] = right.GetElementAt(i);
+        }
+
+        return CreateList(items);
+    }
+
+    /// <summary>
+    /// Appends the in-process child items of <paramref name="listValue"/> to <paramref name="destination"/>
+    /// without forcing evaluation of child items.
+    /// </summary>
+    internal static void CopyListItemsTo(
+        PineValueInProcess listValue,
+        List<PineValueInProcess> destination) =>
+        AppendListItems(listValue, destination);
+
+    /// <summary>
     /// Appends the in-process child items of the list value <paramref name="listValue"/> to
     /// <paramref name="destination"/> without forcing evaluation, so that specialized child
     /// instances that lack a concrete <see cref="PineValue"/> encoding are preserved.
@@ -1669,9 +2009,9 @@ public class PineValueInProcess
     }
 
     private bool HasListItemsWithoutEvaluation() =>
-        _list is not null ||
+        HasDirectList ||
         _evaluated is PineValue.ListValue ||
-        _sliceBuilder?.IsList() is true;
+        SliceBuilderOrNull?.IsList() is true;
 
     /// <summary>
     /// Concatenates the binary content of two PineValueInProcess instances into a single value.
@@ -1687,13 +2027,13 @@ public class PineValueInProcess
         PineValueInProcess left,
         PineValueInProcess right)
     {
-        if (left._integer is null && left.GetLength() is 0 &&
+        if (!left.HasInteger && left.GetLength() is 0 &&
             (left.IsList() || right.IsBlob()))
         {
             return right;
         }
 
-        if (right._integer is null && right.GetLength() is 0 &&
+        if (!right.HasInteger && right.GetLength() is 0 &&
             (right.IsList() || left.IsBlob()))
         {
             return left;
@@ -1704,6 +2044,9 @@ public class PineValueInProcess
         {
             var leftLength = left.GetLength();
             var rightLength = right.GetLength();
+
+            if (leftLength is 1 && rightLength is 1)
+                return CreateList2(left.GetElementAt(0), right.GetElementAt(0));
 
             if (leftLength < ConcatDirectThreshold &&
                 rightLength < ConcatDirectThreshold - leftLength)
@@ -1725,8 +2068,8 @@ public class PineValueInProcess
             }
         }
 
-        if (left._concatBuilder is { } leftConcatBuilder &&
-            right._concatBuilder is { } rightConcatBuilder)
+        if (left.ConcatBuilderOrNull is { } leftConcatBuilder &&
+            right.ConcatBuilderOrNull is { } rightConcatBuilder)
         {
             if (leftConcatBuilder.IsList() &&
                 leftConcatBuilder.PredictLength() is 0)
@@ -1743,11 +2086,12 @@ public class PineValueInProcess
             return
                 new PineValueInProcess
                 {
-                    _concatBuilder = new ImmutableConcatBuilder.Node([leftConcatBuilder, rightConcatBuilder])
+                    _payload = new ImmutableConcatBuilder.Node([leftConcatBuilder, rightConcatBuilder]),
+                    _kind = (byte)PayloadKind.Concat,
                 };
         }
 
-        if (left._concatBuilder is { } leftOnlyConcatBuilder)
+        if (left.ConcatBuilderOrNull is { } leftOnlyConcatBuilder)
         {
             if (right.GetLength() is 0 && right.IsList())
             {
@@ -1759,11 +2103,12 @@ public class PineValueInProcess
             return
                 new PineValueInProcess
                 {
-                    _concatBuilder = leftOnlyConcatBuilder.AppendItems([rightEvaluated]),
+                    _payload = leftOnlyConcatBuilder.AppendItems([rightEvaluated]),
+                    _kind = (byte)PayloadKind.Concat,
                 };
         }
 
-        if (right._concatBuilder is { } rightOnlyConcatBuilder)
+        if (right.ConcatBuilderOrNull is { } rightOnlyConcatBuilder)
         {
             if (left.GetLength() is 0 && left.IsList())
             {
@@ -1775,7 +2120,8 @@ public class PineValueInProcess
             return
                 new PineValueInProcess
                 {
-                    _concatBuilder = rightOnlyConcatBuilder.PrependItems([leftEvaluated]),
+                    _payload = rightOnlyConcatBuilder.PrependItems([leftEvaluated]),
+                    _kind = (byte)PayloadKind.Concat,
                 };
         }
 
@@ -1845,7 +2191,8 @@ public class PineValueInProcess
         return
             new PineValueInProcess
             {
-                _concatBuilder = new ImmutableConcatBuilder.Leaf(new PineValue[] { leftEval, rightEval })
+                _payload = new ImmutableConcatBuilder.Leaf(new PineValue[] { leftEval, rightEval }),
+                _kind = (byte)PayloadKind.Concat,
             };
     }
 
@@ -1867,19 +2214,37 @@ public class PineValueInProcess
         index =
             index < 0 ? 0 : index;
 
-        if (_sliceBuilder is { } sliceBuilder)
+        switch ((PayloadKind)Volatile.Read(ref _kind))
         {
-            return Create(sliceBuilder.GetElementAt(index));
-        }
+            case PayloadKind.List1:
+                return index is 0 ? (PineValueInProcess)_payload! : EmptyList;
 
-        if (_list is { } list)
-        {
-            if (list.Count <= index)
-            {
-                return EmptyList;
-            }
+            case PayloadKind.List2:
+                return
+                    index is 0
+                    ?
+                    (PineValueInProcess)_payload!
+                    :
+                    index is 1
+                    ?
+                    ((List2Value)this).Item1
+                    :
+                    EmptyList;
 
-            return list[index];
+            case PayloadKind.List:
+                {
+                    var list = (IReadOnlyList<PineValueInProcess>)_payload!;
+                    return list.Count <= index ? EmptyList : list[index];
+                }
+
+            case PayloadKind.Slice:
+                return Create(((ImmutableSliceBuilder)_payload!).GetElementAt(index));
+
+            case PayloadKind.DeferredTemplate:
+                if (((DeferredTemplateValue)_payload!).ListItems is { } deferredList)
+                    return deferredList.Count <= index ? EmptyList : deferredList[index];
+
+                break;
         }
 
         var evaluated = _evaluated ?? Evaluate();
@@ -1918,16 +2283,20 @@ public class PineValueInProcess
             return true;
         }
 
-        if (a._integer.HasValue && b._integer.HasValue)
+        var kindA = (PayloadKind)Volatile.Read(ref a._kind);
+        var kindB = (PayloadKind)Volatile.Read(ref b._kind);
+
+        if (kindA is PayloadKind.IntegerRelaxed or PayloadKind.IntegerStrict &&
+            kindB is PayloadKind.IntegerRelaxed or PayloadKind.IntegerStrict)
         {
-            var aInt = a._integer.Value;
-            var bInt = b._integer.Value;
+            var aInt = (BigInteger)a._payload!;
+            var bInt = (BigInteger)b._payload!;
 
             if (aInt != bInt)
                 return false;
 
-            if (a._integerIsStrict && b._integerIsStrict)
-                return aInt == bInt;
+            if (kindA is PayloadKind.IntegerStrict && kindB is PayloadKind.IntegerStrict)
+                return true;
         }
 
         if (a._evaluated is { } evalA && b._evaluated is { } evalB)
@@ -1940,12 +2309,28 @@ public class PineValueInProcess
             return false;
         }
 
-        if (a._list is { } listA && b._list is { } listB)
+        if (kindA is PayloadKind.List1 && kindB is PayloadKind.List1)
+            return AreEqual((PineValueInProcess)a._payload!, (PineValueInProcess)b._payload!);
+
+        if (kindA is PayloadKind.List2 && kindB is PayloadKind.List2)
+        {
+            return
+                AreEqual((PineValueInProcess)a._payload!, (PineValueInProcess)b._payload!) &&
+                AreEqual(((List2Value)a).Item1, ((List2Value)b).Item1);
+        }
+
+        var listA = a.DirectListOrNull;
+        var listB = b.DirectListOrNull;
+
+        if (listA is not null && listB is not null)
         {
             return AreListItemsEqual(listA, listB);
         }
 
-        if (a._sliceBuilder is { } sliceA && b._sliceBuilder is { } sliceB)
+        var sliceA = a.SliceBuilderOrNull;
+        var sliceB = b.SliceBuilderOrNull;
+
+        if (sliceA is not null && sliceB is not null)
         {
             if (ReferenceEquals(sliceA, sliceB))
             {
@@ -1960,17 +2345,17 @@ public class PineValueInProcess
             return AreSlicesEqual(sliceA, sliceB);
         }
 
-        if (a._sliceBuilder is { } onlySliceA && b._evaluated is { } onlyEvaluatedB)
+        if (sliceA is not null && b._evaluated is { } onlyEvaluatedB)
         {
-            return AreSliceAndValueEqual(onlySliceA, onlyEvaluatedB);
+            return AreSliceAndValueEqual(sliceA, onlyEvaluatedB);
         }
 
-        if (b._sliceBuilder is { } onlySliceB && a._evaluated is { } onlyEvaluatedA)
+        if (sliceB is not null && a._evaluated is { } onlyEvaluatedA)
         {
-            return AreSliceAndValueEqual(onlySliceB, onlyEvaluatedA);
+            return AreSliceAndValueEqual(sliceB, onlyEvaluatedA);
         }
 
-        if (a._concatBuilder is { } concatA && b._concatBuilder is { } concatB)
+        if (a.ConcatBuilderOrNull is { } concatA && b.ConcatBuilderOrNull is { } concatB)
         {
             if (ReferenceEquals(concatA, concatB))
             {
@@ -1985,13 +2370,13 @@ public class PineValueInProcess
             }
         }
 
-        if (a._list is { } onlyListA)
+        if (listA is not null)
         {
             if (b._evaluated is { } bEvaluated)
             {
                 if (bEvaluated is PineValue.ListValue listValueB)
                 {
-                    return AreListItemsEqual(onlyListA, listValueB);
+                    return AreListItemsEqual(listA, listValueB);
                 }
                 else
                 {
@@ -2000,13 +2385,13 @@ public class PineValueInProcess
             }
         }
 
-        if (b._list is { } onlyListB)
+        if (listB is not null)
         {
             if (a._evaluated is { } aEvaluated)
             {
                 if (aEvaluated is PineValue.ListValue listValueA)
                 {
-                    return AreListItemsEqual(onlyListB, listValueA);
+                    return AreListItemsEqual(listB, listValueA);
                 }
                 else
                 {
@@ -2124,7 +2509,7 @@ public class PineValueInProcess
             return false;
         }
 
-        if (inProcess._list is { } list)
+        if (inProcess.DirectListOrNull is { } list)
         {
             if (pineValue is PineValue.ListValue listValue)
             {
@@ -2136,7 +2521,7 @@ public class PineValueInProcess
             }
         }
 
-        if (inProcess._sliceBuilder is { } sliceBuilder)
+        if (inProcess.SliceBuilderOrNull is { } sliceBuilder)
         {
             return AreSliceAndValueEqual(sliceBuilder, pineValue);
         }
@@ -2258,7 +2643,7 @@ public class PineValueInProcess
 
         for (var i = 0; i < path.Length; i++)
         {
-            if (current._list is { } directItems)
+            if (current.DirectListOrNull is { } directItems)
             {
                 var index = path[i] < 0 ? 0 : path[i];
 
@@ -2306,7 +2691,7 @@ public class PineValueInProcess
 
         for (var i = 0; i < path.Length; i++)
         {
-            if (current._list is { } directItems)
+            if (current.DirectListOrNull is { } directItems)
             {
                 var index = path[i] < 0 ? 0 : path[i];
 
@@ -2337,7 +2722,7 @@ public class PineValueInProcess
             current = current.GetElementAt(path[i]);
         }
 
-        if (current._integer is { } integer)
+        if (current.IntegerOrNull is { } integer)
         {
             return integer;
         }
@@ -2364,7 +2749,7 @@ public class PineValueInProcess
 
         for (var i = 0; i < path.Count; i++)
         {
-            if (current._list is { } directItems)
+            if (current.DirectListOrNull is { } directItems)
             {
                 var index = path[i] < 0 ? 0 : path[i];
 
