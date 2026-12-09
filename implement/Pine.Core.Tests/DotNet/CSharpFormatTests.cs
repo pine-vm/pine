@@ -2404,6 +2404,64 @@ public class CSharpFormatTests
 
 
     [Fact]
+    public void Formats_anonymous_method_block_in_invocation()
+    {
+        var inputSyntaxText =
+            """"
+            List<nint> windowHandles = new();
+
+            EnumWindows(delegate(nint wnd, nint param) {
+                windowHandles.Add(wnd);
+
+                // Return true to iterate all windows.
+                return true;
+            }, nint.Zero);
+            """";
+
+        var expectedSyntaxText =
+            """"
+            List<nint> windowHandles = new();
+
+            EnumWindows(
+                delegate (nint wnd, nint param)
+                {
+                    windowHandles.Add(wnd);
+
+                    // Return true to iterate all windows.
+                    return true;
+                },
+                nint.Zero);
+            """";
+
+        AssertFormattedSyntax(inputSyntaxText, expectedSyntaxText, scriptMode: true);
+    }
+
+
+    [Fact]
+    public void Formats_named_anonymous_method_argument_without_losing_brace_comment()
+    {
+        var inputSyntaxText =
+            """"
+            Register(callback: delegate { // No parameter list.
+                Run();
+            });
+            """";
+
+        var expectedSyntaxText =
+            """"
+            Register(
+                callback:
+                delegate
+                { // No parameter list.
+                    Run();
+                });
+            """";
+
+        AssertFormattedSyntax(inputSyntaxText, expectedSyntaxText, scriptMode: true);
+    }
+
+
+    [Fact]
     public void Stable_conditional_expression_inside_lambda_argument()
     {
         // Reproduces NameMapper.cs instability: conditional expression inside a lambda

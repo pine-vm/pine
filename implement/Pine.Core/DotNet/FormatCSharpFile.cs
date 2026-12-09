@@ -885,6 +885,7 @@ public static class FormatCSharpFile
                 AssignmentExpressionSyntax n => FormatAssignmentExpression(n, ctx),
                 ParenthesizedLambdaExpressionSyntax n => FormatParenthesizedLambdaExpression(n, ctx),
                 SimpleLambdaExpressionSyntax n => FormatSimpleLambdaExpression(n, ctx),
+                AnonymousMethodExpressionSyntax n => FormatAnonymousMethodExpression(n, ctx),
                 BinaryExpressionSyntax n => FormatBinaryExpression(n, ctx),
                 IsPatternExpressionSyntax n => FormatIsPatternExpression(n, ctx),
                 PrefixUnaryExpressionSyntax n => n.WithOperand((ExpressionSyntax)FormatNode(n.Operand, ctx)),
@@ -939,7 +940,6 @@ public static class FormatCSharpFile
                 DefaultExpressionSyntax or TypeOfExpressionSyntax or SizeOfExpressionSyntax or
                 InterpolatedStringExpressionSyntax or ElementAccessExpressionSyntax or
                 StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax or
-                AnonymousMethodExpressionSyntax or
                 RefExpressionSyntax or DeclarationExpressionSyntax or
                 CheckedExpressionSyntax or MakeRefExpressionSyntax or
                 RefTypeExpressionSyntax or RefValueExpressionSyntax or PostfixUnaryExpressionSyntax or
@@ -5036,8 +5036,47 @@ public static class FormatCSharpFile
     }
 
     // ──────────────────────────────────────────────────────────
-    // Lambda expressions
+    // Anonymous functions
     // ──────────────────────────────────────────────────────────
+
+    private static AnonymousMethodExpressionSyntax FormatAnonymousMethodExpression(
+        AnonymousMethodExpressionSyntax node,
+        FormatContext ctx)
+    {
+        var block = node.Block;
+
+        if (!IsSingleLineBlock(block))
+        {
+            var formattedBlock = FormatBlock(block, ctx);
+            var openBraceComments = StripWhitespace(block.OpenBraceToken.TrailingTrivia);
+
+            if (openBraceComments.Count > 0)
+            {
+                formattedBlock =
+                    formattedBlock.WithOpenBraceToken(
+                        formattedBlock.OpenBraceToken.WithTrailingTrivia(
+                            EnsureSpaceBeforeComments(openBraceComments).Add(s_lineFeed)));
+            }
+
+            var signatureEnd = node.ParameterList?.CloseParenToken ?? node.DelegateKeyword;
+
+            if (LineOf(signatureEnd) == LineOf(block.OpenBraceToken))
+            {
+                node =
+                    node.ReplaceToken(
+                        signatureEnd,
+                        signatureEnd.WithTrailingTrivia(
+                            EnsureSpaceBeforeComments(StripWhitespace(signatureEnd.TrailingTrivia))));
+            }
+
+            node = node.WithBlock(formattedBlock.WithTrailingTrivia(block.GetTrailingTrivia()));
+        }
+
+        if (node.ParameterList is not null && node.DelegateKeyword.TrailingTrivia.All(IsWhitespace))
+            node = node.WithDelegateKeyword(node.DelegateKeyword.WithTrailingTrivia(s_space));
+
+        return node;
+    }
 
     /// <summary>Formats a parenthesized lambda expression, including its body.</summary>
     private static ParenthesizedLambdaExpressionSyntax FormatParenthesizedLambdaExpression(

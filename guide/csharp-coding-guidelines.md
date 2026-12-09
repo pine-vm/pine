@@ -33,6 +33,7 @@ For multiline collection expressions, the closing bracket must be placed on a ne
 
 For argument lists in the multiline form, the first argument must be separated from the opening parens with a line break.
 For named arguments whose expression spans multiple lines, the expression must start on a new line after the parameter name and colon.
+For anonymous method arguments with a multiline body, align the braces with the `delegate` line and indent the body one level deeper.
 
 For multiline collection expressions, each multiline element must start on a new line, and the next element must start on a new line after the comma ending the multiline element. Preserve the original line grouping only between adjacent single-line elements.
 When moving collection elements off the opening bracket's line in an argument, indent them one level deeper than the bracket, matching Visual Studio editor indentation.
