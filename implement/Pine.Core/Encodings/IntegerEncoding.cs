@@ -234,6 +234,61 @@ public static class IntegerEncoding
         ParseSignedInteger(blobValue, rejectLeadingZero: false, rejectNegativeZero: false);
 
     /// <summary>
+    /// Try parse a signed integer from a byte sequence using strict validation rules without allocating a <see cref="Result{ErrT, OkT}"/>.
+    /// </summary>
+    public static bool TryParseSignedIntegerStrict(
+        ReadOnlySpan<byte> blobValue,
+        out System.Numerics.BigInteger value) =>
+        TryParseSignedInteger(blobValue, rejectLeadingZero: true, rejectNegativeZero: true, out value);
+
+    /// <summary>
+    /// Try parse a signed integer from a byte sequence without allocating a <see cref="Result{ErrT, OkT}"/>.
+    /// </summary>
+    public static bool TryParseSignedInteger(
+        ReadOnlySpan<byte> blobValue,
+        bool rejectLeadingZero,
+        bool rejectNegativeZero,
+        out System.Numerics.BigInteger value)
+    {
+        if (blobValue.Length < 2)
+        {
+            value = default;
+            return false;
+        }
+
+        var signByte = blobValue[0];
+
+        if (signByte is not 4 and not 2)
+        {
+            value = default;
+            return false;
+        }
+
+        if (rejectLeadingZero && 2 < blobValue.Length && blobValue[1] is 0)
+        {
+            value = default;
+            return false;
+        }
+
+        var absValue = ParseUnsignedInteger(blobValue[1..]);
+
+        if (signByte is 4)
+        {
+            value = absValue;
+            return true;
+        }
+
+        if (rejectNegativeZero && absValue.IsZero)
+        {
+            value = default;
+            return false;
+        }
+
+        value = -absValue;
+        return true;
+    }
+
+    /// <summary>
     /// Try parse the given byte sequence as a signed integer.
     /// </summary>
     /// <param name="blobValue">Sequence of bytes</param>

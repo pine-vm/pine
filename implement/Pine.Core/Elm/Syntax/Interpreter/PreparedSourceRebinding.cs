@@ -1,7 +1,7 @@
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm.ElmCompilerInDotnet.DeclarationUnits;
 using System;
-using System.Linq;
+using System.Collections.Generic;
 
 using AST = Pine.Core.Elm.Syntax.Abstract;
 using Engine = Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter;
@@ -12,81 +12,177 @@ namespace Pine.Core.Elm.Syntax.Interpreter;
 internal static class PreparedSourceRebinding
 {
     public static PreparedSourceDeclaration Apply(
-        PreparedSourceDeclaration template, Func<DeclQualifiedName, DeclQualifiedName> bindings)
+        PreparedSourceDeclaration template,
+        Func<DeclQualifiedName, DeclQualifiedName> bindings,
+        bool lazySyntax = false,
+        bool referenceSlotsOnly = false,
+        bool identityBindings = false)
     {
-        var syntax = Canonicalize.MapNames(template.Syntax, bindings);
+        Func<IReadOnlyList<string>, bool>? mayRewriteNamespace =
+            referenceSlotsOnly ? Canonicalize.IsReferenceSlotNamespace : null;
 
-        AST.Pattern Pattern(AST.Pattern pattern)
-        {
-            var container =
-                new AST.Declaration.FunctionDeclaration(
-                    new(
-                        null,
-                        new("$pattern", [pattern], new AST.Expression.UnitExpr())));
+        Func<string, bool>? mayRewriteOperator =
+            referenceSlotsOnly ? Canonicalize.IsReferenceSlotFullName : null;
 
-            return
-                ((AST.Declaration.FunctionDeclaration)Canonicalize.MapNames(container, bindings))
-                .Function.Declaration.Arguments[0];
-        }
+        AST.Pattern Pattern(AST.Pattern pattern) =>
+            identityBindings
+            ?
+            pattern
+            :
+            Canonicalize.MapPattern(pattern, bindings, mayRewriteNamespace);
 
         AST.Signature? Signature(AST.Signature? signature) =>
-            signature is null
+            signature is null || identityBindings
             ?
-            null
+            signature
             :
-            ((AST.Declaration.PortDeclaration)Canonicalize.MapNames(new AST.Declaration.PortDeclaration(signature), bindings)).Signature;
+            Canonicalize.MapSignature(signature, bindings, mayRewriteNamespace);
+
+        IReadOnlyList<AST.Pattern> MapPatterns(IReadOnlyList<AST.Pattern> patterns)
+        {
+            if (identityBindings || patterns.Count is 0)
+                return patterns;
+
+            AST.Pattern[]? copy = null;
+
+            for (var index = 0; index < patterns.Count; index++)
+            {
+                var item = patterns[index];
+                var next = Pattern(item);
+
+                if (!ReferenceEquals(next, item))
+                {
+                    if (copy is null)
+                    {
+                        copy = new AST.Pattern[patterns.Count];
+
+                        for (var prev = 0; prev < index; prev++)
+                            copy[prev] = patterns[prev];
+                    }
+
+                    copy[index] = next;
+                }
+                else
+                {
+                    copy?[index] = item;
+                }
+            }
+
+            return copy ?? patterns;
+        }
+
+        Engine.PreparedExpression[] MapExpressions(IReadOnlyList<Engine.PreparedExpression> expressions)
+        {
+            if (expressions.Count is 0)
+                return [];
+
+            var result = new Engine.PreparedExpression[expressions.Count];
+
+            for (var index = 0; index < expressions.Count; index++)
+                result[index] = Expression(expressions[index]);
+
+            return result;
+        }
+
+        Engine.PreparedRecordSetter[] MapFields(IReadOnlyList<Engine.PreparedRecordSetter> fields)
+        {
+            if (fields.Count is 0)
+                return [];
+
+            var result = new Engine.PreparedRecordSetter[fields.Count];
+
+            for (var index = 0; index < fields.Count; index++)
+            {
+                var field = fields[index];
+                result[index] = new(field.FieldName, field.FieldNameValue, Expression(field.Value));
+            }
+
+            return result;
+        }
 
         Engine.PreparedFunctionStruct Function(Engine.PreparedFunctionStruct function) =>
             new(
                 Signature(function.Signature),
                 new(
                     function.Declaration.Name,
-                    [.. function.Declaration.Arguments.Select(Pattern)],
+                    MapPatterns(function.Declaration.Arguments),
                     Expression(function.Declaration.Expression)));
 
-        Engine.PreparedLetDeclaration Let(Engine.PreparedLetDeclaration declaration) =>
-            declaration switch
+        Engine.PreparedLetDeclaration[] MapLets(IReadOnlyList<Engine.PreparedLetDeclaration> declarations)
+        {
+            if (declarations.Count is 0)
+                return [];
+
+            var result = new Engine.PreparedLetDeclaration[declarations.Count];
+
+            for (var index = 0; index < declarations.Count; index++)
             {
-                Engine.PreparedLetDeclaration.LetFunction function =>
-                new Engine.PreparedLetDeclaration.LetFunction(Function(function.Function)),
+                result[index] =
+                    declarations[index] switch
+                    {
+                        Engine.PreparedLetDeclaration.LetFunction function =>
+                        new Engine.PreparedLetDeclaration.LetFunction(Function(function.Function)),
 
-                Engine.PreparedLetDeclaration.LetDestructuring destructuring =>
-                new Engine.PreparedLetDeclaration.LetDestructuring(
-                    Pattern(destructuring.Pattern),
-                    Expression(destructuring.Expression)),
+                        Engine.PreparedLetDeclaration.LetDestructuring destructuring =>
+                        new Engine.PreparedLetDeclaration.LetDestructuring(
+                            Pattern(destructuring.Pattern),
+                            Expression(destructuring.Expression)),
 
-                _ =>
-                throw new NotImplementedException(nameof(Let) + " does not handle declaration: " + declaration.GetType().Name)
-            };
+                        _ =>
+                        throw new NotImplementedException(
+                            nameof(MapLets) + " does not handle declaration: " + declarations[index].GetType().Name)
+                    };
+            }
 
-        Engine.PreparedCaseDispatchSegment Case(Engine.PreparedCaseDispatchSegment segment) =>
-            segment switch
+            return result;
+        }
+
+        Engine.PreparedCaseDispatchSegment[] MapCaseSteps(IReadOnlyList<Engine.PreparedCaseDispatchSegment> steps)
+        {
+            if (steps.Count is 0)
+                return [];
+
+            var result = new Engine.PreparedCaseDispatchSegment[steps.Count];
+
+            for (var index = 0; index < steps.Count; index++)
             {
-                Engine.PreparedCaseDispatchSegment.ConstantValuePatterns constants =>
-                new Engine.PreparedCaseDispatchSegment.ConstantValuePatterns(
-                    [
-                        .. constants.Cases.Select(
-                            item =>
-                            new Engine.PreparedConstantCase(
-                                Pattern(item.Pattern),
-                                item.Value,
-                                Expression(item.Expression)))
-                    ]),
+                result[index] =
+                    steps[index] switch
+                    {
+                        Engine.PreparedCaseDispatchSegment.ConstantValuePatterns constants =>
+                        MapConstantCases(constants),
 
-                Engine.PreparedCaseDispatchSegment.PatternCase pattern =>
-                new Engine.PreparedCaseDispatchSegment.PatternCase(
-                    Pattern(pattern.Pattern),
-                    Expression(pattern.Expression)),
+                        Engine.PreparedCaseDispatchSegment.PatternCase pattern =>
+                        new Engine.PreparedCaseDispatchSegment.PatternCase(
+                            Pattern(pattern.Pattern),
+                            Expression(pattern.Expression)),
 
-                Engine.PreparedCaseDispatchSegment.DiscardCase discard =>
-                new Engine.PreparedCaseDispatchSegment.DiscardCase(Expression(discard.Expression)),
+                        Engine.PreparedCaseDispatchSegment.DiscardCase discard =>
+                        new Engine.PreparedCaseDispatchSegment.DiscardCase(Expression(discard.Expression)),
 
-                _ =>
-                throw new NotImplementedException(nameof(Case) + " does not handle dispatch: " + segment.GetType().Name)
-            };
+                        _ =>
+                        throw new NotImplementedException(
+                            nameof(MapCaseSteps) + " does not handle dispatch: " + steps[index].GetType().Name)
+                    };
+            }
 
-        Engine.PreparedRecordSetter Field(Engine.PreparedRecordSetter field) =>
-            new(field.FieldName, field.FieldNameValue, Expression(field.Value));
+            return result;
+        }
+
+        Engine.PreparedCaseDispatchSegment.ConstantValuePatterns MapConstantCases(
+            Engine.PreparedCaseDispatchSegment.ConstantValuePatterns constants)
+        {
+            var items = constants.Cases;
+            var result = new Engine.PreparedConstantCase[items.Count];
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                result[index] = new(Pattern(item.Pattern), item.Value, Expression(item.Expression));
+            }
+
+            return new(result);
+        }
 
         Engine.PreparedExpression Expression(Engine.PreparedExpression expression) =>
             expression switch
@@ -98,10 +194,16 @@ internal static class PreparedSourceRebinding
                 new Engine.PreparedExpression.Negation(Expression(negation.Expression)),
 
                 Engine.PreparedExpression.ListExpr list =>
-                new Engine.PreparedExpression.ListExpr([.. list.Elements.Select(Expression)]),
+                new Engine.PreparedExpression.ListExpr(MapExpressions(list.Elements)),
 
                 Engine.PreparedExpression.Identifier identifier =>
-                new Engine.PreparedExpression.Identifier(bindings(identifier.QualifiedName)),
+                new Engine.PreparedExpression.Identifier(
+                    identityBindings ||
+                    (referenceSlotsOnly && !Canonicalize.IsReferenceSlotNamespace(identifier.QualifiedName.Namespaces))
+                    ?
+                    identifier.QualifiedName
+                    :
+                    bindings(identifier.QualifiedName)),
 
                 Engine.PreparedExpression.IfBlock conditional =>
                 new Engine.PreparedExpression.IfBlock(
@@ -115,11 +217,16 @@ internal static class PreparedSourceRebinding
                 Engine.PreparedExpression.Application application =>
                 new Engine.PreparedExpression.Application(
                     Expression(application.Function),
-                    [.. application.Arguments.Select(Expression)]),
+                    MapExpressions(application.Arguments)),
 
                 Engine.PreparedExpression.OperatorApplication operation =>
                 new Engine.PreparedExpression.OperatorApplication(
-                    operation.Operator.Contains('.')
+                    !identityBindings &&
+                    (referenceSlotsOnly
+                    ?
+                    Canonicalize.IsReferenceSlotFullName(operation.Operator)
+                    :
+                    operation.Operator.Contains('.'))
                     ?
                     bindings(DeclQualifiedName.FromString(operation.Operator)).FullName
                     :
@@ -129,25 +236,25 @@ internal static class PreparedSourceRebinding
                     Expression(operation.Right)),
 
                 Engine.PreparedExpression.TupledExpression tuple =>
-                new Engine.PreparedExpression.TupledExpression([.. tuple.Elements.Select(Expression)]),
+                new Engine.PreparedExpression.TupledExpression(MapExpressions(tuple.Elements)),
 
                 Engine.PreparedExpression.LambdaExpression lambda =>
                 new Engine.PreparedExpression.LambdaExpression(
-                    [.. lambda.Arguments.Select(Pattern)],
+                    MapPatterns(lambda.Arguments),
                     Expression(lambda.Expression)),
 
                 Engine.PreparedExpression.CaseExpression cases =>
                 new Engine.PreparedExpression.CaseExpression(
                     Expression(cases.Expression),
-                    new([.. cases.Dispatch.Steps.Select(Case)])),
+                    new(MapCaseSteps(cases.Dispatch.Steps))),
 
                 Engine.PreparedExpression.LetExpression let =>
                 new Engine.PreparedExpression.LetExpression(
-                    [.. let.Declarations.Select(Let)],
+                    MapLets(let.Declarations),
                     Expression(let.Expression)),
 
                 Engine.PreparedExpression.RecordExpr record =>
-                new Engine.PreparedExpression.RecordExpr([.. record.Fields.Select(Field)]),
+                new Engine.PreparedExpression.RecordExpr(MapFields(record.Fields)),
 
                 Engine.PreparedExpression.RecordAccess access =>
                 new Engine.PreparedExpression.RecordAccess(
@@ -155,21 +262,52 @@ internal static class PreparedSourceRebinding
                     access.FieldName,
                     access.FieldNameValue),
 
-                Engine.PreparedExpression.RecordAccessFunction access =>
-                new Engine.PreparedExpression.RecordAccessFunction(access.FieldName, access.FieldNameValue),
+                Engine.PreparedExpression.RecordAccessFunction accessFunction =>
+                new Engine.PreparedExpression.RecordAccessFunction(
+                    accessFunction.FieldName,
+                    accessFunction.FieldNameValue),
 
                 Engine.PreparedExpression.RecordUpdateExpression update =>
                 new Engine.PreparedExpression.RecordUpdateExpression(
                     update.RecordName,
-                    [.. update.Fields.Select(Field)]),
+                    MapFields(update.Fields)),
 
                 Engine.PreparedExpression.GLSLExpression glsl =>
-                new Engine.PreparedExpression.GLSLExpression(glsl.Code),
+                glsl with { },
 
                 _ =>
                 throw new NotImplementedException(
                     nameof(Expression) + " does not handle prepared expression: " + expression.GetType().Name)
             };
+
+        if (lazySyntax && template.Prepared is Engine.PreparedDeclaration.FunctionDeclaration functionDecl)
+        {
+            var reboundPrepared = new Engine.PreparedDeclaration.FunctionDeclaration(Function(functionDecl.Function));
+
+            return
+                new(
+                    identityBindings
+                    ?
+                    () => template.Syntax
+                    :
+                    () => Canonicalize.MapNames(
+                        template.Syntax,
+                        (name, _) => bindings(name),
+                        mayRewriteNamespace,
+                        mayRewriteOperator),
+                    reboundPrepared);
+        }
+
+        var syntax =
+            identityBindings
+            ?
+            template.Syntax
+            :
+            Canonicalize.MapNames(
+                template.Syntax,
+                (name, _) => bindings(name),
+                mayRewriteNamespace,
+                mayRewriteOperator);
 
         Engine.PreparedDeclaration prepared =
             template.Prepared switch

@@ -1,5 +1,7 @@
+using Pine.Core.Caching;
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm.ElmCompilerInDotnet;
+using Pine.Core.Elm.ElmCompilerInDotnet.DeclarationUnits;
 using Pine.Core.Elm.ElmInElm;
 using Pine.Core.Elm.Syntax;
 using Pine.Core.Elm.Syntax.Interpreter;
@@ -13,8 +15,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -213,7 +217,8 @@ public static class ElmTestDiscovery
         var nativeRoots =
             modules["Basics"].Declarations.Select(node => node.Value)
             .OfType<Concrete.Declaration.FunctionDeclaration>()
-            .Select(function => DeclQualifiedName.Create(["Basics"], function.Function.Declaration.Value.Name.Value));
+            .Select(function => DeclQualifiedName.Create(["Basics"], function.Function.Declaration.Value.Name.Value))
+            .ToArray();
 
         const string bridgePath = "elm-packages/elm-explorations/test/src/PineTestBridge.elm";
 
@@ -232,21 +237,28 @@ public static class ElmTestDiscovery
                 implicitImports: null,
                 cache: caches?.CanonicalDeclarations,
                 canonicalizedDependencies: null,
-                preserveOperatorApplications: true)
+                preserveOperatorApplications: true,
+                includeConcretePresentation: false,
+                includeSourceReferences: false)
             .Extract(error => throw new InvalidOperationException("Failed preparing test discovery: " + error));
 
-        var prepared = new Dictionary<DeclQualifiedName, Interpreter.PreparedDeclaration>();
-        var sourceDeclarations = new Dictionary<DeclQualifiedName, Abstract.Declaration>();
+        var prepared =
+            new Dictionary<DeclQualifiedName, Interpreter.PreparedDeclaration>(canonical.Declarations.Count + 16);
+
+        var preparedSources =
+            new Dictionary<DeclQualifiedName, PreparedSourceDeclaration>(canonical.Declarations.Count);
 
         PreparedSourceDeclaration PrepareSource(DeclQualifiedName name, Concrete.Declaration declaration)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            var hasTransformation = canonical.Transformations.TryGetValue(name, out var transformation);
+
             var input =
                 new PreparedDeclarationInput(
-                    canonical.Transformations.TryGetValue(name, out var transformation)
+                    hasTransformation
                     ?
-                    transformation.Syntax
+                    transformation!.Syntax
                     :
                     Abstract.ConvertFromConcrete.FromDeclaration(declaration));
 
@@ -257,43 +269,62 @@ public static class ElmTestDiscovery
                 caches?.PreparedDeclarations.Set(input, source);
             }
 
-            var bindings =
-                transformation is null
-                ?
-                []
-                :
-                transformation.References.Zip(canonical.References[name])
-                .GroupBy(pair => pair.First.Slot)
-                .ToDictionary(group => group.Key, group => group.First().Second.ReferencedName.Namespaces);
+            if (!hasTransformation ||
+                !canonical.SlotNamespaces.TryGetValue(name, out var slotNamespaces) ||
+                slotNamespaces.Count is 0)
+            {
+                return source!.RebindLazySyntax(static reference => reference, identityBindings: true);
+            }
 
             return
-                source!.Rebind(
+                source!.RebindLazySyntax(
                     reference =>
                     ElmCompilerInDotnet.DeclarationUnits.Canonicalize.ReferenceSlot(reference.Namespaces) is { } slot
                     ?
-                    DeclQualifiedName.Create(bindings[slot], reference.DeclName)
+                    DeclQualifiedName.CreateOwned(slotNamespaces[slot], reference.DeclName)
                     :
-                    reference);
+                    reference,
+                    referenceSlotsOnly: true);
         }
 
         foreach (var type in modules["Basics"].Declarations.Select(node => node.Value)
             .OfType<Concrete.Declaration.ChoiceTypeDeclaration>())
         {
-            var name = DeclQualifiedName.Create(["Basics"], type.TypeDeclaration.Name.Value);
+            var name = DeclQualifiedName.CreateOwned(["Basics"], type.TypeDeclaration.Name.Value);
             prepared.Add(name, PrepareSource(name, type).Prepared);
         }
 
-        var sourceBodies = new Dictionary<DeclQualifiedName, Concrete.Node<Concrete.Expression>>();
+        var moduleFunctionBodies =
+            new Dictionary<string, Dictionary<string, Concrete.Node<Concrete.Expression>>>(StringComparer.Ordinal);
 
-        var observers =
-            new Dictionary<Interpreter.PreparedExpression, Action<PineValueInProcess>>(
+        Concrete.Node<Concrete.Expression> GetSourceBody(DeclQualifiedName declName)
+        {
+            var moduleName = string.Join('.', declName.Namespaces);
+
+            if (!moduleFunctionBodies.TryGetValue(moduleName, out var byDecl))
+            {
+                byDecl = new Dictionary<string, Concrete.Node<Concrete.Expression>>(StringComparer.Ordinal);
+
+                foreach (var node in modules[moduleName].Declarations)
+                {
+                    if (node.Value is Concrete.Declaration.FunctionDeclaration fn)
+                        byDecl[fn.Function.Declaration.Value.Name.Value] = fn.Function.Declaration.Value.Expression;
+                }
+
+                moduleFunctionBodies[moduleName] = byDecl;
+            }
+
+            return byDecl[declName.DeclName];
+        }
+
+        var unvisitedFunctions =
+            new Dictionary<Interpreter.PreparedFunctionImplementation, (DeclQualifiedName Name, PreparedSourceDeclaration Source)>(
                 ReferenceEqualityComparer.Instance);
 
+        Interpreter.PreparedExpression? describeExpression = null;
         var valueSources = new Dictionary<PineValueInProcess, SourceSite>(ReferenceEqualityComparer.Instance);
         var describeValues = new HashSet<PineValueInProcess>(ReferenceEqualityComparer.Instance);
         var testTags = new TestTagClassifier();
-        var sourcePaths = build.CompilerModuleOrigins.ToDictionary(entry => entry.Key, entry => entry.Value.SourcePath);
-        var sourceModules = modules.Values.ToArray();
 
         foreach (var (name, result) in canonical.Declarations)
         {
@@ -301,6 +332,11 @@ public static class ElmTestDiscovery
 
             if (result.Errors.Count > 0)
             {
+                var sourcePaths =
+                    build.CompilerModuleOrigins.ToDictionary(entry => entry.Key, entry => entry.Value.SourcePath);
+
+                var sourceModules = modules.Values.ToArray();
+
                 var chain =
                     ElmCompiler.BuildSourceDependencyChain(
                         canonical.DependencyChains[name],
@@ -326,7 +362,7 @@ public static class ElmTestDiscovery
             var declaration = source.Prepared;
 
             prepared.Add(name, declaration);
-            sourceDeclarations.Add(name, source.Syntax);
+            preparedSources.Add(name, source);
 
             if (declaration is not Interpreter.PreparedDeclaration.FunctionDeclaration function)
                 continue;
@@ -341,18 +377,11 @@ public static class ElmTestDiscovery
                 throw new InvalidOperationException("Missing module provenance for test discovery: " + moduleName);
             }
 
-            var concreteFunction =
-                modules[moduleName].Declarations.Select(node => node.Value)
-                .OfType<Concrete.Declaration.FunctionDeclaration>()
-                .Single(candidate => candidate.Function.Declaration.Value.Name.Value == name.DeclName);
-
-            sourceBodies[name] = concreteFunction.Function.Declaration.Value.Expression;
-
             // Invalid describes can return an anonymous failing unit instead of a labeled batch.
             if (origin is ElmModuleOrigin.Substitution { ReplacedPackage.Name: "elm-explorations/test", ModuleName: "Test" } &&
                 name.DeclName == "describe")
             {
-                observers[function.Function.Declaration.Expression] = value => describeValues.Add(value);
+                describeExpression = function.Function.Declaration.Expression;
             }
 
             // Library internals should not steal navigation from the source that constructs a test.
@@ -362,26 +391,38 @@ public static class ElmTestDiscovery
                 continue;
             }
 
-            foreach (var (expression, path) in source.ExpressionPaths)
-            {
-                var site = new SourceSite(name, path);
-
-                observers[expression] =
-                    value =>
-                    {
-                        if (testTags.Classify(value) is not null)
-                            valueSources.TryAdd(value, site);
-                    };
-            }
+            unvisitedFunctions[function.Function.Declaration] = (name, source);
         }
 
         // Keep the resolver index keyed to one immutable snapshot across root and bridge calls.
         var program = new Interpreter.Prepared(prepared.ToImmutableDictionary());
 
+        var expressionObserver =
+            new DiscoveryExpressionObserver(
+                unvisitedFunctions,
+                describeExpression,
+                testTags,
+                valueSources,
+                describeValues);
+
+        var nullaryStore =
+            caches?.NullaryValues is { } persistentNullaryValues &&
+            ComputeBasicsFingerprint(modules["Basics"], nativeRoots, canonical.UnitExports) is { } basicsFingerprint
+            ?
+            new DiscoveryNullaryValueStore(
+                persistentNullaryValues,
+                canonical.UnitExports,
+                basicsFingerprint,
+                testTags)
+            :
+            null;
+
         var config =
             Interpreter.EvaluationConfig.Default with
             {
-                ExpressionObservers = observers,
+                ExpressionObserver = expressionObserver,
+                ReplayNullaryObservations = false,
+                NullaryValueStore = nullaryStore,
                 CancellationToken = cancellationToken
             };
 
@@ -414,40 +455,46 @@ public static class ElmTestDiscovery
             var rootLeaves = new List<DiscoveryItem>();
             var groupIndex = 0;
 
-            CollectItems(
-                value,
-                [],
-                new SourceSite(root, ElmSyntaxExpressionPath.Root),
-                parent: null,
-                only: false,
-                skipped: false,
-                fuzzRuns: null);
+            var selection =
+                CollectItems(
+                    value,
+                    [],
+                    new SourceSite(root, ElmSyntaxExpressionPath.Root),
+                    parent: null,
+                    only: false,
+                    skipped: false,
+                    fuzzRuns: null);
 
-            var constructedRoot = new DiscoveryRoot(root, value, rootLeaves);
-            var (tag, runners) = PrepareRunners(constructedRoot, executionSettings, cancellationToken);
-            var only = tag == "Only";
-            hasOnly |= only;
-            hasSkipped |= tag == "Skipping";
-
-            if (rootLeaves.Any(item => item.Kind == ElmTestDiscoveryItemKind.Fuzz))
-                fuzzRoots.Add(constructedRoot);
-
-            foreach (var runner in runners)
+            if (executionSettings.FuzzRuns == 0)
             {
-                var source = runner.Source;
-                source.SelectedByRunner = true;
-                source.RootOnly = only;
-                source.Runner = runner.Runner;
-                source.Fuzz = runner.Fuzz;
-
-                if (source.IsEmptyGroup)
-                    continue;
-
-                source.DiscoveryIndex = executableLeaves.Count + 1;
-                executableLeaves.Add(source);
+                throw new InvalidOperationException(
+                    "Invalid Elm test preparation in " + root.FullName +
+                    ": Test runner run count must be at least 1, not 0");
             }
 
-            void CollectItems(
+            var only = selection.OnlyCount > 0;
+            hasOnly |= only;
+            hasSkipped |= !only && selection.SkippedCount > 0;
+
+            if (rootLeaves.Any(item => item.Kind == ElmTestDiscoveryItemKind.Fuzz))
+                fuzzRoots.Add(new DiscoveryRoot(root, value, rootLeaves));
+
+            foreach (var leaf in rootLeaves)
+            {
+                if (leaf.Skipped || (only && !leaf.Only))
+                    continue;
+
+                leaf.SelectedByRunner = true;
+                leaf.RootOnly = only;
+
+                if (leaf.IsEmptyGroup)
+                    continue;
+
+                leaf.DiscoveryIndex = executableLeaves.Count + 1;
+                executableLeaves.Add(leaf);
+            }
+
+            RootSelection CollectItems(
                 PineValueInProcess current,
                 ImmutableArray<string> labels,
                 SourceSite inherited,
@@ -457,7 +504,7 @@ public static class ElmTestDiscovery
                 uint? fuzzRuns)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var source = valueSources.GetValueOrDefault(current) ?? inherited;
+                var source = valueSources.TryGetValue(current, out var recordedSite) ? recordedSite : inherited;
 
                 var currentTag =
                     testTags.Classify(current) ?? throw new InvalidOperationException("Invalid Elm Test value.");
@@ -478,9 +525,11 @@ public static class ElmTestDiscovery
                 {
                     case "ElmTestVariant__UnitTest":
                     case "ElmTestVariant__FuzzTest":
+                        var isUnit = currentTag == "ElmTestVariant__UnitTest";
+
                         var leaf =
                             AddItem(
-                                currentTag == "ElmTestVariant__UnitTest"
+                                isUnit
                                 ?
                                 ElmTestDiscoveryItemKind.Unit
                                 :
@@ -491,16 +540,20 @@ public static class ElmTestDiscovery
                                 only,
                                 skipped);
 
-                        leaf.RunnerKind = currentTag == "ElmTestVariant__UnitTest" ? "unit" : "fuzz";
+                        leaf.RunnerKind = isUnit ? "unit" : "fuzz";
 
-                        if (currentTag == "ElmTestVariant__FuzzTest")
+                        if (isUnit)
+                        {
+                            leaf.Runner = current.GetElementAt(2);
+                        }
+                        else
                         {
                             leaf.FuzzRuns = fuzzRuns ?? executionSettings.FuzzRuns;
                             leaf.FuzzRunsOverride = fuzzRuns;
                         }
 
                         rootLeaves.Add(leaf);
-                        break;
+                        return new(AllCount: 1, OnlyCount: 0, SkippedCount: 0);
 
                     case "PineTodo":
                     case "PineEmptyGroup":
@@ -520,32 +573,52 @@ public static class ElmTestDiscovery
                         terminal.RunnerKind = currentTag == "PineTodo" ? "todo" : "empty";
                         terminal.IsEmptyGroup = currentTag == "PineEmptyGroup";
                         rootLeaves.Add(terminal);
-                        break;
+                        return new(AllCount: 1, OnlyCount: 0, SkippedCount: 0);
 
                     case "ElmTestVariant__Labeled":
-                        CollectItems(
-                            current.GetElementAt(3),
-                            labels.Add(ElmString(current.GetElementAt(2))),
-                            source,
-                            parent,
-                            only,
-                            skipped,
-                            fuzzRuns);
-
-                        break;
+                        return
+                            CollectItems(
+                                current.GetElementAt(3),
+                                labels.Add(ElmString(current.GetElementAt(2))),
+                                source,
+                                parent,
+                                only,
+                                skipped,
+                                fuzzRuns);
 
                     case "ElmTestVariant__Skipped":
-                    case "ElmTestVariant__Only":
-                        CollectItems(
-                            current.GetElementAt(2),
-                            labels,
-                            source,
-                            parent,
-                            only || currentTag == "ElmTestVariant__Only",
-                            skipped || currentTag == "ElmTestVariant__Skipped",
-                            fuzzRuns);
+                        {
+                            var next =
+                                CollectItems(
+                                    current.GetElementAt(2),
+                                    labels,
+                                    source,
+                                    parent,
+                                    only,
+                                    skipped: true,
+                                    fuzzRuns);
 
-                        break;
+                            return new(AllCount: 0, OnlyCount: 0, SkippedCount: next.AllCount);
+                        }
+
+                    case "ElmTestVariant__Only":
+                        {
+                            var next =
+                                CollectItems(
+                                    current.GetElementAt(2),
+                                    labels,
+                                    source,
+                                    parent,
+                                    only: true,
+                                    skipped,
+                                    fuzzRuns);
+
+                            return
+                                new(
+                                    AllCount: next.AllCount,
+                                    OnlyCount: next.AllCount,
+                                    SkippedCount: next.SkippedCount);
+                        }
 
                     case "PineFuzzCount":
                         var count =
@@ -554,22 +627,30 @@ public static class ElmTestDiscovery
                                 error =>
                                 throw new InvalidOperationException("Invalid fuzz count in test discovery: " + error));
 
-                        CollectItems(
-                            current.GetElementAt(3),
-                            labels,
-                            source,
-                            parent,
-                            only,
-                            skipped,
-                            checked((uint)count));
-
-                        break;
+                        return
+                            CollectItems(
+                                current.GetElementAt(3),
+                                labels,
+                                source,
+                                parent,
+                                only,
+                                skipped,
+                                checked((uint)count));
 
                     case "ElmTestVariant__Batch":
-                        foreach (var child in ListItems(current.GetElementAt(2)))
-                            CollectItems(child, labels, source, parent, only, skipped, fuzzRuns);
+                        var allCount = 0;
+                        var onlyCount = 0;
+                        var skippedCount = 0;
 
-                        break;
+                        foreach (var child in ListItems(current.GetElementAt(2)))
+                        {
+                            var childSelection = CollectItems(child, labels, source, parent, only, skipped, fuzzRuns);
+                            allCount += childSelection.AllCount;
+                            onlyCount += childSelection.OnlyCount;
+                            skippedCount += childSelection.SkippedCount;
+                        }
+
+                        return new(allCount, onlyCount, skippedCount);
 
                     default:
                         throw new InvalidOperationException("Unsupported Elm Test variant: " + currentTag);
@@ -640,7 +721,7 @@ public static class ElmTestDiscovery
 
         var compilationDeclarations =
             new Lazy<ImmutableDictionary<DeclQualifiedName, Abstract.Declaration>>(
-                () => sourceDeclarations.ToImmutableDictionary());
+                () => preparedSources.ToImmutableDictionary(entry => entry.Key, entry => entry.Value.Syntax));
 
         var discovery =
             new ElmTestDiscoveryResult(
@@ -649,7 +730,7 @@ public static class ElmTestDiscovery
                         item =>
                         {
                             var node =
-                                item.Source.Path.Resolve(sourceBodies[item.Source.Declaration]) ??
+                                item.Source.Path.Resolve(GetSourceBody(item.Source.Declaration)) ??
                                 throw new InvalidOperationException(
                                     "AST source path does not match its CST: " + item.Source.Declaration.FullName);
 
@@ -707,17 +788,22 @@ public static class ElmTestDiscovery
                         if (selected.Length == 0)
                             return [];
 
-                        var runners =
-                            selected.ToDictionary(
-                                item => item.Id,
-                                item => new SeededRunner(
-                                    item,
-                                    item.Runner ??
-                                    throw new InvalidOperationException("Discovered test has no runner: " + item.Id),
-                                    item.Fuzz),
-                                StringComparer.Ordinal);
+                        var runners = new Dictionary<string, SeededRunner>(selected.Length, StringComparer.Ordinal);
 
-                        if (settings != executionSettings)
+                        foreach (var item in selected)
+                        {
+                            if (item.Kind is ElmTestDiscoveryItemKind.Unit)
+                            {
+                                runners[item.Id] =
+                                    new SeededRunner(
+                                        item,
+                                        item.Runner ??
+                                        throw new InvalidOperationException("Discovered test has no runner: " + item.Id),
+                                        null);
+                            }
+                        }
+
+                        if (selected.Any(item => item.Kind is ElmTestDiscoveryItemKind.Fuzz))
                         {
                             foreach (var root in fuzzRoots.Where(
                                 root => root.Leaves.Any(
@@ -725,7 +811,13 @@ public static class ElmTestDiscovery
                                     item.Kind == ElmTestDiscoveryItemKind.Fuzz && ids.Contains(item.Id))))
                             {
                                 // Seed the entire root to preserve sibling/skip/only seed distribution.
-                                foreach (var runner in PrepareRunners(root, settings, token).Runners)
+                                if (root.SeededSettings != settings || root.SeededRunners is null)
+                                {
+                                    root.SeededRunners = PrepareRunners(root, settings, token).Runners;
+                                    root.SeededSettings = settings;
+                                }
+
+                                foreach (var runner in root.SeededRunners)
                                 {
                                     if (runner.Source.Kind == ElmTestDiscoveryItemKind.Fuzz &&
                                         ids.Contains(runner.Source.Id))
@@ -788,7 +880,11 @@ public static class ElmTestDiscovery
                         PineValueInProcess.Create(IntegerEncoding.EncodeSignedInteger(settings.Seed)), root.Value
                     ],
                     program,
-                    Interpreter.EvaluationConfig.Default with { CancellationToken = token })
+                    Interpreter.EvaluationConfig.Default with
+                    {
+                        NullaryValueStore = nullaryStore,
+                        CancellationToken = token
+                    })
                 .Extract(
                     error => throw new InvalidOperationException(
                         "Failed preparing Elm tests in " + root.Name.FullName + ": " + error));
@@ -848,10 +944,149 @@ public static class ElmTestDiscovery
         }
     }
 
-    private sealed record SourceSite(DeclQualifiedName Declaration, ElmSyntaxExpressionPath Path);
+    private static string? ComputeBasicsFingerprint(
+        Concrete.File basicsModule,
+        IReadOnlyList<DeclQualifiedName> nativeRoots,
+        IReadOnlyDictionary<DeclQualifiedName, UnitExport> unitExports)
+    {
+        if (ReferenceEquals(basicsModule, s_nativeBasics.Value))
+            return "bundled-basics";
 
-    private sealed record DiscoveryRoot(
-        DeclQualifiedName Name, PineValueInProcess Value, IReadOnlyList<DiscoveryItem> Leaves);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> separator = [0];
+
+        foreach (var root in nativeRoots.OrderBy(item => item.DeclName, StringComparer.Ordinal))
+        {
+            if (!unitExports.TryGetValue(root, out var export))
+                return null;
+
+            hash.AppendData(Encoding.UTF8.GetBytes(root.DeclName));
+            hash.AppendData(separator);
+            hash.AppendData(export.Unit.FingerprintBytes.Span);
+            hash.AppendData(separator);
+        }
+
+        foreach (var choice in basicsModule.Declarations.Select(node => node.Value)
+            .OfType<Concrete.Declaration.ChoiceTypeDeclaration>()
+            .OrderBy(item => item.TypeDeclaration.Name.Value, StringComparer.Ordinal))
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(choice.TypeDeclaration.Name.Value));
+            hash.AppendData(separator);
+
+            foreach (var constructor in choice.TypeDeclaration.Constructors)
+            {
+                hash.AppendData(Encoding.UTF8.GetBytes(constructor.Value.Name.Value));
+                hash.AppendData(separator);
+                hash.AppendData(BitConverter.GetBytes(constructor.Value.Arguments.Count));
+            }
+        }
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    private sealed class DiscoveryNullaryValueStore(
+        ICache<DiscoveryNullaryValueKey, PineValueInProcess> cache,
+        IReadOnlyDictionary<DeclQualifiedName, UnitExport> unitExports,
+        string basicsFingerprint,
+        TestTagClassifier testTags)
+        : Interpreter.INullaryValueStore
+    {
+        public bool TryGet(DeclQualifiedName name, [MaybeNullWhen(false)] out PineValueInProcess value)
+        {
+            if (unitExports.TryGetValue(name, out var export) &&
+                cache.TryGetValue(new(export, basicsFingerprint), out value))
+            {
+                return true;
+            }
+
+            value = null;
+            return false;
+        }
+
+        public void Set(DeclQualifiedName name, PineValueInProcess value)
+        {
+            if (testTags.Classify(value) is not null)
+                return;
+
+            if (unitExports.TryGetValue(name, out var export))
+                cache.Set(new(export, basicsFingerprint), value);
+        }
+    }
+
+    private sealed class DiscoveryExpressionObserver(
+        Dictionary<Interpreter.PreparedFunctionImplementation, (DeclQualifiedName Name, PreparedSourceDeclaration Source)> unvisitedFunctions,
+        Interpreter.PreparedExpression? describeExpression,
+        TestTagClassifier testTags,
+        Dictionary<PineValueInProcess, SourceSite> valueSources,
+        HashSet<PineValueInProcess> describeValues)
+        : Interpreter.IExpressionObserver
+    {
+        private readonly Dictionary<Interpreter.PreparedExpression, SourceSite> _sites =
+            new(ReferenceEqualityComparer.Instance);
+
+        public void OnEnterFunction(Interpreter.PreparedFunctionImplementation function)
+        {
+            if (unvisitedFunctions.Count is 0 || !unvisitedFunctions.Remove(function, out var info))
+                return;
+
+            foreach (var (expression, path) in info.Source.ExpressionPaths)
+            {
+                if (CanProduceTestValue(expression))
+                    _sites[expression] = new SourceSite(info.Name, path);
+            }
+        }
+
+        public bool ShouldObserve(Interpreter.PreparedExpression expression) =>
+            ReferenceEquals(expression, describeExpression) ||
+            (CanProduceTestValue(expression) && _sites.ContainsKey(expression));
+
+        public bool OnResult(Interpreter.PreparedExpression expression, PineValueInProcess value)
+        {
+            var matched = false;
+
+            if (ReferenceEquals(expression, describeExpression))
+            {
+                describeValues.Add(value);
+                matched = true;
+            }
+
+            if (testTags.Classify(value) is not null && _sites.TryGetValue(expression, out var site))
+            {
+                valueSources.TryAdd(value, site);
+                matched = true;
+            }
+
+            return matched;
+        }
+
+        private static bool CanProduceTestValue(Interpreter.PreparedExpression expression) =>
+            expression is
+            Interpreter.PreparedExpression.Application or
+            Interpreter.PreparedExpression.OperatorApplication or
+            Interpreter.PreparedExpression.Identifier or
+            Interpreter.PreparedExpression.IfBlock or
+            Interpreter.PreparedExpression.CaseExpression or
+            Interpreter.PreparedExpression.LetExpression or
+            Interpreter.PreparedExpression.RecordAccess;
+    }
+
+    private readonly record struct RootSelection(int AllCount, int OnlyCount, int SkippedCount);
+
+    private readonly record struct SourceSite(DeclQualifiedName Declaration, ElmSyntaxExpressionPath Path);
+
+    private sealed class DiscoveryRoot(
+        DeclQualifiedName name, PineValueInProcess value, IReadOnlyList<DiscoveryItem> leaves)
+    {
+        public DeclQualifiedName Name { get; } = name;
+
+        public PineValueInProcess Value { get; } = value;
+
+        public IReadOnlyList<DiscoveryItem> Leaves { get; } = leaves;
+
+        public ElmTestExecutionSettings? SeededSettings { get; set; }
+
+        public IReadOnlyList<SeededRunner>? SeededRunners { get; set; }
+    }
 
     private sealed record SeededRunner(DiscoveryItem Source, PineValueInProcess Runner, ElmFuzzResult? Fuzz);
 

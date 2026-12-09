@@ -100,6 +100,19 @@ public class ContinuationStorageTests
                     new Dictionary<string, PineValueInProcess>());
         }
 
+        if (type == typeof(Engine.ListHigherOrderState))
+        {
+            return
+                new Engine.ListHigherOrderState(
+                    Engine.ListHigherOrderOp.Map,
+                    PineValueInProcess.EmptyList,
+                    PineValueInProcess.EmptyList,
+                    0,
+                    new Engine.ApplicationContext(
+                        DeclQualifiedName.FromString(name),
+                        new Dictionary<string, PineValueInProcess>()));
+        }
+
         if (type == typeof(Pattern))
             return new Pattern.VarPattern(name);
 
@@ -118,6 +131,9 @@ public class ContinuationStorageTests
         if (type == typeof(Action<PineValueInProcess>))
             return new Action<PineValueInProcess>(_ => GC.KeepAlive(name));
 
+        if (type == typeof(Engine.IExpressionObserver))
+            return new DummyExpressionObserver();
+
         if (type == typeof(Dictionary<string, PineValueInProcess>))
             return new Dictionary<string, PineValueInProcess>();
 
@@ -125,6 +141,15 @@ public class ContinuationStorageTests
             return Activator.CreateInstance(type)!;
 
         throw new NotImplementedException("Payload does not handle " + type);
+    }
+
+    private sealed class DummyExpressionObserver : Engine.IExpressionObserver
+    {
+        public void OnEnterFunction(Engine.PreparedFunctionImplementation function) { }
+
+        public bool ShouldObserve(Engine.PreparedExpression expression) => false;
+
+        public bool OnResult(Engine.PreparedExpression expression, PineValueInProcess value) => false;
     }
 
     private static Engine.Prepared Program(DeclQualifiedName name, Engine.PreparedExpression body) =>

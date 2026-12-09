@@ -94,14 +94,11 @@ public class PineCSharpCompilerTests
                     {
                         var value = loaded.Evaluate(PineValueInProcess.Create(evaluation.Environment))?.Evaluate();
 
-                        if (value is not null)
-                        {
-                            value.Should().Be(
+                        value?.Should().Be(
                                 vm.EvaluateExpression(scenario.Entry, evaluation.Environment)
                                 .Extract(error => throw new Exception(error)),
                                 "evaluation {0} must agree with PineVM",
                                 evaluation.Name);
-                        }
 
                         return new { evaluation.Name, value };
                     }).ToArray();

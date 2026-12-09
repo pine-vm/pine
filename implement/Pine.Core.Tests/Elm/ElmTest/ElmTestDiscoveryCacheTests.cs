@@ -544,4 +544,107 @@ public class ElmTestDiscoveryCacheTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         allocated.Should().BeLessThan(1024);
     }
+
+    private sealed class TrackingNullaryCache(ICache<DiscoveryNullaryValueKey, Pine.Core.Internal.PineValueInProcess> inner)
+        : ICache<DiscoveryNullaryValueKey, Pine.Core.Internal.PineValueInProcess>
+    {
+        public ConcurrentQueue<string> Hits { get; } = new();
+
+        public ConcurrentQueue<string> Stored { get; } = new();
+
+        public bool TryGetValue(
+            DiscoveryNullaryValueKey key,
+            [MaybeNullWhen(false)] out Pine.Core.Internal.PineValueInProcess value)
+        {
+            var found = inner.TryGetValue(key, out value);
+
+            if (found)
+                Hits.Enqueue(key.Export.Member);
+
+            return found;
+        }
+
+        public void Set(DiscoveryNullaryValueKey key, Pine.Core.Internal.PineValueInProcess value)
+        {
+            Stored.Enqueue(key.Export.Member);
+            inner.Set(key, value);
+        }
+
+        public void Reset()
+        {
+            Hits.Clear();
+            Stored.Clear();
+        }
+    }
+
+    [Fact]
+    public async Task Repeated_discovery_reuses_pure_nullary_values_and_invalidates_on_dependency_edits()
+    {
+        const string source =
+            """
+            sharedData =
+                List.range 1 5 |> List.map (\n -> n * 10)
+
+            todoGroup =
+                Test.describe "pending" [ Test.todo "later" ]
+
+            suite =
+                let
+                    expected =
+                        sharedData
+                in
+                Test.describe "all"
+                    [ todoGroup
+                    , Test.test ("count " ++ String.fromInt (List.length expected))
+                        (\_ -> Expect.equal [ 10, 20, 30, 40, 50 ] expected)
+                    ]
+            """;
+
+        var memory = ElmTestDiscoveryCaches.CreateInMemory();
+        var tracking = new TrackingNullaryCache(memory.NullaryValues!);
+        var caches = memory with { NullaryValues = tracking };
+        using var session = new ElmTestRunCacheSession(discoveryCaches: caches);
+
+        var first = Discover(source, caches);
+        tracking.Stored.Should().Contain("sharedData");
+        tracking.Stored.Should().NotContain("todoGroup");
+        tracking.Stored.Should().NotContain("suite");
+
+        tracking.Reset();
+
+        // Watch-mode rerun after whitespace/comment shift: sharedData hits cache while todoGroup/suite keep shifted ranges.
+        var shifted = Discover("\n\n" + source, caches);
+        tracking.Hits.Should().Contain("sharedData");
+
+        var firstPending =
+            first.Items.Single(
+                item => item.Kind == ElmTestDiscoveryItemKind.Group && item.ListedTest.Name == "pending");
+
+        var shiftedPending =
+            shifted.Items.Single(
+                item => item.Kind == ElmTestDiscoveryItemKind.Group && item.ListedTest.Name == "pending");
+
+        shiftedPending.SourceLocation.Range.Start.Row.Should().Be(firstPending.SourceLocation.Range.Start.Row + 2);
+
+        var shiftedEntry = shifted.PrepareExecution(canonicalizationCache: session.DeclarationCanonicalization);
+        var unitItem = shifted.Items.Single(item => item.Kind == ElmTestDiscoveryItemKind.Unit);
+
+        ElmTestRunner.ExecuteDiscoveredTest(unitItem, shiftedEntry[unitItem.Id], session, default)
+            .Kind.Should().Be(CompletedTestKind.Passed);
+
+        tracking.Reset();
+
+        // Editing sharedData invalidates its UnitExport key so discovery and execution observe the new value.
+        var edited = Discover(source.Replace("n * 10", "n * 11", StringComparison.Ordinal), caches);
+        tracking.Hits.Should().NotContain("sharedData");
+        tracking.Stored.Should().Contain("sharedData");
+
+        var editedEntry = edited.PrepareExecution(canonicalizationCache: session.DeclarationCanonicalization);
+        var editedUnit = edited.Items.Single(item => item.Kind == ElmTestDiscoveryItemKind.Unit);
+
+        ElmTestRunner.ExecuteDiscoveredTest(editedUnit, editedEntry[editedUnit.Id], session, default)
+            .Kind.Should().Be(CompletedTestKind.Failed);
+
+        await caches.WaitForMaintenanceAsync();
+    }
 }

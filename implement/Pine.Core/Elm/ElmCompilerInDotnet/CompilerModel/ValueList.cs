@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 
 namespace Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
@@ -19,13 +20,19 @@ public sealed class ValueList<T> : IReadOnlyList<T>, IEquatable<ValueList<T>>
 
     /// <summary>Copies a sequence into an immutable value.</summary>
     public ValueList(IEnumerable<T> items)
+        : this(CopyToImmutableArray(items))
     {
-        ArgumentNullException.ThrowIfNull(items);
-        _items = [.. items];
+    }
+
+    internal ValueList(ImmutableArray<T> items)
+    {
+        _items = items.IsDefault ? [] : items;
         var hash = new HashCode();
 
-        foreach (var item in _items)
+        for (var index = 0; index < _items.Length; index++)
         {
+            var item = _items[index];
+
             if (item is null)
                 throw new ArgumentException("Compiler sequences cannot contain null elements.", nameof(items));
 
@@ -34,6 +41,24 @@ public sealed class ValueList<T> : IReadOnlyList<T>, IEquatable<ValueList<T>>
 
         _hashCode = hash.ToHashCode();
     }
+
+    private static ImmutableArray<T> CopyToImmutableArray(IEnumerable<T> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        if (items is ValueList<T> existing)
+            return existing._items;
+
+        if (items is ImmutableArray<T> immutable)
+            return immutable.IsDefault ? [] : immutable;
+
+        return [.. items];
+    }
+
+    internal ImmutableArray<T> Items => _items;
+
+    internal static ValueList<T> FromOwnedArray(T[] items) =>
+        new(ImmutableCollectionsMarshal.AsImmutableArray(items));
 
     /// <inheritdoc/>
     public int Count => _items.Length;
@@ -52,15 +77,18 @@ public sealed class ValueList<T> : IReadOnlyList<T>, IEquatable<ValueList<T>>
     /// <inheritdoc/>
     public override int GetHashCode() => _hashCode;
 
-    /// <inheritdoc/>
-    public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_items).GetEnumerator();
+    /// <summary>Returns a non-allocating struct enumerator over the immutable elements.</summary>
+    public ImmutableArray<T>.Enumerator GetEnumerator() => _items.GetEnumerator();
 
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)_items).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable)_items).GetEnumerator();
 }
 
 /// <summary>Collection-expression support for immutable compiler sequences.</summary>
 public static class ValueList
 {
     /// <summary>Copies collection-expression elements.</summary>
-    public static ValueList<T> Create<T>(ReadOnlySpan<T> items) => new(items.ToArray());
+    public static ValueList<T> Create<T>(ReadOnlySpan<T> items) =>
+        items.IsEmpty ? new([]) : ValueList<T>.FromOwnedArray(items.ToArray());
 }

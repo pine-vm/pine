@@ -28,27 +28,51 @@ public partial class Canonicalization
         string Intrinsic,
         bool Closed);
 
+    private static readonly string[] s_selfNamespace = ["Self"];
+
+    private static readonly string[][] s_dependencyNamespaces = CreateDependencyNamespaces(256);
+
+    private static string[][] CreateDependencyNamespaces(int count)
+    {
+        var table = new string[count][];
+
+        for (var i = 0; i < count; i++)
+            table[i] = ["Dependency", "D" + i];
+
+        return table;
+    }
+
     private static UnitPreparation PrepareUnitDeclaration(
         Node<Declaration> declaration,
         CanonicalizationContext context,
         DeclarationUnitCache storage,
         Func<DeclQualifiedName, bool, InterfaceDefinition> interfaceShape,
         bool frozen = false,
-        bool allowUnboundQualifiedReferences = false)
+        bool allowUnboundQualifiedReferences = false,
+        bool includeConcretePresentation = true)
     {
         var ownerQualifierIsImportAlias =
             !frozen &&
             context.AliasMap.TryGetValue("module:" + string.Join(".", context.CurrentModuleName), out var aliasedModule) &&
             !ModuleNameComparer.Equal(aliasedModule, context.CurrentModuleName);
 
+        var converted = Abstract.ConvertFromConcrete.FromDeclaration(declaration.Value);
+
         var syntax =
+            ownerQualifierIsImportAlias
+            ?
+            converted
+            :
             UnitCanonicalization.MapNames(
-                Abstract.ConvertFromConcrete.FromDeclaration(declaration.Value),
-                name => !ownerQualifierIsImportAlias && name.Namespaces.SequenceEqual(context.CurrentModuleName)
+                converted,
+                (name, _) =>
+                ModuleNameComparer.Equal(name.Namespaces, context.CurrentModuleName)
                 ?
-                DeclQualifiedName.Create(["Self"], name.DeclName)
+                DeclQualifiedName.CreateOwned(s_selfNamespace, name.DeclName)
                 :
-                name);
+                name,
+                mayRewriteNamespace: ns => ModuleNameComparer.Equal(ns, context.CurrentModuleName),
+                mayRewriteOperator: static op => op.Contains('.'));
 
         if (!storage.Queries.TryGetValue(syntax, out var questions))
         {
@@ -103,17 +127,7 @@ public partial class Canonicalization
             storage.Canonical.Set(input, canonical);
         }
 
-        var rebound =
-            UnitCanonicalization.MapNames(
-                canonical!.Syntax,
-                name =>
-                UnitCanonicalization.ReferenceSlot(name.Namespaces) is { } slot
-                ?
-                DeclQualifiedName.Create(slots[slot].Reference.Namespaces, name.DeclName)
-                :
-                name);
-
-        var errors = canonical.Diagnostics.Select(PresentError).ToArray();
+        var errors = canonical!.Diagnostics.Select(PresentError).ToArray();
 
         var shadowings =
             canonical.Diagnostics.Where(diagnostic => diagnostic.Kind is ResolutionKind.Present)
@@ -125,16 +139,36 @@ public partial class Canonicalization
                     [GetDeclarationName(declaration.Value)]),
                 StringComparer.Ordinal);
 
+        var presentedDeclaration = declaration;
+
+        if (includeConcretePresentation)
+        {
+            var rebound =
+                UnitCanonicalization.MapNames(
+                    canonical.Syntax,
+                    (name, _) =>
+                    UnitCanonicalization.ReferenceSlot(name.Namespaces) is { } slot
+                    ?
+                    DeclQualifiedName.Create(slots[slot].Reference.Namespaces, name.DeclName)
+                    :
+                    name,
+                    mayRewriteNamespace: UnitCanonicalization.IsReferenceSlotNamespace,
+                    mayRewriteOperator: UnitCanonicalization.IsReferenceSlotFullName);
+
+            presentedDeclaration =
+                ConcreteProjection.Reify(
+                    rebound,
+                    canonical,
+                    declaration,
+                    preservePrefixOperators: allowUnboundQualifiedReferences);
+        }
+
         return
             new(
                 canonical,
                 slots,
                 new(
-                    ConcreteProjection.Reify(
-                        rebound,
-                        canonical,
-                        declaration,
-                        preservePrefixOperators: allowUnboundQualifiedReferences),
+                    presentedDeclaration,
                     errors,
                     shadowings),
                 transformed,
@@ -361,40 +395,139 @@ public partial class Canonicalization
             throw new NotImplementedException("Unknown symbol availability: " + availability)
         };
 
-    private static IReadOnlyDictionary<DeclQualifiedName, UnitExport> BuildUnits(
+    private static IReadOnlyDictionary<DeclQualifiedName, UnitExport> CreateDemandUnitExports(
+        IReadOnlyDictionary<DeclQualifiedName, UnitPreparation> preparations,
+        IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<DeclQualifiedName>> dependencies,
+        DeclarationUnitCache storage) =>
+        new DemandUnitExports(preparations, dependencies, storage);
+
+    private sealed class DemandUnitExports(
         IReadOnlyDictionary<DeclQualifiedName, UnitPreparation> preparations,
         IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<DeclQualifiedName>> dependencies,
         DeclarationUnitCache storage)
+        : IReadOnlyDictionary<DeclQualifiedName, UnitExport>
     {
-        var indices = new Dictionary<DeclQualifiedName, int>();
-        var low = new Dictionary<DeclQualifiedName, int>();
-        var stack = new Stack<DeclQualifiedName>();
-        var active = new HashSet<DeclQualifiedName>();
-        var exports = new Dictionary<DeclQualifiedName, UnitExport>();
-        var index = 0;
+        private readonly System.Threading.Lock _gate = new();
 
-        void Visit(DeclQualifiedName name)
+        private readonly Dictionary<DeclQualifiedName, int> _indices = [];
+
+        private readonly Dictionary<DeclQualifiedName, int> _low = [];
+
+        private readonly Stack<DeclQualifiedName> _stack = new();
+
+        private readonly HashSet<DeclQualifiedName> _active = [];
+
+        private readonly Dictionary<DeclQualifiedName, UnitExport> _exports = [];
+
+        private int _nextIndex;
+
+        private bool _completedAll;
+
+        public UnitExport this[DeclQualifiedName key] =>
+            TryGetValue(key, out var value)
+            ?
+            value
+            :
+            throw new KeyNotFoundException($"Declaration '{key.FullName}' has no SCC unit export.");
+
+        public IEnumerable<DeclQualifiedName> Keys
         {
-            indices.Add(name, index);
-            low.Add(name, index++);
-            stack.Push(name);
-            active.Add(name);
+            get
+            {
+                EnsureAll();
+                return _exports.Keys;
+            }
+        }
+
+        public IEnumerable<UnitExport> Values
+        {
+            get
+            {
+                EnsureAll();
+                return _exports.Values;
+            }
+        }
+
+        public int Count
+        {
+            get
+            {
+                EnsureAll();
+                return _exports.Count;
+            }
+        }
+
+        public bool ContainsKey(DeclQualifiedName key) => TryGetValue(key, out _);
+
+        public bool TryGetValue(
+            DeclQualifiedName key,
+            [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out UnitExport value)
+        {
+            if (!preparations.ContainsKey(key))
+            {
+                value = null;
+                return false;
+            }
+
+            lock (_gate)
+            {
+                if (!_indices.ContainsKey(key))
+                    Visit(key);
+
+                return _exports.TryGetValue(key, out value);
+            }
+        }
+
+        public IEnumerator<KeyValuePair<DeclQualifiedName, UnitExport>> GetEnumerator()
+        {
+            EnsureAll();
+            return _exports.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private void EnsureAll()
+        {
+            if (_completedAll)
+                return;
+
+            lock (_gate)
+            {
+                if (_completedAll)
+                    return;
+
+                foreach (var name in preparations.Keys.Order())
+                {
+                    if (!_indices.ContainsKey(name))
+                        Visit(name);
+                }
+
+                _completedAll = true;
+            }
+        }
+
+        private void Visit(DeclQualifiedName name)
+        {
+            _indices.Add(name, _nextIndex);
+            _low.Add(name, _nextIndex++);
+            _stack.Push(name);
+            _active.Add(name);
 
             foreach (var dependency in dependencies[name])
             {
                 if (!preparations.ContainsKey(dependency))
                     continue;
 
-                if (!indices.TryGetValue(dependency, out var dependencyIndex))
+                if (!_indices.TryGetValue(dependency, out var dependencyIndex))
                 {
                     Visit(dependency);
-                    low[name] = Math.Min(low[name], low[dependency]);
+                    _low[name] = Math.Min(_low[name], _low[dependency]);
                 }
-                else if (active.Contains(dependency))
-                    low[name] = Math.Min(low[name], dependencyIndex);
+                else if (_active.Contains(dependency))
+                    _low[name] = Math.Min(_low[name], dependencyIndex);
             }
 
-            if (low[name] != indices[name])
+            if (_low[name] != _indices[name])
                 return;
 
             var members = new List<DeclQualifiedName>();
@@ -402,46 +535,79 @@ public partial class Canonicalization
 
             do
             {
-                member = stack.Pop();
-                active.Remove(member);
+                member = _stack.Pop();
+                _active.Remove(member);
                 members.Add(member);
             }
             while (!member.Equals(name));
 
-            members =
-                [
-                .. members.OrderBy(item => item.DeclName, StringComparer.Ordinal)
-                .ThenBy(
-                    item => Abstract.ElmSyntaxAbstractBinary.ComputeHash(preparations[item].Canonical.Syntax),
-                    s_syntaxHashOrder)
-                ];
-
-            var localSlots =
-                members.Select((item, slot) => (item, slot)).ToDictionary(entry => entry.item, entry => entry.slot);
-
-            if (members.Any(
-                item => preparations[item].Canonical.Diagnostics.Count > 0 ||
-                    !preparations[item].Closed ||
-                    dependencies[item].Any(
-                        dependency => !localSlots.ContainsKey(dependency) && !exports.ContainsKey(dependency))))
+            if (members.Count > 1)
             {
-                return;
+                members =
+                    [
+                    .. members.OrderBy(item => item.DeclName, StringComparer.Ordinal)
+                    .ThenBy(
+                        item => Abstract.ElmSyntaxAbstractBinary.ComputeHash(preparations[item].Canonical.Syntax),
+                        s_syntaxHashOrder)
+                    ];
             }
 
-            if (members.Select(item => string.Join(".", item.Namespaces)).Distinct().Count() != 1)
-                throw new ArgumentException("Elm recursion cannot cross module boundaries.");
+            var localSlots = new Dictionary<DeclQualifiedName, int>(members.Count);
+
+            for (var slot = 0; slot < members.Count; slot++)
+                localSlots.Add(members[slot], slot);
+
+            for (var i = 0; i < members.Count; i++)
+            {
+                var item = members[i];
+
+                if (preparations[item].Canonical.Diagnostics.Count > 0 || !preparations[item].Closed)
+                    return;
+
+                var itemDeps = dependencies[item];
+
+                for (var j = 0; j < itemDeps.Count; j++)
+                {
+                    var dependency = itemDeps[j];
+
+                    if (!localSlots.ContainsKey(dependency) && !_exports.ContainsKey(dependency))
+                        return;
+                }
+            }
+
+            if (members.Count > 1)
+            {
+                var firstModule = string.Join(".", members[0].Namespaces);
+
+                for (var i = 1; i < members.Count; i++)
+                {
+                    if (string.Join(".", members[i].Namespaces) != firstModule)
+                        throw new ArgumentException("Elm recursion cannot cross module boundaries.");
+                }
+            }
 
             var syntax = ImmutableDictionary.CreateBuilder<string, Abstract.Declaration>(StringComparer.Ordinal);
             var values = ImmutableDictionary.CreateBuilder<DeclQualifiedName, SccModel>();
             var types = ImmutableDictionary.CreateBuilder<DeclQualifiedName, TypeSccModel>();
-            var qualifiers = new Dictionary<DeclQualifiedName, int>();
+            var qualifiers = new Dictionary<DeclQualifiedName, string[]>();
 
-            int Qualifier(DeclQualifiedName owner)
+            string[] QualifierNamespace(DeclQualifiedName owner)
             {
-                if (!qualifiers.TryGetValue(owner, out var qualifier))
-                    qualifiers.Add(owner, qualifier = qualifiers.Count);
+                if (!qualifiers.TryGetValue(owner, out var qualifierNs))
+                {
+                    var index = qualifiers.Count;
 
-                return qualifier;
+                    qualifierNs =
+                        (uint)index < (uint)s_dependencyNamespaces.Length
+                        ?
+                        s_dependencyNamespaces[index]
+                        :
+                        ["Dependency", "D" + index];
+
+                    qualifiers.Add(owner, qualifierNs);
+                }
+
+                return qualifierNs;
             }
 
             foreach (var item in members)
@@ -460,17 +626,15 @@ public partial class Canonicalization
                             var source = preparation.Slots[slot];
 
                             if (source.Owner is not null && localSlots.ContainsKey(source.Owner))
-                                return DeclQualifiedName.Create([], reference.DeclName);
+                                return DeclQualifiedName.CreateOwned([], reference.DeclName);
 
                             var owner = source.Owner ?? source.Reference;
-
-                            var key =
-                                DeclQualifiedName.Create(["Dependency", "D" + Qualifier(owner)], reference.DeclName);
+                            var key = DeclQualifiedName.CreateOwned(QualifierNamespace(owner), reference.DeclName);
 
                             var target =
                                 source.Owner is not null
                                 ?
-                                exports[source.Owner].Unit
+                                _exports[source.Owner].Unit
                                 :
                                 BuildInterface(
                                     source.Interface ??
@@ -490,7 +654,19 @@ public partial class Canonicalization
                                 values[key] = target;
 
                             return key;
-                        }));
+                        },
+                        mayRewriteNamespace: UnitCanonicalization.IsReferenceSlotNamespace,
+                        mayRewriteOperator: UnitCanonicalization.IsReferenceSlotFullName));
+            }
+
+            var intrinsics = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+
+            for (var i = 0; i < members.Count; i++)
+            {
+                var item = members[i];
+
+                if (preparations[item].Intrinsic.Length > 0)
+                    intrinsics.Add(item.DeclName, preparations[item].Intrinsic);
             }
 
             var unit =
@@ -498,21 +674,12 @@ public partial class Canonicalization
                     syntax.ToImmutable(),
                     values.ToImmutable(),
                     types.ToImmutable(),
-                    members.Where(item => preparations[item].Intrinsic.Length > 0)
-                    .ToImmutableDictionary(item => item.DeclName, item => preparations[item].Intrinsic),
+                    intrinsics.ToImmutable(),
                     storage);
 
             foreach (var own in members)
-                exports.Add(own, new(unit, own.DeclName));
+                _exports.Add(own, new(unit, own.DeclName));
         }
-
-        foreach (var name in preparations.Keys.Order())
-        {
-            if (!indices.ContainsKey(name))
-                Visit(name);
-        }
-
-        return exports;
     }
 
     private static SccModel BuildInterface(InterfaceDefinition definition, DeclarationUnitCache storage)

@@ -254,6 +254,24 @@ public static class CoreBasicsPrecompiledLeaves
         PineValueInProcess.CreateFullyRepresented(
             ElmValueEncoding.ElmValueAsPineValue(ElmValue.TagInstance("GT", [])));
 
+    internal static int BasicsCompareOrder(
+        PineValueInProcess a,
+        PineValueInProcess b)
+    {
+        var result = BasicsCompare(a, b);
+
+        return
+            ReferenceEquals(result, s_tag_LT)
+            ?
+            -1
+            :
+            ReferenceEquals(result, s_tag_GT)
+            ?
+            1
+            :
+            0;
+    }
+
     internal static PineValueInProcess BasicsCompare(
         PineValueInProcess a,
         PineValueInProcess b)

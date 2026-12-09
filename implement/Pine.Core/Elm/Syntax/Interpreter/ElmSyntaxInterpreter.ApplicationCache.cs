@@ -114,7 +114,7 @@ public partial class ElmSyntaxInterpreter
                 "Application caching requires interpreter-owned resolvers without custom overrides.");
         }
 
-        if (config.ExpressionObservers is { Count: > 0 })
+        if (config.ExpressionObservers is { Count: > 0 } || config.ExpressionObserver is not null)
         {
             settings.OnEvent?.Invoke(new(ApplicationCacheEventKind.ObserversExcluded, null, null));
             return null;

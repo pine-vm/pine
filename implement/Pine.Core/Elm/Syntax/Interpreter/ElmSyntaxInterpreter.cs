@@ -309,6 +309,24 @@ public partial class ElmSyntaxInterpreter
         public bool CacheNullaryValues { get; init; } = true;
 
         /// <summary>
+        /// Controls whether expression observer invocations during a nullary declaration's evaluation
+        /// are recorded and replayed on subsequent cache hits. Set to <c>false</c> when observers are
+        /// idempotent value-identity recorders within a single evaluation session.
+        /// </summary>
+        public bool ReplayNullaryObservations { get; init; } = true;
+
+        /// <summary>
+        /// Optional structured observer with lazy per-function registration and expression filtering.
+        /// Mutually exclusive with <see cref="ExpressionObservers"/>.
+        /// </summary>
+        internal IExpressionObserver? ExpressionObserver { get; init; }
+
+        /// <summary>
+        /// Optional cross-invocation store for pure, observation-free nullary declaration values.
+        /// </summary>
+        internal INullaryValueStore? NullaryValueStore { get; init; }
+
+        /// <summary>
         /// Bounded defaults used by interpreter entry points without an explicit configuration.
         /// </summary>
         public static EvaluationConfig Default { get; } =
@@ -338,9 +356,9 @@ public partial class ElmSyntaxInterpreter
     /// Contextual information accompanying an <see cref="Application"/>: the top-level declaration
     /// currently being evaluated and the local bindings visible at the call site.
     /// </summary>
-    public record ApplicationContext
+    public readonly record struct ApplicationContext
     {
-        private LocalBindingEnvironment _localBindingEnvironment = LocalBindingEnvironment.Empty;
+        private readonly LocalBindingEnvironment _localBindingEnvironment;
 
         /// <summary>
         /// Creates an application context from any read-only binding map. Flat dictionaries are
@@ -351,7 +369,7 @@ public partial class ElmSyntaxInterpreter
             IReadOnlyDictionary<string, PineValueInProcess> localBindings)
         {
             CurrentTopLevel = currentTopLevel;
-            LocalBindings = localBindings;
+            _localBindingEnvironment = LocalBindingEnvironment.FromBindings(localBindings);
         }
 
         internal ApplicationContext(
@@ -365,20 +383,20 @@ public partial class ElmSyntaxInterpreter
         /// <summary>
         /// Fully-qualified name of the top-level declaration whose body is currently being evaluated.
         /// </summary>
-        public DeclQualifiedName CurrentTopLevel { get; init; } = default!;
+        public DeclQualifiedName CurrentTopLevel { get; init; }
 
         /// <summary>
         /// Visible local bindings at this point in evaluation.
         /// </summary>
         public IReadOnlyDictionary<string, PineValueInProcess> LocalBindings
         {
-            get => _localBindingEnvironment;
+            get => _localBindingEnvironment ?? LocalBindingEnvironment.Empty;
 
             init => _localBindingEnvironment = LocalBindingEnvironment.FromBindings(value);
         }
 
         internal LocalBindingEnvironment LocalBindingEnvironment =>
-            _localBindingEnvironment;
+            _localBindingEnvironment ?? LocalBindingEnvironment.Empty;
 
         /// <summary>
         /// Deconstructs the context into its current top-level declaration and visible bindings.
@@ -1139,9 +1157,38 @@ public partial class ElmSyntaxInterpreter
         invocationLogger ??= s_ambientInvocationLogger.Value ?? new InvocationCounter();
         evaluationConfig ??= EvaluationConfig.Default;
         evaluationConfig.CancellationToken.ThrowIfCancellationRequested();
+
+        if (evaluationConfig.ExpressionObservers is not null && evaluationConfig.ExpressionObserver is not null)
+        {
+            throw new ArgumentException(
+                "ExpressionObservers and ExpressionObserver cannot both be configured.",
+                nameof(evaluationConfig));
+        }
+
+        var expressionObservers = evaluationConfig.ExpressionObservers;
+        var expressionObserver = evaluationConfig.ExpressionObserver;
+        var hasObservers = expressionObservers is { Count: > 0 } || expressionObserver is not null;
+
         var applicationCache = CreateApplicationCacheExecution(resolveApplication, evaluationConfig);
 
         var nullaryValues = CreateNullaryValueCacheExecution(resolveApplication, infixOperators, evaluationConfig);
+
+        var directResolver =
+            applicationCache is null &&
+            resolveApplication.Target is DefaultApplicationResolver defaultOwner &&
+            defaultOwner.SupportsDirectResolution &&
+            resolveApplication.GetInvocationList().Length is 1
+            ?
+            defaultOwner
+            :
+            null;
+
+        var fastCounter =
+            invocationLogger is InvocationCounter counter && !counter.NeedsApplicationLog
+            ?
+            counter
+            :
+            null;
 
         long instructionCount = 0;
 
@@ -1165,7 +1212,8 @@ public partial class ElmSyntaxInterpreter
                     kstack: kstack,
                     invocationLogger: invocationLogger,
                     nullaryValues: nullaryValues,
-                    applicationCache: applicationCache);
+                    applicationCache: applicationCache,
+                    expressionObserver: expressionObserver);
 
             if (applyCallResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } applyErr)
                 return applyErr;
@@ -1210,8 +1258,18 @@ public partial class ElmSyntaxInterpreter
 
             if (currentExpr is not null)
             {
-                if (evaluationConfig.ExpressionObservers?.TryGetValue(currentExpr, out var observer) is true)
-                    kstack.Push(new Kont.ObserveResult(observer));
+                if (hasObservers)
+                {
+                    if (expressionObservers is not null)
+                    {
+                        if (expressionObservers.TryGetValue(currentExpr, out var observer))
+                            kstack.Push(new Kont.ObserveResult(observer));
+                    }
+                    else if (expressionObserver!.ShouldObserve(currentExpr))
+                    {
+                        kstack.Push(new Kont.ObserveExpression(expressionObserver, currentExpr));
+                    }
+                }
 
                 // ---- Eval mode ------------------------------------------------
 
@@ -1326,15 +1384,18 @@ public partial class ElmSyntaxInterpreter
                             }
 
                             var applyResult =
-                                ApplyFunctionOrValue(
-                                    functionOrValue: functionOrValue,
+                                ApplyDirectOrFallback(
+                                    functionName: functionOrValue.QualifiedName,
                                     arguments: [],
                                     env: currentEnv,
                                     resolveApplication: resolveApplication,
+                                    directResolver: directResolver,
+                                    fastCounter: fastCounter,
                                     kstack: kstack,
                                     invocationLogger: invocationLogger,
                                     nullaryValues: nullaryValues,
-                                    applicationCache: applicationCache);
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
 
                             if (applyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } error)
                                 return error;
@@ -1528,12 +1589,19 @@ public partial class ElmSyntaxInterpreter
 
                             var accumulated = new (string, PineValue, PineValueInProcess)[fields.Count];
 
-                            // First evaluate the record name as a bare FunctionOrValue so the
-                            // existing local-binding / top-level lookup machinery applies.
-                            var recordNameExpr =
-                                PreparedExpression.Identifier.Create(
-                                    moduleName: [],
-                                    name: recordUpdate.RecordName);
+                            if (currentEnv.LocalBindings.TryGetValue(recordUpdate.RecordName, out var localRecord))
+                            {
+                                kstack.Push(
+                                    new Kont.BuildRecordUpdate(
+                                        OriginalRecord: localRecord,
+                                        Fields: fields,
+                                        NextIndex: 0,
+                                        Accumulated: accumulated,
+                                        Env: currentEnv));
+
+                                currentExpr = fields[0].Value;
+                                break;
+                            }
 
                             kstack.Push(
                                 new Kont.BuildRecordUpdate(
@@ -1543,18 +1611,31 @@ public partial class ElmSyntaxInterpreter
                                     Accumulated: accumulated,
                                     Env: currentEnv));
 
-                            currentExpr = recordNameExpr;
+                            var recordResult =
+                                ApplyDirectOrFallback(
+                                    functionName: DeclQualifiedName.CreateOwned([], recordUpdate.RecordName),
+                                    arguments: [],
+                                    env: currentEnv,
+                                    resolveApplication: resolveApplication,
+                                    directResolver: directResolver,
+                                    fastCounter: fastCounter,
+                                    kstack: kstack,
+                                    invocationLogger: invocationLogger,
+                                    nullaryValues: nullaryValues,
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
+
+                            if (recordResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } recordError)
+                                return recordError;
+
                             break;
                         }
 
                     case PreparedExpression.OperatorApplication operatorApplication:
                         {
                             // Translate the operator into the corresponding source-defined
-                            // function call. Look up the operator symbol in the
-                            // <c>infix … = funcName</c> map collected from the user's
-                            // declarations — we deliberately do NOT consult any hard-coded
-                            // table here, so the actual implementation referenced by the
-                            // infix declaration is what runs.
+                            // function call directly via a continuation frame so we never
+                            // allocate synthetic AST nodes or probe expression observers for them.
                             var opSymbol = operatorApplication.Operator;
 
                             if (infixOperators is null
@@ -1566,26 +1647,22 @@ public partial class ElmSyntaxInterpreter
                                         kstack);
                             }
 
-                            var functionRef =
-                                PreparedExpression.Identifier.Create(
-                                    moduleName: opFunctionName.Namespaces,
-                                    name: opFunctionName.DeclName);
+                            kstack.Push(
+                                new Kont.BuildOperatorArgs(
+                                    FunctionName: opFunctionName,
+                                    Right: operatorApplication.Right,
+                                    LeftValue: null,
+                                    Env: currentEnv));
 
-                            currentExpr =
-                                new PreparedExpression.Application(
-                                    Function: functionRef,
-                                    Arguments: [operatorApplication.Left, operatorApplication.Right]);
-
+                            currentExpr = operatorApplication.Left;
                             break;
                         }
 
                     case PreparedExpression.PrefixOperator prefixOperator:
                         {
                             // The `(<op>)` prefix form denotes the function value referenced
-                            // by the operator's infix declaration. Re-route it through the
-                            // bare FunctionOrValue path which, for an unsaturated reference,
-                            // returns an <see cref="ElmValue.ElmFunction"/> closure usable as
-                            // a higher-order argument or partially applied at the call site.
+                            // by the operator's infix declaration. Dispatch directly without
+                            // allocating a synthetic Identifier AST node.
                             var opSymbol = prefixOperator.Operator;
 
                             if (infixOperators is null
@@ -1597,10 +1674,30 @@ public partial class ElmSyntaxInterpreter
                                         kstack);
                             }
 
-                            currentExpr =
-                                PreparedExpression.Identifier.Create(
-                                    moduleName: opFunctionName.Namespaces,
-                                    name: opFunctionName.DeclName);
+                            if (opFunctionName.Namespaces.Count is 0
+                                && currentEnv.LocalBindings.TryGetValue(opFunctionName.DeclName, out var localOpValue))
+                            {
+                                currentValue = localOpValue;
+                                currentExpr = null;
+                                break;
+                            }
+
+                            var prefixResult =
+                                ApplyDirectOrFallback(
+                                    functionName: opFunctionName,
+                                    arguments: [],
+                                    env: currentEnv,
+                                    resolveApplication: resolveApplication,
+                                    directResolver: directResolver,
+                                    fastCounter: fastCounter,
+                                    kstack: kstack,
+                                    invocationLogger: invocationLogger,
+                                    nullaryValues: nullaryValues,
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
+
+                            if (prefixResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } prefixError)
+                                return prefixError;
 
                             break;
                         }
@@ -1643,6 +1740,19 @@ public partial class ElmSyntaxInterpreter
 
                             else
                                 nullaryValues.Observe(observe.Observer, value);
+
+                            break;
+                        }
+
+                    case Kont.Kind.ObserveExpression:
+                        {
+                            var observe = top.AsObserveExpression;
+
+                            if (nullaryValues is null)
+                                observe.Observer.OnResult(observe.Expression, value);
+
+                            else
+                                nullaryValues.ObserveExpression(observe.Observer, observe.Expression, value);
 
                             break;
                         }
@@ -1783,7 +1893,8 @@ public partial class ElmSyntaxInterpreter
                                         callerEnv: buildArgs.Env,
                                         kstack: kstack,
                                         invocationLogger: invocationLogger,
-                                        applicationCache: applicationCache);
+                                        applicationCache: applicationCache,
+                                        expressionObserver: expressionObserver);
 
                                 if (localResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } localErr)
                                     return localErr;
@@ -1792,18 +1903,78 @@ public partial class ElmSyntaxInterpreter
                             }
 
                             var applyResult =
-                                ApplyFunctionOrValue(
-                                    functionOrValue: buildArgs.FunctionOrValue,
+                                ApplyDirectOrFallback(
+                                    functionName: buildArgs.FunctionOrValue.QualifiedName,
                                     arguments: buildArgs.Accumulated,
                                     env: buildArgs.Env,
                                     resolveApplication: resolveApplication,
+                                    directResolver: directResolver,
+                                    fastCounter: fastCounter,
                                     kstack: kstack,
                                     invocationLogger: invocationLogger,
                                     nullaryValues: nullaryValues,
-                                    applicationCache: applicationCache);
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
 
                             if (applyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } applyErr)
                                 return applyErr;
+
+                            break;
+                        }
+
+                    case Kont.Kind.BuildOperatorArgs:
+                        {
+                            var buildOp = top.AsBuildOperatorArgs;
+
+                            if (buildOp.LeftValue is null)
+                            {
+                                kstack.Push(buildOp with { LeftValue = value });
+                                currentExpr = buildOp.Right;
+                                currentEnv = buildOp.Env;
+                                currentValue = null;
+                                break;
+                            }
+
+                            PineValueInProcess[] opArgs = [buildOp.LeftValue, value];
+
+                            if (buildOp.FunctionName.Namespaces.Count is 0
+                                && buildOp.Env.LocalBindings.TryGetValue(
+                                    buildOp.FunctionName.DeclName,
+                                    out var localOpFn))
+                            {
+                                var localOpResult =
+                                    ApplyFunctionValue(
+                                        functionValue: localOpFn,
+                                        functionRenderForError: buildOp.FunctionName.DeclName,
+                                        newArguments: opArgs,
+                                        callerEnv: buildOp.Env,
+                                        kstack: kstack,
+                                        invocationLogger: invocationLogger,
+                                        applicationCache: applicationCache,
+                                        expressionObserver: expressionObserver);
+
+                                if (localOpResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } localOpErr)
+                                    return localOpErr;
+
+                                break;
+                            }
+
+                            var opApplyResult =
+                                ApplyDirectOrFallback(
+                                    functionName: buildOp.FunctionName,
+                                    arguments: opArgs,
+                                    env: buildOp.Env,
+                                    resolveApplication: resolveApplication,
+                                    directResolver: directResolver,
+                                    fastCounter: fastCounter,
+                                    kstack: kstack,
+                                    invocationLogger: invocationLogger,
+                                    nullaryValues: nullaryValues,
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
+
+                            if (opApplyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } opApplyErr)
+                                return opApplyErr;
 
                             break;
                         }
@@ -1848,7 +2019,8 @@ public partial class ElmSyntaxInterpreter
                                     callerEnv: applyEvaluatedFunction.Env,
                                     kstack: kstack,
                                     invocationLogger: invocationLogger,
-                                    applicationCache: applicationCache);
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
 
                             if (applyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } applyErr)
                                 return applyErr;
@@ -1869,7 +2041,8 @@ public partial class ElmSyntaxInterpreter
                                     callerEnv: afterCall.Env,
                                     kstack: kstack,
                                     invocationLogger: invocationLogger,
-                                    applicationCache: applicationCache);
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
 
                             if (afterCallApplyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } afterCallApplyErr)
                                 return afterCallApplyErr;
@@ -1903,17 +2076,10 @@ public partial class ElmSyntaxInterpreter
 
                             try
                             {
-                                var patternBindings = new Dictionary<string, PineValueInProcess>();
-
                                 BindPattern(
                                     letBindDestructure.Pattern,
                                     value,
-                                    patternBindings);
-
-                                foreach (var (boundName, boundValue) in patternBindings)
-                                {
-                                    letBindDestructure.Extended[boundName] = boundValue;
-                                }
+                                    letBindDestructure.Extended);
                             }
                             catch (Exception ex)
                             {
@@ -1945,17 +2111,23 @@ public partial class ElmSyntaxInterpreter
                         {
                             var matchCase = top.AsMatchCase;
                             var matched = false;
+                            var steps = matchCase.Dispatch.Steps;
 
-                            foreach (var step in matchCase.Dispatch.Steps)
+                            for (var stepIndex = 0; stepIndex < steps.Count; stepIndex++)
                             {
+                                var step = steps[stepIndex];
+
                                 switch (step)
                                 {
                                     case PreparedCaseDispatchSegment.ConstantValuePatterns constantCases:
                                         {
                                             PreparedExpression? matchedExpression = null;
+                                            var cases = constantCases.Cases;
 
-                                            foreach (var constantCase in constantCases.Cases)
+                                            for (var caseIndex = 0; caseIndex < cases.Count; caseIndex++)
                                             {
+                                                var constantCase = cases[caseIndex];
+
                                                 if (PineValueInProcess.AreEqual(value, constantCase.Value))
                                                 {
                                                     matchedExpression = constantCase.Expression;
@@ -1982,20 +2154,25 @@ public partial class ElmSyntaxInterpreter
 
                                     case PreparedCaseDispatchSegment.PatternCase patternCase:
                                         {
-                                            var newBindings = new Dictionary<string, PineValueInProcess>();
-
-                                            if (!TryMatchPattern(patternCase.Pattern, value, newBindings))
+                                            if (!PreparedParameterBindingLayout.ForPattern(patternCase.Pattern)
+                                                .TryMatchAndBind(
+                                                matchCase.Env.LocalBindingEnvironment,
+                                                value,
+                                                out var nextLocalBindings))
+                                            {
                                                 break;
+                                            }
 
                                             currentEnv =
-                                                newBindings.Count is 0
+                                                ReferenceEquals(
+                                                    nextLocalBindings,
+                                                    matchCase.Env.LocalBindingEnvironment)
                                                 ?
                                                 matchCase.Env
                                                 :
                                                 new ApplicationContext(
                                                     currentTopLevel: matchCase.Env.CurrentTopLevel,
-                                                    localBindings:
-                                                    matchCase.Env.LocalBindingEnvironment.CreateChild(newBindings));
+                                                    localBindings: nextLocalBindings);
 
                                             currentExpr = patternCase.Expression;
                                             currentValue = null;
@@ -2042,8 +2219,6 @@ public partial class ElmSyntaxInterpreter
 
                             try
                             {
-                                var patternBindings = new Dictionary<string, PineValueInProcess>();
-
                                 var fieldValue =
                                     RecordAccess(
                                         value,
@@ -2182,6 +2357,26 @@ public partial class ElmSyntaxInterpreter
                             break;
                         }
 
+                    case Kont.Kind.ListStep:
+                        {
+                            var listStep = top.AsListStep;
+
+                            var listOutcome =
+                                DriveListHigherOrder(
+                                    listStep.State,
+                                    hasCompletedResult: true,
+                                    completedResult: value,
+                                    kstack: kstack,
+                                    invocationLogger: invocationLogger,
+                                    applicationCache: applicationCache,
+                                    expressionObserver: expressionObserver);
+
+                            if (listOutcome.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } listErr)
+                                return listErr;
+
+                            break;
+                        }
+
                     default:
                         throw new NotImplementedException(
                             "RunTrampoline does not handle continuation kind: " + top.Tag);
@@ -2191,7 +2386,7 @@ public partial class ElmSyntaxInterpreter
     }
 
     /// <summary>
-    /// Shape returned by <see cref="ApplyFunctionOrValue"/> / <see cref="ApplyResolvedCall"/>:
+    /// Shape returned by <see cref="ApplyDirectOrFallback"/> / <see cref="ApplyResolvedCall"/>:
     /// either the call has already produced a fully-resolved value, or the trampoline should
     /// continue by evaluating an expression in an environment, or propagate an error.
     /// Call helpers push a <see cref="Kont.CallFrame"/> before returning a continuation.
@@ -2203,7 +2398,7 @@ public partial class ElmSyntaxInterpreter
         // All payloads are reference types; sharing this slot does not box the outcome.
         private readonly object _valueOrExpressionOrError;
 
-        private readonly ApplicationContext? _env;
+        private readonly ApplicationContext _env;
 
         private enum Kind
         {
@@ -2213,7 +2408,7 @@ public partial class ElmSyntaxInterpreter
             Error
         }
 
-        private ApplyCallOutcome(Kind kind, object valueOrExpressionOrError, ApplicationContext? env = null)
+        private ApplyCallOutcome(Kind kind, object valueOrExpressionOrError, ApplicationContext env = default)
         {
             _kind = kind;
             _valueOrExpressionOrError = valueOrExpressionOrError;
@@ -2229,6 +2424,19 @@ public partial class ElmSyntaxInterpreter
         public static implicit operator ApplyCallOutcome(ElmInterpretationError error) =>
             new(Kind.Error, error);
 
+        public bool TryGetResolvedValue(
+            [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out PineValueInProcess value)
+        {
+            if (_kind is Kind.ResolvedValue)
+            {
+                value = (PineValueInProcess)_valueOrExpressionOrError;
+                return true;
+            }
+
+            value = null;
+            return false;
+        }
+
         public ElmInterpretationError? MoveTo(
             ref PreparedExpression? expression,
             ref ApplicationContext env,
@@ -2243,7 +2451,7 @@ public partial class ElmSyntaxInterpreter
 
                 case Kind.ContinueEvaluating:
                     expression = (PreparedExpression)_valueOrExpressionOrError;
-                    env = _env!;
+                    env = _env;
                     value = null;
                     return null;
 
@@ -2259,7 +2467,7 @@ public partial class ElmSyntaxInterpreter
 
     /// <summary>
     /// Default <see cref="IInvocationLogger"/> implementation. Threaded through
-    /// <see cref="ApplyResolvedCall"/> and <see cref="ApplyFunctionOrValue"/> so all function-body entries can
+    /// <see cref="ApplyResolvedCall"/> and <see cref="ApplyDirectOrFallback"/> so all function-body entries can
     /// be counted against a single origin. Also accumulates the high-level evaluation work counters surfaced via
     /// <see cref="ElmSyntaxInterpreterEvalWorkCounters"/>, optionally forwarding each
     /// <see cref="ApplicationLogEntry"/> event to a caller-supplied delegate so callers
@@ -2285,7 +2493,7 @@ public partial class ElmSyntaxInterpreter
 
         /// <summary>
         /// Number of direct (name-based) function applications dispatched through
-        /// <see cref="ApplyFunctionOrValue"/>.
+        /// <see cref="ApplyDirectOrFallback"/>.
         /// </summary>
         public long _directFunctionApplicationCount;
 
@@ -2312,7 +2520,11 @@ public partial class ElmSyntaxInterpreter
                 FunctionValueApplicationCount: _functionValueApplicationCount,
                 PineBuiltinInvocationCount: _pineBuiltinInvocationCount);
 
+        public bool NeedsApplicationLog => _onApplication is not null;
+
         public void OnInstructionLoop() => _instructionLoopCount++;
+
+        public void OnDirectFunctionApplicationFast() => _directFunctionApplicationCount++;
 
         public void OnDirectFunctionApplication(Application application)
         {
@@ -2328,29 +2540,138 @@ public partial class ElmSyntaxInterpreter
             _onApplication?.Invoke(new ApplicationLogEntry.FunctionValue(functionValue, newArguments));
         }
 
+        public void OnPineBuiltinInvocationFast() => _pineBuiltinInvocationCount++;
+
         public void OnPineBuiltinInvocation(Application application) =>
             _pineBuiltinInvocationCount++;
 
         public int IncrementUserCallDepth() => 0;
     }
 
-    private static ApplyCallOutcome ApplyFunctionOrValue(
-        PreparedExpression.Identifier functionOrValue,
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+        PreparedFunctionImplementation,
+        ElmClosureInProcess>
+        s_unappliedDeclaredClosures = [];
+
+    private static ElmClosureInProcess GetOrCreateUnappliedDeclaredClosure(
+        DeclQualifiedName functionName,
+        DeclQualifiedName bodyTopLevel,
+        PreparedFunctionImplementation functionImpl)
+    {
+        if (ReferenceEquals(functionName, bodyTopLevel) || functionName.Equals(bodyTopLevel))
+        {
+            if (s_unappliedDeclaredClosures.TryGetValue(functionImpl, out var cached) &&
+                cached.CapturedTopLevel.Equals(bodyTopLevel))
+            {
+                return cached;
+            }
+
+            var created =
+                new ElmClosureInProcess(
+                    new ElmClosureInProcess.SourceRef.Declared(
+                        Name: functionName,
+                        Implementation: functionImpl),
+                    parameterCount: functionImpl.Arguments.Count,
+                    argumentsAlreadyCollected: [],
+                    capturedBindings: LocalBindingEnvironment.Empty,
+                    capturedTopLevel: bodyTopLevel);
+
+            s_unappliedDeclaredClosures.AddOrUpdate(functionImpl, created);
+            return created;
+        }
+
+        return
+            new ElmClosureInProcess(
+                new ElmClosureInProcess.SourceRef.Declared(
+                    Name: functionName,
+                    Implementation: functionImpl),
+                parameterCount: functionImpl.Arguments.Count,
+                argumentsAlreadyCollected: [],
+                capturedBindings: LocalBindingEnvironment.Empty,
+                capturedTopLevel: bodyTopLevel);
+    }
+
+    private static ApplyCallOutcome ApplyDirectOrFallback(
+        DeclQualifiedName functionName,
         IReadOnlyList<PineValueInProcess> arguments,
         ApplicationContext env,
         Func<Application, ApplicationResolution> resolveApplication,
+        DefaultApplicationResolver? directResolver,
+        InvocationCounter? fastCounter,
         Stack<Kont> kstack,
         IInvocationLogger invocationLogger,
         NullaryValueCache? nullaryValues,
-        ApplicationCacheExecution? applicationCache)
+        ApplicationCacheExecution? applicationCache,
+        IExpressionObserver? expressionObserver)
     {
+        if (directResolver is not null && fastCounter is not null)
+        {
+            fastCounter.OnDirectFunctionApplicationFast();
+
+            if (directResolver.EnableDefaultBuiltins &&
+                functionName.Namespaces.Count is 1 &&
+                functionName.Namespaces[0] is "List" &&
+                TryApplyHigherOrderListBuiltin(
+                    functionName.DeclName,
+                    arguments,
+                    env,
+                    kstack,
+                    invocationLogger,
+                    applicationCache: null,
+                    expressionObserver,
+                    out var higherOrderOutcome))
+            {
+                return higherOrderOutcome;
+            }
+
+            PineValueInProcess? resolvedValue;
+            ApplicationResolution.ContinueWithFunction? continueWithFunction;
+
+            try
+            {
+                directResolver.ResolveDirect(
+                    functionName,
+                    arguments,
+                    env,
+                    out resolvedValue,
+                    out continueWithFunction);
+            }
+            catch (Exception ex)
+            {
+                return
+                    MakeRuntimeError(
+                        "Failed to resolve application of '"
+                        + functionName.FullName
+                        + "': " + ex.Message,
+                        kstack);
+            }
+
+            if (resolvedValue is not null)
+                return ApplyCallOutcome.ResolvedValue(resolvedValue);
+
+            if (continueWithFunction is not null)
+            {
+                return
+                    ApplyContinueWithFunction(
+                        functionName,
+                        arguments,
+                        env,
+                        continueWithFunction,
+                        cacheEntry: null,
+                        kstack,
+                        invocationLogger,
+                        nullaryValues,
+                        applicationCache: null,
+                        expressionObserver);
+            }
+
+            throw new NotImplementedException(
+                "Direct resolution produced neither a value nor a function continuation.");
+        }
+
         var application =
             new Application(
-                // Reuse the already-constructed DeclQualifiedName from the syntax node instead of
-                // rebuilding it. This is a hot path (one call per function application) and the
-                // previous `[.. Namespaces]` copy plus DeclQualifiedName.Create (which re-runs
-                // string.Join for FullName) dominated RunTrampoline's self time.
-                FunctionName: functionOrValue.QualifiedName,
+                FunctionName: functionName,
                 Arguments: arguments,
                 Context: env);
 
@@ -2363,7 +2684,8 @@ public partial class ElmSyntaxInterpreter
                 kstack,
                 invocationLogger,
                 nullaryValues,
-                applicationCache);
+                applicationCache,
+                expressionObserver);
     }
 
     private static ApplyCallOutcome ApplyResolvedCall(
@@ -2372,7 +2694,8 @@ public partial class ElmSyntaxInterpreter
         Stack<Kont> kstack,
         IInvocationLogger invocationLogger,
         NullaryValueCache? nullaryValues,
-        ApplicationCacheExecution? applicationCache)
+        ApplicationCacheExecution? applicationCache,
+        IExpressionObserver? expressionObserver)
     {
         ApplicationCacheExecution.Entry? cacheEntry = null;
 
@@ -2382,6 +2705,24 @@ public partial class ElmSyntaxInterpreter
 
             if (cached is not null)
                 return ApplyCallOutcome.ResolvedValue(cached);
+        }
+
+        if (applicationCache is null &&
+            application.FunctionName.Namespaces.Count is 1 &&
+            application.FunctionName.Namespaces[0] is "List" &&
+            resolveApplication.Target is DefaultApplicationResolver { EnableDefaultBuiltins: true } &&
+            resolveApplication.GetInvocationList().Length is 1 &&
+            TryApplyHigherOrderListBuiltin(
+                application.FunctionName.DeclName,
+                application.Arguments,
+                application.Context,
+                kstack,
+                invocationLogger,
+                applicationCache: null,
+                expressionObserver,
+                out var higherOrderOutcome))
+        {
+            return higherOrderOutcome;
         }
 
         ApplicationResolution resolution;
@@ -2409,160 +2750,193 @@ public partial class ElmSyntaxInterpreter
                 return ApplyCallOutcome.ResolvedValue(resolved.Value);
 
             case ApplicationResolution.ContinueWithFunction continueWithFunction:
-                {
-                    var functionImpl = continueWithFunction.Function;
-                    var expectedArity = functionImpl.Arguments.Count;
-                    var providedCount = application.Arguments.Count;
-
-                    var memoize =
-                        expectedArity is 0 &&
-                        continueWithFunction.ResolvedName is not null && nullaryValues is not null;
-
-                    var memoEntry = memoize ? nullaryValues!.Find(continueWithFunction) : null;
-
-                    if (memoEntry?.Completed is { } cachedValue)
-                    {
-                        nullaryValues!.Replay(cachedValue);
-
-                        if (providedCount > 0)
-                            kstack.Push(new Kont.AfterCall(application.Arguments, application.Context));
-
-                        return ApplyCallOutcome.ResolvedValue(cachedValue.Value);
-                    }
-
-                    // The top-level scope to evaluate the body under. Prefer the resolved
-                    // declaration's own module-qualified name so that unqualified references inside
-                    // the body resolve against that module; fall back to the call-site name.
-                    var bodyTopLevel =
-                        continueWithFunction.ResolvedName ?? application.FunctionName;
-
-                    // Under-application: build a closure value capturing the arguments supplied
-                    // so far. Top-level user-defined functions don't lexically close over the
-                    // call site's local bindings — their bodies only reference module-scope
-                    // names, the parameter patterns, and let-bindings local to the body — so
-                    // the captured environment is empty.
-                    if (providedCount < expectedArity)
-                    {
-                        var sourceRef =
-                            new ElmClosureInProcess.SourceRef.Declared(
-                                Name: application.FunctionName,
-                                Implementation: functionImpl);
-
-                        return
-                            ApplyCallOutcome.ResolvedValue(
-                                new ElmClosureInProcess(
-                                    sourceRef,
-                                    parameterCount: expectedArity,
-                                    argumentsAlreadyCollected: [.. application.Arguments],
-                                    capturedBindings: LocalBindingEnvironment.Empty,
-                                    capturedTopLevel: bodyTopLevel));
-                    }
-
-                    // Over-application: split the argument list at the declared arity. The first
-                    // `expectedArity` arguments saturate this call; the remaining arguments are
-                    // pushed as an AfterCall continuation and applied to whatever value the body
-                    // returns (which must itself be a function).
-                    IReadOnlyList<PineValueInProcess> saturatingArgs;
-                    IReadOnlyList<PineValueInProcess>? extraArgs;
-
-                    if (providedCount > expectedArity)
-                    {
-                        var saturating = new PineValueInProcess[expectedArity];
-                        var extra = new PineValueInProcess[providedCount - expectedArity];
-
-                        for (var i = 0; i < expectedArity; i++)
-                            saturating[i] = application.Arguments[i];
-
-                        for (var i = 0; i < extra.Length; i++)
-                            extra[i] = application.Arguments[expectedArity + i];
-
-                        saturatingArgs = saturating;
-                        extraArgs = extra;
-                    }
-                    else
-                    {
-                        saturatingArgs = application.Arguments;
-                        extraArgs = null;
-                    }
-
-                    if (applicationCache is not null && providedCount > expectedArity)
-                    {
-                        var functionValue =
-                            new ElmClosureInProcess(
-                                new ElmClosureInProcess.SourceRef.Declared(application.FunctionName, functionImpl),
-                                expectedArity,
-                                [],
-                                LocalBindingEnvironment.Empty,
-                                bodyTopLevel);
-
-                        cacheEntry = applicationCache.Find(bodyTopLevel, functionValue, saturatingArgs, out var hit);
-
-                        if (hit is not null)
-                        {
-                            if (extraArgs is not null)
-                                kstack.Push(new Kont.AfterCall(extraArgs, application.Context));
-
-                            return ApplyCallOutcome.ResolvedValue(hit);
-                        }
-                    }
-
-                    LocalBindingEnvironment innerBindings;
-
-                    try
-                    {
-                        innerBindings =
-                            PreparedParameterBindingLayout.ForPatterns(functionImpl.Arguments)
-                            .BindArguments(LocalBindingEnvironment.Empty, saturatingArgs);
-                    }
-                    catch (Exception ex)
-                    {
-                        return MakeRuntimeError(ex.Message, kstack);
-                    }
-
-                    var innerContext =
-                        new ApplicationContext(
-                            currentTopLevel: bodyTopLevel,
-                            localBindings: innerBindings);
-
-                    ReplaceTailCallFrame(kstack);
-
-                    if (extraArgs is not null)
-                    {
-                        // Push the over-application continuation BEFORE the CallFrame so that
-                        // when the body finishes, the value bubbles past the CallFrame and into
-                        // AfterCall, which then re-enters ApplyFunctionValue with the remaining
-                        // arguments.
-                        kstack.Push(
-                            new Kont.AfterCall(
-                                ExtraArgs: extraArgs,
-                                Env: application.Context));
-                    }
-
-                    // Cache the declaration's value before applying any extra arguments to it.
-                    // Pending entries remain evaluation-local so recursion still reaches the quotas.
-                    if (memoize && memoEntry is null)
-                        kstack.Push(new Kont.MemoizeResult(nullaryValues!.Begin(continueWithFunction)));
-
-                    PushApplicationCacheResult(kstack, cacheEntry);
-
-                    // Every call — including self-recursion — pushes a fresh CallFrame onto
-                    // the kont stack so runtime errors retain an Elm-level call stack.
-                    // ContinuationDepthLimit bounds this retained state.
-                    kstack.Push(
-                        new Kont.CallFrame(
-                            application.FunctionName,
-                            saturatingArgs));
-
-                    return
-                        ApplyCallOutcome.ContinueEvaluating(
-                            expression: functionImpl.Expression,
-                            env: innerContext);
-                }
+                return
+                    ApplyContinueWithFunction(
+                        application.FunctionName,
+                        application.Arguments,
+                        application.Context,
+                        continueWithFunction,
+                        cacheEntry,
+                        kstack,
+                        invocationLogger,
+                        nullaryValues,
+                        applicationCache,
+                        expressionObserver);
 
             default:
                 throw new NotImplementedException(
                     "Unknown application resolution type: " + resolution.GetType().FullName);
         }
+    }
+
+    private static ApplyCallOutcome ApplyContinueWithFunction(
+        DeclQualifiedName functionName,
+        IReadOnlyList<PineValueInProcess> arguments,
+        ApplicationContext env,
+        ApplicationResolution.ContinueWithFunction continueWithFunction,
+        ApplicationCacheExecution.Entry? cacheEntry,
+        Stack<Kont> kstack,
+        IInvocationLogger invocationLogger,
+        NullaryValueCache? nullaryValues,
+        ApplicationCacheExecution? applicationCache,
+        IExpressionObserver? expressionObserver)
+    {
+        var functionImpl = continueWithFunction.Function;
+        var expectedArity = functionImpl.Arguments.Count;
+        var providedCount = arguments.Count;
+
+        var memoize =
+            expectedArity is 0 &&
+            continueWithFunction.ResolvedName is not null && nullaryValues is not null;
+
+        var memoEntry = memoize ? nullaryValues!.Find(continueWithFunction) : null;
+
+        if (memoEntry?.Completed is { } cachedValue)
+        {
+            nullaryValues!.Replay(cachedValue);
+
+            if (providedCount > 0)
+                kstack.Push(new Kont.AfterCall(arguments, env));
+
+            return ApplyCallOutcome.ResolvedValue(cachedValue.Value);
+        }
+
+        // The top-level scope to evaluate the body under. Prefer the resolved
+        // declaration's own module-qualified name so that unqualified references inside
+        // the body resolve against that module; fall back to the call-site name.
+        var bodyTopLevel =
+            continueWithFunction.ResolvedName ?? functionName;
+
+        // Under-application: build a closure value capturing the arguments supplied
+        // so far. Top-level user-defined functions don't lexically close over the
+        // call site's local bindings — their bodies only reference module-scope
+        // names, the parameter patterns, and let-bindings local to the body — so
+        // the captured environment is empty.
+        if (providedCount < expectedArity)
+        {
+            if (providedCount is 0)
+            {
+                return
+                    ApplyCallOutcome.ResolvedValue(
+                        GetOrCreateUnappliedDeclaredClosure(functionName, bodyTopLevel, functionImpl));
+            }
+
+            var sourceRef =
+                new ElmClosureInProcess.SourceRef.Declared(
+                    Name: functionName,
+                    Implementation: functionImpl);
+
+            return
+                ApplyCallOutcome.ResolvedValue(
+                    new ElmClosureInProcess(
+                        sourceRef,
+                        parameterCount: expectedArity,
+                        argumentsAlreadyCollected: [.. arguments],
+                        capturedBindings: LocalBindingEnvironment.Empty,
+                        capturedTopLevel: bodyTopLevel));
+        }
+
+        // Over-application: split the argument list at the declared arity. The first
+        // `expectedArity` arguments saturate this call; the remaining arguments are
+        // pushed as an AfterCall continuation and applied to whatever value the body
+        // returns (which must itself be a function).
+        IReadOnlyList<PineValueInProcess> saturatingArgs;
+        IReadOnlyList<PineValueInProcess>? extraArgs;
+
+        if (providedCount > expectedArity)
+        {
+            var saturating = new PineValueInProcess[expectedArity];
+            var extra = new PineValueInProcess[providedCount - expectedArity];
+
+            for (var i = 0; i < expectedArity; i++)
+                saturating[i] = arguments[i];
+
+            for (var i = 0; i < extra.Length; i++)
+                extra[i] = arguments[expectedArity + i];
+
+            saturatingArgs = saturating;
+            extraArgs = extra;
+        }
+        else
+        {
+            saturatingArgs = arguments;
+            extraArgs = null;
+        }
+
+        if (applicationCache is not null && providedCount > expectedArity)
+        {
+            var functionValue =
+                new ElmClosureInProcess(
+                    new ElmClosureInProcess.SourceRef.Declared(functionName, functionImpl),
+                    expectedArity,
+                    [],
+                    LocalBindingEnvironment.Empty,
+                    bodyTopLevel);
+
+            cacheEntry = applicationCache.Find(bodyTopLevel, functionValue, saturatingArgs, out var hit);
+
+            if (hit is not null)
+            {
+                if (extraArgs is not null)
+                    kstack.Push(new Kont.AfterCall(extraArgs, env));
+
+                return ApplyCallOutcome.ResolvedValue(hit);
+            }
+        }
+
+        LocalBindingEnvironment innerBindings;
+
+        try
+        {
+            innerBindings =
+                PreparedParameterBindingLayout.ForPatterns(functionImpl.Arguments)
+                .BindArguments(LocalBindingEnvironment.Empty, saturatingArgs);
+        }
+        catch (Exception ex)
+        {
+            return MakeRuntimeError(ex.Message, kstack);
+        }
+
+        var innerContext =
+            new ApplicationContext(
+                currentTopLevel: bodyTopLevel,
+                localBindings: innerBindings);
+
+        ReplaceTailCallFrame(kstack);
+
+        if (extraArgs is not null)
+        {
+            // Push the over-application continuation BEFORE the CallFrame so that
+            // when the body finishes, the value bubbles past the CallFrame and into
+            // AfterCall, which then re-enters ApplyFunctionValue with the remaining
+            // arguments.
+            kstack.Push(
+                new Kont.AfterCall(
+                    ExtraArgs: extraArgs,
+                    Env: env));
+        }
+
+        // Cache the declaration's value before applying any extra arguments to it.
+        // Pending entries remain evaluation-local so recursion still reaches the quotas.
+        if (memoize && memoEntry is null)
+            kstack.Push(new Kont.MemoizeResult(nullaryValues!.Begin(continueWithFunction)));
+
+        PushApplicationCacheResult(kstack, cacheEntry);
+
+        // Every call — including self-recursion — pushes a fresh CallFrame onto
+        // the kont stack so runtime errors retain an Elm-level call stack.
+        // ContinuationDepthLimit bounds this retained state.
+        kstack.Push(
+            new Kont.CallFrame(
+                functionName,
+                saturatingArgs));
+
+        expressionObserver?.OnEnterFunction(functionImpl);
+
+        return
+            ApplyCallOutcome.ContinueEvaluating(
+                expression: functionImpl.Expression,
+                env: innerContext);
     }
 
     /// <summary>
@@ -2591,7 +2965,8 @@ public partial class ElmSyntaxInterpreter
         ApplicationContext callerEnv,
         Stack<Kont> kstack,
         IInvocationLogger invocationLogger,
-        ApplicationCacheExecution? applicationCache)
+        ApplicationCacheExecution? applicationCache,
+        IExpressionObserver? expressionObserver)
     {
         if (newArguments.Count is 0)
             return ApplyCallOutcome.ResolvedValue(functionValue);
@@ -2652,7 +3027,7 @@ public partial class ElmSyntaxInterpreter
             {
                 var finalValue =
                     BuildTaggedValue(
-                        PineValueInProcess.Create(StringEncoding.ValueFromString(choiceTagConstructor.TagName)),
+                        GetEncodedChoiceTagInProcess(choiceTagConstructor.TagName),
                         combinedArgs);
 
                 return ApplyCallOutcome.ResolvedValue(finalValue);
@@ -2802,6 +3177,7 @@ public partial class ElmSyntaxInterpreter
                 parameterPatterns = declared.Implementation.Arguments;
                 bodyExpression = declared.Implementation.Expression;
                 callFrameName = declared.Name;
+                expressionObserver?.OnEnterFunction(declared.Implementation);
                 break;
 
             case ElmClosureInProcess.SourceRef.Lambda lambdaSource:
@@ -3655,6 +4031,21 @@ public partial class ElmSyntaxInterpreter
     }
 
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PineValue> s_encodedChoiceTags =
+        new(StringComparer.Ordinal);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PineValueInProcess>
+        s_encodedChoiceTagsInProcess =
+        new(StringComparer.Ordinal);
+
+    private static PineValue GetEncodedChoiceTag(string tagName) =>
+        s_encodedChoiceTags.GetOrAdd(tagName, static name => StringEncoding.ValueFromString(name));
+
+    private static PineValueInProcess GetEncodedChoiceTagInProcess(string tagName) =>
+        s_encodedChoiceTagsInProcess.GetOrAdd(
+            tagName,
+            static name => PineValueInProcess.Create(GetEncodedChoiceTag(name)));
+
     /// <summary>
     /// Attempts to match <paramref name="value"/> against <paramref name="pattern"/>. On a
     /// successful match, any variable bindings introduced by the pattern (including those of
@@ -3668,10 +4059,11 @@ public partial class ElmSyntaxInterpreter
     /// boolean condition that is checked at runtime, with no static type guarantees about the
     /// scrutinee's shape.
     /// </summary>
-    private static bool TryMatchPattern(
+    private static bool TryMatchPattern<TBindings>(
         Pattern pattern,
         PineValueInProcess value,
-        IDictionary<string, PineValueInProcess> bindings)
+        ref TBindings bindings)
+        where TBindings : struct, IPatternBindingSink
     {
         switch (pattern)
         {
@@ -3679,7 +4071,7 @@ public partial class ElmSyntaxInterpreter
                 return true;
 
             case Pattern.VarPattern varPattern:
-                bindings[varPattern.Name] = value;
+                bindings.Bind(varPattern.Name, value);
                 return true;
 
             case Pattern.UnitPattern:
@@ -3689,10 +4081,10 @@ public partial class ElmSyntaxInterpreter
 
             case Pattern.AsPattern asPattern:
                 {
-                    if (!TryMatchPattern(asPattern.Pattern, value, bindings))
+                    if (!TryMatchPattern(asPattern.Pattern, value, ref bindings))
                         return false;
 
-                    bindings[asPattern.Name] = value;
+                    bindings.Bind(asPattern.Name, value);
                     return true;
                 }
 
@@ -3721,7 +4113,7 @@ public partial class ElmSyntaxInterpreter
 
                     for (var i = 0; i < elementPatterns.Count; i++)
                     {
-                        if (!TryMatchPattern(elementPatterns[i], value.GetElementAt(i), bindings))
+                        if (!TryMatchPattern(elementPatterns[i], value.GetElementAt(i), ref bindings))
                             return false;
                     }
 
@@ -3735,14 +4127,17 @@ public partial class ElmSyntaxInterpreter
                     if (!PineValueInProcess.AreEqual(firstItem, s_elmRecordTypeTagNameAsValueInProcess))
                         return false;
 
-                    foreach (var field in recordPattern.Fields)
+                    var fields = recordPattern.Fields;
+
+                    for (var i = 0; i < fields.Length; i++)
                     {
+                        var field = fields[i];
                         var fieldValue = RecordAccess(value, field.FieldName, field.FieldNameValue);
 
                         if (fieldValue is null)
                             return false;
 
-                        bindings[field.FieldName] = fieldValue;
+                        bindings.Bind(field.FieldName, fieldValue);
                     }
 
                     return true;
@@ -3759,10 +4154,10 @@ public partial class ElmSyntaxInterpreter
                     var head = value.GetElementAt(0);
                     var tail = PineValueInProcess.Skip(1, value);
 
-                    if (!TryMatchPattern(unConsPattern.Head, head, bindings))
+                    if (!TryMatchPattern(unConsPattern.Head, head, ref bindings))
                         return false;
 
-                    return TryMatchPattern(unConsPattern.Tail, tail, bindings);
+                    return TryMatchPattern(unConsPattern.Tail, tail, ref bindings);
                 }
 
             case Pattern.ListPattern listPattern:
@@ -3783,7 +4178,7 @@ public partial class ElmSyntaxInterpreter
 
                     for (var i = 0; i < itemPatterns.Count; i++)
                     {
-                        if (!TryMatchPattern(itemPatterns[i], value.GetElementAt(i), bindings))
+                        if (!TryMatchPattern(itemPatterns[i], value.GetElementAt(i), ref bindings))
                             return false;
                     }
 
@@ -3798,7 +4193,7 @@ public partial class ElmSyntaxInterpreter
                     if (namedPattern.Name.Name is "False")
                         return PineValueInProcess.AreEqual(value, PineValueInProcess.KernelFalseValue);
 
-                    var tagEncoded = StringEncoding.ValueFromString(namedPattern.Name.Name);
+                    var tagEncoded = GetEncodedChoiceTag(namedPattern.Name.Name);
 
                     var tagNameItem = value.GetElementAt(1);
 
@@ -3811,7 +4206,7 @@ public partial class ElmSyntaxInterpreter
                     {
                         var argumentValue = value.GetElementAt(2 + i);
 
-                        if (!TryMatchPattern(namedPattern.Arguments[i], argumentValue, bindings))
+                        if (!TryMatchPattern(namedPattern.Arguments[i], argumentValue, ref bindings))
                             return false;
                     }
 
@@ -3931,7 +4326,7 @@ public partial class ElmSyntaxInterpreter
                     if (namedPattern.Name.Name is "False")
                         return;
 
-                    var tagEncoded = StringEncoding.ValueFromString(namedPattern.Name.Name);
+                    var tagEncoded = GetEncodedChoiceTag(namedPattern.Name.Name);
 
                     var tagNameItem = value.GetElementAt(1);
 
@@ -4146,6 +4541,62 @@ public partial class ElmSyntaxInterpreter
 
         if (functionName is nameof(BuiltinFunction.length))
             return MakeInteger(input.GetLength());
+
+        if (functionName is nameof(BuiltinFunction.int_add) && input.IsList())
+        {
+            var len = input.GetLength();
+            var sum = System.Numerics.BigInteger.Zero;
+
+            for (var i = 0; i < len; ++i)
+            {
+                if (input.GetElementAt(i).AsInteger() is not { } itemInt)
+                    return PineValueInProcess.EmptyList;
+
+                sum += itemInt;
+            }
+
+            return MakeInteger(sum);
+        }
+
+        if (functionName is nameof(BuiltinFunction.int_mul) && input.IsList())
+        {
+            var len = input.GetLength();
+            var prod = System.Numerics.BigInteger.One;
+
+            for (var i = 0; i < len; ++i)
+            {
+                if (input.GetElementAt(i).AsInteger() is not { } itemInt)
+                    return PineValueInProcess.EmptyList;
+
+                prod *= itemInt;
+            }
+
+            return MakeInteger(prod);
+        }
+
+        if (functionName is nameof(BuiltinFunction.int_is_sorted_asc) && input.IsList())
+        {
+            var len = input.GetLength();
+
+            if (len is 0)
+                return PineValueInProcess.KernelTrueValue;
+
+            if (input.GetElementAt(0).AsInteger() is not { } prev)
+                return PineValueInProcess.EmptyList;
+
+            for (var i = 1; i < len; ++i)
+            {
+                if (input.GetElementAt(i).AsInteger() is not { } curr)
+                    return PineValueInProcess.EmptyList;
+
+                if (curr < prev)
+                    return PineValueInProcess.KernelFalseValue;
+
+                prev = curr;
+            }
+
+            return PineValueInProcess.KernelTrueValue;
+        }
 
         var resultPine = BuiltinFunction.ApplyFunctionGeneric(functionName, input.Evaluate());
 
@@ -4420,6 +4871,8 @@ public partial class ElmSyntaxInterpreter
             new DefaultApplicationResolver(
                 combined,
                 new Prepared(declarations),
+                resolverIndex,
+                customFunctionResolvers,
                 enableDefaultBuiltins: customFunctionResolvers is not null).Resolve
             :
             combined;

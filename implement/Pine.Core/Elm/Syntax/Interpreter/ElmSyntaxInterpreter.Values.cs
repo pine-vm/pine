@@ -180,6 +180,56 @@ public partial class ElmSyntaxInterpreter
     }
 
     /// <summary>
+    /// Iterative, DAG-safe opacity check across all structural and deferred list representations,
+    /// used before promoting nullary values to cross-invocation caches.
+    /// </summary>
+    private static bool ContainsOpaqueIterative(PineValueInProcess root)
+    {
+        if (root.EvaluatedOrNull is not null || root.IntegerOrNull is not null)
+            return false;
+
+        if (root.Failure is not null || IsOpaque(root))
+            return true;
+
+        var stack = new Stack<PineValueInProcess>();
+        HashSet<PineValueInProcess>? visited = null;
+        stack.Push(root);
+        var visits = 0;
+
+        while (stack.TryPop(out var current))
+        {
+            if (current.EvaluatedOrNull is not null || current.IntegerOrNull is not null)
+                continue;
+
+            if (current.Failure is not null || IsOpaque(current))
+                return true;
+
+            if (++visits > 16)
+            {
+                visited ??= new HashSet<PineValueInProcess>(ReferenceEqualityComparer.Instance);
+
+                if (!visited.Add(current))
+                    continue;
+            }
+
+            if (current.UnevaluatedStructuralItemsOrNull() is { } items)
+            {
+                for (var index = 0; index < items.Count; index++)
+                    stack.Push(items[index]);
+            }
+            else if (current.IsList())
+            {
+                var length = current.GetLength();
+
+                for (var index = 0; index < length; index++)
+                    stack.Push(current.GetElementAt(index));
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Converts an <see cref="ElmValue"/> (used at the public resolver boundary) into the
     /// interpreter's in-process value representation. Function values are mapped to
     /// <see cref="ElmClosureInProcess"/>; every other value is encoded to its concrete
