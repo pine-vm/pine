@@ -276,7 +276,9 @@ internal static class ReturnShapeInference
 
     private static IEnumerable<Shape> Cases(Shape shape) => shape is Shape.Union union ? union.Cases : [shape];
 
+    // Inferred shapes can share entire subtrees across branches and callees.
     private static bool Same(Shape left, Shape right) =>
+        ReferenceEquals(left, right) ||
         left switch
         {
             Shape.Bottom => right is Shape.Bottom,
