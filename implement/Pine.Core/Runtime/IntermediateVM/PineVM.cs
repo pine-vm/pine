@@ -2164,6 +2164,15 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case StackInstructionKind.Equal_Generic:
+                        {
+                            var input = currentFrame.PopTopmostFromStack();
+
+                            currentFrame.PushInstructionResult(EvaluateGenericEquality(input));
+
+                            continue;
+                        }
+
                     case StackInstructionKind.Equal_Binary:
                         {
                             var right = currentFrame.PopTopmostFromStack();
@@ -4443,6 +4452,27 @@ public partial class PineVM : ICancellablePineVM
                 BuildListItemCount: BuildListItemCount);
     }
 
+    private static PineValueInProcess EvaluateGenericEquality(PineValueInProcess input)
+    {
+        if (input.IsBlob())
+            return PineValueInProcess.Create(BuiltinFunction.equal(input.Evaluate()));
+
+        var length = input.GetLength();
+
+        if (length < 2)
+            return PineValueInProcess.KernelTrueValue;
+
+        var first = input.GetElementAt(0);
+
+        for (var i = 1; i < length; ++i)
+        {
+            if (!PineValueInProcess.AreEqual(first, input.GetElementAt(i)))
+                return PineValueInProcess.KernelFalseValue;
+        }
+
+        return PineValueInProcess.KernelTrueValue;
+    }
+
     private static PineValueInProcess? EvalDirect(
         Expression expression,
         PineValueInProcess envValue,
@@ -4648,23 +4678,7 @@ public partial class PineVM : ICancellablePineVM
                     if (inputValue is null)
                         return null;
 
-                    if (inputValue.IsBlob())
-                        return PineValueInProcess.Create(BuiltinFunction.equal(inputValue.Evaluate()));
-
-                    if (inputValue.GetLength() < 2)
-                        return PineValueInProcess.KernelTrueValue;
-
-                    var firstItemValue = inputValue.GetElementAt(0);
-
-                    for (var i = 1; i < inputValue.GetLength(); ++i)
-                    {
-                        var nextItemValue = inputValue.GetElementAt(i);
-
-                        if (!PineValueInProcess.AreEqual(firstItemValue, nextItemValue))
-                            return PineValueInProcess.KernelFalseValue;
-                    }
-
-                    return PineValueInProcess.KernelTrueValue;
+                    return EvaluateGenericEquality(inputValue);
                 }
             }
 
