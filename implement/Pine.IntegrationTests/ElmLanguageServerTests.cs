@@ -29,10 +29,13 @@ namespace Pine.IntegrationTests;
 public class ElmLanguageServerTests
 {
     [Fact]
-    public async Task Production_language_server_compiles_and_reuses_declaration_leaves()
+    public async Task Production_language_server_compiles_import_and_declaration_leaves_but_only_caches_declarations()
     {
         var bundle = LanguageServiceBundle.Embedded;
         var leafCalls = new ConcurrentDictionary<PineValue, int>();
+        var cachedLeaves = bundle.Leaves.Keys.Intersect(bundle.CacheConfiguration.AlwaysCacheExpressions).ToArray();
+        cachedLeaves.Should().HaveCount(2);
+        var importLeaf = bundle.Leaves.Keys.Except(cachedLeaves).Should().ContainSingle().Which;
 
         using var server =
             LanguageServerComposition.CreateLanguageServer(
@@ -52,36 +55,35 @@ public class ElmLanguageServerTests
 
         var source =
             "module Reuse exposing (..)\n\nlarge = [" + string.Join(", ", Enumerable.Repeat("123", 128)) +
-            "]\n\nsmall = 1\n";
+            "]\n\nimport Maybe exposing (Maybe(..))\n\nsmall = 1\n";
 
         var edited = source.Replace("small = 1", "small = 2", StringComparison.Ordinal);
 
         const string Uri = "file:///representation-policy/Reuse.elm";
         await server.TextDocument_didOpenAsync(new TextDocumentItem(Uri, "elm", 1, source));
         AssertSymbols(Uri);
-        bundle.Leaves.Keys.Should().HaveCount(2);
 
-        leafCalls.Values.Should().BeEquivalentTo(
-            new[] { 2, 2 },
-            "both declarations execute both native workers on a cold parse");
+        AssertDeclarationCalls(2);
+        leafCalls.TryGetValue(importLeaf, out var initialImportCalls).Should().BeTrue();
 
         var beforeEdit = server.GetInvocationCacheStatistics()!.PerExpression;
         await server.TextDocument_didChangeAsync(new(Uri, 2), [new(null, null, edited)]);
         AssertSymbols(Uri);
 
-        leafCalls.Values.Should().BeEquivalentTo(
-            new[] { 3, 3 },
-            "only the changed declaration should execute the native workers");
+        AssertDeclarationCalls(3);
+        var afterEditImportCalls = leafCalls[importLeaf];
+        afterEditImportCalls.Should().BeGreaterThan(initialImportCalls);
 
         var afterEdit = server.GetInvocationCacheStatistics()!.PerExpression;
 
-        foreach (var key in bundle.Leaves.Keys)
+        foreach (var key in cachedLeaves)
             afterEdit[key].HitCount.Should().BeGreaterThan(beforeEdit[key].HitCount);
 
         const string IdenticalUri = "file:///representation-policy/Identical.elm";
         await server.TextDocument_didOpenAsync(new TextDocumentItem(IdenticalUri, "elm", 1, edited));
         AssertSymbols(IdenticalUri);
-        leafCalls.Values.Should().BeEquivalentTo(new[] { 3, 3 }, "an identical module should not execute either leaf");
+        AssertDeclarationCalls(3);
+        leafCalls[importLeaf].Should().Be(afterEditImportCalls);
 
         var afterIdentical = server.GetInvocationCacheStatistics()!.PerExpression;
 
@@ -89,6 +91,12 @@ public class ElmLanguageServerTests
             afterIdentical[key].HitCount.Should().BeGreaterThan(afterEdit[key].HitCount);
 
         server.GetInvocationCacheLearningState().Should().BeNull();
+
+        void AssertDeclarationCalls(int expected)
+        {
+            foreach (var key in cachedLeaves)
+                leafCalls[key].Should().Be(expected);
+        }
 
         void AssertSymbols(string uri) =>
             server.TextDocument_documentSymbol(new TextDocumentIdentifier(uri))

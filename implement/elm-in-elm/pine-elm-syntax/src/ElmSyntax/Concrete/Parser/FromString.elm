@@ -77,7 +77,7 @@ Row and column are stored directly instead of in a nested location record, so ad
 state neither reads through nor rebuilds an inner record.
 
 `commentsRev` collects line and block comments in reverse source order. The file scanner owns the
-comments returned in the file; the declaration parser consumes trivia inside its own slice.
+comments returned in the file; each chunk parser consumes trivia inside its own slice.
 
 Parsing functions never skip trivia (whitespace and comments) before returning: the state a
 function returns points at the exact end of the syntax it consumed. Callers that accept trivia
@@ -157,13 +157,15 @@ parseFileStructured input =
             Err error
 
         Ok ( moduleDefinition, afterModule ) ->
-            parseFileImports moduleDefinition afterModule
+            parseFileBody moduleDefinition afterModule
 
 
 type alias Chunk =
     { start : Int
     , row : Int
+    , column : Int
     , end : Int
+    , importParens : Maybe Int
     }
 
 
@@ -184,7 +186,7 @@ scanChunks state active signature reversed =
                     Ok ( List.reverse reversed, state )
 
         first ->
-            if state.column == 1 && isLowerCharacter first then
+            if canStartChunk state first active then
                 let
                     end =
                         skipToIdentifierEnd state.source (state.offset + 1)
@@ -196,6 +198,12 @@ scanChunks state active signature reversed =
                         afterChunkToken state end
                 in
                 case name of
+                    "import" ->
+                        scanChunks next
+                            (Just { start = state.offset, row = state.row, column = state.column, end = end, importParens = Just 0 })
+                            Nothing
+                            (closeChunk active reversed)
+
                     "in" ->
                         advanceChunk next end active signature reversed
 
@@ -209,12 +217,15 @@ scanChunks state active signature reversed =
                         advanceChunk next end active signature reversed
 
                     _ ->
-                        if signature == Just name && not (isColonToken next.source next.offset) then
+                        if (name == "as" || name == "exposing") && isImportOutsideParens active then
+                            advanceChunk next end active signature reversed
+
+                        else if signature == Just name && not (isColonToken next.source next.offset) then
                             advanceChunk next end active Nothing reversed
 
                         else
                             scanChunks next
-                                (Just { start = state.offset, row = state.row, end = end })
+                                (Just { start = state.offset, row = state.row, column = state.column, end = end, importParens = Nothing })
                                 (if isColonToken next.source next.offset then
                                     Just name
 
@@ -228,7 +239,7 @@ scanChunks state active signature reversed =
                     Nothing ->
                         failure state ("Expected a top-level declaration, but found '" ++ snippetAt state ++ "'.")
 
-                    Just _ ->
+                    Just chunk ->
                         if first == "\"" then
                             if String.slice state.offset (state.offset + 3) state.source == "\"\"\"" then
                                 scanChunkLiteral StringParsing.TripleQuoteTermination 3 state active signature reversed
@@ -248,7 +259,61 @@ scanChunks state active signature reversed =
                                     else
                                         state.offset + 1
                             in
-                            advanceChunk (afterChunkToken state end) end active signature reversed
+                            scanChunks (afterChunkToken state end)
+                                (Just (advanceChunkToken first end chunk))
+                                signature
+                                reversed
+
+
+canStartChunk : ParserState -> String -> Maybe Chunk -> Bool
+canStartChunk state first active =
+    if state.column == 1 then
+        isLowerCharacter first
+            && (case active of
+                    Just { importParens } ->
+                        case importParens of
+                            Just depth ->
+                                depth == 0
+
+                            Nothing ->
+                                True
+
+                    Nothing ->
+                        True
+               )
+
+    else
+        first == "i"
+            && (active == Nothing || isImportOutsideParens active)
+            && String.slice state.offset (state.offset + 6) state.source == "import"
+            && not (isIdentifierChar (String.slice (state.offset + 6) (state.offset + 7) state.source))
+
+
+isImportOutsideParens : Maybe Chunk -> Bool
+isImportOutsideParens active =
+    case active of
+        Just chunk ->
+            chunk.importParens == Just 0
+
+        Nothing ->
+            False
+
+
+advanceChunkToken : String -> Int -> Chunk -> Chunk
+advanceChunkToken first end chunk =
+    case chunk.importParens of
+        Just depth ->
+            if first == "(" then
+                { chunk | end = end, importParens = Just (depth + 1) }
+
+            else if first == ")" && depth > 0 then
+                { chunk | end = end, importParens = Just (depth - 1) }
+
+            else
+                { chunk | end = end }
+
+        Nothing ->
+            { chunk | end = end }
 
 
 afterChunkToken : ParserState -> Int -> ParserState
@@ -320,23 +385,56 @@ closeChunk active reversed =
             chunk :: reversed
 
 
-parseChunks : String -> List Chunk -> List Declaration.Declaration -> Result ParseError (List Declaration.Declaration)
-parseChunks source chunks reversed =
+parseChunks :
+    String
+    -> List Chunk
+    -> List Declaration.Declaration
+    -> List (Node Import.Import)
+    -> Result ParseError ( List Declaration.Declaration, List (Node Import.Import) )
+parseChunks source chunks declarationsRev importsRev =
     case chunks of
         [] ->
-            Ok (List.reverse reversed)
+            Ok ( List.reverse declarationsRev, List.reverse importsRev )
 
         chunk :: rest ->
             let
                 text =
                     String.slice chunk.start chunk.end source
             in
-            case parseChunk text chunk.row of
-                Err error ->
-                    Err error
+            case chunk.importParens of
+                Just _ ->
+                    case parseImportChunk text chunk.row chunk.column of
+                        Err error ->
+                            Err error
 
-                Ok declaration ->
-                    parseChunks source rest (declaration :: reversed)
+                        Ok importNode ->
+                            parseChunks source rest declarationsRev (importNode :: importsRev)
+
+                Nothing ->
+                    case parseChunk text chunk.row of
+                        Err error ->
+                            Err error
+
+                        Ok declaration ->
+                            parseChunks source rest (declaration :: declarationsRev) importsRev
+
+
+parseImportChunk : String -> Int -> Int -> Result ParseError (Node Import.Import)
+parseImportChunk text row column =
+    case parseImport { source = text, offset = 0, row = row, column = column, commentsRev = [] } of
+        Err error ->
+            Err error
+
+        Ok ( importNode, remaining ) ->
+            let
+                end =
+                    skipTrivia remaining
+            in
+            if String.left 1 (String.dropLeft end.offset end.source) == "" then
+                Ok importNode
+
+            else
+                failure end "Unexpected input after import."
 
 
 parseChunk : String -> Int -> Result ParseError Declaration.Declaration
@@ -379,8 +477,9 @@ finishChunkedFile moduleDefinition imports start end declarations =
                         ( placed, docs ) =
                             attachChunkDocumentation
                                 declarations
+                                imports
                                 (List.reverse end.commentsRev)
-                                (lastImportEndRow imports Nothing)
+                                Nothing
                                 { row = start.row, column = start.column }
                                 []
                                 []
@@ -423,13 +522,14 @@ closesBlockComment text offset depth =
 
 attachChunkDocumentation :
     List Declaration.Declaration
+    -> List (Node Import.Import)
     -> List (Node String)
     -> Maybe Int
     -> Location
     -> List (Node Declaration.Declaration)
     -> List (Node String)
     -> ( List (Node Declaration.Declaration), List (Node String) )
-attachChunkDocumentation declarations comments previousEnd from reversed docsRev =
+attachChunkDocumentation declarations imports comments previousEnd from reversed docsRev =
     case declarations of
         [] ->
             ( List.reverse reversed, List.reverse docsRev )
@@ -439,12 +539,15 @@ attachChunkDocumentation declarations comments previousEnd from reversed docsRev
                 range =
                     rangeOfDeclaration declaration
 
+                ( remainingImports, previousChunkEndRow, triviaStart ) =
+                    importsBefore range.start imports previousEnd from
+
                 ( before, after ) =
                     commentsBefore range.start comments []
             in
-            case attachableDocumentationComment previousEnd range.start.row from.row from.column 0 before of
+            case attachableDocumentationComment previousChunkEndRow range.start.row triviaStart.row triviaStart.column 0 before of
                 Nothing ->
-                    attachChunkDocumentation rest after (Just range.end.row) range.end (Node range declaration :: reversed) docsRev
+                    attachChunkDocumentation rest remainingImports after (Just range.end.row) range.end (Node range declaration :: reversed) docsRev
 
                 Just doc ->
                     let
@@ -455,11 +558,26 @@ attachChunkDocumentation declarations comments previousEnd from reversed docsRev
                             rangeOfDeclaration attached
                     in
                     attachChunkDocumentation rest
+                        remainingImports
                         after
                         (Just attachedRange.end.row)
                         attachedRange.end
                         (Node attachedRange attached :: reversed)
                         (doc :: docsRev)
+
+
+importsBefore : Location -> List (Node Import.Import) -> Maybe Int -> Location -> ( List (Node Import.Import), Maybe Int, Location )
+importsBefore start imports previousEnd from =
+    case imports of
+        (Node range _) :: rest ->
+            if locationBefore range.start start then
+                importsBefore start rest (Just range.end.row) range.end
+
+            else
+                ( imports, previousEnd, from )
+
+        [] ->
+            ( [], previousEnd, from )
 
 
 commentsBefore : Location -> List (Node String) -> List (Node String) -> ( List (Node String), List (Node String) )
@@ -484,74 +602,39 @@ holding on to an earlier stage's result while parsing the following stages would
 earlier parse once per mention. Passing the result on as an argument evaluates each stage once.
 
 -}
-parseFileImports : Node Module.Module -> ParserState -> Result ParseError File.File
-parseFileImports moduleDefinition state =
-    parseFileAfterImports moduleDefinition (parseImportsWithTrivia [] state)
-
-
-parseFileAfterImports :
-    Node Module.Module
-    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
-    -> Result ParseError File.File
-parseFileAfterImports moduleDefinition parsedImports =
-    case parsedImports of
-        Err error ->
-            Err error
-
-        Ok ( imports, beforeTrivia, afterTrivia ) ->
-            -- Keep the start of the trivia for documentation placement, but scan from its end.
-            parseFileBodyAfterTrivia moduleDefinition imports beforeTrivia afterTrivia
-
-
-parseFileBody :
-    Node Module.Module
-    -> List (Node Import.Import)
-    -> ParserState
-    -> Result ParseError File.File
-parseFileBody moduleDefinition imports state =
-    parseFileBodyAfterTrivia moduleDefinition imports state (skipTrivia state)
-
-
-parseFileBodyAfterTrivia :
-    Node Module.Module
-    -> List (Node Import.Import)
-    -> ParserState
-    -> ParserState
-    -> Result ParseError File.File
-parseFileBodyAfterTrivia moduleDefinition imports state afterTrivia =
-    parseFileScannedChunks moduleDefinition imports state
-        (scanChunks afterTrivia Nothing Nothing [])
+parseFileBody : Node Module.Module -> ParserState -> Result ParseError File.File
+parseFileBody moduleDefinition state =
+    parseFileScannedChunks moduleDefinition state
+        (scanChunks (skipTrivia state) Nothing Nothing [])
 
 
 parseFileScannedChunks :
     Node Module.Module
-    -> List (Node Import.Import)
     -> ParserState
     -> Result ParseError ( List Chunk, ParserState )
     -> Result ParseError File.File
-parseFileScannedChunks moduleDefinition imports state scanned =
+parseFileScannedChunks moduleDefinition state scanned =
     case scanned of
         Err error ->
             Err error
 
         Ok ( chunks, end ) ->
-            parseFileParsedChunks moduleDefinition imports state end
-                (parseChunks state.source chunks [])
+            parseFileParsedChunks moduleDefinition state end
+                (parseChunks state.source chunks [] [])
 
 
 parseFileParsedChunks :
     Node Module.Module
-    -> List (Node Import.Import)
     -> ParserState
     -> ParserState
-    -> Result ParseError (List (Node Declaration.Declaration))
+    -> Result ParseError ( List Declaration.Declaration, List (Node Import.Import) )
     -> Result ParseError File.File
-parseFileParsedChunks moduleDefinition imports state end parsed =
+parseFileParsedChunks moduleDefinition state end parsed =
     case parsed of
         Err error ->
             Err error
 
-        Ok declarations ->
+        Ok ( declarations, imports ) ->
             finishChunkedFile moduleDefinition imports state end declarations
 
 
@@ -573,16 +656,6 @@ finishFile moduleDefinition imports declarations documentationComments finalStat
                 (List.reverse finalState.commentsRev)
         , incompleteDeclarations = []
         }
-
-
-lastImportEndRow : List (Node Import.Import) -> Maybe Int -> Maybe Int
-lastImportEndRow imports latest =
-    case imports of
-        [] ->
-            latest
-
-        (Node importRange _) :: rest ->
-            lastImportEndRow rest (Just importRange.end.row)
 
 
 parseDeclarationOrExpressionStructured : String -> Result ParseError DeclarationOrExpression
@@ -1168,75 +1241,6 @@ parseEffectWhereFieldsAt command subscription stateAtField =
 
 
 -- IMPORTS
-
-
-parseImports :
-    List (Node Import.Import)
-    -> ParserState
-    -> Result ParseError ( List (Node Import.Import), ParserState )
-parseImports importsRev state =
-    finishImports (parseImportsWithTrivia importsRev state)
-
-
-parseImportsWithTrivia :
-    List (Node Import.Import)
-    -> ParserState
-    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
-parseImportsWithTrivia importsRev state =
-    parseImportsAtWithTrivia importsRev state (skipTrivia state)
-
-
-parseImportsAt :
-    List (Node Import.Import)
-    -> ParserState
-    -> ParserState
-    -> Result ParseError ( List (Node Import.Import), ParserState )
-parseImportsAt importsRev state stateAtImport =
-    finishImports (parseImportsAtWithTrivia importsRev state stateAtImport)
-
-
-parseImportsAtWithTrivia :
-    List (Node Import.Import)
-    -> ParserState
-    -> ParserState
-    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
-parseImportsAtWithTrivia importsRev state stateAtImport =
-    if
-        String.slice stateAtImport.offset (stateAtImport.offset + 6) stateAtImport.source == "import"
-            && not (isIdentifierChar (String.slice (stateAtImport.offset + 6) (stateAtImport.offset + 7) stateAtImport.source))
-    then
-        parseImportsOnImportWithTrivia importsRev (parseImport stateAtImport)
-
-    else
-        Ok ( List.reverse importsRev, state, stateAtImport )
-
-
-finishImports :
-    Result ParseError ( List (Node Import.Import), ParserState, ParserState )
-    -> Result ParseError ( List (Node Import.Import), ParserState )
-finishImports parsedImports =
-    Result.map (\( imports, state, _ ) -> ( imports, state )) parsedImports
-
-
-parseImportsOnImport :
-    List (Node Import.Import)
-    -> Result ParseError ( Node Import.Import, ParserState )
-    -> Result ParseError ( List (Node Import.Import), ParserState )
-parseImportsOnImport importsRev importResult =
-    finishImports (parseImportsOnImportWithTrivia importsRev importResult)
-
-
-parseImportsOnImportWithTrivia :
-    List (Node Import.Import)
-    -> Result ParseError ( Node Import.Import, ParserState )
-    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
-parseImportsOnImportWithTrivia importsRev importResult =
-    case importResult of
-        Err error ->
-            Err error
-
-        Ok ( importNode, remaining ) ->
-            parseImportsWithTrivia (importNode :: importsRev) remaining
 
 
 parseImport : ParserState -> Result ParseError ( Node Import.Import, ParserState )

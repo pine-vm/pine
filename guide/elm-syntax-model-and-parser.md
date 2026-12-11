@@ -82,8 +82,12 @@ operation belongs to the concrete model; it does not require the
 
 Overall structure of the concrete syntax parser:
 
-+ First, scan and collect all comments and declaration ranges, skipping all multiline string literals.
-+ For each declaration range collected in the first pass, slice the substring of the declaration from the string of the whole module. Parse the declaration on that substring, with the absolute row offset as input so that the parsed concrete syntax nodes come out with the final row values.
++ After parsing the module header, scan the rest of the file for comments and the ranges of imports and declarations, skipping over literal contents.
++ Parse each import or declaration on its own substring. Pass its original starting location so that concrete syntax nodes retain absolute source positions.
+
+The concrete parser allows imports and declarations to be interleaved. It preserves
+source order within each list and records locations so tools such as formatters can
+recover or rearrange the combined order.
 
 This structure benefits efficiency and response times:
 

@@ -25,16 +25,22 @@ public sealed class LanguageServiceBundle
 
     private const string DispatchMethod = "Invoke";
 
-    private static readonly (DeclQualifiedName Declaration, string? LeafClass)[] s_targets =
+    private static readonly (DeclQualifiedName Declaration, string? LeafClass, bool AlwaysCache)[] s_targets =
         [
-            (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseFile"), null),
-            (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseChunk"), "ParseChunk"),
-            (DeclQualifiedName.Create(["ElmSyntax", "Abstract", "ConvertFromConcrete"], "fromFile"), null),
+            (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseFile"), null, true),
+            (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseChunk"),
+            "ParseChunk",
+            true),
+            (DeclQualifiedName.Create(["ElmSyntax", "Concrete", "Parser", "FromString"], "parseImportChunk"),
+            "ParseImportChunk",
+            false),
+            (DeclQualifiedName.Create(["ElmSyntax", "Abstract", "ConvertFromConcrete"], "fromFile"), null, true),
             (DeclQualifiedName.Create(["ElmSyntax", "Abstract", "ConvertFromConcrete"], "fromDeclaration"),
-            "FromDeclaration")
+            "FromDeclaration",
+            true)
         ];
 
-    internal static IEnumerable<DeclQualifiedName> CacheRoots => s_targets.Select(target => target.Declaration);
+    internal static IEnumerable<DeclQualifiedName> CompilationRoots => s_targets.Select(target => target.Declaration);
 
     private static readonly Lazy<LanguageServiceBundle> s_bundled = new(LoadEmbedded);
 
@@ -47,7 +53,7 @@ public sealed class LanguageServiceBundle
     /// <summary>The fixed cache-admission exceptions to the normal VM work thresholds.</summary>
     public InvocationCacheConfiguration CacheConfiguration { get; }
 
-    /// <summary>Compiled declaration workers, keyed by their Pine expression encoding.</summary>
+    /// <summary>Compiled syntax workers, keyed by their Pine expression encoding.</summary>
     public IReadOnlyDictionary<PineValue, CancellablePrecompiledLeaf> Leaves { get; }
 
     private LanguageServiceBundle(
@@ -78,7 +84,7 @@ public sealed class LanguageServiceBundle
 
         var leaves = new List<PineCSharpCompilation>();
 
-        foreach (var (root, leafClass) in s_targets)
+        foreach (var (root, leafClass, _) in s_targets)
         {
             var (_, function) =
                 ElmInteractiveEnvironment.ParseFunctionFromElmModule(
@@ -140,7 +146,10 @@ public sealed class LanguageServiceBundle
                 "'. Run implement/prebuild before building Pine.");
 
         var environment = Get("environment");
-        var targets = s_targets.Select(target => (Key: Get(target.Declaration.FullName), target.LeafClass)).ToArray();
+
+        var targets =
+            s_targets.Select(target => (Key: Get(target.Declaration.FullName), target.LeafClass, target.AlwaysCache))
+            .ToArray();
 
         if (Get("leaves") is not PineValue.BlobValue image)
             throw new InvalidDataException("Invalid bundled language service assembly.");
@@ -150,7 +159,7 @@ public sealed class LanguageServiceBundle
 
         var leaves = new Dictionary<PineValue, CancellablePrecompiledLeaf>();
 
-        foreach (var (key, leafClass) in targets)
+        foreach (var (key, leafClass, _) in targets)
         {
             if (leafClass is null)
                 continue;
@@ -185,7 +194,7 @@ public sealed class LanguageServiceBundle
                 {
                     AlwaysCacheExpressions =
                     [
-                    .. targets.Select(target => target.Key)
+                    .. targets.Where(target => target.AlwaysCache).Select(target => target.Key)
                     ]
                 },
                 leaves.ToFrozenDictionary());

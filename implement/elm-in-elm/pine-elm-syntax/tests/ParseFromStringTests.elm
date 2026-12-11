@@ -52,7 +52,7 @@ suite =
         , Test.describe "literal and comment tokens"
             literalAndCommentTokenSuite
         , Test.describe "parseFile concrete model"
-            concreteFileSuite
+            (interleavedImportsTest :: concreteFileSuite)
         , Test.describe "documentation comment attachment"
             documentationCommentSuite
         , Test.describe "parseFile abstract model"
@@ -369,6 +369,16 @@ documentationCommentSuite =
       , expectedDocumentation = Just "{-| latest -}"
       , expectedComments = [ "{-| earlier -}" ]
       }
+    , { title = "does not attach documentation across an import"
+      , source = "module Main exposing (..)\n\nfirst = 1\n{-| docs -}\nimport Dict\nsecond = 2"
+      , expectedDocumentation = Nothing
+      , expectedComments = [ "{-| docs -}" ]
+      }
+    , { title = "attaches documentation after an interleaved import despite a blank line"
+      , source = "module Main exposing (..)\n\nfirst = 1\nimport Dict\n{-| docs -}\n\nsecond = 2\nimport Maybe"
+      , expectedDocumentation = Just "{-| docs -}"
+      , expectedComments = []
+      }
     ]
         |> List.map
             (\testCase ->
@@ -410,6 +420,47 @@ nodeStrings nodes =
 
         [] ->
             []
+
+
+interleavedImportsTest : Test
+interleavedImportsTest =
+    Test.test "parses imports and declarations in source order, preserving multiline import ranges" <|
+        \_ ->
+            case
+                ElmSyntax.Concrete.Parser.FromString.parseFile
+                    """module Main exposing (..)
+
+  import Dict
+first = Dict.empty
+import Html
+as H
+exposing (
+text
+)
+second = text "hello"
+import Maybe exposing (Maybe(..))
+"""
+            of
+                Ok file ->
+                    Expect.equal
+                        { imports =
+                            [ ( [ "Dict" ], range 3 3 3 14 )
+                            , ( [ "Html" ], range 5 1 9 2 )
+                            , ( [ "Maybe" ], range 11 1 11 34 )
+                            ]
+                        , declarations = [ range 4 1 4 19, range 10 1 10 22 ]
+                        }
+                        { imports =
+                            List.map
+                                (\(Node importRange { moduleName }) ->
+                                    (\(Node _ name) -> ( name, importRange )) moduleName
+                                )
+                                file.imports
+                        , declarations = nodeRanges file.declarations
+                        }
+
+                Err error ->
+                    Expect.fail ("Expected Ok, but got Err: " ++ error)
 
 
 concreteFileSuite : List Test

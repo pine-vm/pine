@@ -176,7 +176,7 @@ internal static class LanguageServiceCompilation
                 [
                     DeclQualifiedName.Create(["LanguageService"], "initLanguageServiceState"),
                     DeclQualifiedName.Create(["LanguageService"], "handleRequestInCurrentWorkspace"),
-                    .. LanguageServiceBundle.CacheRoots
+                    .. LanguageServiceBundle.CompilationRoots
                 ]);
 
         if (compileResult.IsErrOrNull() is { } compileErr)

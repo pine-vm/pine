@@ -245,11 +245,11 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 127
-            BuildListCount: 281
-            BuildListItemCount: 1_630
-            LoopIterationCount: 321
-            InstructionCount: 6_795
+            InvocationCount: 125
+            BuildListCount: 280
+            BuildListItemCount: 1_690
+            LoopIterationCount: 349
+            InstructionCount: 6_966
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -276,11 +276,11 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 184
-            BuildListCount: 306
-            BuildListItemCount: 1_856
-            LoopIterationCount: 272
-            InstructionCount: 7_272
+            InvocationCount: 178
+            BuildListCount: 381
+            BuildListItemCount: 2_308
+            LoopIterationCount: 408
+            InstructionCount: 9_217
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

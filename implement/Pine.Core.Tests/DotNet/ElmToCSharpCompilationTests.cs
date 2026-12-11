@@ -244,6 +244,9 @@ public class ElmToCSharpCompilationTests
 
                     for (var index = 0; index < declarationCount; index++)
                     {
+                        if (name == "mixed" && index == 1)
+                            text.AppendLine("import Maybe exposing (Maybe(..))");
+
                         text.Append($"value{index} =\n");
 
                         if (index == 0)
