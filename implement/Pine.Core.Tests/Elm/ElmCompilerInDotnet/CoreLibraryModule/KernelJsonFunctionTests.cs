@@ -1423,15 +1423,15 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 34
-            BuildListCount: 80
-            BuildListItemCount: 219
-            LoopIterationCount: 16
-            InstructionCount: 1_153
-            DeferredTemplateValueAllocationCount: 1
-            TemplateDirectInvocationCount: 15
-            DeferredTemplateValueMaterializationCount: 1
-            TemplateConsolidatedEvalCount: 17
+            InvocationCount: 38
+            BuildListCount: 45
+            BuildListItemCount: 131
+            LoopIterationCount: 8
+            InstructionCount: 1_458
+            DeferredTemplateValueAllocationCount: 2
+            TemplateDirectInvocationCount: 11
+            DeferredTemplateValueMaterializationCount: 0
+            TemplateConsolidatedEvalCount: 13
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1458,15 +1458,15 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 12
-            BuildListCount: 44
-            BuildListItemCount: 119
-            LoopIterationCount: 18
-            InstructionCount: 774
+            InvocationCount: 19
+            BuildListCount: 24
+            BuildListItemCount: 69
+            LoopIterationCount: 10
+            InstructionCount: 1_048
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 4
+            TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 4
+            TemplateConsolidatedEvalCount: 5
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1528,15 +1528,15 @@ public partial class KernelJsonFunctionTests
 
         formattedCounts.ShouldBeWithDiff(
             """
-            InvocationCount: 12
-            BuildListCount: 49
-            BuildListItemCount: 134
-            LoopIterationCount: 22
-            InstructionCount: 812
-            DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 6
+            InvocationCount: 24
+            BuildListCount: 33
+            BuildListItemCount: 93
+            LoopIterationCount: 14
+            InstructionCount: 1_290
+            DeferredTemplateValueAllocationCount: 2
+            TemplateDirectInvocationCount: 12
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 6
+            TemplateConsolidatedEvalCount: 14
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1564,15 +1564,15 @@ public partial class KernelJsonFunctionTests
 
         formattedCounts.ShouldBeWithDiff(
             """
-            InvocationCount: 31
-            BuildListCount: 105
-            BuildListItemCount: 286
-            LoopIterationCount: 35
-            InstructionCount: 1_566
-            DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 18
+            InvocationCount: 61
+            BuildListCount: 87
+            BuildListItemCount: 242
+            LoopIterationCount: 22
+            InstructionCount: 2_452
+            DeferredTemplateValueAllocationCount: 4
+            TemplateDirectInvocationCount: 36
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 19
+            TemplateConsolidatedEvalCount: 40
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1600,11 +1600,11 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 16
-            BuildListCount: 64
-            BuildListItemCount: 173
-            LoopIterationCount: 16
-            InstructionCount: 900
+            InvocationCount: 24
+            BuildListCount: 40
+            BuildListItemCount: 114
+            LoopIterationCount: 6
+            InstructionCount: 1_169
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
@@ -1634,11 +1634,11 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 17
-            BuildListCount: 66
-            BuildListItemCount: 178
-            LoopIterationCount: 16
-            InstructionCount: 904
+            InvocationCount: 25
+            BuildListCount: 41
+            BuildListItemCount: 116
+            LoopIterationCount: 6
+            InstructionCount: 1_173
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
@@ -1710,15 +1710,15 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 32
-            BuildListCount: 75
-            BuildListItemCount: 230
-            LoopIterationCount: 10
-            InstructionCount: 1_129
+            InvocationCount: 77
+            BuildListCount: 111
+            BuildListItemCount: 341
+            LoopIterationCount: 14
+            InstructionCount: 2_268
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 6
+            TemplateDirectInvocationCount: 16
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 6
+            TemplateConsolidatedEvalCount: 16
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1743,15 +1743,15 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 30
-            BuildListCount: 66
-            BuildListItemCount: 200
-            LoopIterationCount: 11
-            InstructionCount: 1_081
+            InvocationCount: 46
+            BuildListCount: 60
+            BuildListItemCount: 182
+            LoopIterationCount: 9
+            InstructionCount: 1_472
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 4
+            TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 4
+            TemplateConsolidatedEvalCount: 7
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1805,10 +1805,10 @@ public partial class KernelJsonFunctionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 34
-            BuildListCount: 61
-            BuildListItemCount: 168
+            BuildListCount: 45
+            BuildListItemCount: 131
             LoopIterationCount: 0
-            InstructionCount: 768
+            InstructionCount: 873
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -1862,11 +1862,11 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 24
-            BuildListCount: 52
-            BuildListItemCount: 143
-            LoopIterationCount: 16
-            InstructionCount: 1_287
+            InvocationCount: 30
+            BuildListCount: 34
+            BuildListItemCount: 100
+            LoopIterationCount: 8
+            InstructionCount: 1_442
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0

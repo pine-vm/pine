@@ -47,7 +47,8 @@ public static class ToIntermediateRepresentation
             new IR.Expression.CaseExpression(
                 Convert(match.Value),
                 new ValueList<IR.Case>(
-                    match.Branches.Select(branch => new IR.Case(branch.Pattern, Convert(branch.Body))))),
+                    match.Branches.Select(branch => new IR.Case(branch.Pattern, Convert(branch.Body)))),
+                match.IsExhaustive),
 
             Expression.Record record =>
             new IR.Expression.RecordExpr(new ValueList<IR.RecordSetter>(record.Fields.Select(Field))),

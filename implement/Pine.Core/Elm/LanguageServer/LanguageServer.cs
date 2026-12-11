@@ -814,8 +814,8 @@ public partial class LanguageServer(
 
         DocumentUpdateWork? update = null;
         DocumentUpdateWork? supersededUpdate;
-        int acceptedVersion = 0;
-        int pendingUpdateCount = 0;
+        var acceptedVersion = 0;
+        var pendingUpdateCount = 0;
         string? ignoredReason = null;
 
         lock (_documentStateLock)
@@ -906,8 +906,8 @@ public partial class LanguageServer(
 
         DocumentUpdateWork? update = null;
         DocumentUpdateWork? supersededUpdate;
-        int acceptedVersion = 0;
-        int pendingUpdateCount = 0;
+        var acceptedVersion = 0;
+        var pendingUpdateCount = 0;
         string? ignoredReason = null;
 
         lock (_documentStateLock)

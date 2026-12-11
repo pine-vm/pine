@@ -25,6 +25,12 @@ internal sealed record LoweredSourceFunction(
 /// <summary>Resolves lexical identities while lowering source types and record operations. No name-bearing IR is produced.</summary>
 public static class FromCanonicalSyntax
 {
+    internal sealed class SourceCheckException(DeclQualifiedName declaration, string message) :
+        InvalidOperationException(message)
+    {
+        internal DeclQualifiedName Declaration { get; } = declaration;
+    }
+
     private sealed record Context(string ModuleName, ImmutableDictionary<string, Type> Bindings,
         ImmutableHashSet<string> Parameters, FunctionId Owner, ImmutableDictionary<string, BindingId> Scope);
 
@@ -110,6 +116,8 @@ public static class FromCanonicalSyntax
 
     private sealed class LoweringContext
     {
+        private readonly CaseCoverage _caseCoverage;
+
         private readonly ImmutableDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> _aliasTypes;
 
         private readonly TypeInference.FunctionInferenceEnvironment _environment;
@@ -130,6 +138,8 @@ public static class FromCanonicalSyntax
             IReadOnlyDictionary<DeclQualifiedName, DeclQualifiedName>? functionAliases = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            _caseCoverage = new CaseCoverage(declarations);
 
             _aliasTypes =
                 declarations.Where(entry => entry.Value is Declaration.AliasDeclaration)
@@ -285,7 +295,8 @@ public static class FromCanonicalSyntax
                         _constructorArgumentTypes,
                         _environment,
                         _functionNames,
-                        _constructorNames);
+                        _constructorNames,
+                        _caseCoverage);
 
                 var function = rewriter.RewriteFunction(functionDeclaration.Function, name);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -316,7 +327,8 @@ public static class FromCanonicalSyntax
         IReadOnlyDictionary<DeclQualifiedName, FunctionTypeInfo> constructors,
         IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<Type>> constructorArgumentTypes,
         TypeInference.FunctionInferenceEnvironment environment,
-        IReadOnlySet<DeclQualifiedName> functionNames, IReadOnlySet<DeclQualifiedName> constructorNames)
+        IReadOnlySet<DeclQualifiedName> functionNames, IReadOnlySet<DeclQualifiedName> constructorNames,
+        CaseCoverage caseCoverage)
     {
         public ImmutableDictionary<Expression, GenericRecordAccessEvidence>.Builder Evidence { get; } =
             ImmutableDictionary.CreateBuilder<Expression, GenericRecordAccessEvidence>(
@@ -569,7 +581,20 @@ public static class FromCanonicalSyntax
                         branches.Add(new(pattern, WithBindings(bindings, Rewrite(branch.Expression, branchContext))));
                     }
 
-                    return new Expression.Match(Rewrite(cases.Expression, context), new(branches));
+                    var coverage = caseCoverage.Analyze(branches.Select(branch => branch.Pattern));
+
+                    if (coverage is CaseCoverage.Coverage.Incomplete)
+                    {
+                        throw new SourceCheckException(
+                            context.Owner.SourceDeclaration,
+                            "Non-exhaustive case expression.");
+                    }
+
+                    return
+                        new Expression.Match(
+                            Rewrite(cases.Expression, context),
+                            new(branches),
+                            IsExhaustive: coverage is CaseCoverage.Coverage.Complete);
 
                 case AST.Expression.LambdaExpression lambda:
                     var lambdaId = Site(context.Owner);
@@ -663,6 +688,13 @@ public static class FromCanonicalSyntax
             var receiver = ReferenceTo(DeclQualifiedName.Create([], update.RecordName), context);
             var type = Infer(AST.Expression.Identifier.Create([], update.RecordName), context);
 
+            if (IsKnownNonRecord(type))
+            {
+                throw new SourceCheckException(
+                    context.Owner.SourceDeclaration,
+                    ElmRuntimeErrorMessages.RecordUpdateOnNonRecord);
+            }
+
             if (type is not Type.RecordType record)
             {
                 return
@@ -681,7 +713,11 @@ public static class FromCanonicalSyntax
             foreach (var name in updates.Keys)
             {
                 if (!fields.Any(field => field.FieldName == name))
-                    throw new InvalidOperationException(ElmRuntimeErrorMessages.RecordUpdateFieldNotFound(name));
+                {
+                    throw new SourceCheckException(
+                        context.Owner.SourceDeclaration,
+                        ElmRuntimeErrorMessages.RecordUpdateFieldNotFound(name));
+                }
             }
 
             var items = new List<Expression> { new Expression.Project(receiver, 0) };
@@ -712,6 +748,13 @@ public static class FromCanonicalSyntax
         {
             type = Expand(type, context);
 
+            if (IsKnownNonRecord(type))
+            {
+                throw new SourceCheckException(
+                    context.Owner.SourceDeclaration,
+                    ElmRuntimeErrorMessages.RecordAccessOnNonRecord);
+            }
+
             if (type is Type.RecordType closed)
             {
                 var fields = closed.Fields.OrderBy(item => item.FieldName, StringComparer.Ordinal).ToArray();
@@ -722,7 +765,9 @@ public static class FromCanonicalSyntax
                         return new Expression.Project(receiver, checked(2 * index + 2));
                 }
 
-                throw new InvalidOperationException(ElmRuntimeErrorMessages.RecordFieldNotFound(field));
+                throw new SourceCheckException(
+                    context.Owner.SourceDeclaration,
+                    ElmRuntimeErrorMessages.RecordFieldNotFound(field));
             }
 
             var access = new Expression.RecordAccess(receiver, field);
@@ -757,6 +802,10 @@ public static class FromCanonicalSyntax
             Evidence.Add(access, new(type, provenance));
             return access;
         }
+
+        private static bool IsKnownNonRecord(Type type) =>
+            type is Type.IntType or Type.FloatType or Type.StringType or Type.CharType or Type.BoolType or
+                Type.NumberType or Type.TupleType or Type.FunctionType or Type.ListType;
 
         private Expression RewriteLet(AST.Expression.LetExpression let, Context outer)
         {

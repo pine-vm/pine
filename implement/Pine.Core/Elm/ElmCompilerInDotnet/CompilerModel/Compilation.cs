@@ -14,11 +14,21 @@ using System.Linq;
 
 namespace Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 
+internal enum DebugResultMode
+{
+    None,
+    // Higher-order code can receive a debug callable without having a static dependency on Debug.todo.
+    Internal,
+    Exported
+}
+
 /// <summary>A callable artifact, independent of source names and the compilation driver's accumulated state.</summary>
 public sealed record CompiledCallable(
     PineValue CompiledValue, PineValue EncodedBody, int ParameterCount, ValueList<PineValue> EnvFunctions)
 {
     private long _cachedHashCode;
+
+    internal DebugResultMode DebugMode { get; init; }
 
     private CompiledCallable(CompiledCallable original)
     {
@@ -26,14 +36,16 @@ public sealed record CompiledCallable(
         EncodedBody = original.EncodedBody;
         ParameterCount = original.ParameterCount;
         EnvFunctions = original.EnvFunctions;
+        DebugMode = original.DebugMode;
     }
 
     /// <inheritdoc/>
     public bool Equals(CompiledCallable? other) =>
         ReferenceEquals(this, other) ||
         other is not null &&
-        ParameterCount == other.ParameterCount && Equals(CompiledValue, other.CompiledValue) &&
-        Equals(EncodedBody, other.EncodedBody) && Equals(EnvFunctions, other.EnvFunctions);
+        DebugMode == other.DebugMode && ParameterCount == other.ParameterCount &&
+        Equals(CompiledValue, other.CompiledValue) && Equals(EncodedBody, other.EncodedBody) &&
+        Equals(EnvFunctions, other.EnvFunctions);
 
     /// <inheritdoc/>
     public override int GetHashCode() =>
@@ -42,7 +54,7 @@ public sealed record CompiledCallable(
             typeof(CompiledCallable),
             CompiledValue,
             EncodedBody,
-            ParameterCount,
+            (ParameterCount, DebugMode),
             EnvFunctions);
 }
 
@@ -50,7 +62,10 @@ public sealed record CompiledCallable(
 public sealed record SccCompilationContext(
     ImmutableDictionary<FunctionId, int> MemberArities,
     ImmutableList<FunctionId> Layout,
-    ImmutableDictionary<FunctionId, CompiledCallable> ExternalFunctions);
+    ImmutableDictionary<FunctionId, CompiledCallable> ExternalFunctions)
+{
+    internal bool MembersReturnDebugResult { get; init; }
+}
 
 /// <summary>A pure SCC compilation request. Source metadata is projected to referenced constructors.</summary>
 public sealed record SccCompilationInput(
@@ -62,6 +77,8 @@ public sealed record SccCompilationInput(
 {
     private long _cachedHashCode;
 
+    internal bool CanInvokeDebugCallables { get; init; }
+
     private SccCompilationInput(SccCompilationInput original)
     {
         Members = original.Members;
@@ -69,6 +86,7 @@ public sealed record SccCompilationInput(
         RecordConstructors = original.RecordConstructors;
         ChoiceConstructors = original.ChoiceConstructors;
         DisableGenericApplicationChainConsolidation = original.DisableGenericApplicationChainConsolidation;
+        CanInvokeDebugCallables = original.CanInvokeDebugCallables;
     }
 
     /// <summary>Members in deterministic structural order, independent of scheduler traversal.</summary>
@@ -101,6 +119,7 @@ public sealed record SccCompilationInput(
     public bool Equals(SccCompilationInput? other) =>
         ReferenceEquals(this, other) ||
         other is not null &&
+        CanInvokeDebugCallables == other.CanInvokeDebugCallables &&
         DisableGenericApplicationChainConsolidation == other.DisableGenericApplicationChainConsolidation &&
         Members.Equals(other.Members) &&
         StructuralHash.SameEntries(ExternalFunctions, other.ExternalFunctions) &&
@@ -127,6 +146,7 @@ public sealed record SccCompilationInput(
                 HashCode.Combine(
                     membersHash.ToHashCode(),
                     DisableGenericApplicationChainConsolidation,
+                    CanInvokeDebugCallables,
                     StructuralHash.UnorderedMap(ExternalFunctions),
                     StructuralHash.UnorderedMap(RecordConstructors),
                     StructuralHash.UnorderedMap(ChoiceConstructors)));
@@ -147,12 +167,16 @@ public static class Compilation
     {
         compileScc ??= CompileScc;
 
+        var references = program.Functions.ToDictionary(entry => entry.Key, entry => References(entry.Value.Body));
+
         var dependencies =
-            program.Functions.ToDictionary(
+            references.ToDictionary(
                 entry => entry.Key,
-                entry =>
-                References(entry.Value.Body)
-                .OfType<Reference.Function>().Select(reference => reference.Id).Distinct().ToArray());
+                entry => entry.Value.OfType<Reference.Function>().Select(reference => reference.Id).Distinct().ToArray());
+
+        var hasDebugTodo =
+            references.Values.Any(
+                items => items.OfType<Reference.Native>().Any(native => DebugResult.IsTodo(native.Name)));
 
         var compiled = ImmutableDictionary<FunctionId, CompiledCallable>.Empty;
         var allRecords = new Dictionary<DeclQualifiedName, ValueList<string>>();
@@ -211,7 +235,7 @@ public static class Compilation
             var records = ImmutableDictionary.CreateBuilder<DeclQualifiedName, ValueList<string>>();
             var choices = ImmutableDictionary.CreateBuilder<DeclQualifiedName, int>();
 
-            foreach (var reference in members.SelectMany(id => References(program.Functions[id].Body)).OfType<Reference.Constructor>().Distinct())
+            foreach (var reference in members.SelectMany(id => references[id]).OfType<Reference.Constructor>().Distinct())
             {
                 if (allRecords.TryGetValue(reference.Name, out var fields))
                     records.Add(reference.Name, fields);
@@ -226,7 +250,13 @@ public static class Compilation
                     external.ToImmutable(),
                     records.ToImmutable(),
                     choices.ToImmutable(),
-                    disableGenericApplicationChainConsolidation);
+                    disableGenericApplicationChainConsolidation)
+                {
+                    CanInvokeDebugCallables =
+                    hasDebugTodo &&
+                    members.Any(
+                        id => ExpressionCompiler.MayInvokeDebugCallable(program.Functions[id].Body, program.Functions))
+                };
 
             var result = compileScc(request);
 
@@ -250,11 +280,29 @@ public static class Compilation
         var members = input.Members.OrderBy(entry => entry.Key, IdentityComparer.Instance).ToArray();
         var layout = input.IsRecursive ? members.Select(entry => entry.Key).ToImmutableList() : [];
 
+        var debugMode =
+            input.ExternalFunctions.Values.Any(callable => callable.DebugMode is DebugResultMode.Exported) ||
+            members.Any(
+                member =>
+                References(member.Value.Body).OfType<Reference.Native>().Any(native => DebugResult.IsTodo(native.Name)))
+            ?
+            DebugResultMode.Exported
+            :
+            input.CanInvokeDebugCallables ||
+            input.ExternalFunctions.Values.Any(callable => callable.DebugMode is DebugResultMode.Internal)
+            ?
+            DebugResultMode.Internal
+            :
+            DebugResultMode.None;
+
         var functions =
             new SccCompilationContext(
                 members.ToImmutableDictionary(entry => entry.Key, entry => entry.Value.Parameters.Count),
                 layout,
-                input.ExternalFunctions);
+                input.ExternalFunctions)
+            {
+                MembersReturnDebugResult = debugMode is not DebugResultMode.None
+            };
 
         var metadata =
             new ModuleCompilationContext(
@@ -296,7 +344,12 @@ public static class Compilation
                     parseCache,
                     reductions);
 
-            var result = ExpressionCompiler.Compile(ToIntermediateRepresentation.Convert(function.Body), context);
+            var result =
+                debugMode is DebugResultMode.None
+                ?
+                ExpressionCompiler.Compile(ToIntermediateRepresentation.Convert(function.Body), context)
+                :
+                ExpressionCompiler.CompileWithDebugResult(function.Body, context, function.Parameters.Count + 1);
 
             if (result.IsErrOrNull() is { } error)
                 return new CompilationError.InDeclaration(id.SourceDeclaration.FullName, error);
@@ -335,23 +388,28 @@ public static class Compilation
 
         foreach (var (id, function) in members)
         {
+            var exportedBody =
+                debugMode is DebugResultMode.Internal ? DebugResult.UnwrapSuccess(bodies[id]) : bodies[id];
+
             var wrapper =
                 function.Parameters.Count is 0
                 ?
                 FunctionValueBuilder.EmitFunctionValueWithEnvFunctions(
-                    bodies[id],
+                    exportedBody,
                     0,
                     environment,
                     encodeExprCache: encodings)
                 :
                 FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(
-                    bodies[id],
+                    exportedBody,
                     function.Parameters.Count,
                     environment,
                     encodeExprCache: encodings)
                 ?? throw new InvalidOperationException("Failed to build compiled function wrapper.");
 
-            output.Add(id, new(wrapper, encoded[id], function.Parameters.Count, environment));
+            output.Add(
+                id,
+                new(wrapper, encoded[id], function.Parameters.Count, environment) { DebugMode = debugMode });
         }
 
         return output.ToImmutable();

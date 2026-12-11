@@ -324,6 +324,22 @@ map__lifted__lambda1 f x acc =
 
 This Elm compiler implements only partial type inference. Since it is not sufficient to detect all type mismatches, users also want to use an additional type checker to verify that a given Elm program is valid.
 
+Source lowering rejects cases whose patterns are provably non-exhaustive and record
+reads and updates whose inferred receiver is a known non-record or a closed record
+missing the requested field. An unresolved type is not a type error by itself.
+An exhaustive case uses its final arm as the default for typed input. Where
+coverage is unknown, the unmatched path returns an empty list. The generic
+record helpers also return an empty list for invalid raw inputs. Neither
+operation evaluates a diagnostic as Pine code.
+
+Case lowering keeps one scrutinee argument when an opaque call can be reused
+on the same executed path. An SCC code lookup can be small while invoking an
+expensive recursive parser, so the code-size limit is separate from this
+sharing decision. CFG inlining can splice the case worker into the caller
+while keeping its scrutinee argument in a local. Calls needed by both the
+scrutinee and a capture stay together in the caller so CSE can share them.
+Other captured calls stay in the arms that use them.
+
 The [2026-10-07 frontend design](../../../../explore/internal-analysis/2026-10-07-frontend-compiler-design.md) retains today's type-checking coverage and existing regression behavior for the planned frontend change. Complete type checking remains a future project. Rootless application analysis must report the naming and type errors supported by that implementation, not claim that an absence of diagnostics proves type correctness.
 
 Another implication of this partial type inference is that adding type annotations can yield more efficient code.
@@ -524,6 +540,16 @@ At a high level, the compiler processes demanded declarations in the following o
    optionally remove `Debug.log`, rebuilding the graph after each pass.
 5. Convert SCCs to the compiler-owned model, then lambda-lift closures.
 6. Emit SCC callable artifacts and package only the requested roots.
+
+SCCs that depend on `Debug.todo` return `DebugOk value []` or `DebugTodo message []`
+as ordinary Pine values. A caller propagates `DebugTodo` without using its payload as a
+normal Elm value; unselected branches are not evaluated. Higher-order calls carry the
+calling convention on the callable, not on the ordinary return value, so an Elm type
+with a constructor named `DebugTodo` is still ordinary data. Unrelated exports keep
+their ordinary successful return shape. The empty list in both variants is reserved for
+future `Debug.log` forwarding. The compilation pipeline result's
+`RootFunctionReturnsDebugResult` map reports the return convention for every requested
+root by qualified name, so callers do not need to infer it from the returned value.
 
 Source-oriented analysis APIs still accept source syntax. The compilation pipeline does not synthesize module shells after canonicalization. Emission groups the requested exports by namespace for existing environment consumers, but does not export dependency declarations.
 

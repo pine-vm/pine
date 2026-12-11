@@ -10,12 +10,10 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.CoreLibraryModule;
 public static class CoreDebug
 {
     /// <summary>
-    /// Builds an expression that fails evaluation with the supplied Debug.todo message.
+    /// Builds an Elm DebugTodo result with the supplied message.
     /// </summary>
     public static Expression Todo(Expression message) =>
-        ElmRuntimeFailure.Emit(
-            BuiltinHelpers.ApplyBuiltinConcat(
-                [LiteralText("Debug.todo: \""), UnwrapString(message), LiteralText("\"")]));
+        DebugResult.Todo(message);
 
     /// <summary>
     /// Returns the encoded Pine function value for Debug.todo.

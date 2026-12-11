@@ -306,53 +306,15 @@ addFile :
     -> ( LanguageServiceInterface.Response, LanguageServiceState )
 addFile ( fileUri, fileContent ) stateBefore =
     let
-        maybePreviousCached : Maybe LanguageServiceStateFileTreeNodeBlob
-        maybePreviousCached =
-            Dict.get fileUri stateBefore.documentCache
-
-        maybeTextContent : Maybe FileTextContent
-        maybeTextContent =
-            case fileContent.asText of
-                Nothing ->
-                    Nothing
-
-                Just asString ->
-                    Just
-                        { text = asString
-                        , parsedFile = parseModuleText fileUri asString
-                        }
-
-        parsedFileFromPreviouslyCached : Maybe ParsedModuleCache
-        parsedFileFromPreviouslyCached =
-            case maybePreviousCached of
-                Nothing ->
-                    Nothing
-
-                Just previousCached ->
-                    previousCached.parsedFileLastSuccess
-
-        parsedFileLastSuccess : Maybe ParsedModuleCache
-        parsedFileLastSuccess =
-            case maybeTextContent of
-                Nothing ->
-                    parsedFileFromPreviouslyCached
-
-                Just textContent ->
-                    case textContent.parsedFile of
-                        Nothing ->
-                            parsedFileFromPreviouslyCached
-
-                        Just parsedFile ->
-                            Just parsedFile
-
         documentCache : Dict.Dict String LanguageServiceStateFileTreeNodeBlob
         documentCache =
             Dict.insert
                 fileUri
-                { sourceBase64 = fileContent.asBase64
-                , textContent = maybeTextContent
-                , parsedFileLastSuccess = parsedFileLastSuccess
-                }
+                (buildNewCacheEntry
+                    (Dict.get fileUri stateBefore.documentCache)
+                    fileUri
+                    fileContent
+                )
                 stateBefore.documentCache
     in
     ( LanguageServiceInterface.WorkspaceSummaryResponse
@@ -437,21 +399,71 @@ declarationRangeOfOccurrence :
     -> LanguageServiceAnalysis.DeclarationOccurrence
     -> Maybe DeclarationRange
 declarationRangeOfOccurrence parsedModule occurrence =
+    declarationRangeOfOccurrenceWithAliases True parsedModule occurrence
+
+
+declarationRangeOfOccurrenceWithAliases :
+    Bool
+    -> ParsedModuleCache
+    -> LanguageServiceAnalysis.DeclarationOccurrence
+    -> Maybe DeclarationRange
+declarationRangeOfOccurrenceWithAliases includeAliases parsedModule occurrence =
+    case ElmSyntax.Concrete.SourceLookup.nodeAtPath occurrence.declarationPath parsedModule.concrete of
+        Nothing ->
+            Nothing
+
+        Just node ->
+            declarationRangeOfNode includeAliases parsedModule occurrence node
+
+
+declarationRangeOfNode :
+    Bool
+    -> ParsedModuleCache
+    -> LanguageServiceAnalysis.DeclarationOccurrence
+    -> ElmSyntax.Concrete.SourceLookup.SyntaxNode
+    -> Maybe DeclarationRange
+declarationRangeOfNode includeAliases parsedModule occurrence node =
     case
-        ( rangeAtPathInModule parsedModule occurrence.declarationPath occurrence.declarationSelection
-        , rangeAtPathInModule parsedModule occurrence.declarationPath SelectName
+        ( ElmSyntax.Concrete.SourceLookup.rangeOfSelection occurrence.declarationSelection node
+        , ElmSyntax.Concrete.SourceLookup.rangeOfSelection SelectName node
         )
     of
         ( Just wholeRange, Just canonicalNameRange ) ->
             Just
                 (DeclarationRange
-                    wholeRange
-                    (rangesAtNamePaths parsedModule occurrence.namePaths)
-                    canonicalNameRange
+                    (rangeFromConcreteRange wholeRange)
+                    (if includeAliases then
+                        rangesAtNamePathsFromNode parsedModule occurrence.declarationPath node occurrence.namePaths
+
+                     else
+                        []
+                    )
+                    (rangeFromConcreteRange canonicalNameRange)
                 )
 
         _ ->
             Nothing
+
+
+rangesAtNamePathsFromNode :
+    ParsedModuleCache
+    -> Path
+    -> ElmSyntax.Concrete.SourceLookup.SyntaxNode
+    -> List Path
+    -> List Range
+rangesAtNamePathsFromNode parsedModule declarationPath node =
+    List.filterMap
+        (\path ->
+            if ElmSyntax.Path.isPrefixOf declarationPath path then
+                ElmSyntax.Concrete.SourceLookup.selectAtPathFrom
+                    ElmSyntax.Concrete.SourceLookup.nameRangeOfNode
+                    (List.drop (List.length declarationPath) path)
+                    node
+                    |> Maybe.map rangeFromConcreteRange
+
+            else
+                nameRangeAtPathInModule parsedModule path
+        )
 
 
 rangesAtNamePaths : ParsedModuleCache -> List Path -> List Range
@@ -877,9 +889,14 @@ targetFileLocation target =
 
 targetDeclarationRange : ResolvedTarget -> Maybe DeclarationRange
 targetDeclarationRange target =
+    targetDeclarationRangeWithAliases True target
+
+
+targetDeclarationRangeWithAliases : Bool -> ResolvedTarget -> Maybe DeclarationRange
+targetDeclarationRangeWithAliases includeAliases target =
     case target of
         ResolvedDeclarationTarget resolved ->
-            declarationRangeOfOccurrence resolved.parsedModule resolved.occurrence
+            declarationRangeOfOccurrenceWithAliases includeAliases resolved.parsedModule resolved.occurrence
 
         ResolvedModuleTarget _ parsedModule ->
             moduleDeclarationRange parsedModule
@@ -946,14 +963,27 @@ resolveAtLocation :
     -> ( Int, Int )
     -> LanguageServiceState
     -> Maybe ( Range, ResolvedTarget )
-resolveAtLocation parsedModule fileLocation ( row, column ) languageServiceState =
-    let
-        cursorPath : Path
-        cursorPath =
-            ElmSyntax.Concrete.SourceLookup.pathAtLocation
-                { row = row, column = column }
-                parsedModule.concrete
+resolveAtLocation parsedModule fileLocation location languageServiceState =
+    resolveAtPath parsedModule fileLocation location languageServiceState
+        (pathAtCursor parsedModule location)
 
+
+pathAtCursor : ParsedModuleCache -> ( Int, Int ) -> Path
+pathAtCursor parsedModule ( row, column ) =
+    ElmSyntax.Concrete.SourceLookup.pathAtLocation
+        { row = row, column = column }
+        parsedModule.concrete
+
+
+resolveAtPath :
+    ParsedModuleCache
+    -> LanguageServiceInterface.FileLocation
+    -> ( Int, Int )
+    -> LanguageServiceState
+    -> Path
+    -> Maybe ( Range, ResolvedTarget )
+resolveAtPath parsedModule fileLocation location languageServiceState cursorPath =
+    let
         importedModules : List ImportedModule
         importedModules =
             importedModulesFromModule parsedModule languageServiceState
@@ -975,7 +1005,7 @@ resolveAtLocation parsedModule fileLocation ( row, column ) languageServiceState
                         fileLocation
                         importedModules
                         reference
-                        ( row, column )
+                        location
                         languageServiceState
 
 
@@ -1525,21 +1555,12 @@ documentSymbolFromOccurrence :
     -> LanguageServiceAnalysis.DeclarationOccurrence
     -> Maybe LanguageServiceInterface.DocumentSymbol
 documentSymbolFromOccurrence parsedModule allOccurrences occurrence =
-    case declarationRangeOfOccurrence parsedModule occurrence of
+    case declarationRangeOfOccurrenceWithAliases False parsedModule occurrence of
         Nothing ->
             Nothing
 
-        Just (DeclarationRange wholeRange _ _) ->
+        Just (DeclarationRange wholeRange _ selectionRange) ->
             let
-                selectionRange : Range
-                selectionRange =
-                    case rangeAtPathInModule parsedModule occurrence.declarationPath SelectName of
-                        Nothing ->
-                            wholeRange
-
-                        Just range ->
-                            range
-
                 children : List LanguageServiceInterface.DocumentSymbol
                 children =
                     case occurrence.kind of
@@ -1654,7 +1675,8 @@ textDocumentReferences :
     -> List LanguageServiceInterface.LocationInFile
 textDocumentReferences referenceRequest languageServiceState =
     case
-        textDocumentReferencesGroupedByFilePath
+        searchReferencesGroupedByFilePath
+            False
             referenceRequest
             languageServiceState
     of
@@ -1714,6 +1736,19 @@ textDocumentReferencesGroupedByFilePath :
             , List ( LanguageServiceInterface.FileLocation, List Range )
             )
 textDocumentReferencesGroupedByFilePath referenceRequest languageServiceState =
+    searchReferencesGroupedByFilePath True referenceRequest languageServiceState
+
+
+searchReferencesGroupedByFilePath :
+    Bool
+    -> LanguageServiceInterface.ProvideReferencesRequestStruct
+    -> LanguageServiceState
+    ->
+        Maybe
+            ( ( LanguageServiceInterface.FileLocation, DeclarationRange )
+            , List ( LanguageServiceInterface.FileLocation, List Range )
+            )
+searchReferencesGroupedByFilePath includeAliases referenceRequest languageServiceState =
     case parsedModuleAtFileLocation referenceRequest.fileLocation languageServiceState of
         Nothing ->
             Nothing
@@ -1728,39 +1763,67 @@ textDocumentReferencesGroupedByFilePath referenceRequest languageServiceState =
 
                 maybeTarget : Maybe ResolvedTarget
                 maybeTarget =
-                    case
-                        resolveAtLocation
-                            parsedFile
-                            referenceRequest.fileLocation
-                            position
-                            languageServiceState
-                    of
-                        Just ( _, target ) ->
-                            Just target
-
-                        Nothing ->
-                            -- Fallback: the name of a declaration under the cursor
-                            declarationTargetAtLocation
-                                parsedFile
-                                referenceRequest.fileLocation
-                                position
+                    referenceTargetAtPath
+                        parsedFile
+                        referenceRequest.fileLocation
+                        position
+                        languageServiceState
+                        (pathAtCursor parsedFile position)
             in
             case maybeTarget of
                 Nothing ->
                     Nothing
 
                 Just target ->
-                    case targetDeclarationRange target of
-                        Nothing ->
-                            Nothing
+                    finishReferenceSearch target languageServiceState
+                        (targetDeclarationRangeWithAliases includeAliases target)
 
-                        Just declarationRange ->
-                            Just
-                                ( ( targetFileLocation target
-                                  , declarationRange
-                                  )
-                                , findReferences target languageServiceState
-                                )
+
+referenceTargetAtPath :
+    ParsedModuleCache
+    -> LanguageServiceInterface.FileLocation
+    -> ( Int, Int )
+    -> LanguageServiceState
+    -> Path
+    -> Maybe ResolvedTarget
+referenceTargetAtPath parsedModule fileLocation position languageServiceState cursorPath =
+    case cursorPath of
+        [ StepDeclaration _, StepSignature ] ->
+            -- The signature's type references have a further StepTypeAnnotation.
+            declarationTargetAtPath parsedModule fileLocation position cursorPath (topLevelDeclarations parsedModule)
+
+        [ StepDeclaration _, StepImplementation ] ->
+            -- Argument and body references are below the implementation node.
+            declarationTargetAtPath parsedModule fileLocation position cursorPath (topLevelDeclarations parsedModule)
+
+        _ ->
+            case resolveAtPath parsedModule fileLocation position languageServiceState cursorPath of
+                Just ( _, target ) ->
+                    Just target
+
+                Nothing ->
+                    declarationTargetAtPath parsedModule fileLocation position cursorPath (topLevelDeclarations parsedModule)
+
+
+finishReferenceSearch :
+    ResolvedTarget
+    -> LanguageServiceState
+    -> Maybe DeclarationRange
+    ->
+        Maybe
+            ( ( LanguageServiceInterface.FileLocation, DeclarationRange )
+            , List ( LanguageServiceInterface.FileLocation, List Range )
+            )
+finishReferenceSearch target languageServiceState declaration =
+    case declaration of
+        Nothing ->
+            Nothing
+
+        Just declarationRange ->
+            Just
+                ( ( targetFileLocation target, declarationRange )
+                , findReferences target languageServiceState
+                )
 
 
 {-| Find the declaration whose own name covers the given location. Used when the
@@ -1772,18 +1835,11 @@ declarationTargetAtLocation :
     -> ( Int, Int )
     -> Maybe ResolvedTarget
 declarationTargetAtLocation parsedModule fileLocation location =
-    let
-        cursorPath : Path
-        cursorPath =
-            ElmSyntax.Concrete.SourceLookup.pathAtLocation
-                { row = Tuple.first location, column = Tuple.second location }
-                parsedModule.concrete
-    in
     declarationTargetAtPath
         parsedModule
         fileLocation
         location
-        cursorPath
+        (pathAtCursor parsedModule location)
         (topLevelDeclarations parsedModule)
 
 
@@ -1954,19 +2010,29 @@ resolveReferenceRange :
     -> LanguageServiceAnalysis.ReferenceOccurrence
     -> Maybe Range
 resolveReferenceRange context identity parsedModule reference =
-    case resolveReferenceInContext context reference of
+    rangeOfResolvedReference identity parsedModule reference.path
+        (resolveReferenceInContext context reference)
+
+
+rangeOfResolvedReference :
+    ( LanguageServiceInterface.FileLocation, Path )
+    -> ParsedModuleCache
+    -> Path
+    -> Maybe ResolvedDeclaration
+    -> Maybe Range
+rangeOfResolvedReference identity parsedModule referencePath resolution =
+    case resolution of
         Nothing ->
             Nothing
 
         Just resolved ->
-            if
-                ( resolved.fileLocation, resolved.occurrence.declarationPath )
-                    == identity
-            then
-                rangeAtPathInModule parsedModule reference.path SelectName
+            case identity of
+                ( fileLocation, declarationPath ) ->
+                    if resolved.fileLocation == fileLocation && resolved.occurrence.declarationPath == declarationPath then
+                        nameRangeAtPathInModule parsedModule referencePath
 
-            else
-                Nothing
+                    else
+                        Nothing
 
 
 {-| Ranges of all references in a single module that resolve to the given
@@ -1998,24 +2064,119 @@ referenceRangesInModuleResolvingTo target implicitTopLevelImports currentModuleF
         identity =
             targetIdentity target
 
-        maybeTargetName : Maybe String
-        maybeTargetName =
-            targetName target
-
-        nameReferenceRanges : List Range
-        nameReferenceRanges =
-            referenceRangesByName context identity parsedModule maybeTargetName parsedModule.references
-
-        -- References to imported module names, relevant when the target is a
-        -- module declaration.
-        importNameReferenceRanges : List Range
-        importNameReferenceRanges =
-            importNameRanges identity parsedModule importedModules
     in
-    List.concat
-        [ importNameReferenceRanges
-        , nameReferenceRanges
-        ]
+    case targetName target of
+        Just name ->
+            referenceRangesForName parsedModule name
+                (matchingUnqualifiedScope identity name context.localItems)
+                (matchingQualifiers identity name context.importedModules)
+
+        Nothing ->
+            importNameRanges identity parsedModule importedModules
+                ++ referenceRangesByName context identity parsedModule Nothing parsedModule.references
+
+
+matchingUnqualifiedScope :
+    ( LanguageServiceInterface.FileLocation, Path )
+    -> String
+    -> List ( String, ( Path, ResolvedDeclaration ) )
+    -> Maybe Path
+matchingUnqualifiedScope ( fileLocation, declarationPath ) name localItems =
+    case Common.assocListGet name localItems of
+        Just ( scopePath, resolved ) ->
+            if resolved.fileLocation == fileLocation && resolved.occurrence.declarationPath == declarationPath then
+                Just scopePath
+
+            else
+                Nothing
+
+        Nothing ->
+            Nothing
+
+
+matchingQualifiers :
+    ( LanguageServiceInterface.FileLocation, Path )
+    -> String
+    -> List ( List String, ImportedModule )
+    -> List ( List String, Bool )
+matchingQualifiers ( fileLocation, declarationPath ) name imports =
+    List.map (matchingQualifier fileLocation declarationPath name) imports
+
+
+matchingQualifier :
+    LanguageServiceInterface.FileLocation
+    -> Path
+    -> String
+    -> ( List String, ImportedModule )
+    -> ( List String, Bool )
+matchingQualifier fileLocation declarationPath name ( qualifier, imported ) =
+    ( qualifier
+    , if imported.fileLocation == fileLocation then
+        case resolveImportedDeclaration name imported imported.parsedModule.analysis.declarations of
+            Just resolved ->
+                resolved.occurrence.declarationPath == declarationPath
+
+            Nothing ->
+                False
+
+      else
+        False
+    )
+
+
+referenceRangesForName : ParsedModuleCache -> String -> Maybe Path -> List ( List String, Bool ) -> List Range
+referenceRangesForName parsedModule name unqualifiedScope qualifiers =
+    -- For a fixed name, only the unqualified target can depend on lexical scope.
+    -- Preserve the resolver's first-match order even for duplicate qualifiers.
+    referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers parsedModule.references []
+
+
+referenceRangesForNameHelp :
+    ParsedModuleCache
+    -> String
+    -> Maybe Path
+    -> List ( List String, Bool )
+    -> List LanguageServiceAnalysis.ReferenceOccurrence
+    -> List Range
+    -> List Range
+referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers references reversed =
+    case references of
+        [] ->
+            List.reverse reversed
+
+        reference :: rest ->
+            if reference.name /= name then
+                referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers rest reversed
+
+            else if
+                (case reference.moduleName of
+                    [] ->
+                        case unqualifiedScope of
+                            Just scope ->
+                                ElmSyntax.Path.isPrefixOf scope reference.path
+
+                            Nothing ->
+                                False
+
+                    _ :: _ ->
+                        Maybe.withDefault False (Common.assocListGet reference.moduleName qualifiers)
+                )
+            then
+                case nameRangeAtPathInModule parsedModule reference.path of
+                    Just range ->
+                        referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers rest (range :: reversed)
+
+                    Nothing ->
+                        referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers rest reversed
+
+            else
+                referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers rest reversed
+
+
+nameRangeAtPathInModule : ParsedModuleCache -> Path -> Maybe Range
+nameRangeAtPathInModule parsedModule path =
+    ElmSyntax.Concrete.SourceLookup.nameRangeAtPath path parsedModule.concrete
+        |> Maybe.map rangeFromConcreteRange
 
 
 referenceRangesByName :
@@ -2610,15 +2771,42 @@ moduleByCanonicalName :
     -> Maybe ( LanguageServiceInterface.FileLocation, ParsedModuleCache )
 moduleByCanonicalName canonicalModuleName languageServiceState =
     case
-        findWorkspaceModuleByName
+        findCachedWorkspaceModuleByName
             canonicalModuleName
-            (modulesAvailableForImportFromState languageServiceState)
+            (Dict.toList languageServiceState.documentCache)
     of
         Just fromWorkspace ->
             Just fromWorkspace
 
         Nothing ->
-            findModuleInPackagesByModuleName canonicalModuleName languageServiceState
+            case findWorkspaceModuleByName canonicalModuleName (parseResultsFromCoreModules languageServiceState.coreModulesCache) of
+                Just fromCore ->
+                    Just fromCore
+
+                Nothing ->
+                    findModuleInPackagesByModuleName canonicalModuleName languageServiceState
+
+
+findCachedWorkspaceModuleByName :
+    List String
+    -> List ( String, LanguageServiceStateFileTreeNodeBlob )
+    -> Maybe ( LanguageServiceInterface.FileLocation, ParsedModuleCache )
+findCachedWorkspaceModuleByName moduleName entries =
+    case entries of
+        ( _, entry ) :: rest ->
+            case entry.parsedFileLastSuccess of
+                Just parsed ->
+                    if parsed.analysis.moduleName == moduleName then
+                        Just ( LanguageServiceInterface.WorkspaceFileLocation parsed.fileUri, parsed )
+
+                    else
+                        findCachedWorkspaceModuleByName moduleName rest
+
+                Nothing ->
+                    findCachedWorkspaceModuleByName moduleName rest
+
+        [] ->
+            Nothing
 
 
 findModuleInPackagesByModuleName :
@@ -3196,18 +3384,6 @@ buildNewCacheEntry :
     -> LanguageServiceStateFileTreeNodeBlob
 buildNewCacheEntry maybePreviousCached blobPath fileTreeBlob =
     let
-        textContent : Maybe FileTextContent
-        textContent =
-            case fileTreeBlob.asText of
-                Nothing ->
-                    Nothing
-
-                Just asString ->
-                    Just
-                        { text = asString
-                        , parsedFile = parseModuleText blobPath asString
-                        }
-
         parsedFileFromPreviouslyCached =
             case maybePreviousCached of
                 Nothing ->
@@ -3216,20 +3392,38 @@ buildNewCacheEntry maybePreviousCached blobPath fileTreeBlob =
                 Just previousCached ->
                     previousCached.parsedFileLastSuccess
     in
-    { sourceBase64 = fileTreeBlob.asBase64
-    , textContent = textContent
-    , parsedFileLastSuccess =
-        case textContent of
-            Nothing ->
+    case fileTreeBlob.asText of
+        Nothing ->
+            { sourceBase64 = fileTreeBlob.asBase64
+            , textContent = Nothing
+            , parsedFileLastSuccess = parsedFileFromPreviouslyCached
+            }
+
+        Just text ->
+            buildTextCacheEntry
+                fileTreeBlob.asBase64
+                text
                 parsedFileFromPreviouslyCached
+                -- Both fields of the cache entry must share this parse.
+                (parseModuleText blobPath text)
 
-            Just fromTextContent ->
-                case fromTextContent.parsedFile of
-                    Nothing ->
-                        parsedFileFromPreviouslyCached
 
-                    Just parsedFile ->
-                        Just parsedFile
+buildTextCacheEntry :
+    String
+    -> String
+    -> Maybe ParsedModuleCache
+    -> Maybe ParsedModuleCache
+    -> LanguageServiceStateFileTreeNodeBlob
+buildTextCacheEntry sourceBase64 text previousParse parsedFile =
+    { sourceBase64 = sourceBase64
+    , textContent = Just { text = text, parsedFile = parsedFile }
+    , parsedFileLastSuccess =
+        case parsedFile of
+            Nothing ->
+                previousParse
+
+            Just _ ->
+                parsedFile
     }
 
 

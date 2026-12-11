@@ -624,7 +624,7 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 115
+            InstructionCount: 122
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -657,7 +657,7 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 87
+            InstructionCount: 94
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -686,15 +686,15 @@ public class ParserFastTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 5
-            BuildListCount: 7
-            BuildListItemCount: 26
-            LoopIterationCount: 3
-            InstructionCount: 179
+            InvocationCount: 1
+            BuildListCount: 1
+            BuildListItemCount: 3
+            LoopIterationCount: 1
+            InstructionCount: 136
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 5
+            TemplateDirectInvocationCount: 1
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 5
+            TemplateConsolidatedEvalCount: 2
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0

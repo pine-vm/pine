@@ -473,23 +473,38 @@ public sealed partial record PineControlFlowGraph
             return backEdge;
         }
 
-        bool CanReachInOneIteration(PineBlockId source, PineBlockId target)
+        bool ProducersCanExecuteInOneIteration(int[] group)
         {
+            if (group.Length < 2)
+                return false;
+
+            var producerBlocks = new HashSet<PineBlockId>();
+
+            foreach (var member in group)
+            {
+                if (!producerBlocks.Add(candidates[member].Block))
+                    return true;
+            }
+
             var visited = new HashSet<PineBlockId>();
             var pendingBlocks = new Stack<PineBlockId>();
-            pendingBlocks.Push(source);
 
-            while (pendingBlocks.TryPop(out var block))
+            // Search once per producer, not once for every pair of producers.
+            foreach (var source in producerBlocks)
             {
-                Spend(1);
+                visited.Clear();
+                pendingBlocks.Push(source);
 
-                if (block == target)
+                while (pendingBlocks.TryPop(out var block))
                 {
-                    return true;
-                }
+                    Spend(1);
 
-                if (visited.Add(block))
-                {
+                    if (!visited.Add(block))
+                        continue;
+
+                    if (block != source && producerBlocks.Contains(block))
+                        return true;
+
                     foreach (var (successor, _) in Successors(Blocks[block.Value].Terminator))
                     {
                         if (!IsBackEdge(block, successor))
@@ -620,12 +635,7 @@ public sealed partial record PineControlFlowGraph
 
             var canShare =
                 !group.Any(index => escapes[index]) &&
-                !group.Where(
-                    (left, leftIndex) =>
-                    group.Skip(leftIndex + 1).Any(
-                        right =>
-                        CanReachInOneIteration(candidates[left].Block, candidates[right].Block) ||
-                        CanReachInOneIteration(candidates[right].Block, candidates[left].Block))).Any() &&
+                !ProducersCanExecuteInOneIteration(group) &&
                 !group.Any(index => OldAliasMaySurviveReplacement(candidates[index]));
 
             if (!canShare)

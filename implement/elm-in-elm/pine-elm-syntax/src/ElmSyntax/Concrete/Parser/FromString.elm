@@ -365,22 +365,27 @@ finishChunkedFile :
     -> List Declaration.Declaration
     -> Result ParseError File.File
 finishChunkedFile moduleDefinition imports start end declarations =
-    case unterminatedComment end.commentsRev of
-        Just location ->
-            failure location "Unterminated block comment."
+    case end.commentsRev of
+        [] ->
+            finishFile moduleDefinition imports (List.map (\decl -> Node (rangeOfDeclaration decl) decl) declarations) [] end
 
-        Nothing ->
-            let
-                ( placed, docs ) =
-                    attachChunkDocumentation
-                        declarations
-                        (List.reverse end.commentsRev)
-                        (lastImportEndRow imports Nothing)
-                        { row = start.row, column = start.column }
-                        []
-                        []
-            in
-            finishFile moduleDefinition imports placed docs end
+        _ :: _ ->
+            case unterminatedComment end.commentsRev of
+                Just location ->
+                    failure location "Unterminated block comment."
+
+                Nothing ->
+                    let
+                        ( placed, docs ) =
+                            attachChunkDocumentation
+                                declarations
+                                (List.reverse end.commentsRev)
+                                (lastImportEndRow imports Nothing)
+                                { row = start.row, column = start.column }
+                                []
+                                []
+                    in
+                    finishFile moduleDefinition imports placed docs end
 
 
 unterminatedComment : List (Node String) -> Maybe Location
@@ -481,12 +486,21 @@ earlier parse once per mention. Passing the result on as an argument evaluates e
 -}
 parseFileImports : Node Module.Module -> ParserState -> Result ParseError File.File
 parseFileImports moduleDefinition state =
-    case parseImports [] state of
+    parseFileAfterImports moduleDefinition (parseImportsWithTrivia [] state)
+
+
+parseFileAfterImports :
+    Node Module.Module
+    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
+    -> Result ParseError File.File
+parseFileAfterImports moduleDefinition parsedImports =
+    case parsedImports of
         Err error ->
             Err error
 
-        Ok ( imports, afterImports ) ->
-            parseFileBody moduleDefinition imports afterImports
+        Ok ( imports, beforeTrivia, afterTrivia ) ->
+            -- Keep the start of the trivia for documentation placement, but scan from its end.
+            parseFileBodyAfterTrivia moduleDefinition imports beforeTrivia afterTrivia
 
 
 parseFileBody :
@@ -495,17 +509,50 @@ parseFileBody :
     -> ParserState
     -> Result ParseError File.File
 parseFileBody moduleDefinition imports state =
-    case scanChunks (skipTrivia state) Nothing Nothing [] of
+    parseFileBodyAfterTrivia moduleDefinition imports state (skipTrivia state)
+
+
+parseFileBodyAfterTrivia :
+    Node Module.Module
+    -> List (Node Import.Import)
+    -> ParserState
+    -> ParserState
+    -> Result ParseError File.File
+parseFileBodyAfterTrivia moduleDefinition imports state afterTrivia =
+    parseFileScannedChunks moduleDefinition imports state
+        (scanChunks afterTrivia Nothing Nothing [])
+
+
+parseFileScannedChunks :
+    Node Module.Module
+    -> List (Node Import.Import)
+    -> ParserState
+    -> Result ParseError ( List Chunk, ParserState )
+    -> Result ParseError File.File
+parseFileScannedChunks moduleDefinition imports state scanned =
+    case scanned of
         Err error ->
             Err error
 
         Ok ( chunks, end ) ->
-            case parseChunks state.source chunks [] of
-                Err error ->
-                    Err error
+            parseFileParsedChunks moduleDefinition imports state end
+                (parseChunks state.source chunks [])
 
-                Ok declarations ->
-                    finishChunkedFile moduleDefinition imports state end declarations
+
+parseFileParsedChunks :
+    Node Module.Module
+    -> List (Node Import.Import)
+    -> ParserState
+    -> ParserState
+    -> Result ParseError (List (Node Declaration.Declaration))
+    -> Result ParseError File.File
+parseFileParsedChunks moduleDefinition imports state end parsed =
+    case parsed of
+        Err error ->
+            Err error
+
+        Ok declarations ->
+            finishChunkedFile moduleDefinition imports state end declarations
 
 
 finishFile :
@@ -1128,7 +1175,15 @@ parseImports :
     -> ParserState
     -> Result ParseError ( List (Node Import.Import), ParserState )
 parseImports importsRev state =
-    parseImportsAt importsRev state (skipTrivia state)
+    finishImports (parseImportsWithTrivia importsRev state)
+
+
+parseImportsWithTrivia :
+    List (Node Import.Import)
+    -> ParserState
+    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
+parseImportsWithTrivia importsRev state =
+    parseImportsAtWithTrivia importsRev state (skipTrivia state)
 
 
 parseImportsAt :
@@ -1137,18 +1192,30 @@ parseImportsAt :
     -> ParserState
     -> Result ParseError ( List (Node Import.Import), ParserState )
 parseImportsAt importsRev state stateAtImport =
-    case String.left 1 (String.dropLeft stateAtImport.offset stateAtImport.source) of
-        first ->
-            if
-                isIdentifierStart first
-                    && (String.left (skipToIdentifierEnd stateAtImport.source (stateAtImport.offset + 1) - stateAtImport.offset) (String.dropLeft stateAtImport.offset stateAtImport.source)
-                            == "import"
-                       )
-            then
-                parseImportsOnImport importsRev (parseImport stateAtImport)
+    finishImports (parseImportsAtWithTrivia importsRev state stateAtImport)
 
-            else
-                Ok ( List.reverse importsRev, state )
+
+parseImportsAtWithTrivia :
+    List (Node Import.Import)
+    -> ParserState
+    -> ParserState
+    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
+parseImportsAtWithTrivia importsRev state stateAtImport =
+    if
+        String.slice stateAtImport.offset (stateAtImport.offset + 6) stateAtImport.source == "import"
+            && not (isIdentifierChar (String.slice (stateAtImport.offset + 6) (stateAtImport.offset + 7) stateAtImport.source))
+    then
+        parseImportsOnImportWithTrivia importsRev (parseImport stateAtImport)
+
+    else
+        Ok ( List.reverse importsRev, state, stateAtImport )
+
+
+finishImports :
+    Result ParseError ( List (Node Import.Import), ParserState, ParserState )
+    -> Result ParseError ( List (Node Import.Import), ParserState )
+finishImports parsedImports =
+    Result.map (\( imports, state, _ ) -> ( imports, state )) parsedImports
 
 
 parseImportsOnImport :
@@ -1156,12 +1223,20 @@ parseImportsOnImport :
     -> Result ParseError ( Node Import.Import, ParserState )
     -> Result ParseError ( List (Node Import.Import), ParserState )
 parseImportsOnImport importsRev importResult =
+    finishImports (parseImportsOnImportWithTrivia importsRev importResult)
+
+
+parseImportsOnImportWithTrivia :
+    List (Node Import.Import)
+    -> Result ParseError ( Node Import.Import, ParserState )
+    -> Result ParseError ( List (Node Import.Import), ParserState, ParserState )
+parseImportsOnImportWithTrivia importsRev importResult =
     case importResult of
         Err error ->
             Err error
 
         Ok ( importNode, remaining ) ->
-            parseImports (importNode :: importsRev) remaining
+            parseImportsWithTrivia (importNode :: importsRev) remaining
 
 
 parseImport : ParserState -> Result ParseError ( Node Import.Import, ParserState )

@@ -61,38 +61,25 @@ public static class RecordRuntime
 
         var recursiveFunctionValue = ExpressionEncoding.EncodeExpressionAsValue(recursiveFunctionExpr);
 
-        // Call the recursive function with: [self, updates, [], fields]
-        // `processed` (initially empty) and `remaining` (initially the field stream) are
-        // both flat lists [name, value, name, value, ...].
+        // Start the result with the record tag, so the helper can return [] unchanged on a miss.
         var recursiveCallEnv =
             Expression.ListInst(
                 [
                 Expression.LitralInst(recursiveFunctionValue),
                 updatesExpr,
-                Expression.EmptyList, // processed flat fields (initially empty)
+                Expression.ListInst([recordTagExpr]),
                 recordFieldsExpr // remaining flat fields
                 ]);
 
-        var updatedFieldsExpr =
+        var result =
             new Expression.Eval(
                 encoded: Expression.LitralInst(recursiveFunctionValue),
                 environment: recursiveCallEnv);
 
-        // Reconstruct the record by prepending the tag to the flat updated-field stream:
-        // concat([tag], updatedFields)
-        var result =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.concat),
-                Expression.ListInst(
-                    [
-                    Expression.ListInst([recordTagExpr]),
-                    updatedFieldsExpr
-                    ]));
-
         return
             Expression.ConditionalInst(
                 IsRecord(recordExpr),
-                falseBranch: ElmRuntimeFailure.Emit(ElmRuntimeErrorMessages.RecordUpdateOnNonRecord),
+                falseBranch: Expression.EmptyList,
                 trueBranch: result);
     }
 
@@ -100,8 +87,8 @@ public static class RecordRuntime
     /// Builds a recursive function that iterates through record fields and updates matching ones.
     /// Environment layout: [self, updates, processedFields, remainingFields]
     /// 
-    /// Both <c>processedFields</c> and <c>remainingFields</c> are flat lists in the new
-    /// record layout: <c>[name0, value0, name1, value1, ...]</c>.
+    /// <c>processedFields</c> starts with the record tag. Both it and <c>remainingFields</c>
+    /// store fields as flat name/value pairs.
     /// 
     /// IMPORTANT: Both <c>remainingFields</c> (read in pairs) and <c>updates</c> must be sorted
     /// alphabetically by field name. The algorithm relies on this ordering to efficiently merge
@@ -130,16 +117,7 @@ public static class RecordRuntime
         var baseCase =
             Expression.ConditionalInst(
                 BuiltinHelpers.ApplyBuiltinEqualBinary(updatesExpr, Expression.EmptyList),
-                falseBranch:
-                ElmRuntimeFailure.Emit(
-                    BuiltinHelpers.ApplyBuiltinConcat(
-                        [
-                        Expression.LitralInst(
-                            StringEncoding.ValueFromString(ElmRuntimeErrorMessages.RecordUpdateFieldNotFoundPrefix)),
-                        BuiltinHelpers.ApplyBuiltinHead(BuiltinHelpers.ApplyBuiltinHead(updatesExpr)),
-                        Expression.LitralInst(
-                            StringEncoding.ValueFromString(ElmRuntimeErrorMessages.RecordUpdateFieldNotFoundSuffix)),
-                        ])),
+                falseBranch: Expression.EmptyList,
                 trueBranch: processedExpr);
 
         // Read the first (name, value) pair from the flat remaining stream.
@@ -291,7 +269,7 @@ public static class RecordRuntime
         return
             Expression.ConditionalInst(
                 IsRecord(recordExpr),
-                falseBranch: ElmRuntimeFailure.Emit(ElmRuntimeErrorMessages.RecordAccessOnNonRecord),
+                falseBranch: Expression.EmptyList,
                 trueBranch: lookup);
     }
 
@@ -356,16 +334,7 @@ public static class RecordRuntime
         return
             Expression.ConditionalInst(
                 condition: remainingIsEmpty,
-                trueBranch:
-                ElmRuntimeFailure.Emit(
-                    BuiltinHelpers.ApplyBuiltinConcat(
-                        [
-                        Expression.LitralInst(
-                            StringEncoding.ValueFromString(ElmRuntimeErrorMessages.RecordFieldNotFoundPrefix)),
-                        targetFieldNameExpr,
-                        Expression.LitralInst(
-                            StringEncoding.ValueFromString(ElmRuntimeErrorMessages.RecordFieldNotFoundSuffix)),
-                        ])),
+                trueBranch: Expression.EmptyList,
                 falseBranch: searchLogic);
     }
 

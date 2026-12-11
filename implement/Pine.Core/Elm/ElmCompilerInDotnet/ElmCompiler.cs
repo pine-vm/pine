@@ -48,6 +48,13 @@ public record CompilationPipelineStageResults(
     public IReadOnlyDictionary<DeclQualifiedName, CompilerModel.FunctionId> SourceFunctionIds { get; init; } =
         ImmutableDictionary<DeclQualifiedName, CompilerModel.FunctionId>.Empty;
 
+    /// <summary>
+    /// Whether each requested root returns a <c>DebugResult</c> instead of its ordinary Elm value.
+    /// Populated by emission; empty when only lowering to the compiler model.
+    /// </summary>
+    public IReadOnlyDictionary<DeclQualifiedName, bool> RootFunctionReturnsDebugResult { get; init; } =
+        ImmutableDictionary<DeclQualifiedName, bool>.Empty;
+
     /// <summary>Dependency-closed source-free exports selected by this caller.</summary>
     public IReadOnlyDictionary<DeclQualifiedName, DeclarationUnits.UnitExport> UnitExports { get; init; } =
         ImmutableDictionary<DeclQualifiedName, DeclarationUnits.UnitExport>.Empty;
@@ -160,10 +167,27 @@ public partial class ElmCompiler
                 .ToDictionary(entry => DeclQualifiedName.FromString(entry.Key), entry => entry.Value);
         }
 
-        var program =
-            CompilerModel.LambdaLifting.Lift(
-                DeclarationUnits.SccCompiler.Lower(prepared.Values, canonicalizationCache.Semantic),
-                canonicalizationCache.Semantic.LambdaLifting);
+        CompilerModel.Program program;
+
+        try
+        {
+            program =
+                CompilerModel.LambdaLifting.Lift(
+                    DeclarationUnits.SccCompiler.Lower(prepared.Values, canonicalizationCache.Semantic),
+                    canonicalizationCache.Semantic.LambdaLifting);
+        }
+        catch (CompilerModel.FromCanonicalSyntax.SourceCheckException failure)
+        {
+            var source =
+                prepared.OrderBy(entry => entry.Key)
+                .FirstOrDefault(
+                    entry =>
+                    DeclarationUnits.UnitConstruction.MemberName(entry.Value, entry.Key.DeclName) ==
+                    failure.Declaration)
+                .Key;
+
+            return $"Cannot compile '{source?.FullName ?? failure.Declaration.DeclName}': {failure.Message}";
+        }
 
         CompilerModel.ProgramValidation.Validate(program);
 
@@ -684,7 +708,7 @@ public partial class ElmCompiler
 
         var names = new List<string>();
 
-        for (string? current = targetDeclaration; current is not null; current = predecessor[current])
+        for (var current = targetDeclaration; current is not null; current = predecessor[current])
             names.Add(current);
 
         names.Reverse();

@@ -16,6 +16,8 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet;
 /// </summary>
 public class PatternCompiler
 {
+    private const long MaxInlinedScrutineeSize = 400;
+
     private const long MaxInlinedScrutineeExpansion = 1_000;
 
     /// <summary>
@@ -86,7 +88,7 @@ public class PatternCompiler
                 "CompileCaseExpression: unexpected result type: " + scrutineeResult.GetType().Name);
         }
 
-        return CompileCaseBlock(scrutinee, caseExpression.Cases, context);
+        return CompileCaseBlock(scrutinee, caseExpression.Cases, context, caseExpression.IsExhaustive);
     }
 
     /// <summary>
@@ -95,7 +97,8 @@ public class PatternCompiler
     public static Result<CompilationError, Expression> CompileCaseBlock(
         Expression scrutineeExpr,
         IReadOnlyList<SyntaxTypes.Case> cases,
-        ExpressionCompilationContext context)
+        ExpressionCompilationContext context,
+        bool isExhaustive = false)
     {
         Result<CompilationError, Expression> CompileViaInvocation()
         {
@@ -103,7 +106,8 @@ public class PatternCompiler
                 CompileCaseBlockViaInvocation(
                     scrutineeExpr,
                     cases,
-                    context);
+                    context,
+                    isExhaustive);
 
             if (invokedResult.IsErrOrNull() is { } invokedErr)
             {
@@ -124,7 +128,7 @@ public class PatternCompiler
             return invokedExpr;
         }
 
-        if (scrutineeExpr.SubexpressionCount > 400)
+        if (scrutineeExpr.SubexpressionCount > MaxInlinedScrutineeSize)
         {
             return CompileViaInvocation();
         }
@@ -133,7 +137,8 @@ public class PatternCompiler
             CompileCaseBlockInliningScrutinee(
                 scrutineeExpr,
                 cases,
-                context);
+                context,
+                isExhaustive);
 
         if (inlinedResult.IsErrOrNull() is { } inlinedErr)
         {
@@ -150,17 +155,7 @@ public class PatternCompiler
                 "CompileCaseBlock: unexpected result type from inlined compilation: " + inlinedResult.GetType().Name);
         }
 
-        var inlinedScrutineeOccurrences =
-            CodeAnalysis.CodeAnalysis.CountOccurrencesInSelfAndDescendants(
-                inlinedExpr,
-                scrutineeExpr);
-
-        /*
-         * The invocation wrapper only pays off when inlining actually duplicates runtime work.
-         * Many case blocks use their scrutinee once; wrapping those blocks merely adds an
-         * invocation boundary that prevents the VM inliner from seeing through parser helpers.
-         */
-        if (ShouldCompileCaseBlockViaInvocation(scrutineeExpr, inlinedScrutineeOccurrences))
+        if (ShouldShareCaseScrutinee(scrutineeExpr, inlinedExpr))
         {
             return CompileViaInvocation();
         }
@@ -168,13 +163,92 @@ public class PatternCompiler
         return inlinedExpr;
     }
 
-    internal static bool ShouldCompileCaseBlockViaInvocation(
-        Expression scrutineeExpr,
-        int inlinedScrutineeOccurrences) =>
-        scrutineeExpr.SubexpressionCount > 400 ||
-        (MaxInlinedScrutineeExpansion < scrutineeExpr.SubexpressionCount * inlinedScrutineeOccurrences &&
-        Expression.EnumerateSelfAndDescendants(scrutineeExpr)
-        .Any(descendant => descendant is Expression.Eval));
+    internal static bool ShouldShareCaseScrutinee(Expression scrutinee, Expression inlinedCase)
+    {
+        if (scrutinee.EvalCount is 0)
+            return false;
+
+        // Keep the code-size bound even when the work of the call is visible to the compiler.
+        if (MaxInlinedScrutineeExpansion <
+            scrutinee.SubexpressionCount *
+            CodeAnalysis.CodeAnalysis.CountOccurrencesInSelfAndDescendants(inlinedCase, scrutinee))
+        {
+            return true;
+        }
+
+        // In particular, SCC calls read their code from the environment. The size of that
+        // lookup tells us nothing about the work of evaluating the callee.
+        // Require an unconditional use so the worker won't pull work out of an optional arm.
+        return
+            Expression.EnumerateSelfAndDescendants(scrutinee)
+            .Any(node => node is Expression.Eval { Encoded.ReferencesEnvironment: true }) &&
+            Expression.EnumerateSelfAndDescendants(
+                inlinedCase,
+                SkipDescendants,
+                skipConditionalBranches: true).Contains(scrutinee) &&
+            UsesOnOnePath(inlinedCase, remaining: 2) is 2;
+
+        bool SkipDescendants(Expression expression) =>
+            expression.EvalCount < scrutinee.EvalCount || expression.SubexpressionCount < scrutinee.SubexpressionCount;
+
+        int UsesOnOnePath(Expression expression, int remaining)
+        {
+            if (remaining is 0 || SkipDescendants(expression))
+            {
+                return 0;
+            }
+
+            if (expression == scrutinee)
+                return 1;
+
+            switch (expression)
+            {
+                case Expression.Conditional conditional:
+                    var inCondition = UsesOnOnePath(conditional.Condition, remaining);
+                    var truePath = inCondition + UsesOnOnePath(conditional.TrueBranch, remaining - inCondition);
+
+                    return
+                        truePath == remaining
+                        ?
+                        remaining
+                        :
+                        Math.Max(
+                            truePath,
+                            inCondition + UsesOnOnePath(conditional.FalseBranch, remaining - inCondition));
+
+                case Expression.Eval eval:
+                    var inCode = UsesOnOnePath(eval.Encoded, remaining);
+                    return inCode + UsesOnOnePath(eval.Environment, remaining - inCode);
+
+                case Expression.List list:
+                    var count = 0;
+
+                    foreach (var item in list.Items)
+                    {
+                        count += UsesOnOnePath(item, remaining - count);
+
+                        if (count == remaining)
+                            break;
+                    }
+
+                    return count;
+
+                case Expression.Builtin builtin:
+                    return UsesOnOnePath(builtin.Input, remaining);
+
+                case Expression.Label label:
+                    return UsesOnOnePath(label.Tagged, remaining);
+
+                case Expression.Litral:
+                case Expression.Environment:
+                    return 0;
+
+                default:
+                    throw new NotImplementedException(
+                        $"{nameof(UsesOnOnePath)} does not handle expression variant: {expression.GetType().Name}");
+            }
+        }
+    }
 
     /// <summary>
     /// Compiles a case block expression to a Pine expression via inlining the scrutinee expression into each pattern match condition.
@@ -185,7 +259,8 @@ public class PatternCompiler
     public static Result<CompilationError, Expression> CompileCaseBlockInliningScrutinee(
         Expression scrutineeExpr,
         IReadOnlyList<SyntaxTypes.Case> cases,
-        ExpressionCompilationContext context)
+        ExpressionCompilationContext context,
+        bool isExhaustive = false)
     {
         Expression? result = null;
 
@@ -214,7 +289,8 @@ public class PatternCompiler
                     "CompileCaseExpression: unexpected result type: " + caseBodyResult.GetType().Name);
             }
 
-            var conditionExpr = CompilePatternCondition(pattern, scrutineeExpr);
+            var conditionExpr =
+                isExhaustive && i == cases.Count - 1 ? null : CompilePatternCondition(pattern, scrutineeExpr);
 
             if (conditionExpr is null)
             {
@@ -226,7 +302,7 @@ public class PatternCompiler
                     Expression.ConditionalInst(
                         condition: conditionExpr,
                         trueBranch: caseBody,
-                        falseBranch: result ?? ElmRuntimeFailure.Emit(ElmRuntimeErrorMessages.CaseNoMatch));
+                        falseBranch: result ?? Expression.EmptyList);
             }
         }
 
@@ -244,7 +320,8 @@ public class PatternCompiler
     public static Result<CompilationError, Expression> CompileCaseBlockViaInvocation(
         Expression scrutineeOuterExpr,
         IReadOnlyList<SyntaxTypes.Case> cases,
-        ExpressionCompilationContext outerContext)
+        ExpressionCompilationContext outerContext,
+        bool isExhaustive = false)
     {
         // Find out which bindings are used and must be forwarded
 
@@ -284,18 +361,65 @@ public class PatternCompiler
          *               the case-arm bodies â€” which always look up
          *               Env[0][functionIndex] â€” keep working).
          *   Item 1:     the scrutinee.
-         *   Item 2 - N: all bindings required by the case-arm expressions.
+         *   Item 2 - N: local values and environment projections used by case arms.
          * */
 
-        var argumentList = new Expression[2 + bindingsNames.Count];
+        var scrutineeInnerExpr = GetListElementExpression(Expression.EnvironmentInstance, 1);
 
-        argumentList[0] = GetListElementExpression(Expression.EnvironmentInstance, 0);
-        argumentList[1] = scrutineeOuterExpr;
+        var argumentList =
+            new List<Expression>
+            {
+                GetListElementExpression(Expression.EnvironmentInstance, 0),
+                scrutineeOuterExpr
+            };
 
-        for (var i = 0; i < bindingsNamesSorted.Count; i++)
+        var bindings = ImmutableDictionary.CreateBuilder<CompilerModel.BindingId, Expression>();
+        var forwarded = new Dictionary<Expression, Expression>();
+        HashSet<Expression.Eval>? scrutineeCalls = null;
+
+        Expression Forward(Expression value)
         {
-            var name = bindingsNamesSorted[i];
+            if (!forwarded.TryGetValue(value, out var projection))
+            {
+                projection = GetListElementExpression(Expression.EnvironmentInstance, argumentList.Count);
+                argumentList.Add(value);
+                forwarded.Add(value, projection);
+            }
 
+            return projection;
+        }
+
+        Expression? RewriteCapture(Expression expression)
+        {
+            if (expression is Expression.Eval call && scrutineeOuterExpr.EvalCount > 0)
+            {
+                if (call == scrutineeOuterExpr)
+                    return scrutineeInnerExpr;
+
+                scrutineeCalls ??=
+                    Expression.EnumerateSelfAndDescendants(
+                        scrutineeOuterExpr,
+                        skipDescendants: node => node.EvalCount is 0,
+                        skipConditionalBranches: true)
+                    .OfType<Expression.Eval>()
+                    .ToHashSet();
+
+                // Keep both uses in the argument list so CSE can share the producer
+                // when the scrutinee and a capture project different parts of its result.
+                if (scrutineeCalls.Contains(call))
+                    return Forward(call);
+            }
+
+            return
+                CodeAnalysis.CodeAnalysis.TryParseExprAsPathInEnv(expression) is { } path
+                ?
+                path is [0, ..] ? expression : Forward(expression)
+                :
+                null;
+        }
+
+        foreach (var name in bindingsNamesSorted)
+        {
             var nameExprResult =
                 ExpressionCompiler.CompileResolvedReference(
                     new CompilerModel.Reference.Local(name),
@@ -316,21 +440,21 @@ public class PatternCompiler
                     nameExprResult.GetType().Name);
             }
 
-            argumentList[2 + i] = nameExpr;
+            // A call not already demanded by the scrutinee stays in its arm.
+            bindings.Add(
+                name,
+                nameExpr.EvalCount is 0
+                ?
+                Forward(nameExpr)
+                :
+                CodeAnalysis.ReducePineExpression.TransformPineExpressionWithOptionalReplacement(
+                    RewriteCapture,
+                    nameExpr).expr);
         }
-
-        var scrutineeInnerExpr = GetListElementExpression(Expression.EnvironmentInstance, 1);
-
-        var innerBindings =
-            bindingsNamesSorted
-            .Select((name, index) => (name, expr: GetListElementExpression(Expression.EnvironmentInstance, 2 + index)))
-            .ToImmutableDictionary(
-                nameAndExpr => nameAndExpr.name,
-                nameAndExpr => nameAndExpr.expr);
 
         var innerContext =
             outerContext
-            .WithReplacedLocalBindings(innerBindings)
+            .WithReplacedLocalBindings(bindings.ToImmutable())
             with
             { ParameterNames = new Dictionary<CompilerModel.BindingId, int>() };
 
@@ -361,7 +485,8 @@ public class PatternCompiler
                     "CompileCaseExpression: unexpected result type: " + caseBodyResult.GetType().Name);
             }
 
-            var conditionExpr = CompilePatternCondition(pattern, scrutineeInnerExpr);
+            var conditionExpr =
+                isExhaustive && i == cases.Count - 1 ? null : CompilePatternCondition(pattern, scrutineeInnerExpr);
 
             if (conditionExpr is null)
             {
@@ -373,7 +498,7 @@ public class PatternCompiler
                     Expression.ConditionalInst(
                         condition: conditionExpr,
                         trueBranch: caseBody,
-                        falseBranch: invokedBodyExpr ?? ElmRuntimeFailure.Emit(ElmRuntimeErrorMessages.CaseNoMatch));
+                        falseBranch: invokedBodyExpr ?? Expression.EmptyList);
             }
         }
 

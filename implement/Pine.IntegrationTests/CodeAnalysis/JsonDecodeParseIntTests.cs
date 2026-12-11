@@ -238,24 +238,7 @@ public class JsonDecodeParseIntTests
                             )
                         ]
 
-                    else if
-                        Pine_kernel.equal
-                            [ Pine_kernel.head
-                                (Pine_kernel.skip
-                                    [ 1
-                                    , Pine_kernel.head
-                                        (Test.parseUnsignedInt
-                                            param_1
-                                            (Pine_kernel.int_add
-                                                [ param_2
-                                                , 4
-                                                ]
-                                            ))
-                                    ]
-                                )
-                            , Err
-                            ]
-                    then
+                    else
                         [ [ Blob 0x0000003c00000043000000680000006f0000006900000063000000650000003e
                           , Err
                           , Pine_kernel.head
@@ -285,9 +268,6 @@ public class JsonDecodeParseIntTests
                                 ]
                             )
                         ]
-
-                    else
-                        <always_crash>
 
                 else
                     Test.parseUnsignedInt

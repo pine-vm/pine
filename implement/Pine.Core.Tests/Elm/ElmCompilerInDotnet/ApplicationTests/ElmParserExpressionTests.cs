@@ -214,10 +214,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 9
-            BuildListCount: 23
-            BuildListItemCount: 116
+            BuildListCount: 19
+            BuildListItemCount: 104
             LoopIterationCount: 2
-            InstructionCount: 446
+            InstructionCount: 460
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -250,8 +250,8 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 9
-            BuildListCount: 30
-            BuildListItemCount: 141
+            BuildListCount: 25
+            BuildListItemCount: 127
             LoopIterationCount: 5
             InstructionCount: 569
             DeferredTemplateValueAllocationCount: 0
@@ -279,10 +279,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report.VmCounters).ShouldBeWithDiff(
             """
             InvocationCount: 9
-            BuildListCount: 29
-            BuildListItemCount: 137
+            BuildListCount: 24
+            BuildListItemCount: 123
             LoopIterationCount: 1
-            InstructionCount: 532
+            InstructionCount: 531
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -330,10 +330,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 10
-            BuildListCount: 21
-            BuildListItemCount: 118
+            BuildListCount: 16
+            BuildListItemCount: 95
             LoopIterationCount: 0
-            InstructionCount: 373
+            InstructionCount: 383
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -362,10 +362,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report.VmCounters).ShouldBeWithDiff(
             """
             InvocationCount: 19
-            BuildListCount: 46
-            BuildListItemCount: 240
+            BuildListCount: 40
+            BuildListItemCount: 222
             LoopIterationCount: 0
-            InstructionCount: 790
+            InstructionCount: 821
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -409,10 +409,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 199
-            BuildListCount: 379
-            BuildListItemCount: 1_878
+            BuildListCount: 364
+            BuildListItemCount: 1_833
             LoopIterationCount: 0
-            InstructionCount: 4_673
+            InstructionCount: 5_028
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -445,11 +445,11 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 141
-            BuildListCount: 290
-            BuildListItemCount: 1_403
-            LoopIterationCount: 23
-            InstructionCount: 3_700
+            InvocationCount: 140
+            BuildListCount: 267
+            BuildListItemCount: 1_332
+            LoopIterationCount: 27
+            InstructionCount: 4_067
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -485,10 +485,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 799
-            BuildListCount: 1_489
-            BuildListItemCount: 7_338
+            BuildListCount: 1_444
+            BuildListItemCount: 7_203
             LoopIterationCount: 20
-            InstructionCount: 18_073
+            InstructionCount: 19_508
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -530,10 +530,10 @@ public class ElmParserExpressionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 872
-            BuildListCount: 1_623
-            BuildListItemCount: 8_005
+            BuildListCount: 1_570
+            BuildListItemCount: 7_846
             LoopIterationCount: 20
-            InstructionCount: 20_656
+            InstructionCount: 23_204
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

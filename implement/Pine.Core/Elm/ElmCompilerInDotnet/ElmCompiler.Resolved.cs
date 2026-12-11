@@ -118,6 +118,15 @@ public partial class ElmCompiler
                     ]))
             .ToArray();
 
-        return (PineValue.List([.. entries]), pipeline);
+        return
+            (PineValue.List([.. entries]),
+            pipeline with
+            {
+                RootFunctionReturnsDebugResult =
+                pipeline.RootDeclarationNames.ToImmutableDictionary(
+                    name => name,
+                    name =>
+                    compiled[pipeline.SourceFunctionIds[name]].DebugMode is CompilerModel.DebugResultMode.Exported)
+            });
     }
 }

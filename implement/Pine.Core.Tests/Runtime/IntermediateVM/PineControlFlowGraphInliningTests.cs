@@ -202,6 +202,43 @@ public class PineControlFlowGraphInliningTests
     }
 
     [Fact]
+    public void Inlining_a_case_worker_does_not_duplicate_its_scrutinee_call()
+    {
+        var scrutinee = Path(0);
+
+        var worker =
+            Expression.ConditionalInst(
+                Expression.BuiltinInst(nameof(BuiltinFunction.equal), Expression.ListInst([scrutinee, Number(2)])),
+                falseBranch: Expression.ListInst([Number(0), scrutinee]),
+                trueBranch: Expression.ListInst([scrutinee, scrutinee]));
+
+        var dynamicCall = new Expression.Eval(Path(0), Path(1));
+        var root = Invoke(worker, Expression.ListInst([dynamicCall]));
+
+        Compile(root).Generic.Instructions.Count(instruction => PineControlFlowGraph.IsInvocation(instruction.Kind))
+            .Should().Be(1, "the case worker is inlined, but its dynamic argument is evaluated once");
+
+        var encoded = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+        var vm = CreateVM();
+
+        vm.EvaluateExpression(root, PineValue.List([encoded, IntegerEncoding.EncodeSignedInteger(2)]))
+            .IsOkOrNull().Should().Be(
+            PineValue.List(
+                [
+                IntegerEncoding.EncodeSignedInteger(2),
+                IntegerEncoding.EncodeSignedInteger(2)
+                ]));
+
+        vm.EvaluateExpression(root, PineValue.List([encoded, IntegerEncoding.EncodeSignedInteger(3)]))
+            .IsOkOrNull().Should().Be(
+            PineValue.List(
+                [
+                IntegerEncoding.EncodeSignedInteger(0),
+                IntegerEncoding.EncodeSignedInteger(3)
+                ]));
+    }
+
+    [Fact]
     public void Inlining_respects_skip_predicate_and_keeps_dynamic_invocations()
     {
         var leaf =

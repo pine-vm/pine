@@ -143,12 +143,12 @@ public abstract record Expression
             StructuralHash.GetOrCompute(ref _cachedHashCode, typeof(Let), Bindings, Body);
     }
 
-    /// <summary>A pattern match.</summary>
-    public sealed record Match(Expression Value, ValueList<Branch> Branches) : Expression
+    /// <summary>A pattern match, which may be known to cover the source type.</summary>
+    public sealed record Match(Expression Value, ValueList<Branch> Branches, bool IsExhaustive = false) : Expression
     {
         /// <inheritdoc/>
         public override int GetHashCode() =>
-            StructuralHash.GetOrCompute(ref _cachedHashCode, typeof(Match), Value, Branches);
+            StructuralHash.GetOrCompute(ref _cachedHashCode, typeof(Match), Value, Branches, IsExhaustive);
     }
 
     /// <summary>A record in the standard runtime representation.</summary>

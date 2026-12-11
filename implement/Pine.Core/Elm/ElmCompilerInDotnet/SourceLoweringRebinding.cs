@@ -58,7 +58,8 @@ internal sealed class SourceLoweringRebinding(Func<DeclQualifiedName, DeclQualif
                     new Model.Expression.Match(
                         match.Value,
                         new(
-                            match.Branches.Select(branch => new Model.Branch(Pattern(branch.Pattern), branch.Body)))),
+                            match.Branches.Select(branch => new Model.Branch(Pattern(branch.Pattern), branch.Body))),
+                        match.IsExhaustive),
 
                     Model.Expression.Operator operation => operation with { Name = MapOperator(operation.Name) },
                     Model.Expression.PrefixOperator operation => operation with { Name = MapOperator(operation.Name) },

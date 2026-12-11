@@ -76,9 +76,14 @@ nodeAtPath path file =
 
 nodeAtPathFrom : Path -> SyntaxNode -> Maybe SyntaxNode
 nodeAtPathFrom path node =
+    selectAtPathFrom Just path node
+
+
+selectAtPathFrom : (SyntaxNode -> Maybe a) -> Path -> SyntaxNode -> Maybe a
+selectAtPathFrom select path node =
     case path of
         [] ->
-            Just node
+            select node
 
         step :: rest ->
             case childAtStep step node of
@@ -86,7 +91,7 @@ nodeAtPathFrom path node =
                     Nothing
 
                 Just child ->
-                    nodeAtPathFrom rest child
+                    selectAtPathFrom select rest child
 
 
 {-| Resolves a path and projects the requested part of the addressed node to a
@@ -94,12 +99,32 @@ source range.
 -}
 rangeAtPath : Path -> Selection -> File.File -> Maybe Range
 rangeAtPath path selection file =
-    case nodeAtPath path file of
-        Nothing ->
-            Nothing
+    selectAtFilePath (rangeOfSelection selection) path file
 
-        Just node ->
-            rangeOfSelection selection node
+
+nameRangeAtPath : Path -> File.File -> Maybe Range
+nameRangeAtPath path file =
+    selectAtFilePath nameRangeOfNode path file
+
+
+selectAtFilePath : (SyntaxNode -> Maybe a) -> Path -> File.File -> Maybe a
+selectAtFilePath select path file =
+    case path of
+        -- References in function bodies need neither intermediate declaration nor implementation nodes.
+        StepDeclaration index :: StepImplementation :: StepBody :: rest ->
+            case listItemAt index file.declarations of
+                Just (Node _ (Declaration.FunctionDeclaration function)) ->
+                    case function.declaration of
+                        Node _ implementation ->
+                            selectAtPathFrom select
+                                rest
+                                (ExpressionNode (unwrapExpression implementation.expression))
+
+                _ ->
+                    Nothing
+
+        _ ->
+            selectAtPathFrom select path (FileNode file)
 
 
 {-| Source range of the addressed node, without enclosing parentheses.

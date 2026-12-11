@@ -1138,6 +1138,9 @@ toFloat (String charsBlob) =
                 in
                 Just (Elm_Float numSigned denom)
 
+            Just _ ->
+                Nothing
+
     else
         case toRationalComponentsLessSign charsBlob of
             Nothing ->
@@ -1145,6 +1148,9 @@ toFloat (String charsBlob) =
 
             Just (Elm_Float numAbs denom) ->
                 Just (Elm_Float numAbs denom)
+
+            Just _ ->
+                Nothing
 
 
 fromFloat : Float -> String

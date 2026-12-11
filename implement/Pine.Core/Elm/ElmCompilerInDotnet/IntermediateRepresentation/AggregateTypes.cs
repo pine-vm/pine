@@ -67,7 +67,7 @@ public abstract record Expression
     }
 
     /// <summary>A pattern match.</summary>
-    public sealed record CaseExpression(Expression Expression, ValueList<Case> Cases) : Expression;
+    public sealed record CaseExpression(Expression Expression, ValueList<Case> Cases, bool IsExhaustive = false) : Expression;
 
     /// <summary>A lexical value-binding group; functions must already have been lifted.</summary>
     public sealed record LetExpression(ValueList<LetDeclaration> Declarations, Expression Expression) : Expression;

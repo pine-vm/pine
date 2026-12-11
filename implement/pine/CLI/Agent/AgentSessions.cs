@@ -848,7 +848,7 @@ internal sealed class AgentSessions(
             using var json = JsonDocument.Parse(arguments);
             var data = json.RootElement;
 
-            object result =
+            var result =
                 name switch
                 {
                     "exec" => await ExecAsync(ParseArgv(data), token),

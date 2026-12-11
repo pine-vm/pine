@@ -15,7 +15,10 @@ using Model = Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 namespace Pine.Core.Elm.Syntax.Interpreter;
 
 /// <summary>A self-contained Pine evaluation, independent of the syntax interpreter that prepared it.</summary>
-public sealed record PineEvaluation(Expression Expression, PineValue Environment);
+public sealed record PineEvaluation(Expression Expression, PineValue Environment)
+{
+    internal bool ReturnsDebugResult { get; init; }
+}
 
 public partial class ElmSyntaxInterpreter
 {
@@ -451,7 +454,10 @@ public partial class ElmSyntaxInterpreter
                             new PineEvaluation(
                                 parseCache.ParseExpression(callable.EncodedBody).Extract(
                                     error => throw new InvalidOperationException(error)),
-                                PineValue.List([PineValue.List([.. callable.EnvFunctions])]));
+                                PineValue.List([PineValue.List([.. callable.EnvFunctions])]))
+                            {
+                                ReturnsDebugResult = callable.DebugMode is not Model.DebugResultMode.None
+                            };
                     })
                 ];
         }

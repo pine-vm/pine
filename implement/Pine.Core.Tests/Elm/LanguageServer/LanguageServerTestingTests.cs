@@ -759,7 +759,7 @@ public class LanguageServerTestingTests
     }
 
     [Fact]
-    public async Task Testing_empty_groups_fail_and_VM_errors_are_not_expectation_failures()
+    public async Task Testing_empty_groups_are_expectation_failures()
     {
         var tree =
             Tree(
@@ -767,20 +767,39 @@ public class LanguageServerTestingTests
                 suite =
                     Test.describe "suite"
                         [ Test.describe "empty" []
-                        , Test.test "crash" (\_ -> case [] of
-                            _ :: _ -> Expect.pass
-                          )
+                        , Test.test "pass" (\_ -> Expect.pass)
                         ]
                 """);
 
         using var service = new LanguageServerTestingService((_, _) => Task.FromResult(Snapshot(tree)));
         var discovery = await service.DiscoverAsync(new(VirtualWorkspace.RootUri));
         discovery.Complete.Should().BeTrue(discovery.Error?.Message);
-        var run = await service.RunAsync(new(VirtualWorkspace.RootUri, discovery.Version, "errors"));
+        var run = await service.RunAsync(new(VirtualWorkspace.RootUri, discovery.Version, "empty-group"));
         run.Status.Should().Be("completed", run.Error?.Message);
-        run.Results.Select(result => result.State).Should().Equal("failed", "errored");
+        run.Results.Select(result => result.State).Should().Equal("failed", "passed");
         run.Results[0].Messages.Single().Message.Should().Contain("contains no tests");
-        run.Results[1].Messages.Single().Message.Should().Contain("evaluating");
+    }
+
+    [Fact]
+    public async Task Testing_non_exhaustive_cases_are_rejected_before_execution()
+    {
+        var tree =
+            Tree(
+                """
+                suite =
+                    Test.test "non-exhaustive" (\_ -> case [] of
+                        _ :: _ -> Expect.pass
+                      )
+                """);
+
+        using var service = new LanguageServerTestingService((_, _) => Task.FromResult(Snapshot(tree)));
+        var discovery = await service.DiscoverAsync(new(VirtualWorkspace.RootUri));
+        discovery.Complete.Should().BeTrue(discovery.Error?.Message);
+        var run = await service.RunAsync(new(VirtualWorkspace.RootUri, discovery.Version, "non-exhaustive"));
+
+        run.Status.Should().Be("errored");
+        (run.Error?.Message).Should().Contain("Non-exhaustive case expression");
+        run.Results.Single().State.Should().Be("errored");
     }
 
     [Fact]

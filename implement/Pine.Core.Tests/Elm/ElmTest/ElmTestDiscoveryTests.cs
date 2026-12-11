@@ -19,6 +19,7 @@ using Xunit;
 
 using Concrete = Pine.Core.Elm.Syntax.Concrete;
 using ConvertFromConcrete = Pine.Core.Elm.Syntax.Abstract.ConvertFromConcrete;
+using DebugResult = Pine.Core.Elm.ElmCompilerInDotnet.DebugResult;
 using IntermediatePineVM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Elm.ElmTest;
@@ -155,11 +156,13 @@ public class ElmTestDiscoveryTests
     [InlineData("""
         fail input = case input of
             Just value -> value
+            Nothing -> Debug.todo "right operand of && was evaluated"
         suite = Test.test "lazy and" (\_ -> Expect.equal False (False && fail Nothing))
         """)]
     [InlineData("""
         fail input = case input of
             Just value -> value
+            Nothing -> Debug.todo "right operand of || was evaluated"
         suite = Test.test "lazy or" (\_ -> Expect.equal True (True || fail Nothing))
         """)]
     public void Syntax_test_execution_preserves_operator_semantics(string declarations) =>
@@ -235,11 +238,12 @@ public class ElmTestDiscoveryTests
         {
             var evaluation = entries[test.Id].Evaluation;
 
-            var value =
-                vm.EvaluateExpression(evaluation.Expression, evaluation.Environment)
-                .Extract(error => throw new InvalidOperationException(error));
+            var result = vm.EvaluateExpression(evaluation.Expression, evaluation.Environment);
 
-            AssertPassingExpectations(value);
+            if (evaluation.ReturnsDebugResult)
+                result = result.AndThen(DebugResult.Observe);
+
+            AssertPassingExpectations(result.Extract(error => throw new InvalidOperationException(error)));
         }
     }
 

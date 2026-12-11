@@ -428,7 +428,7 @@ public class FunctionApplicationOverheadTests
     /// <summary>
     /// Demonstrates overhead scaling with list length when applying a function
     /// parameter recursively. Mapping <c>increment</c> over a 3-element list
-    /// requires 64 instructions and 7 invocations. Each element adds
+    /// requires 55 instructions and 7 invocations. Each element adds
     /// a generic function application through ParseAndEval.
     /// </summary>
     [Fact]
@@ -454,7 +454,7 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 2
             BuildListItemCount: 6
             LoopIterationCount: 0
-            InstructionCount: 61
+            InstructionCount: 55
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -913,7 +913,7 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 18
             BuildListItemCount: 54
             LoopIterationCount: 0
-            InstructionCount: 387
+            InstructionCount: 346
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 21
             DeferredTemplateValueMaterializationCount: 0
@@ -964,7 +964,7 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 2
             BuildListItemCount: 8
             LoopIterationCount: 0
-            InstructionCount: 61
+            InstructionCount: 54
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1022,7 +1022,7 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 18
             BuildListItemCount: 72
             LoopIterationCount: 0
-            InstructionCount: 381
+            InstructionCount: 338
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 21
             DeferredTemplateValueMaterializationCount: 0
@@ -1068,7 +1068,7 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 2
             BuildListItemCount: 6
             LoopIterationCount: 0
-            InstructionCount: 65
+            InstructionCount: 55
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1122,7 +1122,7 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 18
             BuildListItemCount: 54
             LoopIterationCount: 0
-            InstructionCount: 423
+            InstructionCount: 346
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 21
             DeferredTemplateValueMaterializationCount: 0

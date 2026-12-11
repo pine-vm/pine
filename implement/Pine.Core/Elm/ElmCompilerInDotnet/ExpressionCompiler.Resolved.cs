@@ -79,7 +79,16 @@ public partial class ExpressionCompiler
                 PineExpression.LitralInst(external.EncodedBody),
                 PineExpression.ListInst([PineExpression.LitralInst(PineValue.List([.. external.EnvFunctions]))]))
             :
-            PineExpression.LitralInst(external.CompiledValue);
+            PineExpression.LitralInst(
+                external.DebugMode is DebugResultMode.Internal
+                ?
+                FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplateFromEncodedBody(
+                    external.EncodedBody,
+                    external.ParameterCount,
+                    external.EnvFunctions)
+                ?? throw new InvalidOperationException("Failed to build compiled function wrapper.")
+                :
+                external.CompiledValue);
     }
 
     private static Result<CompilationError, PineExpression> CompileArgumentsForResolvedApplication(

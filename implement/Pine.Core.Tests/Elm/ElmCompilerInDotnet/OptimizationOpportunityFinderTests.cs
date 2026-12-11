@@ -2252,12 +2252,12 @@ public class OptimizationOpportunityFinderTests
             ElmSyntax.Concrete.Node: HigherOrderParameter_Direct: 2
             ElmSyntax.Concrete.Node: RootLevelChoiceTagWrapper: 8
             ElmSyntax.Concrete.Parser.FromString: RecordAccess: 5
-            ElmSyntax.Concrete.Parser.FromString: BasicsArithmetic: 163
+            ElmSyntax.Concrete.Parser.FromString: BasicsArithmetic: 162
             ElmSyntax.Concrete.Parser.FromString: BasicsCompare: 19
             ElmSyntax.Concrete.Parser.FromString: BasicsEq: 42
             ElmSyntax.Concrete.Parser.FromString: BasicsAppend: 52
             ElmSyntax.Concrete.Parser.FromString: PartialApplication: 3
-            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 122
+            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 126
             ElmSyntax.Concrete.Parser.StringParsing: BasicsArithmetic: 22
             ElmSyntax.Concrete.Parser.StringParsing: BasicsCompare: 1
             ElmSyntax.Concrete.Parser.StringParsing: BasicsEq: 5
@@ -2274,16 +2274,20 @@ public class OptimizationOpportunityFinderTests
             ElmSyntax.Concrete.SourceLookup: BasicsCompare: 1
             ElmSyntax.Concrete.SourceLookup: BasicsEq: 7
             ElmSyntax.Concrete.SourceLookup: BasicsAppend: 1
+            ElmSyntax.Concrete.SourceLookup: PartialApplication: 1
+            ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Direct: 1
+            ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Indirect: 2
             ElmSyntax.Concrete.SourceLookup: RootLevelChoiceTagWrapper: 15
             ElmSyntax.Path: BasicsEq: 1
             ElmSyntax.Path: BasicsAppend: 1
             LanguageService: RecordUpdate: 4
             LanguageService: BasicsArithmetic: 6
             LanguageService: BasicsCompare: 9
-            LanguageService: BasicsEq: 29
-            LanguageService: BasicsAppend: 12
-            LanguageService: PartialApplication: 5
-            LanguageService: RootLevelChoiceTagWrapper: 32
+            LanguageService: BasicsEq: 33
+            LanguageService: BasicsAppend: 13
+            LanguageService: PartialApplication: 9
+            LanguageService: HigherOrderParameter_Indirect: 74
+            LanguageService: RootLevelChoiceTagWrapper: 39
             LanguageServiceAnalysis: BasicsArithmetic: 20
             LanguageServiceAnalysis: BasicsCompare: 1
             LanguageServiceAnalysis: BasicsEq: 4

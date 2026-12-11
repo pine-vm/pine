@@ -544,7 +544,8 @@ public static class ElmTestRunner
         TResult RunPreparation<TResult>(Func<IPineVM, TResult> evaluate) =>
             diagnosticPreparationVm is { } vm ? evaluate(vm) : preparationContext.Run(evaluate);
 
-        (ElmInteractiveEnvironment.ParsedInteractiveEnvironment Environment, FunctionRecord Prepare)? compiledPreparation =
+        (ElmInteractiveEnvironment.ParsedInteractiveEnvironment Environment, FunctionRecord Prepare,
+            IReadOnlyDictionary<DeclQualifiedName, bool> RootFunctionReturnsDebugResult)? compiledPreparation =
             null;
 
         TimeSpan? environmentCompilationDuration = null;
@@ -556,7 +557,7 @@ public static class ElmTestRunner
             using var environmentCompilationScope =
                 new TimedScope(() => instrumentation?.EnterScope("environment-compilation", appDirectory));
 
-            var (compiledEnvironment, _) =
+            var (compiledEnvironment, compilation) =
                 ElmCompiler.CompileResolvedEnvironment(
                     build,
                     rootDeclarations: compilationRoots,
@@ -575,7 +576,7 @@ public static class ElmTestRunner
                     environment.Modules.Single(module => module.moduleName == bridgeName).moduleContent.FunctionDeclarations["prepare"],
                     preparationCaches.ParsedExpressions).Extract(error => throw new InvalidOperationException(error));
 
-            compiledPreparation = (environment, prepare);
+            compiledPreparation = (environment, prepare, compilation.RootFunctionReturnsDebugResult);
             environmentCompilationScope.Dispose();
             environmentCompilationDuration = environmentCompilationScope.Elapsed;
         }
@@ -641,7 +642,7 @@ public static class ElmTestRunner
         }
         else
         {
-            var (parsedEnvironment, prepareFunction) =
+            var (parsedEnvironment, prepareFunction, rootFunctionReturnsDebugResult) =
                 compiledPreparation ??
                 throw new InvalidOperationException("Compiler discovery has no preparation function.");
 
@@ -677,20 +678,26 @@ public static class ElmTestRunner
                             origin.ModuleName + "." + declarationName + "' in '" + origin.SourcePath + "'");
                     }
 
-                    var declarationValue =
+                    var declarationResult =
                         RunPreparation(
                             vm =>
                             ElmSourceCompilation.EvaluateZeroParameterRoot(
                                 declarationWrapper,
                                 vm,
-                                preparationCaches.ParsedExpressions))
+                                preparationCaches.ParsedExpressions));
+
+                    if (rootFunctionReturnsDebugResult[DeclQualifiedName.Create(compilerModuleName.Split('.'), declarationName)])
+                        declarationResult = declarationResult.AndThen(DebugResult.Observe);
+
+                    var declarationValue =
+                        declarationResult
                         .Extract(
                             error => throw new InvalidOperationException("Failed constructing Elm test value: " + error));
 
                     if (!IsTestValue(declarationValue))
                         continue;
 
-                    var prepared =
+                    var preparedResult =
                         RunPreparation(
                             vm =>
                             ElmInteractiveEnvironment.ApplyFunction(
@@ -699,8 +706,14 @@ public static class ElmTestRunner
                                 [
                                 IntegerEncoding.EncodeSignedInteger(executionSettings.FuzzRuns),
                                 IntegerEncoding.EncodeSignedInteger(executionSettings.Seed), declarationValue
-                                ]))
-                        .Extract(error => throw new InvalidOperationException("Failed preparing Elm tests: " + error));
+                                ]));
+
+                    if (rootFunctionReturnsDebugResult[DeclQualifiedName.Create(bridgeName.Split('.'), "prepare")])
+                        preparedResult = preparedResult.AndThen(DebugResult.Observe);
+
+                    var prepared =
+                        preparedResult.Extract(
+                            error => throw new InvalidOperationException("Failed preparing Elm tests: " + error));
 
                     var (preparedTag, preparedArguments) = ParseTaggedValue(prepared);
 
@@ -1185,6 +1198,7 @@ public static class ElmTestRunner
         }
 
         Result<string, PineValue> expectationResult;
+        var debugThunk = discoveredTest.Thunk is { } thunk ? DebugResult.GetCallableBody(thunk) : null;
 
         try
         {
@@ -1200,6 +1214,7 @@ public static class ElmTestRunner
                 ElmInteractiveEnvironment.ApplyFunction(
                     pineVm,
                     FunctionRecord.ParseFunctionRecordTagged(
+                        debugThunk ??
                         discoveredTest.Thunk ?? throw new InvalidOperationException("Runnable test has no entry point"),
                         parseCache)
                     .Extract(error => throw new InvalidOperationException("Failed parsing test thunk: " + error)),
@@ -1209,6 +1224,9 @@ public static class ElmTestRunner
         {
             expectationResult = exception.Message;
         }
+
+        if (discoveredTest.Evaluation is { ReturnsDebugResult: true } || debugThunk is not null)
+            expectationResult = expectationResult.AndThen(DebugResult.Observe);
 
         cancellationToken.ThrowIfCancellationRequested();
 
