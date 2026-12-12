@@ -55,9 +55,9 @@ vscodeMarketplaceUrl =
 
 downloads : DownloadLinksByPlatform
 downloads =
-    { linux = "https://github.com/pine-vm/pine/releases/download/v0.5.17/pine-bin-v0.5.17-linux-x64.zip"
-    , windows = "https://github.com/pine-vm/pine/releases/download/v0.5.17/pine-bin-v0.5.17-win-x64.zip"
-    , macOS = "https://github.com/pine-vm/pine/releases/download/v0.5.17/pine-bin-v0.5.17-osx-x64.zip"
+    { linux = "https://github.com/pine-vm/pine/releases/download/v0.6.0/pine-bin-v0.6.0-linux-x64.zip"
+    , windows = "https://github.com/pine-vm/pine/releases/download/v0.6.0/pine-bin-v0.6.0-win-x64.zip"
+    , macOS = "https://github.com/pine-vm/pine/releases/download/v0.6.0/pine-bin-v0.6.0-osx-x64.zip"
     }
 
 
