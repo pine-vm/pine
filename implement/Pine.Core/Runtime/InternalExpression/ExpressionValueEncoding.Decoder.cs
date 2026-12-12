@@ -96,7 +96,7 @@ public static partial class ExpressionValueEncoding
                     continue;
                 }
 
-                result = new(Expression.LiteralInstance(PineValue.EmptyList), shape.Error);
+                result = new(Expression.Literal.Malformed(work.Node), shape.Error);
             }
             else
                 result = Construct(work.Shape, fusePopularShapes, parsed);

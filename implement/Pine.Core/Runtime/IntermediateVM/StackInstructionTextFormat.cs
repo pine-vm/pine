@@ -513,11 +513,17 @@ public static class StackInstructionTextFormat
                 if (fields.Remove("InvocationExpression", out var expressionText))
                 {
                     var invocationReturnLayout = OptionalValue(fields, "InvocationReturnLayout");
+                    var expression = Value(expressionText);
+                    var encoded = Value(Required(fields, "InvocationExpressionEncoded"));
 
                     invocation =
                         new(
-                            StackInstructionMetadataEncoding.DecodeExpression(Value(expressionText)),
-                            Value(Required(fields, "InvocationExpressionEncoded")),
+                            kind is StackInstructionKind.Invoke_StackFrame_Const && expression.Equals(encoded)
+                            ?
+                            ExpressionEncoding2026.DecodeExpressionFromValue(expression)
+                            :
+                            StackInstructionMetadataEncoding.DecodeExpression(expression),
+                            encoded,
                             StaticFunctionInterface.FromPathsSorted(
                                 StackInstructionMetadataEncoding.DecodePaths(
                                     Value(Required(fields, "InvocationInterface")))))

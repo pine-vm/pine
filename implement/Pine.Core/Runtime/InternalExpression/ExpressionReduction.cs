@@ -62,6 +62,18 @@ internal static class ExpressionReduction
     internal static ValueEvalResult TryEvalIndependent(
         Expression expression,
         PineVMParseCache parseCache) =>
+        TryEvalIndependent(expression, new IndependentEvaluation(parseCache, ForReduction: false));
+
+    internal static ValueEvalResult TryFoldIndependent(Expression expression, PineVMParseCache parseCache) =>
+        expression.ContainsMalformed
+        ?
+        ValueEvalResult.Err("Malformed syntax requires a branch-entry instruction")
+        :
+        TryEvalIndependent(expression, new IndependentEvaluation(parseCache, ForReduction: true));
+
+    private readonly record struct IndependentEvaluation(PineVMParseCache Cache, bool ForReduction);
+
+    private static ValueEvalResult TryEvalIndependent(Expression expression, IndependentEvaluation context) =>
         expression switch
         {
             Expression.Environment =>
@@ -71,35 +83,35 @@ internal static class ExpressionReduction
             ValueEvalResult.Ok(literal.Value),
 
             Expression.List list =>
-            TryEvalIndependent(list, parseCache),
+            TryEvalIndependent(list, context),
 
             Expression.Builtin builtinExpr =>
-            TryEvalIndependent(builtinExpr, parseCache),
+            TryEvalIndependent(builtinExpr, context),
 
             Expression.Eval evalExpr =>
-            TryEvalIndependent(evalExpr, parseCache),
+            TryEvalIndependent(evalExpr, context),
 
             Expression.Conditional conditional =>
-            TryEvalIndependent(conditional, parseCache),
+            TryEvalIndependent(conditional, context),
 
             Expression.Switch dispatch =>
-            TryEvalSwitch(dispatch, parseCache),
+            TryEvalSwitch(dispatch, context),
 
             Expression.Label labelExpr =>
-            TryEvalIndependent(labelExpr.Tagged, parseCache),
+            TryEvalIndependent(labelExpr.Tagged, context),
 
             Expression.BuiltinBinary equal =>
-            TryEvalBuiltinBinary(equal, parseCache),
+            TryEvalBuiltinBinary(equal, context),
 
             Expression.Length_Equal_Binary length =>
             length.LengthOnLeft
             ?
-            TryEvalBinary(length.Sequence, length.Other, parseCache, lengthOnLeft: true)
+            TryEvalBinary(length.Sequence, length.Other, context, lengthOnLeft: true)
             :
-            TryEvalBinary(length.Other, length.Sequence, parseCache, lengthOnLeft: false),
+            TryEvalBinary(length.Other, length.Sequence, context, lengthOnLeft: false),
 
             Expression.HeadSkip head =>
-            TryEvalHeadSkip(head, parseCache),
+            TryEvalHeadSkip(head, context),
 
             Expression.Call or Expression.LetFunctions =>
             ValueEvalResult.Err("Scoped function bindings require lowering before evaluation"),
@@ -110,26 +122,26 @@ internal static class ExpressionReduction
                 expression.GetType().Name)
         };
 
-    private static ValueEvalResult TryEvalSwitch(Expression.Switch dispatch, PineVMParseCache parseCache)
+    private static ValueEvalResult TryEvalSwitch(Expression.Switch dispatch, IndependentEvaluation context)
     {
-        var selected = TryEvalIndependent(dispatch.Selector, parseCache);
+        var selected = TryEvalIndependent(dispatch.Selector, context);
 
         return
             selected.Value is { } key
             ?
-            TryEvalIndependent(dispatch.SelectBranch(key), parseCache)
+            TryEvalIndependent(dispatch.SelectBranch(key), context)
             :
             selected;
     }
 
-    private static ValueEvalResult TryEvalBuiltinBinary(Expression.BuiltinBinary binary, PineVMParseCache parseCache)
+    private static ValueEvalResult TryEvalBuiltinBinary(Expression.BuiltinBinary binary, IndependentEvaluation context)
     {
-        var left = TryEvalIndependent(binary.Left, parseCache);
+        var left = TryEvalIndependent(binary.Left, context);
 
         if (!left.IsOk)
             return left;
 
-        var right = TryEvalIndependent(binary.Right, parseCache);
+        var right = TryEvalIndependent(binary.Right, context);
 
         if (!right.IsOk)
             return right;
@@ -146,14 +158,14 @@ internal static class ExpressionReduction
     }
 
     private static ValueEvalResult TryEvalBinary(
-        Expression left, Expression right, PineVMParseCache parseCache, bool? lengthOnLeft)
+        Expression left, Expression right, IndependentEvaluation context, bool? lengthOnLeft)
     {
-        var first = TryEvalIndependent(left, parseCache);
+        var first = TryEvalIndependent(left, context);
 
         if (!first.IsOk)
             return first;
 
-        var second = TryEvalIndependent(right, parseCache);
+        var second = TryEvalIndependent(right, context);
 
         if (!second.IsOk)
             return second;
@@ -166,9 +178,9 @@ internal static class ExpressionReduction
                 firstValue.Equals(secondValue) ? PineKernelValues.TrueValue : PineKernelValues.FalseValue);
     }
 
-    private static ValueEvalResult TryEvalHeadSkip(Expression.HeadSkip head, PineVMParseCache parseCache)
+    private static ValueEvalResult TryEvalHeadSkip(Expression.HeadSkip head, IndependentEvaluation context)
     {
-        var input = TryEvalIndependent(head.Input, parseCache);
+        var input = TryEvalIndependent(head.Input, context);
 
         return
             input.IsOk
@@ -192,7 +204,7 @@ internal static class ExpressionReduction
 
     private static ValueEvalResult TryEvalIndependent(
         Expression.List listExpr,
-        PineVMParseCache parseCache)
+        IndependentEvaluation context)
     {
         var itemsValues = new PineValue[listExpr.Items.Length];
 
@@ -201,7 +213,7 @@ internal static class ExpressionReduction
             var itemResult =
                 TryEvalIndependent(
                     listExpr.Items[i],
-                    parseCache);
+                    context);
 
             if (itemResult.Value is { } itemValue)
             {
@@ -228,12 +240,12 @@ internal static class ExpressionReduction
 
     private static ValueEvalResult TryEvalIndependent(
         Expression.Eval evalExpr,
-        PineVMParseCache parseCache)
+        IndependentEvaluation context)
     {
         var evalEnvResult =
             TryEvalIndependent(
                 evalExpr.Environment,
-                parseCache);
+                context);
 
         if (evalEnvResult.Error is { } err)
         {
@@ -251,7 +263,7 @@ internal static class ExpressionReduction
         var evalEncodedExprResult =
             TryEvalIndependent(
                 evalExpr.Encoded,
-                parseCache);
+                context);
 
         if (evalEncodedExprResult.Error is { } encodedErr)
         {
@@ -266,12 +278,18 @@ internal static class ExpressionReduction
                 "Independent evaluation result contains neither a value nor an error");
         }
 
-        var parseOk = parseCache.ParseInternalExpressionWithoutResultAllocation(encodedOk).Executable;
+        var decoded = context.Cache.ParseInternalExpressionWithoutResultAllocation(encodedOk);
+
+        // A constant result is not a substitute for an Eval that must report branch entry.
+        if (context.ForReduction && decoded.Error is { } error)
+            return ValueEvalResult.Err(error);
+
+        var parseOk = decoded.Executable;
 
         if (!parseOk.ReferencesEnvironment)
         {
             return
-                TryEvalIndependent(parseOk, parseCache);
+                TryEvalIndependent(parseOk, context);
         }
 
         /*
@@ -328,12 +346,12 @@ internal static class ExpressionReduction
 
     private static ValueEvalResult TryEvalIndependent(
         Expression.Conditional conditionalExpr,
-        PineVMParseCache parseCache)
+        IndependentEvaluation context)
     {
         var evalConditionResult =
             TryEvalIndependent(
                 conditionalExpr.Condition,
-                parseCache);
+                context);
 
         if (evalConditionResult.Error is { } conditionErr)
         {
@@ -353,13 +371,13 @@ internal static class ExpressionReduction
             return
                 TryEvalIndependent(
                     conditionalExpr.TrueBranch,
-                    parseCache);
+                    context);
         }
 
         return
             TryEvalIndependent(
                 conditionalExpr.FalseBranch,
-                parseCache);
+                context);
     }
 
     /// <summary>
@@ -376,12 +394,12 @@ internal static class ExpressionReduction
 
     private static ValueEvalResult TryEvalIndependent(
         Expression.Builtin builtinExpr,
-        PineVMParseCache parseCache)
+        IndependentEvaluation context)
     {
         var evalInputResult =
             TryEvalIndependent(
                 builtinExpr.Input,
-                parseCache);
+                context);
 
         if (evalInputResult.Error is { } inputErr)
         {
@@ -444,7 +462,7 @@ internal static class ExpressionReduction
             attemptedEvaluation = true;
 
             return
-                TryEvalIndependent(expression, parseCache).Value is { } value
+                TryFoldIndependent(expression, parseCache).Value is { } value
                 ?
                 Expression.LiteralInstance(value)
                 :
@@ -590,7 +608,7 @@ internal static class ExpressionReduction
                                 var countExpr = inputList.Items[0];
                                 var seqExpr = inputList.Items[1];
 
-                                if (TryEvalIndependent(countExpr, parseCache).Value is
+                                if (TryFoldIndependent(countExpr, parseCache).Value is
                                     { } okSkipCountValue &&
                                     Kernel.SignedIntegerFromValueRelaxed(okSkipCountValue) is { } okSkipCount)
                                 {
@@ -618,7 +636,7 @@ internal static class ExpressionReduction
                                 var countExpr = takeInput.Items[0];
                                 var srcExpr = takeInput.Items[1];
 
-                                if (TryEvalIndependent(countExpr, parseCache).Value is
+                                if (TryFoldIndependent(countExpr, parseCache).Value is
                                     { } okTakeCountValue &&
                                     Kernel.SignedIntegerFromValueRelaxed(okTakeCountValue) is { } okTakeCount)
                                 {
@@ -799,7 +817,7 @@ internal static class ExpressionReduction
 
                     if (!conditional.Condition.ReferencesEnvironment)
                     {
-                        if (TryEvalIndependent(
+                        if (TryFoldIndependent(
                             conditional.Condition,
                             parseCache).Value is { } conditionValue)
                         {
@@ -1544,7 +1562,7 @@ internal static class ExpressionReduction
 
         if (!reducedExpr.ReferencesEnvironment)
         {
-            if (TryEvalIndependent(reducedExpr, parseCache).Value is { } okValue)
+            if (TryFoldIndependent(reducedExpr, parseCache).Value is { } okValue)
             {
                 return Expression.LiteralInstance(okValue);
             }
@@ -1735,7 +1753,7 @@ internal static class ExpressionReduction
 
         if (Expression.TryGetBuiltinInput(expression, BuiltinId.Skip) is { IsList: true, Length: 2 } skipInputList)
         {
-            if (TryEvalIndependent(
+            if (TryFoldIndependent(
                 skipInputList.Items[0],
                 parseCache).Value is { } okSkipCountValue &&
                 IntegerEncoding.ParseSignedIntegerRelaxed(okSkipCountValue).IsOkOrNullable() is { } okSkipCount &&
@@ -2404,7 +2422,7 @@ internal static class ExpressionReduction
         if (evalExpr.Encoded.ReferencesEnvironment)
             return null;
 
-        if (TryEvalIndependent(
+        if (TryFoldIndependent(
             evalExpr.Encoded,
             parseCache).Value is not { } encodedExprValue)
         {

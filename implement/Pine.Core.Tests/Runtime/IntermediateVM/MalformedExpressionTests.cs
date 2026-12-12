@@ -8,6 +8,7 @@ using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
@@ -120,6 +121,215 @@ public class MalformedExpressionTests
             Evaluate(vm, expression).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
             Evaluate(vm, dynamicEval, code).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
         }
+    }
+
+    [Fact]
+    public void Shared_IR_contains_one_sentinel_per_malformed_arm_even_without_an_observer()
+    {
+        var otherBad = Node("Unknown");
+        var body = Node("Conditional", Node("Environment"), otherBad, Node("List", s_bad, s_bad));
+
+        var call =
+            new Expression.Eval(Expression.EnvironmentInstance, Expression.LitralInst(PineKernelValues.TrueValue));
+
+        var vm = CreateVm();
+        var frames = new List<StackFrameInstructions>();
+        var reports = new List<MalformedExpression>();
+
+        void Enter(in EnteredStackFrame frame) => frames.Add(frame.Instructions);
+
+        var first = vm.EvaluateExpressionOnCustomStack(call, body, VM.EvaluationConfig.Unbounded, Enter).IsOkOrNull()!;
+
+        var second =
+            vm.EvaluateExpressionOnCustomStack(
+                call, body, VM.EvaluationConfig.Unbounded, Enter,
+                reportMalformedExpression: (in MalformedExpression item) => reports.Add(item)).IsOkOrNull()!;
+
+        frames.Should().HaveCount(4);
+        frames[2].Should().BeSameAs(frames[0]);
+        frames[3].Should().BeSameAs(frames[1]);
+        frames[0].Instructions.Should().NotContain(i => i.Kind == StackInstructionKind.Report_Malformed_Branch);
+        frames[1].Instructions.Count(i => i.Kind == StackInstructionKind.Report_Malformed_Branch).Should().Be(2);
+        reports.Should().ContainSingle().Which.LoadBranchExpression().Should().Be(Node("List", s_bad, s_bad));
+        second.Counters.Should().Be(first.Counters);
+        second.ReturnValue.Evaluate().Should().Be(first.ReturnValue.Evaluate());
+    }
+
+    [Fact]
+    public void Malformed_branch_encodings_remain_distinct_in_the_compilation_cache()
+    {
+        var vm = CreateVm();
+        var call = new Expression.Eval(Expression.EnvironmentInstance, s_sevenLiteral);
+        var reports = new List<MalformedExpression>();
+        var otherBad = Node("Unknown");
+
+        foreach (var code in new[] { s_bad, Node("Litral", PineValue.EmptyList), otherBad })
+        {
+            vm.EvaluateExpression(call, code, (in MalformedExpression item) => reports.Add(item))
+                .IsOkOrNull().Should().Be(PineValue.EmptyList);
+        }
+
+        reports.Select(item => item.LoadBranchExpression()).Should().Equal(s_bad, otherBad);
+        reports.Select(item => item.LoadEvalExpression()).Should().Equal(s_bad, otherBad);
+    }
+
+    [Fact]
+    public void Constant_folding_keeps_malformed_eval_in_a_condition_but_not_the_untaken_arm()
+    {
+        var root = Expression.ConditionalInst(s_failure, s_sevenLiteral, Eval(Node("Unknown"), s_sevenLiteral));
+        var reports = new List<MalformedExpression>();
+
+        CreateVm().EvaluateExpression(root, s_seven, (in MalformedExpression item) => reports.Add(item))
+            .IsOkOrNull().Should().Be(s_seven);
+
+        var report = reports.Should().ContainSingle().Which;
+        report.LoadBranchExpression().Should().Be(s_bad);
+        report.LoadEnvironment().Should().Be(PineValue.EmptyList);
+    }
+
+    [Fact]
+    public void Reports_only_the_selected_branch_once_with_original_syntax_and_callee_environment()
+    {
+        var otherBad = Node("Builtin", StringEncoding.ValueFromString("unknown"), s_sevenCode);
+        var branch = Node("List", s_bad, Node("Label", s_seven, otherBad), Node("Environment"));
+        var body = Node("Conditional", Node("Environment"), s_sevenCode, branch);
+        var call = Eval(body, Expression.EnvironmentInstance);
+        var vm = CreateVm();
+        var reports = new List<MalformedExpression>();
+        void Report(in MalformedExpression context) => reports.Add(context);
+
+        vm.EvaluateExpression(call, PineKernelValues.TrueValue).IsOk().Should().BeTrue();
+        vm.EvaluateExpression(call, PineKernelValues.FalseValue, Report).IsOkOrNull().Should().Be(s_seven);
+        reports.Should().BeEmpty();
+
+        vm.EvaluateExpression(call, PineKernelValues.TrueValue, Report).IsOkOrNull().Should().Be(
+            PineValue.List([PineValue.EmptyList, PineValue.EmptyList, PineKernelValues.TrueValue]));
+
+        var notification = reports.Should().ContainSingle().Which;
+        notification.LoadBranchExpression().Should().Be(branch);
+        notification.LoadEvalExpression().Should().Be(body);
+        var selected = ExpressionEncoding2026.DecodeExpressionFromValue(notification.LoadBranchExpression());
+
+        Expression.EnumerateSelfAndDescendants(selected).OfType<Expression.Malformed>()
+            .Select(node => node.Encoding).ToHashSet().SetEquals([s_bad, otherBad]).Should().BeTrue();
+
+        notification.LoadEnvironment().Should().Be(PineKernelValues.TrueValue);
+    }
+
+    [Fact]
+    public void Dynamic_eval_preserves_nested_branch_boundaries_and_defers_environment_materialization()
+    {
+        var inner = Node("Conditional", s_bad, s_badList, s_bad);
+        var body = Node("Conditional", Node("Litral", PineKernelValues.TrueValue), s_bad, inner);
+        var environment = Expression.ListInst([s_sevenLiteral, Expression.EnvironmentInstance]);
+        var call = new Expression.Eval(Expression.EnvironmentInstance, environment);
+        var reports = new List<MalformedExpression>();
+        PineValueInProcess? calleeInput = null;
+        ExpressionIdentity? calleeIdentity = null;
+
+        var result =
+            CreateVm().EvaluateExpressionOnCustomStack(
+                call,
+                body,
+                VM.EvaluationConfig.Unbounded,
+                reportEnteredStackFrame:
+                (in EnteredStackFrame frame) =>
+                {
+                    if (frame.FrameIndex > 0)
+                    {
+                        calleeInput = frame.LoadFrameInput().Arguments.Single();
+                        calleeIdentity = frame.Identity;
+                    }
+                },
+                reportMalformedExpression: (in MalformedExpression context) => reports.Add(context));
+
+        result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(PineValue.List([PineValue.EmptyList, s_seven]));
+        reports.Select(item => item.LoadBranchExpression()).Should().Equal(inner, s_badList);
+        calleeInput.Should().NotBeNull();
+        calleeInput!.EvaluatedOrNull.Should().BeNull();
+        calleeIdentity!.IsCanonicalExpressionCreated.Should().BeFalse();
+        calleeIdentity.IsEncodedValueCreated.Should().BeFalse();
+        calleeIdentity.EncodedValue.Should().NotBe(body);
+
+        foreach (var report in reports)
+        {
+            report.LoadEvalExpression().Should().BeSameAs(body);
+            report.LoadEnvironment().Should().Be(PineValue.List([s_seven, body]));
+        }
+    }
+
+    [Fact]
+    public void Nested_eval_reports_the_innermost_body_and_does_not_change_builtin_results()
+    {
+        var input = Node("List", Node("Environment"), s_sevenCode);
+
+        var body =
+            Node(
+                "List",
+                s_bad,
+                Node("Builtin", StringEncoding.ValueFromString("bit_xor"), input),
+                Node("Builtin", StringEncoding.ValueFromString("length"), s_bad));
+
+        var outer = Node("Eval", Node("Litral", body), s_sevenCode);
+        var reports = new List<MalformedExpression>();
+
+        var result =
+            CreateVm().EvaluateExpression(
+                Eval(outer, Expression.EmptyList),
+                PineValue.EmptyBlob,
+                (in MalformedExpression item) => reports.Add(item));
+
+        result.IsOkOrNull().Should().Be(
+            PineValue.List(
+                [
+                PineValue.EmptyList,
+                BuiltinFunction.bit_xor(PineValue.List([s_seven, s_seven])),
+                IntegerEncoding.EncodeSignedInteger(0)
+                ]));
+
+        var report = reports.Should().ContainSingle().Which;
+        report.LoadEvalExpression().Should().Be(body);
+        report.LoadEnvironment().Should().Be(s_seven);
+    }
+
+    [Fact]
+    public void Repeated_calls_report_each_entry_without_aliasing_valid_empty_list_literals()
+    {
+        var valid = Node("Litral", PineValue.EmptyList);
+        var call = Eval(s_bad, s_sevenLiteral);
+        var root = Expression.ListInst([call, Eval(valid, s_sevenLiteral), call]);
+        var reports = new List<MalformedExpression>();
+        var vm = CreateVm();
+
+        vm.EvaluateExpression(root, PineValue.EmptyList, (in MalformedExpression item) => reports.Add(item))
+            .IsOkOrNull().Should().Be(PineValue.List([PineValue.EmptyList, PineValue.EmptyList, PineValue.EmptyList]));
+
+        vm.EvaluateExpression(root, PineValue.EmptyList).IsOk().Should().BeTrue();
+
+        reports.Should().HaveCount(2);
+
+        foreach (var report in reports)
+        {
+            report.LoadBranchExpression().Should().Be(s_bad);
+            report.LoadEvalExpression().Should().Be(s_bad);
+            report.LoadEnvironment().Should().Be(s_seven);
+        }
+    }
+
+    [Fact]
+    public void Decoded_root_reports_its_own_branch_but_not_unselected_nested_arms()
+    {
+        var rootValue = Node("List", s_bad, s_badConditional);
+        var root = ExpressionEncoding2026.DecodeExpressionFromValue(rootValue);
+        var reports = new List<MalformedExpression>();
+
+        CreateVm().EvaluateExpression(root, s_seven, (in MalformedExpression context) => reports.Add(context))
+            .IsOkOrNull().Should().Be(PineValue.List([PineValue.EmptyList, s_seven]));
+
+        var report = reports.Should().ContainSingle().Which;
+        report.LoadBranchExpression().Should().Be(rootValue);
+        report.LoadEvalExpression().Should().Be(rootValue);
+        report.LoadEnvironment().Should().Be(s_seven);
     }
 
     [Fact]

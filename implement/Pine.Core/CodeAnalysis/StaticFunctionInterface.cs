@@ -79,6 +79,9 @@ public record StaticFunctionInterface
 
     internal static StaticFunctionInterface FromExpression(Runtime.InternalExpression.Expression expression)
     {
+        if (expression.ContainsMalformed)
+            return Generic;
+
         var seen = new HashSet<Runtime.InternalExpression.Expression>();
         var pending = new Stack<Runtime.InternalExpression.Expression>();
         var paths = new List<ReadOnlyMemory<int>>();

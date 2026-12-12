@@ -46,14 +46,37 @@ the token cannot be interrupted while it is running.
 ## Malformed code
 
 The decoder builds an executable tree in one post-order traversal. It lowers
-each malformed node to a literal `[]` and constructs valid parents normally.
+each malformed node to a literal `[]` that retains the original encoding for
+diagnostics, and constructs valid parents normally.
 The cache keeps full-tree validation separate: template recognition can reject
 an encoding without preventing its execution. The VM never registers a
 malformed encoding as the canonical identity of the substituted tree.
 
 Constant callees follow the same rule during compilation. An empty-list
-result participates in return layout inference like any other value. Neither
-the VM nor generated C# needs a parse-error instruction or a second evaluation.
+result participates in return layout inference like any other value.
+
+Pass `reportMalformedExpression` to `PineVM.EvaluateExpression` or
+`EvaluateExpressionOnCustomStack` to observe malformed code without changing
+the substituted value. A notification fires once on each entry to an affected
+branch, not once per malformed node. The root of each evaluation (including
+each nested `Eval`) is also a branch. A condition belongs to the surrounding
+branch; its true and false arms are separate branches. Untaken arms do not fire.
+
+`LoadBranchExpression()` and `LoadEvalExpression()` return the original
+`PineValue` encodings of the branch and the enclosing body, before substitution.
+The application chooses whether to decode them. To find the malformed nodes for
+this notification, pass the branch value to `ExpressionEncoding2026.DecodeExpressionFromValue`
+and walk the result with `Expression.EnumerateSelfAndDescendants` and
+`skipConditionalBranches: true`. `LoadEnvironment()` materializes the callee's
+environment on demand. All three delegates can be retained after the callback returns.
+
+The IR compiler emits one `Report_Malformed_Branch` instruction
+at the entry of each affected branch, whether or not a callback is supplied.
+The same cached instructions serve both cases. The instruction normally leaves
+the stack unchanged. For a wholly malformed constant `Eval` target it consumes
+the callee environment before pushing `[]` instead of opening a frame.
+Well-formed branches have no reporting instruction. Reporting does not replay
+the evaluation.
 
 ## Structured evaluation errors
 

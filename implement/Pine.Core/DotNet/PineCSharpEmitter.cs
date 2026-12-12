@@ -1734,6 +1734,7 @@ internal sealed partial class PineCSharpEmitter
                 return;
 
             case StackInstructionKind.Pop:
+            case StackInstructionKind.Report_Malformed_Branch:
                 return;
 
             case StackInstructionKind.Slice_Skip_Var_Equal_Const:
@@ -2053,7 +2054,7 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Push_Literal or
             StackInstructionKind.Local_Set or StackInstructionKind.Local_Get or
             StackInstructionKind.Local_Get_Skip_Head_Const or StackInstructionKind.Local_Set_Literal or
-            StackInstructionKind.Local_Int_Add_Const or StackInstructionKind.Pop or
+            StackInstructionKind.Local_Int_Add_Const or StackInstructionKind.Pop or StackInstructionKind.Report_Malformed_Branch or
             StackInstructionKind.Length or StackInstructionKind.Length_Equal_Const or
             StackInstructionKind.Concat_Generic or StackInstructionKind.Concat_Binary or
             StackInstructionKind.Prepend_List_Items or StackInstructionKind.Append_List_Items or

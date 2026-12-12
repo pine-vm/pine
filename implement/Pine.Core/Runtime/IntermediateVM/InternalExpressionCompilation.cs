@@ -166,7 +166,11 @@ internal static partial class InternalExpressionCompilation
                 disableGenericApplicationChainConsolidation);
 
         var forwardedExpression =
-            disableReduction ? reducedExpression : FunctionBlockOptimization.ForwardBranchPredicates(reducedExpression);
+            disableReduction || reducedExpression.ContainsMalformed
+            ?
+            reducedExpression
+            :
+            FunctionBlockOptimization.ForwardBranchPredicates(reducedExpression);
 
         var graph =
             ControlFlowGraphFromExpression(
@@ -215,6 +219,10 @@ internal static partial class InternalExpressionCompilation
         bool disableGenericApplicationChainConsolidation,
         FunctionBlockOptimization.Policy? functionBlockPolicy = null)
     {
+        // Branch diagnostics refer to the original syntax, before substitution and reduction.
+        if (rootExpression.ContainsMalformed)
+            return rootExpression;
+
         var expressionWithOptimizedFunctionBlocks =
             disableReduction
             ?
@@ -313,7 +321,7 @@ internal static partial class InternalExpressionCompilation
             var target = direct.InternalExpression;
             var parameters = direct.InvocationInterface;
 
-            if (activeExpressions.Contains(target) ||
+            if (target.ContainsMalformed || activeExpressions.Contains(target) ||
                 skipInlining(target, envConstraint) ||
                 skipInlining(target, null))
             {
@@ -487,7 +495,7 @@ internal static partial class InternalExpressionCompilation
                 return null;
             }
 
-            if (ExpressionReduction.TryEvalIndependent(
+            if (ExpressionReduction.TryFoldIndependent(
                 evalExpr.Encoded,
                 parseCache).Value is not { } exprValue)
             {
@@ -553,7 +561,7 @@ internal static partial class InternalExpressionCompilation
                     return false;
                 }
 
-                if (ExpressionReduction.TryEvalIndependent(
+                if (ExpressionReduction.TryFoldIndependent(
                     pe.Encoded,
                     parseCache).Value is not { } peValue)
                 {
@@ -1210,7 +1218,7 @@ internal static partial class InternalExpressionCompilation
                         return false;
                     }
 
-                    if (ExpressionReduction.TryEvalIndependent(
+                    if (ExpressionReduction.TryFoldIndependent(
                         pe.Encoded,
                         parseCache).Value is not { } peValue)
                     {
@@ -1286,7 +1294,7 @@ internal static partial class InternalExpressionCompilation
 
             if (!evalExpr.Encoded.ReferencesEnvironment)
             {
-                if (ExpressionReduction.TryEvalIndependent(
+                if (ExpressionReduction.TryFoldIndependent(
                     evalExpr.Encoded,
                     parseCache).Value is { } evalExprOk)
                 {

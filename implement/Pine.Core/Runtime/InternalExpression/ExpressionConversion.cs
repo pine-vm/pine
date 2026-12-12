@@ -77,8 +77,8 @@ public static class ExpressionConversion
 
             switch (node)
             {
-                case Canonical.Malformed:
-                    result = new Expression.Literal(PineValue.EmptyList);
+                case Canonical.Malformed malformed:
+                    result = Expression.Literal.Malformed(malformed.Encoding);
                     break;
 
                 case Canonical.Litral literal:
@@ -326,6 +326,7 @@ public static class ExpressionConversion
             var result =
                 node switch
                 {
+                    Expression.Literal { MalformedEncoding: { } encoding } => new Canonical.Malformed(encoding),
                     Expression.Literal literal => Canonical.LitralInst(literal.Value),
                     Expression.List list => ConvertList(list),
                     Expression.Eval eval => new Canonical.Eval(converted[eval.Encoded], converted[eval.Environment]),

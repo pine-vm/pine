@@ -198,7 +198,7 @@ internal class InternalPineIRCompiler
                     ResolveStaticInvocation = resolveStaticInvocation,
                     RequireStaticClosure = requireStaticClosure,
                     TailLoop =
-                    enableTailRecursionOptimization
+                    enableTailRecursionOptimization && !rootExpression.ContainsMalformed
                     ?
                     new TailLoopTarget(
                         RootExpressionForms: rootExpressionForms,
@@ -219,6 +219,17 @@ internal class InternalPineIRCompiler
         PineVMParseCache parseCache,
         ReturnValueLayout layout)
     {
+        if (expression.ContainsMalformed &&
+            Expression.EnumerateSelfAndDescendants(
+                expression,
+                skipDescendants: node => !node.ContainsMalformed,
+                skipConditionalBranches: true)
+            .Any(node => node is Expression.Literal { MalformedEncoding: not null }))
+        {
+            var branch = ExpressionValueEncoding.EncodeExpressionAsValue(expression, preserveMalformed: true);
+            prior = prior.AppendInstruction(StackInstruction.Report_Malformed_Branch(branch));
+        }
+
         if (ReferenceEquals(layout, ReturnValueLayout.Canonical))
             return CompileExpressionTransitive(expression, context, prior, parseCache);
 
@@ -339,7 +350,7 @@ internal class InternalPineIRCompiler
             }
         }
 
-        context = PrepareCommonSubexpressions(expression, context with { IsTailPosition = false }, prior);
+        context = PrepareCommonSubexpressions(expression, context with { IsTailPosition = false }, prior, parseCache);
         var compiled = prior;
         var nextSlot = 0;
 
@@ -566,7 +577,8 @@ internal class InternalPineIRCompiler
     private static CompilationContext PrepareCommonSubexpressions(
         Expression expression,
         CompilationContext context,
-        NodeCompilationResult prior)
+        NodeCompilationResult prior,
+        PineVMParseCache parseCache)
     {
         var subexprAppearingMultipleTimesIncludingConditional = new HashSet<Expression>();
         HashSet<Expression>? switchSelectors = null;
@@ -669,10 +681,16 @@ internal class InternalPineIRCompiler
         if (switchSelectors is not null)
             subexprAppearingMultipleTimesIncludingConditional.UnionWith(switchSelectors);
 
-        var copyToLocalNew =
-            context.CopyToLocal
-            .Union(subexprAppearingMultipleTimesUnconditional)
-            .Union(subexprAppearingMultipleTimesIncludingConditional.Intersect(allSubexpressionsUnconditional));
+        subexprAppearingMultipleTimesUnconditional.UnionWith(
+            subexprAppearingMultipleTimesIncludingConditional.Intersect(allSubexpressionsUnconditional));
+
+        // Reusing the first call's result would hide subsequent branch entries.
+        subexprAppearingMultipleTimesUnconditional.RemoveWhere(
+            item => item.ContainsMalformed ||
+                item is Expression.Eval { Encoded: Expression.Literal code } &&
+                parseCache.ParseInternalExpressionWithoutResultAllocation(code.Value).Error is not null);
+
+        var copyToLocalNew = context.CopyToLocal.Union(subexprAppearingMultipleTimesUnconditional);
 
         return context with { CopyToLocal = copyToLocalNew };
     }
@@ -689,7 +707,7 @@ internal class InternalPineIRCompiler
         var lessCSE =
             CompileExpressionTransitiveLessCSE(
                 expression,
-                PrepareCommonSubexpressions(expression, context, prior),
+                PrepareCommonSubexpressions(expression, context, prior, parseCache),
                 prior,
                 parseCache);
 
@@ -881,6 +899,7 @@ internal class InternalPineIRCompiler
         context = context with { IsTailPosition = false };
 
         if (context.EnableDirectInvocation &&
+            listExpr.GeneralExpression?.ContainsMalformed is not true &&
             ExpressionTemplatePlan.TryParseTemplate(
                 listExpr.EncodeList(),
                 parseCache) is { EnvironmentCount: > 1 } templatePlan)
@@ -962,6 +981,20 @@ internal class InternalPineIRCompiler
         PineVMParseCache parseCache,
         ReturnValueLayout? returnLayout = null)
     {
+        if (conditional.ContainsMalformed)
+        {
+            return
+                CompileConditionalWithoutFusion(
+                    conditional.Condition,
+                    PineKernelValues.TrueValue,
+                    conditional.FalseBranch,
+                    conditional.TrueBranch,
+                    context,
+                    prior,
+                    parseCache,
+                    returnLayout);
+        }
+
         if (TryCompileSwitchEqual(conditional, context, prior, parseCache, returnLayout) is { } switchCompilation)
         {
             return switchCompilation;
@@ -1551,16 +1584,16 @@ internal class InternalPineIRCompiler
         {
             var decoded = parseCache.ParseInternalExpressionWithoutResultAllocation(encodedValue);
 
-            if (decoded.Error is not null)
+            if (decoded.Executable is Expression.Literal { MalformedEncoding: not null })
             {
-                if (decoded.Executable is Expression.Literal literal)
-                    return prior.ContinueWithExpression(literal, context, parseCache);
-
-                // Keep static call identities canonical after substituting malformed children.
-                encodedValue = ExpressionValueEncoding.EncodeExpressionAsValue(decoded.Executable);
+                return
+                    prior
+                    .ContinueWithExpression(evalExpr.Environment, context, parseCache)
+                    .AppendInstruction(StackInstruction.Report_Malformed_Branch(encodedValue, inlineEval: true))
+                    .AppendInstruction(StackInstruction.Push_Literal(PineValue.EmptyList));
             }
 
-            if (context.EnableDirectInvocation &&
+            if (decoded.Error is null && context.EnableDirectInvocation &&
                 !(context.SkipDirectInvocation?.Invoke(encodedValue) ?? false) &&
                 ExpressionTemplatePlan.TryParseTemplate(
                     encodedValue,
@@ -1755,7 +1788,8 @@ internal class InternalPineIRCompiler
             PrepareCommonSubexpressions(
                 Expression.ListInst(arguments),
                 context with { IsTailPosition = false },
-                result);
+                result,
+                parseCache);
 
         for (var parameterIndex = 0;
             parameterIndex < arguments.Length;
@@ -2892,7 +2926,7 @@ internal class InternalPineIRCompiler
 
             if (!prependedExpr.ReferencesEnvironment)
             {
-                if (ExpressionReduction.TryEvalIndependent(
+                if (ExpressionReduction.TryFoldIndependent(
                     prependedExpr,
                     parseCache).Value is not { } prependedValue)
                 {
@@ -2921,7 +2955,7 @@ internal class InternalPineIRCompiler
 
             if (!prependedExpr.ReferencesEnvironment)
             {
-                if (ExpressionReduction.TryEvalIndependent(
+                if (ExpressionReduction.TryFoldIndependent(
                     prependedExpr,
                     parseCache).Value is not { } prependedValue)
                 {
@@ -3703,7 +3737,7 @@ internal class InternalPineIRCompiler
         }
 
         return
-            ExpressionReduction.TryEvalIndependent(
+            ExpressionReduction.TryFoldIndependent(
                 expression,
                 parseCache).Value;
     }

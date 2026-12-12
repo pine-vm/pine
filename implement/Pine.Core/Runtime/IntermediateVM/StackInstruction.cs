@@ -519,6 +519,12 @@ public enum StackInstructionKind
     /// This instruction is produced by VM lowering, not used as a control-flow graph operation.
     /// </summary>
     Local_Set_Sparse,
+
+    /// <summary>
+    /// Marks entry to a branch containing malformed syntax. The literal holds the original branch encoding.
+    /// For a wholly malformed constant Eval target, consumes the callee environment instead of opening a frame.
+    /// </summary>
+    Report_Malformed_Branch,
 }
 
 /// <summary>
@@ -883,6 +889,12 @@ public record StackInstruction(
         new(
             StackInstructionKind.Push_Literal,
             Literal: PineValueInProcess.CreateFullyRepresented(literal));
+
+    internal static StackInstruction Report_Malformed_Branch(PineValue branch, bool inlineEval = false) =>
+        new(
+            StackInstructionKind.Report_Malformed_Branch,
+            Literal: PineValueInProcess.CreateFullyRepresented(branch),
+            PopCount: inlineEval ? 1 : null);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Local_Set"/> instruction that copies the top stack value
@@ -1747,7 +1759,8 @@ public record StackInstruction(
             StackInstructionKind.Push_Literal =>
             new(PopCount: 0, PushCount: 1),
 
-            StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse =>
+            StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse
+            or StackInstructionKind.Report_Malformed_Branch =>
             new(PopCount: instruction.PopCount ?? 0, PushCount: 0),
 
             StackInstructionKind.Local_Set_Literal
@@ -1926,14 +1939,14 @@ public record StackInstruction(
         Action<PineValue>? observeValue) =>
         instruction.Kind switch
         {
-            StackInstructionKind.Push_Literal =>
+            StackInstructionKind.Push_Literal or StackInstructionKind.Report_Malformed_Branch =>
             InstructionDisplay.WithoutDetailLines(
                 [
                 literalDisplayString(
                     instruction.Literal
                     ?.Evaluate()
                     ?? throw new Exception(
-                        "Missing Literal for PushLiteral instruction"))
+                        "Missing Literal for " + instruction.Kind))
                 ]),
 
             StackInstructionKind.Local_Set

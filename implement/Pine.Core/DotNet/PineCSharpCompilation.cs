@@ -84,7 +84,9 @@ public sealed class PineCSharpFunction
                 () =>
                 Convert.ToHexStringLower(
                     (canonicalHashCache ??= new()).GetHash(
-                        Runtime.InternalExpression.ExpressionValueEncoding.EncodeExpressionAsValue(expression)).Span));
+                        Runtime.InternalExpression.ExpressionValueEncoding.EncodeExpressionAsValue(
+                            expression,
+                            preserveMalformed: true)).Span));
     }
 }
 

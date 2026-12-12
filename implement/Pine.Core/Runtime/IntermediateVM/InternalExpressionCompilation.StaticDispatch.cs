@@ -161,8 +161,11 @@ internal static partial class InternalExpressionCompilation
 
         private StaticFunction PrepareFunction(Expression expression, PineValueClass? constraint)
         {
-            if (constraint is not null && trySpecializedCallRegion?.Invoke(expression, constraint) is { } closed)
+            if (!expression.ContainsMalformed && constraint is not null &&
+                trySpecializedCallRegion?.Invoke(expression, constraint) is { } closed)
+            {
                 return closed;
+            }
 
             var prepared = PrepareBody(expression, constraint);
 
@@ -170,7 +173,7 @@ internal static partial class InternalExpressionCompilation
                 StaticFunctionInterface.FromExpression(constraint is null ? expression : prepared);
 
             var returns =
-                useCanonicalReturns || !enableDirectInvocation ||
+                expression.ContainsMalformed || useCanonicalReturns || !enableDirectInvocation ||
                 ExpressionTemplatePlan.TryParseTemplate(
                     ExpressionValueEncoding.EncodeExpressionAsValue(prepared),
                     parseCache) is { EnvironmentCount: > 1 }
@@ -229,6 +232,9 @@ internal static partial class InternalExpressionCompilation
                         new(graph, parameters.ParamsPaths.Count, returns),
                         direct =>
                         {
+                            if (direct.InternalExpression.ContainsMalformed)
+                                return null;
+
                             var callee = GetFunction(direct.InternalExpression, direct.EnvironmentConstraint);
 
                             return

@@ -33,6 +33,9 @@ public class StaticEvaluationClosureTests
         var instructions = graph.LowerToStackInstructions();
         instructions.Should().NotContain(instruction => PineControlFlowGraph.IsInvocation(instruction.Kind));
 
+        instructions.Single(instruction => instruction.Kind == StackInstructionKind.Report_Malformed_Branch)
+            .Literal!.Evaluate().Should().Be(invalid);
+
         instructions.Single(instruction => instruction.Kind == StackInstructionKind.Push_Literal)
             .Literal!.Evaluate().Should().Be(PineValue.EmptyList);
 
@@ -46,6 +49,38 @@ public class StaticEvaluationClosureTests
 
         using var native = Compile(expression);
         native.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(PineValue.EmptyList);
+    }
+
+    [Fact]
+    public void Distinct_partial_callees_preserve_their_source_identity_in_IR_and_generated_methods()
+    {
+        static Expression Call(PineValue bad) =>
+            new Expression.Eval(
+                Expression.LitralInst(PineValue.List([StringEncoding.ValueFromString("List"), bad])),
+                Expression.EnvironmentInstance);
+
+        var expression = Expression.ListInst([Call(Number(11)), Call(Number(12))]);
+
+        var instructions =
+            ExpressionCompilation.ControlFlowGraphFromExpression(
+                expression,
+                [],
+                null,
+                StaticFunctionInterface.Generic,
+                new PineVMParseCache())
+            .LowerToStackInstructions();
+
+        var rendered =
+            StackInstructionTraceRenderer.RenderInstructions(
+                instructions,
+                StackInstructionTraceRenderer.RenderingOptions.Persistence);
+
+        StackInstructionTextFormat.ParseInstructions(rendered.Text, hash => rendered.ObservedValues[hash])
+            .Should().Equal(instructions);
+
+        using var native = Compile(expression);
+        var partial = PineValue.List([PineValue.EmptyList]);
+        native.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(PineValue.List([partial, partial]));
     }
 
     [Fact]

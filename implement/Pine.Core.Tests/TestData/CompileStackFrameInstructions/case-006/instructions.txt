@@ -1,6 +1,8 @@
-Build_List_With_Prefix (2, 0)
-  List [0] (0 | hash 0xdda26649)
-  Blob [2] (int 17)
+Push_Literal (Blob [2] (int 13))
+Report_Malformed_Branch (Blob [2] (int 11))
+Push_Literal (List [0] (0 | hash 0xdda26649))
+Push_Literal (Blob [2] (int 17))
+Build_List (2)
 Local_Get ([ 0 ])
 Eval_Binary
 Return

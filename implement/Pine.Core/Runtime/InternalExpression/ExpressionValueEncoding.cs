@@ -48,11 +48,14 @@ public static partial class ExpressionValueEncoding
     }
 
     /// <summary>Emits the standard compact encoding of a lowered expression, expanding fused nodes.</summary>
-    public static PineValue.ListValue EncodeExpressionAsValue(Expression expression)
+    public static PineValue.ListValue EncodeExpressionAsValue(Expression expression) =>
+        (PineValue.ListValue)EncodeExpressionAsValue(expression, preserveMalformed: false);
+
+    internal static PineValue EncodeExpressionAsValue(Expression expression, bool preserveMalformed)
     {
         ArgumentNullException.ThrowIfNull(expression);
         expression.RequireLoweredFunctionBindings();
-        var encoded = new Dictionary<Expression, PineValue.ListValue>(ReferenceEqualityComparer.Instance);
+        var encoded = new Dictionary<Expression, PineValue>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(Expression Node, bool Expanded)>();
         pending.Push((expression, false));
 
@@ -92,7 +95,7 @@ public static partial class ExpressionValueEncoding
                         length.LengthOnLeft ? List(measured, other) : List(other, measured));
             }
 
-            PineValue.ListValue EncodeSwitch(Expression.Switch dispatch)
+            PineValue EncodeSwitch(Expression.Switch dispatch)
             {
                 var selector = encoded[dispatch.Selector];
                 var tail = encoded[dispatch.Default];
@@ -116,6 +119,7 @@ public static partial class ExpressionValueEncoding
                 node,
                 node switch
                 {
+                    Expression.Literal { MalformedEncoding: { } original } when preserveMalformed => original,
                     Expression.Literal literal => Literal(literal.Value),
                     Expression.List list => EncodeList(list),
 

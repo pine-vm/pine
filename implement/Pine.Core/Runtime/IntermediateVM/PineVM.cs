@@ -1,4 +1,5 @@
 using Pine.Core.CodeAnalysis;
+using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.Internal;
 using Pine.Core.IO;
@@ -508,7 +509,17 @@ public partial class PineVM : ICancellablePineVM
     public Result<string, PineValue> EvaluateExpression(
         Expression expression,
         PineValue environment,
-        System.Threading.CancellationToken cancellationToken)
+        System.Threading.CancellationToken cancellationToken) =>
+        EvaluateExpression(expression, environment, reportMalformedExpression: null, cancellationToken);
+
+    /// <summary>
+    /// Evaluates with optional notification on entry to each branch containing malformed syntax.
+    /// </summary>
+    public Result<string, PineValue> EvaluateExpression(
+        Expression expression,
+        PineValue environment,
+        ReportMalformedExpression? reportMalformedExpression,
+        System.Threading.CancellationToken cancellationToken = default)
     {
         using var workScope =
             PineVMWorkProfile.EnterEvaluation(_workProfile, cancellationToken, _expressionTemplatePlanCache);
@@ -520,7 +531,8 @@ public partial class PineVM : ICancellablePineVM
                 config:
                 _evaluationConfigDefault ??
                 EvaluationConfig.Default,
-                cancellationToken);
+                cancellationToken,
+                reportMalformedExpression);
 
         if (evalReportResult.IsErrOrNull() is { } err)
         {
@@ -834,13 +846,15 @@ public partial class PineVM : ICancellablePineVM
         Expression rootExpression,
         PineValue rootEnvironment,
         EvaluationConfig config,
-        ReportEnteredStackFrame? reportEnteredStackFrame = null) =>
+        ReportEnteredStackFrame? reportEnteredStackFrame = null,
+        ReportMalformedExpression? reportMalformedExpression = null) =>
         EvaluateExpressionOnCustomStack(
             rootExpression,
             rootEnvironment,
             config,
             reportEnteredStackFrame,
-            cancellationToken: default);
+            cancellationToken: default,
+            reportMalformedExpression);
 
     /// <summary>
     /// Evaluates an expression with cooperative cancellation.
@@ -849,13 +863,15 @@ public partial class PineVM : ICancellablePineVM
         Expression rootExpression,
         PineValue rootEnvironment,
         EvaluationConfig config,
-        System.Threading.CancellationToken cancellationToken) =>
+        System.Threading.CancellationToken cancellationToken,
+        ReportMalformedExpression? reportMalformedExpression = null) =>
         EvaluateExpressionOnCustomStack(
             rootExpression,
             rootEnvironment,
             config,
             reportEnteredStackFrame: null,
-            cancellationToken);
+            cancellationToken,
+            reportMalformedExpression);
 
     /// <summary>
     /// Evaluates an expression with per-frame reporting and cooperative cancellation.
@@ -865,20 +881,23 @@ public partial class PineVM : ICancellablePineVM
         PineValue rootEnvironment,
         EvaluationConfig config,
         ReportEnteredStackFrame? reportEnteredStackFrame,
-        System.Threading.CancellationToken cancellationToken) =>
+        System.Threading.CancellationToken cancellationToken,
+        ReportMalformedExpression? reportMalformedExpression = null) =>
         EvaluateInternalExpressionOnCustomStack(
             rootExpression,
             rootEnvironment,
             config,
             reportEnteredStackFrame,
-            cancellationToken);
+            cancellationToken,
+            reportMalformedExpression);
 
     private Result<EvaluationError, EvaluationReport> EvaluateInternalExpressionOnCustomStack(
         Expression canonicalRootExpression,
         PineValue rootEnvironment,
         EvaluationConfig config,
         ReportEnteredStackFrame? reportEnteredStackFrame,
-        System.Threading.CancellationToken cancellationToken)
+        System.Threading.CancellationToken cancellationToken,
+        ReportMalformedExpression? reportMalformedExpression)
     {
         using var workScope =
             PineVMWorkProfile.EnterEvaluation(_workProfile, cancellationToken, _expressionTemplatePlanCache);
@@ -1117,11 +1136,17 @@ public partial class PineVM : ICancellablePineVM
 
                 var currentFrame = stack.Peek();
 
+                var malformed = expression.ContainsMalformed;
+
                 var alwaysCache =
                     expressionValue is not null &&
                     _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue);
 
                 var precompiledDelegate =
+                    malformed
+                    ?
+                    null
+                    :
                     selectedPrecompiled ??
                     (precompiledSelectionAttempted
                     ?
@@ -1168,7 +1193,7 @@ public partial class PineVM : ICancellablePineVM
                 }
                 else
                 {
-                    if (expressionValue is not null &&
+                    if (!malformed && expressionValue is not null &&
                         CompilationConfiguration.NativeLeafTargets.Contains(expressionValue))
                     {
                         var cache = alwaysCache ? _invocationCache : null;
@@ -1228,7 +1253,7 @@ public partial class PineVM : ICancellablePineVM
                         }
                     }
 
-                    if (!alwaysCache &&
+                    if (!malformed && !alwaysCache &&
                         !TryGetExpressionEntry(CompilationKey(expression), out _) &&
                         !(_expressionCompilationOverrides?.ContainsKey(expression) ?? false))
                     {
@@ -1589,6 +1614,7 @@ public partial class PineVM : ICancellablePineVM
             var currentFrame = stack.Peek();
 
             if (expressionValue is not null &&
+                (!expression.ContainsMalformed || reportMalformedExpression is null) &&
                 (currentFrame.StackValues.Length > 0 ||
                 _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
                 _invocationCache is { } invocationCache &&
@@ -2037,6 +2063,34 @@ public partial class PineVM : ICancellablePineVM
 
                 switch (instructionKind)
                 {
+                    case StackInstructionKind.Report_Malformed_Branch:
+                        {
+                            var inlineEnvironment =
+                                currentInstruction.PopCount is 1 ? currentFrame.PopTopmostFromStack() : null;
+
+                            if (reportMalformedExpression is not null)
+                            {
+                                var branch =
+                                    currentInstruction.Literal ??
+                                    throw new InvalidOperationException("Missing malformed branch encoding.");
+
+                                var context =
+                                    new MalformedExpression(
+                                        branch.Evaluate,
+                                        inlineEnvironment is null
+                                        ?
+                                        LoadExpressionValue(currentFrame.ExpressionValue, canonicalRootExpression)
+                                        :
+                                        branch.Evaluate,
+                                        (inlineEnvironment ?? frameInput.Arguments[0]).Evaluate);
+
+                                reportMalformedExpression(in context);
+                            }
+
+                            currentFrame.InstructionPointer++;
+                            continue;
+                        }
+
                     case StackInstructionKind.Push_Literal:
                         {
                             currentFrame.PushInstructionResult(
@@ -3622,6 +3676,35 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case StackInstructionKind.Bit_And_Generic:
+                    case StackInstructionKind.Bit_Or_Generic:
+                    case StackInstructionKind.Bit_Xor_Generic:
+                    case StackInstructionKind.Bit_Shift_Left_Generic:
+                    case StackInstructionKind.Bit_Shift_Right_Generic:
+                        {
+                            var input = currentFrame.PopTopmostFromStack().Evaluate();
+
+                            var result =
+                                instructionKind switch
+                                {
+                                    StackInstructionKind.Bit_And_Generic => BuiltinFunction.bit_and(input),
+                                    StackInstructionKind.Bit_Or_Generic => BuiltinFunction.bit_or(input),
+                                    StackInstructionKind.Bit_Xor_Generic => BuiltinFunction.bit_xor(input),
+
+                                    StackInstructionKind.Bit_Shift_Left_Generic =>
+                                    BuiltinFunction.bit_shift_left(input),
+
+                                    StackInstructionKind.Bit_Shift_Right_Generic =>
+                                    BuiltinFunction.bit_shift_right(input),
+
+                                    _ =>
+                                    throw new NotImplementedException("Unexpected bit operation: " + instructionKind)
+                                };
+
+                            currentFrame.PushInstructionResult(PineValueInProcess.Create(result));
+                            continue;
+                        }
+
                     case StackInstructionKind.Bit_And_Binary:
                         {
                             var right = currentFrame.PopTopmostFromStack().Evaluate();
@@ -3958,6 +4041,9 @@ public partial class PineVM : ICancellablePineVM
             }
         }
     }
+
+    private static Func<PineValue> LoadExpressionValue(PineValue? body, Expression root) =>
+        body is null ? () => ExpressionEncoding2026.EncodeExpressionAsValue(root) : () => body;
 
     private ExpressionTemplatePlan? ResolveExpressionTemplatePlan(
         PineValue templateValue,

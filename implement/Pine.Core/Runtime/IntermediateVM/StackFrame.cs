@@ -88,9 +88,6 @@ public record StackFrame
         this.ExpressionValue = ExpressionValue;
         _identity = Identity;
 
-        if (ExpressionValue is not null)
-            Identity.RegisterEncodedValue(ExpressionValue);
-
         this.Instructions = Instructions;
         this.InputValues = InputValues;
         this.StackValues = StackValues;

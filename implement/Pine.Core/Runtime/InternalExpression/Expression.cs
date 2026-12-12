@@ -29,9 +29,21 @@ public abstract partial record Expression
         /// <summary>The retained immutable value.</summary>
         public PineValue Value { get; }
 
+        internal PineValue? MalformedEncoding { get; }
+
         /// <summary>Retains the value without copying its tree.</summary>
         public Literal(PineValue value) : base(HashCode.Combine(typeof(Literal), value)) =>
             Value = value ?? throw new ArgumentNullException(nameof(value));
+
+        private Literal(PineValue encoding, Statistics statistics)
+            : base(HashCode.Combine(typeof(Literal), PineValue.EmptyList, encoding), statistics)
+        {
+            Value = PineValue.EmptyList;
+            MalformedEncoding = encoding;
+        }
+
+        internal static Literal Malformed(PineValue encoding) =>
+            new(encoding, new Statistics(Malformed: true));
 
         /// <inheritdoc/>
         public override int GetHashCode() => base.GetHashCode();

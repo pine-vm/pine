@@ -28,9 +28,11 @@ public abstract partial record Expression
     /// <summary>Canonical-expanded maximum depth for retained nodes, before lowering scoped nodes.</summary>
     public int MaxDepth => _statistics.Depth;
 
+    internal bool ContainsMalformed => _statistics.Malformed;
+
     private protected readonly record struct Statistics(
         long Subexpressions = 0, long Evals = 0, long Conditions = 0,
-        long Builtins = 0, int Depth = 0, bool Environment = false, bool FunctionBindings = false)
+        long Builtins = 0, int Depth = 0, bool Environment = false, bool FunctionBindings = false, bool Malformed = false)
     {
         public static Statistics Unary(Expression child, long builtins = 0, long subexpressions = 1, int depth = 1)
         {
@@ -64,6 +66,7 @@ public abstract partial record Expression
                     Conditions: first.ConditionCount + second.ConditionCount,
                     Builtins: first.BuiltinCount + second.BuiltinCount + builtins,
                     Depth: Math.Max(first.MaxDepth, second.MaxDepth) + depth,
+                    Malformed: first.ContainsMalformed || second.ContainsMalformed,
                     FunctionBindings: first.ContainsFunctionBindings || second.ContainsFunctionBindings);
         }
 
@@ -80,6 +83,7 @@ public abstract partial record Expression
                     Conditions: condition.ConditionCount + pair.Conditions + 1,
                     Builtins: condition.BuiltinCount + pair.Builtins,
                     Depth: Math.Max(condition.MaxDepth + 1, pair.Depth),
+                    Malformed: condition.ContainsMalformed || pair.Malformed,
                     FunctionBindings: condition.ContainsFunctionBindings || pair.FunctionBindings);
         }
 
@@ -111,6 +115,7 @@ public abstract partial record Expression
                     Conditions: Conditions + child.ConditionCount,
                     Builtins: Builtins + child.BuiltinCount,
                     Depth: Math.Max(Depth, child.MaxDepth + 1),
+                    Malformed: Malformed || child.ContainsMalformed,
                     FunctionBindings: FunctionBindings || child.ContainsFunctionBindings);
         }
     }

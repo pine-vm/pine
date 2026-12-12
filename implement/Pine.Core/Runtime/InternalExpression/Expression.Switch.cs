@@ -78,6 +78,7 @@ public abstract partial record Expression
                     Builtins: test.Builtins + hit.Builtins + miss.Builtins + 1,
                     Depth: 1 + Math.Max(test.Depth + 2, Math.Max(hit.Depth, miss.Depth)),
                     Environment: test.Environment || hit.Environment || miss.Environment,
+                    Malformed: test.Malformed || hit.Malformed || miss.Malformed,
                     FunctionBindings: test.FunctionBindings || hit.FunctionBindings || miss.FunctionBindings));
         }
 
@@ -160,7 +161,8 @@ public abstract partial record Expression
 
     internal static Expression FuseConditional(Expression condition, Expression falseBranch, Expression trueBranch)
     {
-        if (TryMatchSwitchArm(condition) is { } arm)
+        if (!condition.ContainsMalformed && !falseBranch.ContainsMalformed &&
+            TryMatchSwitchArm(condition) is { } arm)
         {
             if (falseBranch is Switch next &&
                 arm.Selector == next.Selector)
