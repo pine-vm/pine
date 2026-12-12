@@ -21,7 +21,7 @@
   <ItemGroup>
     <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
     <PackageReference Include="GitCore" Version="0.2.7" />
-    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
     <PackageReference Include="xunit.v3.core" Version="4.0.4" />
   </ItemGroup>

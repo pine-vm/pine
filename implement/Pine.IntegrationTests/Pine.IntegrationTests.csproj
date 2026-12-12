@@ -21,7 +21,7 @@
   <ItemGroup>
     <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
     <PackageReference Include="morelinq" Version="4.4.0" />
     <PackageReference Include="coverlet.collector" Version="6.0.4">
@@ -30,7 +30,7 @@
     </PackageReference>
     <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
-    <PackageReference Include="StreamJsonRpc" Version="2.26.150" />
+    <PackageReference Include="StreamJsonRpc" Version="2.26.154" />
     <PackageReference Include="xunit.v3.core" Version="4.0.4" />
   </ItemGroup>
 

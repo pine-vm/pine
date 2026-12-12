@@ -17,7 +17,7 @@ public enum WebBrowserExecutionMode
 /// </summary>
 public sealed record WebBrowserProcessOptions
 {
-    public const string DefaultContainerImage = "mcr.microsoft.com/playwright:v1.65.2-noble";
+    public const string DefaultContainerImage = "mcr.microsoft.com/playwright:v1.66.0-noble";
 
     public string ContainerImage { get; init; } = DefaultContainerImage;
 

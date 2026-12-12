@@ -44,13 +44,13 @@
 
   <ItemGroup>
     <PackageReference Include="GitCore" Version="0.2.7" />
-    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
     <PackageReference Include="OpenAI" Version="2.15.0" />
     <PackageReference Include="ReadLine" Version="2.0.1" />
     <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
-    <PackageReference Include="StreamJsonRpc" Version="2.26.150" />
-    <PackageReference Include="System.CommandLine" Version="3.0.0" />
+    <PackageReference Include="StreamJsonRpc" Version="2.26.154" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
     <PackageReference Include="TupleAsJsonArray" Version="1.0.2" />
   </ItemGroup>
 
