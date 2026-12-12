@@ -149,7 +149,7 @@
 		"minimatch@>=7.0.0 <11.0.1": "^11.0.1"
 	},
 	"devDependencies": {
-		"@vscode/vsce": "^3.6.2",
+		"@vscode/vsce": "^4.1.1",
 		"@types/mocha": "^10.0.6",
 		"@types/node": "^20",
 		"@typescript-eslint/eslint-plugin": "^7.18.0",
