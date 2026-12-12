@@ -1,4 +1,5 @@
 using Pine.Core.Internal;
+using System;
 using System.Threading;
 
 namespace Pine.Core.Runtime;
@@ -12,3 +13,6 @@ public delegate PineValueInProcess? PrecompiledLeaf(PineValueInProcess environme
 public delegate PineValueInProcess? CancellablePrecompiledLeaf(
     PineValueInProcess environment,
     CancellationToken cancellationToken);
+
+/// <summary>A nested value falls outside the native leaf's domain. Evaluate its Pine body instead.</summary>
+internal sealed class UnsupportedLeafInputException(string message) : Exception(message);

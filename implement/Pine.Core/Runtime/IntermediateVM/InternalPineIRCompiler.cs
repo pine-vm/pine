@@ -1549,17 +1549,15 @@ internal class InternalPineIRCompiler
         if (evalExpr.Encoded.EvalCount is 0 &&
             TryEvalIndependent(evalExpr.Encoded, parseCache) is { } encodedValue)
         {
-            if (parseCache.ParseInternalExpression(encodedValue).IsErrOrNull() is { } parseError)
+            var decoded = parseCache.ParseInternalExpressionWithoutResultAllocation(encodedValue);
+
+            if (decoded.Error is not null)
             {
-                return
-                    prior.ContinueWithExpression(evalExpr.Environment, context, parseCache)
-                    .AppendInstruction(
-                        new(
-                            StackInstructionKind.Parse_Error_Const,
-                            Literal: Internal.PineValueInProcess.Create(encodedValue))
-                        {
-                            ParseError = parseError
-                        });
+                if (decoded.Executable is Expression.Literal literal)
+                    return prior.ContinueWithExpression(literal, context, parseCache);
+
+                // Keep static call identities canonical after substituting malformed children.
+                encodedValue = ExpressionValueEncoding.EncodeExpressionAsValue(decoded.Executable);
             }
 
             if (context.EnableDirectInvocation &&
@@ -1576,9 +1574,10 @@ internal class InternalPineIRCompiler
             }
 
             if (context.EnableDirectInvocation &&
-                !(context.SkipDirectInvocation?.Invoke(encodedValue) ?? false) &&
-                parseCache.ParseInternalExpression(encodedValue).IsOkOrNull() is { } targetExpression)
+                !(context.SkipDirectInvocation?.Invoke(encodedValue) ?? false))
             {
+                var targetExpression = decoded.Executable;
+
                 var resolvedInvocation =
                     context.ResolveStaticInvocation?.Invoke(targetExpression, encodedValue, evalExpr.Environment);
 

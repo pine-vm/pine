@@ -1105,7 +1105,7 @@ public class ExpressionTemplateRuntimeTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void Mixed_encoding_future_code_fails_only_when_applied(bool eval, bool compileTimeRecognition)
+    public void Mixed_encoding_future_code_is_substituted_only_when_applied(bool eval, bool compileTimeRecognition)
     {
         var legacyLiteral =
             ExpressionEncoding2024.EncodeExpressionAsValue(
@@ -1136,27 +1136,17 @@ public class ExpressionTemplateRuntimeTests
 
         EvaluateWithPineVm(BuildEvalChain(entry, PineValue.EmptyList)).ReturnValue.Evaluate().Should().Be(malformed);
 
-        var optimizedError =
-            optimized.EvaluateExpressionOnCustomStack(
-                expression, entry, IntermediatePineVM.EvaluationConfig.Unbounded, cancellationToken: default).IsErrOrNull()!;
+        var expected = eval ? PineValue.EmptyList : PineValue.List([PineValue.EmptyList]);
 
-        var ordinaryError =
-            ordinary.EvaluateExpressionOnCustomStack(
-                expression, entry, IntermediatePineVM.EvaluationConfig.Unbounded, cancellationToken: default).IsErrOrNull()!;
-
-        optimizedError.Should().NotBeNull();
-        ordinaryError.Should().NotBeNull();
-        var reason = optimizedError.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Subject;
-
-        var ordinaryReason =
-            ordinaryError.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Subject;
-
-        reason.ExpressionValue.Should().Be(legacyLiteral);
-        reason.ParseError.Should().Be(ordinaryReason.ParseError);
+        foreach (var vm in new[] { optimized, ordinary })
+        {
+            vm.EvaluateExpressionOnCustomStack(expression, entry, IntermediatePineVM.EvaluationConfig.Unbounded)
+                .IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
+        }
     }
 
     [Fact]
-    public void Legacy_template_constructors_are_rejected_when_applied()
+    public void Legacy_template_constructors_return_empty_lists_when_applied()
     {
         var entry =
             ExpressionEncoding2024.EncodeExpressionAsValue(
@@ -1167,18 +1157,15 @@ public class ExpressionTemplateRuntimeTests
 
         foreach (var vm in new[] { CreateVm(enableDirectInvocation: true), CreateVm(disableDirectInvocation: true) })
         {
-            var error =
+            var report =
                 vm.EvaluateExpressionOnCustomStack(
                     expression,
                     PineValue.EmptyList,
                     IntermediatePineVM.EvaluationConfig.Unbounded,
                     cancellationToken: default)
-                .IsErrOrNull();
+                .IsOkOrNull();
 
-            error.Should().NotBeNull();
-            var reason = error!.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Subject;
-            reason.ExpressionValue.Should().Be(entry);
-            reason.ParseError.Should().Contain("Literal");
+            report!.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
         }
     }
 
@@ -1214,7 +1201,7 @@ public class ExpressionTemplateRuntimeTests
     }
 
     [Fact]
-    public void Fused_eval_preserves_structured_parse_error()
+    public void Fused_eval_substitutes_empty_list_for_malformed_code()
     {
         var expression =
             BuildEvalChain(
@@ -1222,21 +1209,13 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(41),
                 IntegerEncoding.EncodeSignedInteger(43));
 
-        var result = EvaluateResultWithPineVm(expression);
-        var error = result.IsErrOrNull();
-
-        error.Should().NotBeNull();
-        error!.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>();
-
-        var parseError = (EvaluationErrorReason.ParseExpressionFailed)error.Reason;
-        parseError.ExpressionValue.Should().Be(PineValue.EmptyBlob);
-        parseError.EnvironmentValue!.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(41));
+        EvaluateWithPineVm(expression).ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Live_events_preserve_separate_cached_work_on_success_and_error(bool fail)
+    public void Live_events_preserve_separate_cached_work_with_or_without_malformed_code(bool includeMalformed)
     {
         var template =
             BuildEvalChain(
@@ -1244,7 +1223,7 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(11));
 
         var expression =
-            fail
+            includeMalformed
             ?
             Expression.ListInst(
                 [
@@ -1277,24 +1256,14 @@ public class ExpressionTemplateRuntimeTests
         eventCount.Should().BeGreaterThan(0);
         lastCached.ExpressionTemplatePlanParseCount.Should().BeGreaterThan(0);
 
-        if (fail)
-        {
-            var error = result.IsErrOrNull();
-            error.Should().NotBeNull();
-            error!.CachedWorkCounters.Should().Be(lastCached);
-            error.Counters.Should().Be(error.CountersByOrigin.Total);
-        }
-        else
-        {
-            var report = result.IsOkOrNull();
-            report.Should().NotBeNull();
-            report!.CachedWorkCounters.Should().Be(lastCached);
-            report.Counters.Should().Be(report.CountersByOrigin.Total);
-        }
+        var report = result.IsOkOrNull();
+        report.Should().NotBeNull();
+        report!.CachedWorkCounters.Should().Be(lastCached);
+        report.Counters.Should().Be(report.CountersByOrigin.Total);
     }
 
     [Fact]
-    public void Fused_fallback_charges_demand_replay_against_the_request_quota()
+    public void Fused_eval_of_malformed_code_still_respects_the_request_quota()
     {
         var expression =
             BuildEvalChain(
@@ -1320,7 +1289,7 @@ public class ExpressionTemplateRuntimeTests
     }
 
     [Fact]
-    public void Fused_eval_reports_a_demanded_code_failure_instead_of_an_unused_environment_failure()
+    public void Fused_eval_substitutes_malformed_code_and_environments()
     {
         var innerInvalidExpression = StringEncoding.ValueFromString("inner-invalid");
         var outerInvalidExpression = StringEncoding.ValueFromString("outer-invalid");
@@ -1342,23 +1311,8 @@ public class ExpressionTemplateRuntimeTests
                     innerArgument),
                 outerArgument);
 
-        var vmError = EvaluateResultWithPineVm(expression).IsErrOrNull();
-
-        vmError.Should().NotBeNull();
-
-        var parseError =
-            vmError!.Reason.Should()
-            .BeOfType<EvaluationErrorReason.ParseExpressionFailed>()
-            .Subject;
-
-        parseError.ExpressionValue.Should().Be(PineValue.EmptyList);
-
-        var directAction =
-            () => EvaluateWithDirectInterpreter(expression);
-
-        directAction.Should()
-            .Throw<ParseExpressionException>()
-            .WithMessage("*Expected a nonempty expression list*");
+        EvaluateWithPineVm(expression).ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
+        EvaluateWithDirectInterpreter(expression).Should().Be(PineValue.EmptyList);
     }
 
     [Fact]

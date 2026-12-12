@@ -119,7 +119,7 @@ public enum PineCSharpRejectionKind
 {
     /// <summary>A runtime expression remains unresolved.</summary>
     DynamicEvaluation,
-    /// <summary>A constant eval has a malformed target or unsupported template form.</summary>
+    /// <summary>A constant eval has an unsupported template or instruction form.</summary>
     UnsupportedConstantEvaluation,
     /// <summary>The C# backend does not implement an operation.</summary>
     UnsupportedOperation,
@@ -173,10 +173,7 @@ public sealed record PineCSharpCompilation(
     PineCSharpCompilationOptions Options,
     IReadOnlyList<PineCSharpMethod> Methods,
     PineCSharpComplexity Complexity,
-    string DispatchMethodName)
-{
-    internal Expression? RecoveryExpression { get; init; }
-}
+    string DispatchMethodName);
 
 /// <summary>Compiles specialized CFGs to C# only after proving their transitive evaluation closure.</summary>
 public static class PineCSharpCompiler
@@ -432,7 +429,7 @@ public static class PineCSharpCompiler
 
         return
             Result<PineCSharpRejection, PineCSharpCompilation>.ok(
-                new PineCSharpEmitter(functions, roots, options, methodNaming, canonicalHashCache).Emit(expression));
+                new PineCSharpEmitter(functions, roots, options, methodNaming, canonicalHashCache).Emit());
     }
 
     private static Result<PineCSharpRejection, PineCSharpCompilation> Reject(

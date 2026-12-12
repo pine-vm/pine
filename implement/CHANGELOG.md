@@ -1,5 +1,9 @@
 # Pine Changelog - Implement
 
+## 2026-12-12 - Simplify Language Semantics for Malformed Pine Expressions
+
+**Breaking change:** `Eval` substitutes `[]` at each malformed node, including unknown builtins. See `explore\2026-12-06-changing-failure-semantics-to-support-non-strict-evaluation.md`
+
 ## 2026-12-06 - Changed Pine Language Failure Semantics to Support Non-Strict Evaluation
 
 See `explore\2026-12-06-changing-failure-semantics-to-support-non-strict-evaluation.md`

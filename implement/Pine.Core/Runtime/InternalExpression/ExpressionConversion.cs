@@ -41,7 +41,7 @@ public static class ExpressionConversion
 
     /// <summary>
     /// Converts canonical syntax, preserving shared children and exact literal/label payloads.
-    /// Popular shapes are fused unless disabled. Unknown builtin strings are rejected.
+    /// Popular shapes are fused unless disabled. Unknown builtins denote the empty list.
     /// </summary>
     public static Expression FromCanonical(Canonical expression, bool fusePopularShapes = true) =>
         FromCanonicalCore(expression, fusePopularShapes, cacheIdentities: false);
@@ -77,6 +77,10 @@ public static class ExpressionConversion
 
             switch (node)
             {
+                case Canonical.Malformed:
+                    result = new Expression.Literal(PineValue.EmptyList);
+                    break;
+
                 case Canonical.Litral literal:
                     result = new Expression.Literal(literal.Value);
                     break;
@@ -95,7 +99,11 @@ public static class ExpressionConversion
                     break;
 
                 case Canonical.Builtin builtin:
-                    var function = BuiltinFunctions.FromName(builtin.Function);
+                    if (!BuiltinFunctions.TryFromName(builtin.Function, out var function))
+                    {
+                        result = new Expression.Literal(PineValue.EmptyList);
+                        break;
+                    }
 
                     if (fusePopularShapes &&
                         builtin.Input is Canonical.List { Items: [var left, var right] })
@@ -166,6 +174,7 @@ public static class ExpressionConversion
     {
         switch (node)
         {
+            case Canonical.Malformed:
             case Canonical.Litral:
             case Canonical.Environment:
                 break;
@@ -182,7 +191,8 @@ public static class ExpressionConversion
                 break;
 
             case Canonical.Builtin builtin:
-                _ = BuiltinFunctions.FromName(builtin.Function);
+                if (!BuiltinFunctions.TryFromName(builtin.Function, out _))
+                    break;
 
                 if (fuse &&
                     builtin.Input is Canonical.List { Items: [var left, var right] })

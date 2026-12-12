@@ -189,9 +189,7 @@ internal static partial class InternalExpressionCompilation
                         :
                         PrepareBody(
                             callee,
-                            InferConstraint(callee, path => KnownValue(path, environment, key.Item2))),
-                        // A native tuple is cheap across closed calls; the stack VM may have to repack it.
-                        excludeKnownParseFailures: requireStaticClosure));
+                            InferConstraint(callee, path => KnownValue(path, environment, key.Item2)))));
 
             PineControlFlowGraph CreateUnlinkedGraph() =>
                 OptimizedControlFlowGraphFromExpression(

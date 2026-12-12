@@ -19,7 +19,7 @@ The incompleteness of this parser doesn't compromise correctness; it only limits
 
 The parser's coverage evolves with the demands of snapshot testing and performance optimization.
 
-When an `Eval` uses a literal that is not a valid encoded expression, the static parser preserves it as a `CrashingParseAndEval` node, including its environment. Compiler-generated error branches are therefore represented explicitly rather than mistaken for calls to unknown functions.
+When an `Eval` uses literal code containing malformed nodes, the static parser substitutes a literal `[]` at each such node and analyzes the surrounding expression in the supplied environment. An unknown expression tag is not a call to an unknown function.
 
 ## Unifying Function Identifiers
 

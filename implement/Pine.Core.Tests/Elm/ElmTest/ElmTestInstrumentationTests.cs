@@ -378,7 +378,7 @@ public class ElmTestInstrumentationTests
     }
 
     [Fact]
-    public void Nonprofiling_evaluation_errors_do_not_cancel_other_tests_or_announce_a_budget_stop()
+    public void Nonprofiling_malformed_code_does_not_cancel_other_tests_or_announce_a_budget_stop()
     {
         var stops = 0;
 
@@ -390,7 +390,7 @@ public class ElmTestInstrumentationTests
 
         var vm = budget.CreateVm(new ConcurrentInvocationCache(), new PineVMSharedCaches());
         var invalid = new Expression.Eval(Expression.EnvironmentInstance, Expression.EnvironmentInstance);
-        vm.EvaluateExpression(invalid, PineValue.EmptyList).IsErrOrNull().Should().NotBeNull();
+        vm.EvaluateExpression(invalid, PineValue.EmptyList).IsOkOrNull().Should().Be(PineValue.EmptyList);
         stops.Should().Be(0);
         budget.CancellationToken.IsCancellationRequested.Should().BeFalse();
         budget.GetSummary().StopReason.Should().BeNull();

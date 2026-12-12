@@ -706,6 +706,7 @@ public sealed class PineVMWorkProfile : IDisposable
 
         switch (expression)
         {
+            case Expression.Malformed:
             case Expression.Litral:
             case Retained.Literal:
                 Count(Metric.DirectConstructorMemoLiteralHits);

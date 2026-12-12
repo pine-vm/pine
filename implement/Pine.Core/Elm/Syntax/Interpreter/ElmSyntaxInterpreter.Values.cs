@@ -188,7 +188,7 @@ public partial class ElmSyntaxInterpreter
         if (root.EvaluatedOrNull is not null || root.IntegerOrNull is not null)
             return false;
 
-        if (root.Failure is not null || IsOpaque(root))
+        if (IsOpaque(root))
             return true;
 
         var stack = new Stack<PineValueInProcess>();
@@ -201,7 +201,7 @@ public partial class ElmSyntaxInterpreter
             if (current.EvaluatedOrNull is not null || current.IntegerOrNull is not null)
                 continue;
 
-            if (current.Failure is not null || IsOpaque(current))
+            if (IsOpaque(current))
                 return true;
 
             if (++visits > 16)

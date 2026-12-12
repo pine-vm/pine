@@ -624,10 +624,10 @@ public class CodeAnalysisTests
                                 param_1_1[0]
 
                     else
-                        <always_crash>
+                        []
 
                 else
-                    <always_crash>
+                    []
 
 
             Basics.compareStrings param_1_0 param_1_1 param_1_2 =
@@ -1281,10 +1281,10 @@ public class CodeAnalysisTests
                                 param_1_1[0]
 
                     else
-                        <always_crash>
+                        []
 
                 else
-                    <always_crash>
+                    []
 
 
             Basics.compareStrings param_1_0 param_1_1 param_1_2 =
@@ -1721,10 +1721,10 @@ public class CodeAnalysisTests
                                 param_1_2[1][4])
 
                     else
-                        <always_crash>
+                        []
 
                 else
-                    <always_crash>
+                    []
             
             """"
             .Trim());

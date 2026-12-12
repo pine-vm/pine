@@ -724,7 +724,7 @@ public class ReturnInterfaceTests
     }
 
     [Fact]
-    public void Fixed_return_shapes_do_not_discard_failing_computations()
+    public void Fixed_return_shapes_preserve_the_result_with_a_malformed_condition()
     {
         var producer =
             Expression.ConditionalInst(
@@ -741,7 +741,7 @@ public class ReturnInterfaceTests
                 VM.EvaluationConfig.Unbounded,
                 reportEnteredStackFrame: (in frame) => entered.Add(frame));
 
-        result.IsOkOrNull().Should().BeNull();
+        result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(Number(7));
         entered.Single(frame => frame.FrameExpression == producer).Instructions.ReturnLayout.SlotCount.Should().Be(0);
     }
 
@@ -893,17 +893,17 @@ public class ReturnInterfaceTests
                 VM.EvaluationConfig.Unbounded,
                 reportEnteredStackFrame: (in frame) => entered.Add(frame));
 
-        result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(
-            PineValue.List([Number(7), PineValue.List([Number(7), Number(42)])]));
+        var expected = PineValue.List([Number(7), PineValue.List([Number(7), Number(42)])]);
+        result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
 
         entered.Where(frame => frame.FrameExpression == firstBody || frame.FrameExpression == secondBody)
             .Select(frame => frame.FrameExpression).Should().Equal(firstBody, secondBody);
 
         vm.EvaluateExpression(Call(producer), PineValue.List([Number(123), secondCode, Number(42)]))
-            .IsOkOrNull().Should().BeNull();
+            .IsOkOrNull().Should().Be(expected);
 
         vm.EvaluateExpression(Call(producer), PineValue.List([firstCode, Number(123), Number(42)]))
-            .IsOkOrNull().Should().BeNull();
+            .IsOkOrNull().Should().Be(expected);
     }
 
     [Fact]

@@ -555,7 +555,8 @@ public record ReusedInstances(
 
             foreach (var expression in Expressions)
             {
-                var encoded = ExpressionEncoding.EncodeExpressionAsValue(expression);
+                if (ExpressionEncoding.EncodeExpressionAsValue(expression) is not PineValue.ListValue encoded)
+                    throw new System.InvalidOperationException("Only canonical expressions can be prebuilt.");
 
                 if (!encodedDict.ContainsKey(expression))
                 {

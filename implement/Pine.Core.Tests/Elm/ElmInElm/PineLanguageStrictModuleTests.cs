@@ -103,7 +103,7 @@ public class PineLanguageStrictModuleTests
     }
 
     [Fact]
-    public void PineLanguageStrict_rejects_malformed_code_and_keeps_unselected_Eval_lazy()
+    public void PineLanguageStrict_roundtrips_malformed_code_and_substitutes_at_each_node()
     {
         PineValue[] malformed =
             [
@@ -111,11 +111,20 @@ public class PineLanguageStrictModuleTests
                 PineValue.EmptyList,
                 PineValue.List([StringEncoding.ValueFromString("Litral")]),
                 PineValue.List([StringEncoding.ValueFromString("Environment"), PineValue.EmptyList]),
-                ExpressionEncoding2024.EncodeExpressionAsValue(Expression.EnvironmentInstance)
+                ExpressionEncoding2024.EncodeExpressionAsValue(Expression.EnvironmentInstance),
+                PineValue.List(
+                    [
+                    StringEncoding.ValueFromString("Builtin"),
+                    StringEncoding.ValueFromString("or"),
+                    PineValue.EmptyBlob
+                    ])
             ];
 
         foreach (var encoded in malformed)
-            Invoke("roundtrip", encoded).IsErrOrNull().Should().NotBeNull();
+        {
+            Invoke("roundtrip", encoded).IsOkOrNull().Should().Be(encoded);
+            Invoke("evaluate", encoded, PineKernelValues.TrueValue).IsOkOrNull().Should().Be(PineValue.EmptyList);
+        }
 
         var crash =
             new Expression.Eval(
@@ -135,7 +144,7 @@ public class PineLanguageStrictModuleTests
             .Should().Be(environment);
 
         Invoke("evaluate", ExpressionEncoding2026.EncodeExpressionAsValue(crash), environment)
-            .IsErrOrNull().Should().Contain("Eval decode");
+            .IsOkOrNull().Should().Be(PineValue.EmptyList);
 
         var trueCode =
             ExpressionEncoding2026.EncodeExpressionAsValue(Expression.LitralInst(PineKernelValues.TrueValue));
@@ -156,10 +165,23 @@ public class PineLanguageStrictModuleTests
         var length =
             PineValue.List([StringEncoding.ValueFromString("Builtin"), StringEncoding.ValueFromString("length"), list]);
 
-        Invoke("roundtrip", conditional).IsErrOrNull().Should().NotBeNull();
+        Invoke("roundtrip", conditional).IsOkOrNull().Should().Be(conditional);
         Invoke("evaluate", conditional, environment).IsOkOrNull().Should().Be(environment);
         Invoke("evaluate", length, environment).IsOkOrNull().Should().Be(IntegerEncoding.EncodeSignedInteger(2));
-        Invoke("evaluate", list, environment).IsErrOrNull().Should().Contain("Eval decode");
+
+        Invoke("evaluate", list, environment).IsOkOrNull().Should().Be(
+            PineValue.List([PineValue.EmptyList, environment]));
+
+        var malformedCondition =
+            PineValue.List(
+                [
+                StringEncoding.ValueFromString("Conditional"),
+                PineValue.EmptyBlob,
+                environmentCode,
+                trueCode
+                ]);
+
+        Invoke("evaluate", malformedCondition, environment).IsOkOrNull().Should().Be(environment);
     }
 
     private static Result<string, PineValue> Invoke(string function, params PineValue[] arguments)
@@ -191,11 +213,13 @@ public class PineLanguageStrictModuleTests
             roundtrip : PineLanguageStrict.Value -> Result String PineLanguageStrict.Value
             roundtrip encoded =
                 PineLanguageStrict.parseExpressionFromValue encoded
-                    |> Result.map PineLanguageStrict.encodeExpressionAsValue
+                    |> PineLanguageStrict.encodeExpressionAsValue
+                    |> Ok
 
             evaluate : PineLanguageStrict.Value -> PineLanguageStrict.Value -> Result String PineLanguageStrict.Value
             evaluate encoded environment =
                 PineLanguageStrict.evalExpression (EvalExpression (LitralExpression encoded) EnvironmentExpression) environment
+                    |> Ok
             """;
 
         var sources =

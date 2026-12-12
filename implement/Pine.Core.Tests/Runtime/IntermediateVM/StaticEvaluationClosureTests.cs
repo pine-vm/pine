@@ -3,7 +3,6 @@ using Pine.Core.CodeAnalysis;
 using Pine.Core.CodeGen.Pine;
 using Pine.Core.DotNet;
 using Pine.Core.Encodings;
-using Pine.Core.Functional;
 using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
@@ -16,7 +15,7 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 public class StaticEvaluationClosureTests
 {
     [Fact]
-    public void Known_invalid_eval_targets_lower_to_static_errors_and_round_trip_in_IR()
+    public void Known_invalid_eval_targets_lower_to_empty_lists_and_round_trip_in_IR()
     {
         var cache = new PineVMParseCache();
         var invalid = PineValue.List([StringEncoding.ValueFromString("UnknownTag")]);
@@ -33,8 +32,9 @@ public class StaticEvaluationClosureTests
 
         var instructions = graph.LowerToStackInstructions();
         instructions.Should().NotContain(instruction => PineControlFlowGraph.IsInvocation(instruction.Kind));
-        var failure = instructions.Single(instruction => instruction.Kind == StackInstructionKind.Parse_Error_Const);
-        failure.ParseError.Should().Be(cache.ParseInternalExpression(invalid).IsErrOrNull());
+
+        instructions.Single(instruction => instruction.Kind == StackInstructionKind.Push_Literal)
+            .Literal!.Evaluate().Should().Be(PineValue.EmptyList);
 
         var rendered =
             StackInstructionTraceRenderer.RenderInstructions(
@@ -45,8 +45,7 @@ public class StaticEvaluationClosureTests
             .Should().Equal(instructions);
 
         using var native = Compile(expression);
-        Action execute = () => native.Evaluate(PineValueInProcess.EmptyList);
-        execute.Should().Throw<ParseExpressionException>().WithMessage("*" + failure.ParseError + "*");
+        native.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(PineValue.EmptyList);
     }
 
     [Fact]
@@ -151,8 +150,7 @@ public class StaticEvaluationClosureTests
             PineCSharpAssembly.Load(compilation)
             .Extract(errors => throw new Exception(string.Join("\n", errors)));
 
-        Action execute = () => native.Evaluate(PineValueInProcess.EmptyList);
-        execute.Should().Throw<ParseExpressionException>();
+        native.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(PineValue.EmptyList);
     }
 
     private static Expression ConstructCall(Expression code) =>

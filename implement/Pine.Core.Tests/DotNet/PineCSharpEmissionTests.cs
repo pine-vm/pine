@@ -7,7 +7,6 @@ using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
@@ -889,36 +888,25 @@ public class PineCSharpEmissionTests
     }
 
     [Fact]
-    public void Pine_CSharp_host_recovers_when_an_unused_argument_fails()
+    public void Pine_CSharp_leaf_and_host_agree_on_an_unused_malformed_argument()
     {
         var compilation = Compile("failing-unused-argument", "generic");
-        compilation.Methods.Should().ContainSingle();
-        compilation.MethodsSource.Should().NotContain("value_0_2");
         compilation.MethodsSource.Should().NotContain("DirectInterpreter");
         using var assembly = Load(compilation);
 
         var leaf = assembly.CreateLeaf();
-        Action invokeCompiled = () => leaf(PineValueInProcess.EmptyList);
-        invokeCompiled.Should().Throw<Core.CodeAnalysis.ParseExpressionException>();
+        leaf(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(42));
 
         assembly.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(
             IntegerEncoding.EncodeSignedInteger(42));
     }
 
     [Fact]
-    public void Pine_CSharp_host_preserves_source_context_for_a_demanded_failure()
+    public void Pine_CSharp_host_returns_empty_list_for_a_malformed_constant()
     {
         var compilation = Compile("invalid-constant", "generic");
         using var assembly = Load(compilation);
-        Action run = () => assembly.Evaluate(PineValueInProcess.EmptyList);
-        var exception = run.Should().Throw<Core.CodeAnalysis.ParseExpressionException>().Which;
-        var generatedSource = compilation.Options.MethodsTypeName + ".g.cs";
-
-        var eagerFailure =
-            exception.InnerException.Should().BeOfType<Core.CodeAnalysis.ParseExpressionException>().Which;
-
-        new StackTrace(eagerFailure, fNeedFileInfo: true).GetFrames().Should().Contain(
-            frame => frame.GetFileName() == generatedSource && frame.GetFileLineNumber() > 0);
+        assembly.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(PineValue.EmptyList);
     }
 
     [Fact]

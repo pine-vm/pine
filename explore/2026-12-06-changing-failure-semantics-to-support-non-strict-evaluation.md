@@ -1,5 +1,10 @@
 # 2026-12-06 - Changing Failure Semantics to Support Non-Strict Evaluation
 
+**Decision (2026-12-12):** The [language specification](../guide/pine-language.md#eval-expression)
+now fixes the fallback at `[]` for each malformed node, including unknown
+builtins. The language is closed to extensions like the hypothetical `or`
+below. The earlier phases and alternatives are retained here as design history.
+
 The failure semantics used so far severely limit evaluation. We want to fix this now by changing the language semantics:
 
 A computation that the caller never demands must not cause the requested result to fail or block, even if the runtime starts it speculatively.
@@ -86,8 +91,7 @@ The first implementation is limited to failure containment. Use malformed
 `Eval` expressions in place of `loop` when testing unused work for this
 version. The runtime keeps its eager fast path and retries by demand only on
 a decoding error; it does not introduce speculative budgets or protect
-against unused divergence. The [language guide](../guide/pine-language.md#demand-divergence-and-host-stops)
-specifies the implemented contract.
+against unused divergence. This interim contract has since been superseded.
 
 ### 1. Today: node-local decoding, demand, and host stops
 

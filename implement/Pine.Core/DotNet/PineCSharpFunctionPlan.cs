@@ -96,17 +96,10 @@ internal sealed class PineCSharpFunctionPlan
                 continue;
 
             var block = function.Graph.Blocks[id.Value];
-            var error = -1;
 
             for (var index = 0; index < block.Operations.Length; index++)
             {
                 var instruction = block.Operations[index].Instruction;
-
-                if (instruction.Kind == StackInstructionKind.Parse_Error_Const)
-                {
-                    error = index;
-                    break;
-                }
 
                 localCount = StackFrameInstructions.IncludeLocals(localCount, instruction, instructionIndex++);
                 UsesBlobTrimLoop |= instruction.Kind == StackInstructionKind.Blob_Trim_Leading_Zeros;
@@ -116,13 +109,6 @@ internal sealed class PineCSharpFunctionPlan
             NeedsSliceOffset |=
                 block.Terminator is
                 PineControlFlowTerminator.Switch { Kind: PineSwitchKind.SliceSkipVarEqual };
-
-            if (error >= 0)
-            {
-                blocks.Add(id, block with { Operations = block.Operations[..(error + 1)] });
-                edges.Add(id, []);
-                continue;
-            }
 
             blocks.Add(id, block);
 

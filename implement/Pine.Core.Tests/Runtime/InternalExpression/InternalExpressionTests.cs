@@ -529,7 +529,7 @@ public class InternalExpressionTests
     }
 
     [Fact]
-    public void Binary_builtin_independent_evaluation_preserves_function_and_first_failure()
+    public void Binary_builtin_independent_evaluation_substitutes_malformed_code_before_the_second_operand()
     {
         var invalidLeft =
             new Expression.Eval(
@@ -538,6 +538,7 @@ public class InternalExpressionTests
 
         var environmentRight = Expression.Environment.Instance;
         var cache = new PineVMParseCache();
+        ExpressionReduction.TryEvalIndependent(invalidLeft, cache).Value.Should().Be(PineValue.EmptyList);
 
         foreach (var function in Enum.GetValues<BuiltinFunction>())
         {
@@ -555,7 +556,7 @@ public class InternalExpressionTests
             ExpressionReduction.TryEvalIndependent(
                 new Expression.BuiltinBinary(function, invalidLeft, environmentRight),
                 cache)
-                .Error.Should().Be(ExpressionReduction.TryEvalIndependent(invalidLeft, cache).Error);
+                .Error.Should().Be(ExpressionReduction.TryEvalIndependent(environmentRight, cache).Error);
         }
 
         Action invalid = () => new Expression.BuiltinBinary((BuiltinFunction)1234, environmentRight, environmentRight);
@@ -968,7 +969,7 @@ public class InternalExpressionTests
     }
 
     [Fact]
-    public void Builtin_enum_covers_all_language_names_and_rejects_unknown_keys_even_below_fused_nodes()
+    public void Builtin_enum_covers_all_language_names_and_unknown_builtins_lower_to_empty_lists()
     {
         var names = Enum.GetValues<BuiltinFunction>().Select(BuiltinFunctions.ToName).ToArray();
 
@@ -985,10 +986,10 @@ public class InternalExpressionTests
 
         foreach (var name in new[] { "", "Equal", "equal_binary", "unknown" })
         {
-            Action convert =
-                () => ExpressionConversion.FromCanonical(Call("equal", Canonical.BuiltinInst(name, Integer(0)), Integer(1)));
-
-            convert.Should().Throw<ArgumentException>().WithMessage("*Unknown Pine builtin*");
+            ExpressionConversion.FromCanonical(Call("equal", Canonical.BuiltinInst(name, Integer(0)), Integer(1)))
+                .Should().Be(
+                ExpressionConversion.FromCanonical(
+                    Call("equal", Canonical.LitralInst(PineValue.EmptyList), Integer(1))));
         }
 
         Action invalidEnum = () => new Expression.Builtin((BuiltinFunction)1234, Expression.Environment.Instance);
@@ -1197,7 +1198,7 @@ public class InternalExpressionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Eval_rejects_demanded_noncanonical_nodes_including_constructed_code_with_and_without_optimizations(
+    public void Eval_substitutes_noncanonical_nodes_including_constructed_code_with_and_without_optimizations(
         bool optimize)
     {
         var vm =
@@ -1236,14 +1237,14 @@ public class InternalExpressionTests
                         value,
                         Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Unbounded);
 
-                if (value.Items.Span[0].Equals(StringEncoding.ValueFromString("Conditional")))
-                {
-                    result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
-                }
-                else
-                {
-                    result.IsErrOrNull()!.Reason.Should().BeOfType<EvaluationErrorReason.ParseExpressionFailed>();
-                }
+                var expected =
+                    value.Items.Length == 3 && value.Items.Span[1].Equals(StringEncoding.ValueFromString("equal"))
+                    ?
+                    PineKernelValues.TrueValue
+                    :
+                    PineValue.EmptyList;
+
+                result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
             }
         }
     }
@@ -1395,18 +1396,7 @@ public class InternalExpressionTests
                             Encode(ExpressionConversion.FromCanonical(original)),
                             out _));
 
-                PineValue expected;
-
-                try
-                {
-                    expected = interpreter.EvaluateExpressionDefault(original, environment);
-                }
-                catch (ParseExpressionException error)
-                {
-                    Action evaluate = () => interpreter.EvaluateExpressionDefault(restored, environment);
-                    evaluate.Should().Throw<ParseExpressionException>().WithMessage(error.Message);
-                    continue;
-                }
+                var expected = interpreter.EvaluateExpressionDefault(original, environment);
 
                 interpreter.EvaluateExpressionDefault(restored, environment).Should().Be(expected);
             }

@@ -20,7 +20,9 @@ public class PineVMExpressionEncodingCacheTests
         var identity =
             cache.GetIdentity(Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(expression));
 
-        var firstEncoding = ExpressionEncoding2026.EncodeExpressionAsValue(expression);
+        var firstEncoding =
+            ExpressionEncoding2026.EncodeExpressionAsValue(expression).Should().BeOfType<PineValue.ListValue>().Which;
+
         var secondEncoding = new PineValue.ListValue(firstEncoding.Items.ToArray());
         cache.RegisterParsedEncoding(expression, firstEncoding);
         cache.RegisterParsedEncoding(expression, secondEncoding);

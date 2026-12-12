@@ -248,28 +248,6 @@ internal static class ExpressionReduction
                 "Independent evaluation result contains neither a value nor an error");
         }
 
-        try
-        {
-            /*
-             * 2024-10-25: Disabled this approach after observing Stack overflow here.
-             * 
-            return
-                new PineVM.PineVM()
-                .EvaluateExpressionDefaultLessStack(
-                    evalExpr,
-                    PineValue.EmptyList,
-                    stackPrevValues: ReadOnlyMemory<PineValue>.Empty);
-            */
-        }
-        catch (ParseExpressionException)
-        {
-            /*
-            * A branch of a conditional expression might always fail to parse.
-            * This does not mean that the code would crash at runtime, since it is conditional.
-            * (The Elm compiler uses constructs like this to encode crashing branches with a custom error message.)
-            * */
-        }
-
         var evalEncodedExprResult =
             TryEvalIndependent(
                 evalExpr.Encoded,
@@ -288,21 +266,7 @@ internal static class ExpressionReduction
                 "Independent evaluation result contains neither a value nor an error");
         }
 
-        var parseResult =
-            parseCache.ParseInternalExpressionWithoutResultAllocation(encodedOk);
-
-        if (parseResult.Error is { } parseErr)
-        {
-            return
-                ValueEvalResult.Err(
-                    "Failed to parse encoded expression: " + parseErr);
-        }
-
-        if (parseResult.Expression is not { } parseOk)
-        {
-            throw new InvalidOperationException(
-                "Expression parse result contains neither an expression nor an error");
-        }
+        var parseOk = parseCache.ParseInternalExpressionWithoutResultAllocation(encodedOk).Executable;
 
         if (!parseOk.ReferencesEnvironment)
         {
@@ -479,23 +443,12 @@ internal static class ExpressionReduction
 
             attemptedEvaluation = true;
 
-            try
-            {
-                if (TryEvalIndependent(expression, parseCache).Value is { } okValue)
-                {
-                    return Expression.LiteralInstance(okValue);
-                }
-            }
-            catch (ParseExpressionException)
-            {
-                /*
-                 * A branch of a conditional expression might always fail to parse.
-                 * This does not mean that the code would crash at runtime, since it is conditional.
-                 * (The Elm compiler uses constructs like this to encode crashing branches with a custom error message.)
-                 * */
-            }
-
-            return null;
+            return
+                TryEvalIndependent(expression, parseCache).Value is { } value
+                ?
+                Expression.LiteralInstance(value)
+                :
+                null;
         }
 
         if (expression is Expression.BuiltinBinary or Expression.Length_Equal_Binary or Expression.HeadSkip &&

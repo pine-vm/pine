@@ -54,15 +54,14 @@ type Expression
 
 ### Eval Expression
 
-`Eval` interprets a value as encoded Pine code in a new environment. The
-environment operand is demanded only to the extent that the interpreted
-expression uses it. For example, `Eval(Encode(LitralExpression 7), badEval)`
-returns `7` even if evaluating `badEval` would fail.
+`Eval` interprets a value as encoded Pine code in a new environment. Both
+operands are expressions evaluated in the caller's environment.
 
-Evaluation recognizes one encoded node at a time. A malformed node fails
-evaluation if it is demanded; it neither invalidates a well-formed parent nor
-denotes `[]`. Only the canonical Pine true value selects the true branch of
-a conditional. A malformed condition is an evaluation failure, not false.
+**A malformed node denotes the empty list `[]`.** Substitution applies only
+to that node. A well-formed parent still operates on its children's values.
+For example, only the canonical Pine true value selects the true branch of a
+conditional, so a malformed condition selects the false branch. The
+unselected branch is not evaluated.
 
 #### Expression Encoding
 
@@ -102,7 +101,8 @@ A node is well-formed exactly when:
 3. It has exactly the shape and number of items specified for that tag. The
    `List` tag is the only variable-length form.
 4. For `Builtin`, the function item is the canonical string encoding of a
-   known builtin. An incorrect name or arity fails before demanding the input.
+   known builtin. An incorrect name arity makes the entire `Builtin` node
+   malformed; its fields are not evaluated.
 
 The order of items is significant. In particular, `Conditional` stores the
 false branch before the true branch, and `Eval` stores the encoded-expression
@@ -110,7 +110,9 @@ operand before the environment operand.
 
 Full-tree validators additionally require each item shown as `Encode(...)` to
 be a valid encoded expression. Successful evaluation does not imply that
-full-tree validation would succeed.
+full-tree validation would succeed. A decoder can retain a malformed node's
+original value to re-encode it exactly; substitution affects evaluation, not
+the data passed to `Eval`.
 
 #### Recursive Functions
 
@@ -120,44 +122,31 @@ For example, a compiler can use an environment shaped like `[ functionBodies, ar
 
 This representation requires neither symbolic function references nor cyclic values: the encoded bodies are finite data containing expressions that retrieve code from the environment. The environment layout is a frontend convention, not a Pine language requirement.
 
-### Demand, Divergence, and Host Stops
-
-Failure is non-strict: malformed code in a computation the caller does not need
-cannot turn the requested observation into a Pine failure. A list's length
-does not demand its elements. Selection, reversal, and slicing can carry list
-elements forward without evaluating them; only the elements needed by the
-requested observation are demanded. Full materialization demands every
-element of the returned list, including nested elements.
-
-Builtins can inspect just the shape of an input where that determines their
-result. For example, `equal` can reject unequal list lengths without comparing
-their elements, and it can stop after finding a mismatch. Equal list values
-must agree all the way down, so `equal([value, value])` demands the entire
-value, even when both operands refer to the same computation. A list-valued
-condition is not the true value and does not require observing its elements.
+### Malformed Code, Divergence, and Host Stops
 
 In the examples below, `bad` is malformed encoded code and `badEval` is an
 expression that invokes `Eval` on such code.
 
 | Requested observation | Outcome |
 | --- | --- |
-| `Eval(bad, badEval)` | Failure at `bad`, not at the environment operand. |
+| `Eval(bad, badEval)` | `[]`. |
 | `Eval(Encode(LitralExpression 7), badEval)` | `7`. |
 | Evaluate an encoded conditional whose selected branch returns `7` and whose other branch is `bad` | `7`. |
 | Observe the length of an encoded list expression with children `bad` and `Encode(LitralExpression 7)` | `2`. |
-| Materialize that entire list | Malformed-code failure. |
+| Materialize that entire list | `[[], 7]`. |
+| Evaluate an encoded conditional with condition `bad`, false branch returning `7` and true branch returning `9` | `7`. |
+| Evaluate an encoded `length` builtin with input `bad` | `0`. |
 | `head([7, badEval])` | `7`. |
 | `length([badEval])` | `1`. |
-| Materialize `[7, badEval]` | Malformed-code failure. |
+| Materialize `[7, badEval]` | `[7, []]`. |
 
 Cancellation and exhaustion of a request quota are host stops, not Pine
 values. An invalid runtime state is an implementation error, not a Pine
 failure or a host quota stop.
 
-This version does not contain non-termination. An implementation can start
-undemanded work eagerly, and an unused computation that never returns can
-still block the request or consume a host quota. Divergence does not denote
-`[]`. See [failure recovery in the intermediate VM](pine-intermediate-vm-implementation-guide.md#malformed-code-and-demand-recovery).
+An implementation can evaluate list items and `Eval` operands eagerly. A
+computation that never returns can still block the request or consume a host
+quota. Divergence does not denote `[]`.
 
 ### Builtin Expression
 

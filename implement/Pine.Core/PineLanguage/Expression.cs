@@ -282,6 +282,18 @@ public abstract record Expression
     }
 
     /// <summary>
+    /// A malformed node behaves like a literal empty list, but retains its original wire value.
+    /// </summary>
+    public sealed record Malformed : Litral
+    {
+        internal Malformed(PineValue encoding) : base(PineValue.EmptyList) =>
+            Encoding = encoding;
+
+        /// <summary>The entire malformed node, including any uninterpreted fields.</summary>
+        public PineValue Encoding { get; }
+    }
+
+    /// <summary>
     /// A list expression contains a list of subexpressions.
     /// </summary>
     public record List
@@ -555,8 +567,7 @@ public abstract record Expression
     /// 
     /// Similar to 'eval' features in other languages, this expression enables meta programming by treating data as a program.
     /// 
-    /// Program execution crashes if the value obtained via the <see cref="Encoded"/> expression part
-    /// is not a valid encoding of a Pine expression.
+    /// Each malformed node in the computed encoding denotes the empty list, without invalidating its parent.
     /// </summary>
     public record Eval
         : Expression
@@ -1052,7 +1063,7 @@ public abstract record Expression
                     Label stringTagExpression =>
                     [stringTagExpression.Tagged],
 
-                    Litral =>
+                    Malformed or Litral =>
                     [],
 
                     Environment =>
@@ -1102,6 +1113,7 @@ public abstract record Expression
             switch (expression)
             {
                 case Environment:
+                case Malformed:
                 case Litral:
                     break;
 
@@ -1292,6 +1304,12 @@ public abstract record Expression
 
             switch (pair.left)
             {
+                case Malformed malformed:
+                    if (!malformed.Encoding.Equals(((Malformed)pair.right).Encoding))
+                        return false;
+
+                    break;
+
                 case Litral literal:
                     if (!literal.Value.Equals(((Litral)pair.right).Value))
                         return false;

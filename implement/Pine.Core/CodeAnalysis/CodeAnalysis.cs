@@ -479,16 +479,6 @@ public class CodeAnalysis
 
             foreach (var parseAndEvalExpr in distinctParseAndEvalExpressions)
             {
-                if (ParseAndEvalCrashingAlways(parseAndEvalExpr, parseCache))
-                {
-                    /*
-                     * Some compilers create crashing branches like these; it's an allowed pattern.
-                     * For static analysis, this means we can ignore the parse and eval expression.
-                     * */
-
-                    continue;
-                }
-
                 /*
                  * Limited support for scenarios:
                  * As a constraint for the current implementation, we only forward parts that do not depend on
@@ -528,23 +518,7 @@ public class CodeAnalysis
                         childExprValueResult.GetType().Name);
                 }
 
-                var childParseResult = parseCache.ParseExpression(childExprValue);
-
-                {
-                    if (childParseResult.IsErrOrNull() is { } err)
-                    {
-                        return "Failed to parse parseAndEval.Encoded value: " + err;
-                    }
-                }
-
-                if (childParseResult.IsOkOrNull() is not { } childExpr)
-                {
-                    throw new Exception(
-                        "Unexpected return type: " +
-                        childParseResult.GetType().Name);
-                }
-
-                queue.Enqueue((childExpr, childEnvClass));
+                queue.Enqueue((parseCache.DecodeForEvaluation(childExprValue), childEnvClass));
             }
         }
 
@@ -759,15 +733,12 @@ public class CodeAnalysis
                         return null;
                     }
 
-                    var parseIndependentResult = ParseIndependentParseAndEvalExpression(parseAndEval, parseCache);
-
-                    if (parseIndependentResult.IsOkOrNullable() is not { } childExprAndValue)
+                    if (ReducePineExpression.TryEvalIndependent(parseAndEval.Encoded, parseCache).Value is not { } childExprValue)
                     {
-                        // Cannot inline parse&eval expressions that cannot be parsed independently.
                         return null;
                     }
 
-                    var (childExprValue, childExpr) = childExprAndValue;
+                    var childExpr = parseCache.DecodeForEvaluation(childExprValue);
 
                     var childEnvValueClass = PineValueClass.MapValueClass(envValueClass, parseAndEval.Environment);
 
@@ -915,26 +886,6 @@ public class CodeAnalysis
 
         if (expression is Expression.Eval parseAndEval)
         {
-            var parseEncodedResult =
-                ParseAsStaticExpression(
-                    parseAndEval.Encoded,
-                    envValueClass,
-                    parseCache);
-
-            {
-                if (parseEncodedResult.IsErrOrNull() is { } err)
-                {
-                    return "Failed to parse parseAndEval.Encoded as static expression: " + err;
-                }
-            }
-
-            if (parseEncodedResult.IsOkOrNull() is not { } encodedExpr)
-            {
-                throw new Exception(
-                    "Unexpected return type: " +
-                    parseEncodedResult.GetType().Name);
-            }
-
             var parseEnvResult =
                 ParseAsStaticExpression(
                     parseAndEval.Environment,
@@ -953,14 +904,6 @@ public class CodeAnalysis
                 throw new Exception(
                     "Unexpected return type: " +
                     parseEnvResult.GetType().Name);
-            }
-
-            if (ParseAndEvalCrashingAlways(parseAndEval, parseCache))
-            {
-                return
-                    new StaticExpressionGen.CrashingParseAndEval(
-                        encodedExpr,
-                        envExpr);
             }
 
             var childExprValueResult =
@@ -990,25 +933,15 @@ public class CodeAnalysis
                 return "Could not map environment value class through parseAndEval.Environment";
             }
 
-            var parseExprResult = parseCache.ParseExpression(childExprValue);
-
-            {
-                if (parseExprResult.IsErrOrNull() is { } err)
-                {
-                    return "Failed to parse parseAndEval.Encoded value: " + err;
-                }
-            }
-
-            if (parseExprResult.IsOkOrNull() is not { })
-            {
-                throw new Exception(
-                    "Unexpected return type: " +
-                    parseExprResult.GetType().Name);
-            }
+            var decoded = parseCache.ParseInternalExpressionWithoutResultAllocation(childExprValue);
 
             var childFunctionName =
                 new StaticFunctionIdentifier(
-                    childExprValue,
+                    decoded.Error is null
+                    ?
+                    childExprValue
+                    :
+                    Runtime.InternalExpression.ExpressionValueEncoding.EncodeExpressionAsValue(decoded.Executable),
                     childEnvClass);
 
             return
@@ -1184,70 +1117,6 @@ public class CodeAnalysis
 
             return "Could not evaluate parseAndEval.Encoded independently";
         }
-    }
-
-    private static bool ParseAndEvalCrashingAlways(
-        Expression.Eval parseAndEval,
-        PineVMParseCache parseCache)
-    {
-        if (parseAndEval.Encoded.ReferencesEnvironment)
-        {
-            return false;
-        }
-
-        var parseIndependentResult =
-            ParseIndependentParseAndEvalExpression(parseAndEval, parseCache);
-
-        if (parseIndependentResult.IsErrOrNull() is { })
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static Result<object, (PineValue, Expression)>
-        ParseIndependentParseAndEvalExpression(
-        Expression.Eval parseAndEval,
-        PineVMParseCache parseCache)
-    {
-        if (parseAndEval.Encoded.ReferencesEnvironment)
-        {
-            throw new InvalidOperationException(
-                "Cannot parse independently if parseAndEval.Encoded references the environment");
-        }
-
-        var evalIndependentResult =
-            ReducePineExpression.TryEvalIndependent(
-                parseAndEval.Encoded,
-                parseCache);
-
-        {
-            if (evalIndependentResult.Error is { } err)
-            {
-                throw new Exception("Failed to evaluate parseAndEval.Encoded independently: " + err);
-            }
-        }
-
-        if (evalIndependentResult.Value is not { } evalIndependentValue)
-        {
-            throw new InvalidOperationException(
-                "Independent evaluation result contains neither a value nor an error");
-        }
-
-        var parseExprResult =
-            parseCache.ParseExpressionWithoutResultAllocation(evalIndependentValue);
-
-        if (parseExprResult.Expression is not { } parsedExpr)
-        {
-            /*
-             * If parsing of a literal fails, it means the program will crash at runtime if the containing branch is taken.
-             * */
-
-            return Result<object, (PineValue, Expression)>.err("");
-        }
-
-        return Result<object, (PineValue, Expression)>.ok((evalIndependentValue, parsedExpr));
     }
 
     private static string AnonymousFunctionName(
@@ -1727,6 +1596,7 @@ public class CodeAnalysis
         switch (expression)
         {
             case Expression.Environment:
+            case Expression.Malformed:
             case Expression.Litral:
                 return 0;
 
@@ -2166,9 +2036,12 @@ public class CodeAnalysis
         // Otherwise match by structural shape.
         switch (template)
         {
+            case Expression.Malformed malformed:
+                return malformed.Equals(actual);
+
             case Expression.Litral litT
             when actual is Expression.Litral litA:
-                return litT.Value.Equals(litA.Value);
+                return litT.Equals(litA);
 
             case Expression.Environment
             when actual is Expression.Environment:

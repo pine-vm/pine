@@ -1,8 +1,6 @@
 using Pine.Core.CodeAnalysis;
-using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
-using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
 
@@ -11,7 +9,7 @@ namespace Pine.Core.Runtime;
 
 /// <summary>
 /// A minimal, direct interpreter for Pine <see cref="Expression"/> trees.
-/// Evaluates expressions without compilation, retrying by demand if eager traversal encounters malformed code.
+/// Evaluates expressions without compilation.
 /// <para>
 /// Optionally caches results of <see cref="Expression.Eval"/> evaluations keyed by
 /// (<see cref="EvalCacheEntryKey.ExprValue"/>, <see cref="EvalCacheEntryKey.EnvValue"/>) pairs.
@@ -81,14 +79,7 @@ public class DirectInterpreter : IPineVM
     {
         _counters.InvocationCount++;
 
-        try
-        {
-            return EvaluateExpressionDefaultCore(expression, environment);
-        }
-        catch (ParseExpressionException)
-        {
-            return EvaluateByDemand(expression, environment);
-        }
+        return EvaluateExpressionDefaultCore(expression, environment);
     }
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
@@ -110,31 +101,12 @@ public class DirectInterpreter : IPineVM
         _counters.ExpressionCount++;
         _counters.BuiltinCount++;
 
-        try
-        {
-            return EvaluateBuiltinExpressionGenericCore(environment, application);
-        }
-        catch (ParseExpressionException)
-        {
-            return EvaluateByDemand(application, environment);
-        }
+        return EvaluateBuiltinExpressionGenericCore(environment, application);
     }
 
     /// <summary>Enters direct evaluation, counting one invocation independently of recursive tree depth.</summary>
     public PineValue EvaluateConditionalExpression(PineValue environment, Expression.Conditional conditional) =>
         EvaluateExpressionDefault(conditional, environment);
-
-    private PineValue EvaluateByDemand(Expression expression, PineValue environment) =>
-        new DemandEvaluator(IntermediateVM.PineVM.EvaluationConfig.Unbounded, default, _counters)
-        .Evaluate(expression, environment)
-        .Unpack(
-            fromErr:
-            reason => reason is EvaluationErrorReason.ParseExpressionFailed failed
-            ?
-            throw new ParseExpressionException(EvaluationError.RenderParseFailure(failed))
-            :
-            throw new InvalidOperationException("Unexpected stop in unbounded direct evaluation: " + reason),
-            fromOk: value => value);
 
     /// <summary>
     /// Evaluates a Pine <see cref="Expression"/> in the given environment, returning the resulting <see cref="PineValue"/>.
@@ -236,7 +208,6 @@ public class DirectInterpreter : IPineVM
     /// encoded value into an <see cref="Expression"/> and evaluates it in the computed environment.
     /// Results may be cached when <c>evalCache</c> is provided.
     /// </summary>
-    /// <exception cref="ParseExpressionException">Thrown when the encoded value cannot be parsed as a valid expression.</exception>
     private PineValue EvaluateParseAndEvalExpressionCore(
         Expression.Eval parseAndEval,
         PineValue environment)
@@ -264,27 +235,10 @@ public class DirectInterpreter : IPineVM
             }
         }
 
-        var parseResult = _parseCache.ParseExpression(expressionValue);
-
-        if (parseResult is Result<string, Expression>.Err parseErr)
-        {
-            var message =
-                "Failed to parse expression from value: " + parseErr.Value +
-                " - expressionValue is " + DescribeValueForErrorMessage(expressionValue) +
-                " - environmentValue is " + DescribeValueForErrorMessage(environmentValue);
-
-            throw new ParseExpressionException(message);
-        }
-
-        if (parseResult is not Result<string, Expression>.Ok parseOk)
-        {
-            throw new NotImplementedException("Unexpected result type: " + parseResult.GetType().FullName);
-        }
-
         var result =
             EvaluateExpressionDefaultCore(
                 environment: environmentValue,
-                expression: parseOk.Value);
+                expression: _parseCache.DecodeForEvaluation(expressionValue));
 
         if (_evalCache is not null)
         {
@@ -295,16 +249,6 @@ public class DirectInterpreter : IPineVM
 
         return result;
     }
-
-    /// <summary>
-    /// Returns a short human-readable description of a <see cref="PineValue"/> for use in error messages.
-    /// Attempts to decode the value as a string; falls back to "not a string" if decoding fails.
-    /// </summary>
-    public static string DescribeValueForErrorMessage(PineValue pineValue) =>
-        StringEncoding.StringFromValue(pineValue)
-        .Unpack(
-            fromErr: _ => "not a string",
-            fromOk: asString => "string \'" + asString + "\'");
 
     /// <summary>
     /// Evaluates a <see cref="Expression.Builtin"/> expression.
@@ -362,6 +306,9 @@ public class DirectInterpreter : IPineVM
         PineValue environment,
         Expression.Builtin application)
     {
+        if (!InternalExpression.BuiltinFunctions.TryFromName(application.Function, out _))
+            return PineValue.EmptyList;
+
         var inputValue =
             EvaluateExpressionDefaultCore(application.Input, environment);
 
@@ -405,8 +352,6 @@ public class DirectInterpreter : IPineVM
     /// <summary>
     /// Implements <see cref="IPineVM.EvaluateExpression"/> by delegating to <see cref="EvaluateExpressionDefault"/>.
     /// Returns <see cref="Result{TErr,TOk}.Ok"/> wrapping the evaluated value.
-    /// Exceptions from <see cref="EvaluateExpressionDefault"/> (e.g., <see cref="ParseExpressionException"/>)
-    /// propagate to the caller.
     /// </summary>
     public Result<string, PineValue> EvaluateExpression(Expression expression, PineValue environment)
     {

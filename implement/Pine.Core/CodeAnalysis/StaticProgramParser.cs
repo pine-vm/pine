@@ -23,12 +23,6 @@ public class StaticProgramParser
     public abstract record CrashOrigin
     {
         /// <summary>
-        /// Originating from a <see cref="Expression.Eval"/> proven to never evaluate to a valid encoded expression.
-        /// </summary>
-        public sealed record CrashFromParseAndEval
-            : CrashOrigin;
-
-        /// <summary>
         /// Originating from an invocation proven to lead to infinite recursion.
         /// </summary>
         public sealed record CrashInfiniteRecursion
@@ -446,24 +440,15 @@ public class StaticProgramParser
         if (expression is Expression.Eval parseAndEvalExpr)
         {
             if (parseAndEvalExpr.Encoded is Expression.Litral encodedLiteral &&
-                parseCache.ParseExpressionWithoutResultAllocation(encodedLiteral.Value).Expression is null)
+                parseCache.ParseInternalExpressionWithoutResultAllocation(encodedLiteral.Value) is
+                { Error: not null } decoded)
             {
-                var parseEnvironmentResult =
-                    ParseExpression(
-                        path,
-                        parseAndEvalExpr.Environment,
-                        envClass,
-                        parseConfig,
-                        parseCache);
+                var body =
+                    ExpressionSubstituteEnvironment.SubstituteEnvironmentNode(
+                        Runtime.InternalExpression.ExpressionConversion.ToCanonicalCached(decoded.Executable),
+                        parseAndEvalExpr.Environment);
 
-                return
-                    parseEnvironmentResult.Map(
-                        environment =>
-                        ((StaticExpression<IdentifierT>)
-                        new StaticExpression<IdentifierT>.CrashingParseAndEval(
-                            StaticExpression<IdentifierT>.LiteralInstance(encodedLiteral.Value),
-                            environment.current),
-                        environment.dependencies));
+                return ParseExpression(path, body, envClass, parseConfig, parseCache);
             }
 
             return

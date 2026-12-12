@@ -14,15 +14,15 @@ namespace Pine.Core.Encodings;
 /// </summary>
 public class ExpressionEncodingCache
 {
-    private readonly ConcurrentDictionary<Expression, PineValue.ListValue> _encodeExprCache = [];
+    private readonly ConcurrentDictionary<Expression, PineValue> _encodeExprCache = [];
 
     /// <summary>
-    /// Encodes the given <paramref name="expression"/> as a <see cref="PineValue.ListValue"/> using
+    /// Encodes the given <paramref name="expression"/> as a <see cref="PineValue"/> using
     /// <see cref="ExpressionEncoding.EncodeExpressionAsValue(Expression, ExpressionEncodingCache?)"/>,
     /// caching the result. Subsequent calls with the same <paramref name="expression"/> return the
     /// cached result without re-encoding.
     /// </summary>
-    public PineValue.ListValue EncodeExpressionAsValue(Expression expression)
+    public PineValue EncodeExpressionAsValue(Expression expression)
     {
         if (_encodeExprCache.TryGetValue(expression, out var alreadyEncoded))
             return alreadyEncoded;

@@ -25,8 +25,7 @@ public static class BuiltinFunction
     /// </summary>
     /// <param name="function">The name of the built-in function to evaluate.</param>
     /// <param name="inputValue">The input value to the built-in function.</param>
-    /// <returns>The result of evaluating the built-in function with the provided input value.</returns>
-    /// <exception cref="InvalidOperationException">Thrown if the function name is unknown.</exception>
+    /// <returns>The builtin result, or the empty list for an unknown name.</returns>
     public static PineValue ApplyFunctionGeneric(
         string function,
         PineValue inputValue)
@@ -85,8 +84,7 @@ public static class BuiltinFunction
             bit_shift_right(inputValue),
 
             _ =>
-            throw new InvalidOperationException(
-                "Unknown built-in function '" + function + "'")
+            PineValue.EmptyList
         };
     }
 

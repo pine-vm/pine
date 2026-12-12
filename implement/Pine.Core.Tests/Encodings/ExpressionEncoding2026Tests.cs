@@ -165,7 +165,7 @@ public class ExpressionEncoding2026Tests
             .Extract(error => throw new Exception(error));
 
         parsed.Should().Be(expression);
-        parsedChildren.Should().Equal(encoded.Items.Span[2]);
+        parsedChildren.Should().Equal(encoded.Should().BeOfType<PineValue.ListValue>().Which.Items.Span[2]);
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public class ExpressionEncoding2026Tests
         var expression = new Expression.Label(labelValue, s_literal);
 
         var encoded = ExpressionEncoding2026.EncodeExpressionAsValue(expression);
-        encoded.Items.Span[1].Should().Be(labelValue);
+        encoded.Should().BeOfType<PineValue.ListValue>().Which.Items.Span[1].Should().Be(labelValue);
 
         var decoded =
             ExpressionEncoding2026.ParseExpressionFromValue(encoded)
@@ -195,7 +195,8 @@ public class ExpressionEncoding2026Tests
     [Fact]
     public void Shared_parser_recognizes_Litral_as_the_2026_literal_encoding()
     {
-        var literal2026 = ExpressionEncoding2026.EncodeExpressionAsValue(s_literal);
+        var literal2026 =
+            ExpressionEncoding2026.EncodeExpressionAsValue(s_literal).Should().BeOfType<PineValue.ListValue>().Which;
 
         StringEncoding.StringFromValue(literal2026.Items.Span[0])
             .Extract(error => throw new Exception(error))
@@ -266,7 +267,36 @@ public class ExpressionEncoding2026Tests
             };
 
         foreach (var testCase in testCases)
+        {
             ExpressionEncoding2026.ParseExpressionFromValue(testCase).IsErrOrNull().Should().NotBeNull();
+            var malformed = ExpressionEncoding2026.DecodeExpressionFromValue(testCase);
+            malformed.Should().BeOfType<Expression.Malformed>();
+            ExpressionEncoding2026.EncodeExpressionAsValue(malformed).Should().Be(testCase);
+        }
+    }
+
+    [Fact]
+    public void Malformed_nodes_roundtrip_without_aliasing_empty_list_literals()
+    {
+        var emptyCode = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(PineValue.EmptyList));
+
+        var encoded =
+            PineValue.List(
+                [
+                StringEncoding.ValueFromString("List"),
+                PineValue.EmptyBlob,
+                emptyCode,
+                PineValue.EmptyList
+                ]);
+
+        var decoded = ExpressionEncoding2026.DecodeExpressionFromValue(encoded);
+        var cache = new ExpressionEncodingCache();
+        cache.EncodeExpressionAsValue(decoded).Should().Be(encoded);
+        var items = decoded.Should().BeOfType<Expression.List>().Which.Items;
+        items[0].Should().NotBe(items[1]).And.NotBe(items[2]);
+        cache.EncodeExpressionAsValue(items[0]).Should().Be(PineValue.EmptyBlob);
+        cache.EncodeExpressionAsValue(items[1]).Should().Be(emptyCode);
+        cache.EncodeExpressionAsValue(items[2]).Should().Be(PineValue.EmptyList);
     }
 
     [Fact]
@@ -281,7 +311,7 @@ public class ExpressionEncoding2026Tests
 
         var calls = new List<Expression>();
 
-        PineValue.ListValue Encode(Expression child)
+        PineValue Encode(Expression child)
         {
             calls.Add(child);
             return ExpressionEncoding2026.EncodeExpressionAsValue(child);

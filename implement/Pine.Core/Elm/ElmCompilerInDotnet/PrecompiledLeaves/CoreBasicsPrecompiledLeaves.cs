@@ -371,7 +371,7 @@ public static class CoreBasicsPrecompiledLeaves
 
         if (!b.IsList())
         {
-            throw new ParseExpressionException(ElmRuntimeErrorMessages.CaseNoMatch);
+            throw new UnsupportedLeafInputException(ElmRuntimeErrorMessages.CaseNoMatch);
         }
 
         var lengthB = b.GetLength();

@@ -494,22 +494,6 @@ public abstract record StaticExpression<IdentifierT>
     }
 
     /// <summary>
-    /// If a parse-and-eval expression uses a literal as the encoded expression,
-    /// we can statically check whether it will crash at runtime.
-    /// Compilers sometimes emit crashing branches, and we explicitly mark these in code analysis.
-    /// </summary>
-    public sealed record CrashingParseAndEval(
-        StaticExpression<IdentifierT> Encoded,
-        StaticExpression<IdentifierT> EnvironmentExpr)
-        : StaticExpression<IdentifierT>
-    {
-        /// <inheritdoc/>
-        public override int SubexpressionCount =>
-            Encoded.SubexpressionCount +
-            EnvironmentExpr.SubexpressionCount;
-    }
-
-    /// <summary>
     /// Recursively maps each user-defined function identifier (<see cref="FunctionApplication"/>) from
     /// <typeparamref name="IdentifierT"/> to <typeparamref name="TOut"/> while preserving the
     /// structure of the expression tree and leaving all other node kinds unchanged.
@@ -520,7 +504,7 @@ public abstract record StaticExpression<IdentifierT>
     /// <returns>A new <see cref="StaticExpression{TOut}"/> tree with mapped identifiers.</returns>
     /// <remarks>
     /// Traversal is depth-first. Kernel function applications, literals, parameter references, conditionals,
-    /// list nodes, and <see cref="CrashingParseAndEval"/> nodes are recreated only as needed. Argument subtrees are
+    /// and list nodes are recreated only as needed. Argument subtrees are
     /// transformed recursively. This operation is pure and does not mutate the original tree.
     /// </remarks>
     public static StaticExpression<TOut> MapFunctionIdentifier<TOut>(
@@ -554,11 +538,6 @@ public abstract record StaticExpression<IdentifierT>
             StaticExpression<TOut>.FunctionApplicationInstance(
                 mapIdentifier(funApp.FunctionName),
                 MapFunctionIdentifier(funApp.Arguments, mapIdentifier)),
-
-            CrashingParseAndEval crashing =>
-            new StaticExpression<TOut>.CrashingParseAndEval(
-                MapFunctionIdentifier(crashing.Encoded, mapIdentifier),
-                MapFunctionIdentifier(crashing.EnvironmentExpr, mapIdentifier)),
 
             _ =>
             throw new NotSupportedException($"Unknown static expression type: {expression.GetType()}")

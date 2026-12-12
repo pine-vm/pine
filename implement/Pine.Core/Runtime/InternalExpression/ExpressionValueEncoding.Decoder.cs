@@ -44,6 +44,15 @@ public static partial class ExpressionValueEncoding
 
     private readonly record struct Work(PineValue Node, Shape Shape = default, bool Expanded = false);
 
+    // Evaluation uses the executable tree even when full-tree validation rejects the encoding.
+    internal readonly record struct Decoded(Expression Executable, string? Error)
+    {
+        internal Expression? Expression => Error is null ? Executable : null;
+
+        internal Result<string, Expression> ToPublicResult() =>
+            Error is { } error ? Result<string, Expression>.err(error) : Result<string, Expression>.ok(Executable);
+    }
+
     /// <summary>
     /// Parses only the standard compact encoding, retaining exact payloads and shared children.
     /// Re-encoding every successful result is structurally equal to the input, including fused
@@ -51,13 +60,12 @@ public static partial class ExpressionValueEncoding
     /// </summary>
     public static Result<string, Expression> ParseExpressionFromValue(PineValue value, bool fusePopularShapes = true)
     {
-        var parsed = new Dictionary<PineValue, ValueResult<string, Expression>>(ReferenceEqualityComparer.Instance);
-        var root = ParseExpressionFromValueCached(value, fusePopularShapes, parsed);
-        return root.IsOk ? Result<string, Expression>.ok(root.Value) : Result<string, Expression>.err(root.Error);
+        var parsed = new Dictionary<PineValue, Decoded>(ReferenceEqualityComparer.Instance);
+        return ParseExpressionFromValueCached(value, fusePopularShapes, parsed).ToPublicResult();
     }
 
-    internal static ValueResult<string, Expression> ParseExpressionFromValueCached(
-        PineValue value, bool fusePopularShapes, IDictionary<PineValue, ValueResult<string, Expression>> parsed)
+    internal static Decoded ParseExpressionFromValueCached(
+        PineValue value, bool fusePopularShapes, IDictionary<PineValue, Decoded> parsed)
     {
         ArgumentNullException.ThrowIfNull(value);
 
@@ -72,7 +80,7 @@ public static partial class ExpressionValueEncoding
             if (parsed.ContainsKey(work.Node))
                 continue;
 
-            ValueResult<string, Expression> result;
+            Decoded result;
 
             if (!work.Expanded)
             {
@@ -88,7 +96,7 @@ public static partial class ExpressionValueEncoding
                     continue;
                 }
 
-                result = shape.Error;
+                result = new(Expression.LiteralInstance(PineValue.EmptyList), shape.Error);
             }
             else
                 result = Construct(work.Shape, fusePopularShapes, parsed);
@@ -99,18 +107,17 @@ public static partial class ExpressionValueEncoding
         return parsed[value];
     }
 
-    private static ValueResult<string, Expression> Construct(
-        Shape shape, bool fusePopularShapes, IDictionary<PineValue, ValueResult<string, Expression>> parsed)
+    private static Decoded Construct(
+        Shape shape, bool fusePopularShapes, IDictionary<PineValue, Decoded> parsed)
     {
-        for (var index = 0; index < shape.ChildCount; index++)
+        string? error = null;
+
+        Expression Child(int index)
         {
             var child = parsed[shape.Child(index)];
-
-            if (child.IsErr)
-                return "Failed to parse " + shape.Kind + " child " + index + ": " + child.Error;
+            error ??= child.Error;
+            return child.Executable;
         }
-
-        Expression Child(int index) => parsed[shape.Child(index)].Value;
 
         Expression.List BuildList()
         {
@@ -122,29 +129,32 @@ public static partial class ExpressionValueEncoding
             return new(ImmutableCollectionsMarshal.AsImmutableArray(items));
         }
 
-        return shape.Kind switch
-        {
-            Kind.Literal => new Expression.Literal(shape.Payload!),
-            Kind.List => BuildList(),
-            Kind.Eval => new Expression.Eval(Child(0), Child(1)),
-            Kind.Builtin => new Expression.Builtin(shape.Function, Child(0)),
+        Expression executable =
+            shape.Kind switch
+            {
+                Kind.Literal => new Expression.Literal(shape.Payload!),
+                Kind.List => BuildList(),
+                Kind.Eval => new Expression.Eval(Child(0), Child(1)),
+                Kind.Builtin => new Expression.Builtin(shape.Function, Child(0)),
 
-            Kind.Conditional =>
-            fusePopularShapes
-            ?
-            Expression.FuseConditional(Child(0), Child(1), Child(2))
-            :
-            new Expression.Conditional(Child(0), Child(1), Child(2)),
+                Kind.Conditional =>
+                fusePopularShapes
+                ?
+                Expression.FuseConditional(Child(0), Child(1), Child(2))
+                :
+                new Expression.Conditional(Child(0), Child(1), Child(2)),
 
-            Kind.Environment => Expression.Environment.Instance,
-            Kind.Label => new Expression.Label(shape.Payload!, Child(0)),
-            Kind.BuiltinBinary => new Expression.BuiltinBinary(shape.Function, Child(0), Child(1)),
-            Kind.Length_Equal_Binary => new Expression.Length_Equal_Binary(Child(0), Child(1), shape.LengthOnLeft),
-            Kind.HeadSkip => new Expression.HeadSkip(shape.Count, Child(0)),
+                Kind.Environment => Expression.Environment.Instance,
+                Kind.Label => new Expression.Label(shape.Payload!, Child(0)),
+                Kind.BuiltinBinary => new Expression.BuiltinBinary(shape.Function, Child(0), Child(1)),
+                Kind.Length_Equal_Binary => new Expression.Length_Equal_Binary(Child(0), Child(1), shape.LengthOnLeft),
+                Kind.HeadSkip => new Expression.HeadSkip(shape.Count, Child(0)),
 
-            _ =>
-            throw new NotImplementedException(nameof(Construct) + " does not handle shape: " + shape.Kind)
-        };
+                _ =>
+                throw new NotImplementedException(nameof(Construct) + " does not handle shape: " + shape.Kind)
+            };
+
+        return new(executable, error);
     }
 
     private static ValueResult<string, Shape> ReadShape(PineValue value, bool fuse)

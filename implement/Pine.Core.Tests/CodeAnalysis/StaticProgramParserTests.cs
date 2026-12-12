@@ -185,7 +185,7 @@ public class StaticProgramParserTests
     }
 
     [Fact]
-    public void Function_conditional_with_invalid_encoded_expression_preserves_crashing_branch()
+    public void Function_conditional_with_invalid_encoded_expression_returns_empty_list_in_that_branch()
     {
         PineValue[] invalidEncodings =
             [
@@ -226,10 +226,7 @@ public class StaticProgramParserTests
                     trueBranch:
                     StaticExpression<string>.LiteralInstance(IntegerEncoding.EncodeSignedInteger(71)),
                     falseBranch:
-                    new StaticExpression<string>.CrashingParseAndEval(
-                        StaticExpression<string>.LiteralInstance(invalidEncoding),
-                        StaticExpression<string>.ListInstance(
-                            [StaticExpression<string>.ParameterReference(0)]))));
+                    StaticExpression<string>.LiteralInstance(PineValue.EmptyList)));
         }
     }
 

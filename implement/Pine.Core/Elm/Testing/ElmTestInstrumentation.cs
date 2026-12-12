@@ -789,7 +789,9 @@ public sealed class ElmTestInstrumentation : IDisposable
             return current switch
             {
                 Expression.Environment => "environment",
+                Expression.Malformed => "[]",
                 Expression.Litral literal => DescribeValue(literal.Value),
+                Expression.Label label => Render(label.Tagged),
 
                 Expression.List list =>
                 "[" + string.Join(", ", list.Items.Take(50).Select(Render)) +
@@ -849,7 +851,6 @@ public sealed class ElmTestInstrumentation : IDisposable
             $" (VM remaining limit {CommandLineInterface.FormatIntegerForDisplay(quota.Limit)}).",
 
             EvaluationErrorReason.CancellationRequested => _stopReason ?? "Time budget exhausted.",
-            EvaluationErrorReason.ParseExpressionFailed parse => "Evaluation failed: " + parse.ParseError,
             EvaluationErrorReason.InstructionPointerOutOfBounds => "Evaluation instruction pointer out of bounds.",
             null => "Evaluation stopped.",
 

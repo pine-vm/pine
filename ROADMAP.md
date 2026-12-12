@@ -35,7 +35,6 @@ The runtime performance items are not related to the Pine language, but are impl
 
 ## Language Semantics
 
-+ Lenient evaluation (should we remove/change failures to simplify this?)
 + Lazy observation (e.g. all GitHub repos as input to declarative modelled build).
 
 ## Language Elm

@@ -1197,33 +1197,25 @@ public static class ElmTestRunner
                     failure: null);
         }
 
-        Result<string, PineValue> expectationResult;
         var debugThunk = discoveredTest.Thunk is { } thunk ? DebugResult.GetCallableBody(thunk) : null;
 
-        try
-        {
-            expectationResult =
-                discoveredTest.Evaluation is { } evaluation
-                ?
-                pineVm is ICancellablePineVM cancellableVm
-                ?
-                cancellableVm.EvaluateExpression(evaluation.Expression, evaluation.Environment, cancellationToken)
-                :
-                pineVm.EvaluateExpression(evaluation.Expression, evaluation.Environment)
-                :
-                ElmInteractiveEnvironment.ApplyFunction(
-                    pineVm,
-                    FunctionRecord.ParseFunctionRecordTagged(
-                        debugThunk ??
-                        discoveredTest.Thunk ?? throw new InvalidOperationException("Runnable test has no entry point"),
-                        parseCache)
-                    .Extract(error => throw new InvalidOperationException("Failed parsing test thunk: " + error)),
-                    [PineValue.EmptyList]);
-        }
-        catch (ParseExpressionException exception)
-        {
-            expectationResult = exception.Message;
-        }
+        var expectationResult =
+            discoveredTest.Evaluation is { } evaluation
+            ?
+            pineVm is ICancellablePineVM cancellableVm
+            ?
+            cancellableVm.EvaluateExpression(evaluation.Expression, evaluation.Environment, cancellationToken)
+            :
+            pineVm.EvaluateExpression(evaluation.Expression, evaluation.Environment)
+            :
+            ElmInteractiveEnvironment.ApplyFunction(
+                pineVm,
+                FunctionRecord.ParseFunctionRecordTagged(
+                    debugThunk ??
+                    discoveredTest.Thunk ?? throw new InvalidOperationException("Runnable test has no entry point"),
+                    parseCache)
+                .Extract(error => throw new InvalidOperationException("Failed parsing test thunk: " + error)),
+                [PineValue.EmptyList]);
 
         if (discoveredTest.Evaluation is { ReturnsDebugResult: true } || debugThunk is not null)
             expectationResult = expectationResult.AndThen(DebugResult.Observe);

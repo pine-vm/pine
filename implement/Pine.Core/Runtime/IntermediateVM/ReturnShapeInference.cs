@@ -1,6 +1,5 @@
 using Pine.Core.Addressing;
 using Pine.Core.CodeAnalysis;
-using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.InternalExpression;
 using System;
@@ -32,8 +31,7 @@ internal static class ReturnShapeInference
         Expression root,
         PineVMParseCache parseCache,
         Func<Expression, PineValue, Expression, Expression?> prepareCallee,
-        ReturnValueTaggingPolicy? taggingPolicy = null,
-        bool excludeKnownParseFailures = false)
+        ReturnValueTaggingPolicy? taggingPolicy = null)
     {
         var results = new Dictionary<Expression, Shape> { [root] = new Shape.Bottom() };
         var complete = false;
@@ -81,11 +79,8 @@ internal static class ReturnShapeInference
                                 ExpressionReduction.TryEvalIndependent(eval.Encoded, parseCache).Value is { } encoded &&
                                 ExpressionTemplatePlan.TryParseTemplate(encoded, parseCache) is null)
                             {
-                                if (parseCache.ParseInternalExpression(encoded).IsOkOrNull() is not { } target)
-                                {
-                                    // The compiler still emits the failing Eval; it contributes no successful return.
-                                    return excludeKnownParseFailures ? new Shape.Bottom() : new Shape.Dynamic();
-                                }
+                                var target =
+                                    parseCache.ParseInternalExpressionWithoutResultAllocation(encoded).Executable;
 
                                 if (prepareCallee(target, encoded, eval.Environment) is not { } prepared)
                                     return new Shape.Dynamic();

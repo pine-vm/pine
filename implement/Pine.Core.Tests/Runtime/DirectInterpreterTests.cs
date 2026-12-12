@@ -6,7 +6,6 @@ using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using Pine.Core.Tests.Testing;
-using System;
 using System.Collections.Generic;
 using Xunit;
 
@@ -104,7 +103,7 @@ public class DirectInterpreterTests
     }
 
     [Fact]
-    public void Direct_counters_preserve_work_when_parsing_fails()
+    public void Direct_interpreter_substitutes_once_without_replay()
     {
         var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
@@ -113,11 +112,10 @@ public class DirectInterpreterTests
                 Expression.LitralInst(PineValue.EmptyList),
                 Expression.LitralInst(PineValue.EmptyList));
 
-        Action evaluate = () => interpreter.EvaluateExpressionDefault(invalid, PineValue.EmptyList);
-        evaluate.Should().Throw<ParseExpressionException>();
+        interpreter.EvaluateExpressionDefault(invalid, PineValue.EmptyList).Should().Be(PineValue.EmptyList);
         interpreter.Counters.DirectInterpreterInvocationCount.Should().Be(1);
-        interpreter.Counters.DirectInterpreterExpressionCount.Should().BeGreaterThan(3);
-        interpreter.Counters.DirectInterpreterEvalCount.Should().Be(2);
+        interpreter.Counters.DirectInterpreterExpressionCount.Should().Be(4);
+        interpreter.Counters.DirectInterpreterEvalCount.Should().Be(1);
     }
 
     [Fact]

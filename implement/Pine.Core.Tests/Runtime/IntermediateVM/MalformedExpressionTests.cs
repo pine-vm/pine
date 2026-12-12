@@ -1,11 +1,12 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
+using Pine.Core.DotNet;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
+using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
-using System;
 using System.Collections.Generic;
 using Xunit;
 
@@ -13,7 +14,7 @@ using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
 
-public class NonStrictEvaluationTests
+public class MalformedExpressionTests
 {
     private static readonly PineValue s_seven = IntegerEncoding.EncodeSignedInteger(7);
 
@@ -33,7 +34,7 @@ public class NonStrictEvaluationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Undemanded_failures_do_not_prevent_a_result(bool direct)
+    public void Malformed_operands_do_not_invalidate_their_parents(bool direct)
     {
         var vm = CreateVm();
         var partialList = Eval(s_badList, s_failure);
@@ -85,40 +86,76 @@ public class NonStrictEvaluationTests
     }
 
     [Fact]
-    public void Demanded_malformed_code_fails_at_the_node_needed_by_the_observation()
+    public void Substitution_is_local_for_static_and_dynamic_code()
     {
         var vm = CreateVm();
-        var outerBad = StringEncoding.ValueFromString("unused environment");
-        var environment = Eval(outerBad, Expression.EmptyList);
+        var empty = PineValue.EmptyList;
+        var zero = IntegerEncoding.EncodeSignedInteger(0);
+        var length = StringEncoding.ValueFromString("length");
+        var unknown = Node("Builtin", StringEncoding.ValueFromString("or"), Node("Litral", PineKernelValues.TrueValue));
 
-        (PineValue Code, PineValue DemandedNode)[] cases =
+        (PineValue Code, PineValue Expected)[] cases =
             [
-                (s_bad, s_bad),
-                (s_badList, s_bad),
-                (Node("Conditional", s_bad, s_sevenCode, s_sevenCode), s_bad),
-                (Node("Builtin", StringEncoding.ValueFromString("unknown"), s_bad),
-                Node("Builtin", StringEncoding.ValueFromString("unknown"), s_bad)),
-                (Node("Builtin", PineValue.List([StringEncoding.ValueFromString("head")]), s_bad),
-                Node("Builtin", PineValue.List([StringEncoding.ValueFromString("head")]), s_bad)),
-                (Node("Builtin", StringEncoding.ValueFromString("head"), s_bad, s_bad),
-                Node("Builtin", StringEncoding.ValueFromString("head"), s_bad, s_bad))
+                (s_bad, empty),
+                (s_badList, PineValue.List([empty, s_seven])),
+                (Node("Conditional", s_bad, s_sevenCode, s_bad), s_seven),
+                (Node("Conditional", Node("Litral", PineKernelValues.TrueValue), s_sevenCode, s_bad), empty),
+                (Node("Builtin", length, s_bad), zero),
+                (Node("Builtin", length, unknown), zero),
+                (unknown, empty),
+                (Node("Builtin", PineValue.List([length]), s_bad), empty),
+                (Node("Builtin", length, s_bad, s_bad), empty),
+                (Node("Eval", Node("Litral", Node("Builtin", length, Node("Environment"))), s_bad), zero),
+                (Node("List", Node("Label", s_bad, s_bad), Node("Litral", unknown)), PineValue.List([empty, unknown]))
             ];
 
-        foreach (var (code, demanded) in cases)
+        foreach (var (code, expected) in cases)
         {
-            var expression = Eval(code, environment);
-
-            Evaluate(vm, expression).IsErrOrNull()!.Reason.Should()
-                .BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Which.ExpressionValue.Should().Be(demanded);
-
-            Action runDirect = () => Direct().EvaluateExpressionDefault(expression, PineValue.EmptyList);
-
-            runDirect.Should().Throw<ParseExpressionException>().WithMessage("*Failed to parse expression*")
-                .And.Message.Should().NotContain("unused environment");
+            var expression = Eval(code, Expression.EmptyList);
+            var dynamicEval = new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList);
+            var decoded = ExpressionEncoding2026.DecodeExpressionFromValue(code);
+            ExpressionEncoding.EncodeExpressionAsValue(decoded).Should().Be(code);
+            Evaluate(vm, decoded).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
+            Direct().EvaluateExpressionDefault(expression, empty).Should().Be(expected);
+            Evaluate(vm, expression).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
+            Evaluate(vm, dynamicEval, code).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(expected);
         }
+    }
 
-        Evaluate(vm, Eval(Node("Environment"), environment)).IsErrOrNull()!.Reason.Should()
-            .BeOfType<EvaluationErrorReason.ParseExpressionFailed>().Which.ExpressionValue.Should().Be(outerBad);
+    [Fact]
+    public void Compiled_CSharp_preserves_valid_parents_and_the_callee_environment()
+    {
+        var code =
+            Node(
+                "List",
+                Node("Conditional", s_bad, Node("Environment"), s_bad),
+                Node("Builtin", StringEncoding.ValueFromString("length"), s_bad),
+                s_badList);
+
+        var compilation =
+            PineCSharpCompiler.Compile(Eval(code, Expression.EnvironmentInstance))
+            .Extract(error => throw new System.InvalidOperationException(error.Describe()));
+
+        using var assembly =
+            PineCSharpAssembly.Load(compilation)
+            .Extract(errors => throw new System.InvalidOperationException(string.Join("\n", errors)));
+
+        assembly.Evaluate(PineValueInProcess.Create(s_seven))!.Evaluate().Should().Be(
+            PineValue.List(
+                [
+                s_seven,
+                IntegerEncoding.EncodeSignedInteger(0),
+                PineValue.List([PineValue.EmptyList, s_seven])
+                ]));
+    }
+
+    [Fact]
+    public void Unknown_builtin_has_a_fixed_value_even_when_constructed_directly()
+    {
+        var expression = Expression.BuiltinInst("or", Expression.LitralInst(PineKernelValues.TrueValue));
+        Direct().EvaluateExpressionDefault(expression, PineValue.EmptyList).Should().Be(PineValue.EmptyList);
+        Evaluate(CreateVm(), expression).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
+        BuiltinFunction.ApplyFunctionGeneric("or", PineKernelValues.TrueValue).Should().Be(PineValue.EmptyList);
     }
 
     [Fact]
@@ -134,22 +171,28 @@ public class NonStrictEvaluationTests
     }
 
     [Fact]
-    public void Recovery_cannot_use_more_than_the_request_invocation_quota()
+    public void Malformed_code_uses_the_same_invocation_budget_as_explicit_empty_lists()
     {
         var expression = Builtin("length", new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList));
         var vm = CreateVm();
-        var config = VM.EvaluationConfig.Unbounded with { InvocationCountLimit = 1 };
+        var validList = Node("List", Node("Litral", PineValue.EmptyList), s_sevenCode);
+        var budget = Evaluate(vm, expression, validList).IsOkOrNull()!.Counters.InvocationCount;
+        var config = VM.EvaluationConfig.Unbounded with { InvocationCountLimit = checked((int)budget) };
 
-        vm.EvaluateExpressionOnCustomStack(expression, s_badList, config)
+        vm.EvaluateExpressionOnCustomStack(expression, s_badList, config with { InvocationCountLimit = 0 })
             .IsErrOrNull()!.Reason.Should().Be(
-            new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.InvocationCount, 1));
+            new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.InvocationCount, 0));
 
-        Evaluate(vm, expression, s_badList).IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(
-            IntegerEncoding.EncodeSignedInteger(2));
+        var report =
+            vm.EvaluateExpressionOnCustomStack(expression, s_badList, config)
+            .Extract(error => throw new System.InvalidOperationException(error.ToString()));
+
+        report.ReturnValue.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(2));
+        report.Counters.DirectInterpreterExpressionCount.Should().Be(0);
     }
 
     [Fact]
-    public void The_vm_reports_a_stop_only_when_recovery_confirms_failure()
+    public void The_vm_reports_no_stop_for_malformed_nodes()
     {
         var stops = new List<EvaluationErrorReason?>();
 
@@ -163,10 +206,8 @@ public class NonStrictEvaluationTests
 
         var partialList = new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList);
         Evaluate(vm, Builtin("length", partialList), s_badList).IsOk().Should().BeTrue();
+        Evaluate(vm, partialList, s_badList).IsOk().Should().BeTrue();
         stops.Should().BeEmpty();
-
-        var error = Evaluate(vm, partialList, s_badList).IsErrOrNull()!;
-        stops.Should().ContainSingle().Which.Should().Be(error.Reason);
     }
 
     private static Result<EvaluationError, EvaluationReport> Evaluate(

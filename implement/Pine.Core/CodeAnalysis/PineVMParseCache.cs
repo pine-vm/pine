@@ -7,6 +7,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
 
+using ExpressionValueEncoding = Pine.Core.Runtime.InternalExpression.ExpressionValueEncoding;
+
 namespace Pine.Core.CodeAnalysis;
 
 /// <summary>
@@ -14,23 +16,13 @@ namespace Pine.Core.CodeAnalysis;
 /// </summary>
 public class PineVMParseCache
 {
-    private readonly ConcurrentDictionary<PineValue, ValueResult<string, Runtime.InternalExpression.Expression>>
+    private readonly ConcurrentDictionary<PineValue, ExpressionValueEncoding.Decoded>
         _internalExpressions = [];
-
-    internal readonly record struct InternalParseResult(Runtime.InternalExpression.Expression? Expression, string? Error)
-    {
-        public Result<string, Runtime.InternalExpression.Expression> ToPublicResult() =>
-            Expression is { } expression
-            ?
-            expression
-            :
-            Error ?? throw new InvalidOperationException("Empty internal parse result.");
-    }
 
     internal Result<string, Runtime.InternalExpression.Expression> ParseInternalExpression(PineValue expressionValue) =>
         ParseInternalExpressionWithoutResultAllocation(expressionValue).ToPublicResult();
 
-    internal InternalParseResult ParseInternalExpressionWithoutResultAllocation(PineValue expressionValue)
+    internal ExpressionValueEncoding.Decoded ParseInternalExpressionWithoutResultAllocation(PineValue expressionValue)
     {
         var profile = PineVMWorkProfile.Current;
 
@@ -57,16 +49,19 @@ public class PineVMParseCache
 
     private int InternalCount => _internalExpressions.Count;
 
-    private InternalParseResult ParseInternalExpressionCore(PineValue expressionValue)
-    {
-        var result =
-            Runtime.InternalExpression.ExpressionValueEncoding.ParseExpressionFromValueCached(
-                expressionValue,
-                fusePopularShapes: true,
-                _internalExpressions);
+    private ExpressionValueEncoding.Decoded ParseInternalExpressionCore(PineValue expressionValue) =>
+        ExpressionValueEncoding.ParseExpressionFromValueCached(
+            expressionValue,
+            fusePopularShapes: true,
+            _internalExpressions);
 
-        return result.IsOk ? new(result.Value, null) : new(null, result.Error);
-    }
+    /// <summary>
+    /// Decodes for execution, substituting a literal empty list at each malformed node.
+    /// Use <see cref="ParseExpression"/> instead to validate an entire encoding.
+    /// </summary>
+    public Expression DecodeForEvaluation(PineValue value) =>
+        Runtime.InternalExpression.ExpressionConversion.ToCanonicalCached(
+            ParseInternalExpressionWithoutResultAllocation(value).Executable);
 
     internal ExpressionTemplateProofCache TemplateProofs { get; } = new();
 

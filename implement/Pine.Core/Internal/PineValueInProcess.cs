@@ -1,4 +1,3 @@
-using Pine.Core.CodeAnalysis;
 using Pine.Core.DotNet.Builtins;
 using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
@@ -65,16 +64,6 @@ public class PineValueInProcess
     private int _length = -1;
 
     private byte _kind;
-
-    private sealed class FailedValue(EvaluationErrorReason.ParseExpressionFailed reason) : PineValueInProcess
-    {
-        public EvaluationErrorReason.ParseExpressionFailed Reason { get; } = reason;
-    }
-
-    internal EvaluationErrorReason.ParseExpressionFailed? Failure => (this as FailedValue)?.Reason;
-
-    internal static PineValueInProcess CreateFailure(EvaluationErrorReason.ParseExpressionFailed failure) =>
-        new FailedValue(failure);
 
     private sealed class List1Value : PineValueInProcess, IReadOnlyList<PineValueInProcess>
     {
@@ -970,9 +959,6 @@ public class PineValueInProcess
     /// <returns>The fully evaluated <see cref="PineValue"/>.</returns>
     public PineValue Evaluate()
     {
-        if (Failure is { } failure)
-            throw new ParseExpressionException(EvaluationError.RenderParseFailure(failure));
-
         var profile = PineVMWorkProfile.Current;
         profile?.Count(PineVMWorkProfile.Metric.EvaluateCalls);
 

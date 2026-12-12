@@ -178,6 +178,7 @@ public record StaticFunctionInterface
                     yield return ReadOnlyMemory<int>.Empty;
                     break;
 
+                case Expression.Malformed:
                 case Expression.Litral:
                     break;
 

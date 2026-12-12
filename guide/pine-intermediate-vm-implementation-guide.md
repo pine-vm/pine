@@ -43,31 +43,17 @@ The VM checks the token:
 Cancellation is cooperative. Native or precompiled work that does not observe
 the token cannot be interrupted while it is running.
 
-## Malformed code and demand recovery
+## Malformed code
 
-The VM uses the same compiled evaluator, full-tree parse caches, and
-specializations for requests that do not encounter a decoding error. A
-full-tree parse rejection is not by itself a Pine evaluation failure. On an
-`Eval` decoding error, the VM replays the original request in a direct
-interpreter that decodes one node at a time. It keeps list elements and `Eval`
-environments suspended until they are needed. The replay materializes the
-requested result before returning and does not put failed or partial values
-in the invocation cache.
+The decoder builds an executable tree in one post-order traversal. It lowers
+each malformed node to a literal `[]` and constructs valid parents normally.
+The cache keeps full-tree validation separate: template recognition can reject
+an encoding without preventing its execution. The VM never registers a
+malformed encoding as the canonical identity of the substituted tree.
 
-Replay uses the same cancellation token and shares the request's invocation
-and loop budgets with the compiled attempt, counting repeated tail `Eval`
-steps as loop iterations. Its live demand stack also obeys the configured
-stack-depth limit. Cancellation, quota exhaustion,
-and invalid VM state do not trigger replay. Unused divergence can therefore
-still block or stop a request. Explicit host instruction and continuation
-overrides have no canonical replay contract.
-
-Generated C# dispatchers and spread workers expose the compiled calling
-convention: they report a decoding failure to the host without referencing
-the interpreter or embedding the original expression for replay.
-`PineCSharpAssembly.Evaluate` retries by demand using the compiler's retained
-canonical entry. When generated code runs as a VM leaf, the VM instead
-owns recovery and charges it to the request.
+Constant callees follow the same rule during compilation. An empty-list
+result participates in return layout inference like any other value. Neither
+the VM nor generated C# needs a parse-error instruction or a second evaluation.
 
 ## Structured evaluation errors
 
@@ -76,10 +62,6 @@ trace ordered from the innermost frame to the outermost. Each stack-trace entry
 retains the expression, frame input, selected instructions, and instruction
 pointer. These objects are retained by reference, avoiding expression hashing,
 input materialization, or display formatting on the evaluation path.
-
-After replay, the reason describes the demanded failure or host stop, and
-the retained VM stack describes the compiled attempt. A malformed node's
-environment may be absent from the reason; diagnostics do not force it.
 
 Consumers that need human-readable output can call
 `EvaluationError.RenderDisplayString`. Rendering performs potentially expensive
@@ -383,8 +365,8 @@ application chain.
 
 Failure to recognize a chain is not a program error. In particular, recognition must
 not report an error merely because a future stage would construct malformed code:
-constructing that value can succeed, and the parse error belongs to the later `Eval`
-that attempts to execute it. Recognition of unfamiliar values has a bounded-work policy
+construction preserves the value exactly. Only a later `Eval` substitutes `[]`
+for malformed nodes. Recognition of unfamiliar values has a bounded-work policy
 and falls back to ordinary evaluation when its budget is exhausted.
 
 #### Shared plans and immutable intermediate values

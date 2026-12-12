@@ -232,7 +232,7 @@ public class PineCSharpCompilerTests
     }
 
     [Fact]
-    public void Pine_CSharp_projected_returns_stay_spread_when_an_arm_cannot_return()
+    public void Pine_CSharp_projected_returns_account_for_an_empty_list_arm()
     {
         static Expression Field(Expression value, int index) =>
             Expression.BuiltinInst(
@@ -259,26 +259,14 @@ public class PineCSharpCompilerTests
         var invalid = PineValueInProcess.CreateList([no, ok, payload]);
 
         var compilation = Compile(consumer);
-        compilation.Methods.Should().Contain(method => method.Returns.SlotCount == 2);
-        compilation.MethodsSource.Should().NotContain("PineValueInProcess.CreateList(");
-
         using var projected = Load(compilation);
         projected.Evaluate(input).Should().BeSameAs(payload);
         projected.Evaluate(otherTag)!.Evaluate().Should().Be(NumberValue(0));
-        Action evaluateFailure = () => projected.Evaluate(invalid);
-        evaluateFailure.Should().Throw<ParseExpressionException>();
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-
-        for (var i = 0; i < 1_000; ++i)
-        {
-            if (!ReferenceEquals(projected.Evaluate(input), payload))
-                throw new InvalidOperationException("The generated call did not return the demanded field.");
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        projected.Evaluate(invalid)!.Evaluate().Should().Be(NumberValue(0));
 
         using var whole = Load(Compile(call));
+
+        whole.Evaluate(invalid)!.Evaluate().Should().Be(PineValue.EmptyList);
 
         whole.Evaluate(input)!.Evaluate().Should().Be(
             PineValue.List([marker, PineKernelValues.TrueValue, NumberValue(42)]));
@@ -441,7 +429,7 @@ public class PineCSharpCompilerTests
     }
 
     [Fact]
-    public void Pine_CSharp_vm_owns_recovery_and_quota_for_a_generated_leaf()
+    public void Pine_CSharp_vm_charges_one_invocation_for_a_generated_leaf_with_malformed_code()
     {
         var scenario = PineCSharpScenarios.Load("failing-unused-argument");
         using var loaded = Load(Compile(scenario, "generic"));
@@ -464,12 +452,17 @@ public class PineCSharpCompilerTests
         var caller = new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList);
         var limited = VM.EvaluationConfig.Unbounded with { InvocationCountLimit = 1 };
 
-        var error = vm.EvaluateExpressionOnCustomStack(caller, encoded, limited).IsErrOrNull()!;
-        error.Reason.Should().Be(new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.InvocationCount, 1));
-        calls.Should().Be(1);
+        var error =
+            vm.EvaluateExpressionOnCustomStack(caller, encoded, limited with { InvocationCountLimit = 0 })
+            .IsErrOrNull()!;
 
-        vm.EvaluateExpression(caller, encoded).IsOkOrNull().Should().Be(NumberValue(42));
-        calls.Should().Be(2);
+        error.Reason.Should().Be(new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.InvocationCount, 0));
+        calls.Should().Be(0);
+
+        var report = vm.EvaluateExpressionOnCustomStack(caller, encoded, limited).IsOkOrNull()!;
+        report.ReturnValue.Evaluate().Should().Be(NumberValue(42));
+        report.Counters.InvocationCount.Should().Be(1);
+        calls.Should().Be(1);
     }
 
     [Fact]

@@ -132,7 +132,7 @@ public class DirectTailLoopCompilationTests
     }
 
     [Fact]
-    public void Literal_encoded_tail_call_with_invalid_encoding_uses_static_parse_error_without_loop_guard()
+    public void Literal_encoded_tail_call_with_invalid_encoding_returns_empty_list_without_loop_guard()
     {
         var invalidEncoding = PineValue.EmptyList;
         var parseCache = new PineVMParseCache();
@@ -151,14 +151,8 @@ public class DirectTailLoopCompilationTests
                 enableTailRecursionOptimization: true,
                 skipInlining: (_, _) => false);
 
-        var failure =
-            compilation.Generic.Instructions
-            .Should().ContainSingle(
-                instruction => instruction.Kind == StackInstructionKind.Parse_Error_Const)
-            .Which;
-
-        failure.Literal?.Evaluate().Should().Be(invalidEncoding);
-        failure.ParseError.Should().Be(parseCache.ParseInternalExpression(invalidEncoding).IsErrOrNull());
+        compilation.Generic.ReturnLayout.SlotCount.Should().Be(0);
+        compilation.Generic.ReturnLayout.Materialize([]).Evaluate().Should().Be(PineValue.EmptyList);
 
         compilation.Generic.Instructions
             .Should().NotContain(

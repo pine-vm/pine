@@ -239,6 +239,7 @@ public class PatternCompiler
                 case Expression.Label label:
                     return UsesOnOnePath(label.Tagged, remaining);
 
+                case Expression.Malformed:
                 case Expression.Litral:
                 case Expression.Environment:
                     return 0;

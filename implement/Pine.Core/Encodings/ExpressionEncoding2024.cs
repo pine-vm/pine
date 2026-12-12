@@ -87,6 +87,7 @@ public static class ExpressionEncoding2024
         switch (expression)
         {
             case Expression.Environment:
+            case Expression.Malformed:
             case Expression.Litral:
                 break;
 
@@ -170,6 +171,9 @@ public static class ExpressionEncoding2024
 
         return expression switch
         {
+            Expression.Malformed =>
+            EncodeChoiceTypeVariantAsPineValue("Literal", PineValue.List([PineValue.EmptyList])),
+
             Expression.Litral literal =>
             EncodeChoiceTypeVariantAsPineValue(
                 "Literal",

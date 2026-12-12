@@ -451,6 +451,7 @@ public static class FunctionValueBuilder
     {
         switch (expression)
         {
+            case Expression.Malformed:
             case Expression.Litral:
             case Expression.Environment:
                 break;
@@ -503,6 +504,9 @@ public static class FunctionValueBuilder
 
         switch (expression)
         {
+            case Expression.Malformed malformed:
+                return Expression.LitralInst(malformed.Encoding);
+
             case Expression.Litral literal:
 
                 if (replaceLiteral(literal) is { } replacement)
@@ -748,6 +752,9 @@ public static class FunctionValueBuilder
     {
         return expression switch
         {
+            Expression.Malformed malformed =>
+            Expression.LitralInst(malformed.Encoding),
+
             Expression.Litral literal =>
             EncodeLitral(Expression.LitralInst(literal.Value)),
 
@@ -1044,7 +1051,7 @@ public static class FunctionValueBuilder
         return EncodeEval(nextLevelLiteralEncoded, envStructureEncoded);
     }
 
-    private static PineValue.ListValue EncodeExpressionAsValue2026(
+    private static PineValue EncodeExpressionAsValue2026(
         Expression expression,
         ExpressionEncodingCache? cache) =>
         cache is null

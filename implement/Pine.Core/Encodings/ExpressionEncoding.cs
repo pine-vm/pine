@@ -15,13 +15,13 @@ public static class ExpressionEncoding
     /// <summary>
     /// Encodes an expression using the standard Pine representation without an external encoding cache.
     /// </summary>
-    public static PineValue.ListValue EncodeExpressionAsValue(Expression expression) =>
+    public static PineValue EncodeExpressionAsValue(Expression expression) =>
         EncodeExpressionAsValue(expression, cache: null);
 
     /// <summary>
     /// Encodes an expression using the standard representation and reuses the supplied cache when one is available.
     /// </summary>
-    public static PineValue.ListValue EncodeExpressionAsValue(
+    public static PineValue EncodeExpressionAsValue(
         Expression expression,
         ExpressionEncodingCache? cache) =>
         cache is null
@@ -30,17 +30,17 @@ public static class ExpressionEncoding
         :
         cache.EncodeExpressionAsValue(expression);
 
-    internal static PineValue.ListValue EncodeExpressionAsValueViaPostOrder(
+    internal static PineValue EncodeExpressionAsValueViaPostOrder(
         Expression rootExpression,
-        ConcurrentDictionary<Expression, PineValue.ListValue> store) =>
+        ConcurrentDictionary<Expression, PineValue> store) =>
         ExpressionEncoding2026.EncodeExpressionAsValueViaPostOrder(rootExpression, store);
 
     /// <summary>
     /// Encodes one expression node while delegating encoding of direct subexpressions to the supplied callback.
     /// </summary>
-    public static PineValue.ListValue EncodeExpressionAsValueWithoutTopLevelCacheLookup(
+    public static PineValue EncodeExpressionAsValueWithoutTopLevelCacheLookup(
         Expression expression,
-        Func<Expression, PineValue.ListValue> encodeSubexpression) =>
+        Func<Expression, PineValue> encodeSubexpression) =>
         ExpressionEncoding2026.EncodeExpressionAsValueWithoutTopLevelCacheLookup(
             expression,
             encodeSubexpression);

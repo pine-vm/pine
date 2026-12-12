@@ -24,7 +24,7 @@ public class ExpressionEncodingDelegateConsultationTests
     {
         public List<Expression> Calls { get; } = [];
 
-        public PineValue.ListValue Encode(Expression expression)
+        public PineValue Encode(Expression expression)
         {
             Calls.Add(expression);
 

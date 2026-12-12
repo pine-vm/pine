@@ -40,7 +40,7 @@ encodingTests =
                         \_ ->
                             Expect.all
                                 [ \_ -> Expect.equal expected (PineLanguageStrict.encodeExpressionAsValue expression)
-                                , \_ -> Expect.equal (Ok expression) (PineLanguageStrict.parseExpressionFromValue expected)
+                                , \_ -> Expect.equal expression (PineLanguageStrict.parseExpressionFromValue expected)
                                 ]
                                 ()
                 )
@@ -82,14 +82,14 @@ encodingTests =
                                     PineLanguageStrict.parseExpressionFromValue encoded
                             in
                             Expect.all
-                                [ \_ -> Expect.equal (Ok expression) parsed
-                                , \_ -> Expect.equal (Ok encoded) (Result.map PineLanguageStrict.encodeExpressionAsValue parsed)
+                                [ \_ -> Expect.equal expression parsed
+                                , \_ -> Expect.equal encoded (PineLanguageStrict.encodeExpressionAsValue parsed)
                                 ]
                                 ()
                 )
                 expressionExamples
             )
-        , describe "Encoding preserves evaluation, including errors"
+        , describe "Encoding preserves evaluation"
             (List.map
                 (\( name, expression ) ->
                     describe name
@@ -99,7 +99,7 @@ encodingTests =
                                     \_ ->
                                         Expect.equal (PineLanguageStrict.evalExpression expression environment)
                                             (PineLanguageStrict.parseExpressionFromValue (PineLanguageStrict.encodeExpressionAsValue expression)
-                                                |> Result.andThen (\parsed -> PineLanguageStrict.evalExpression parsed environment)
+                                                |> (\parsed -> PineLanguageStrict.evalExpression parsed environment)
                                             )
                             )
                             valueExamples
@@ -117,39 +117,28 @@ decodingTests =
             tagged "Environment" []
 
         literal =
-            tagged "Litral" [ ListValue [] ]
+            tagged "Litral" [ BlobValue [ 7 ] ]
 
         malformed =
             BlobValue []
 
-        fixedShapes =
-            [ ( "Litral", [ ListValue [] ] )
-            , ( "Builtin", [ PineLanguageStrict.valueFromString "head", environment ] )
-            , ( "Conditional", [ literal, environment, environment ] )
-            , ( "Environment", [] )
-            , ( "Eval", [ literal, environment ] )
-            , ( "Label", [ malformed, environment ] )
-            ]
-
-        invalidChildren =
-            [ ( "List item", tagged "List" [ literal, malformed ] )
-            , ( "Builtin input", tagged "Builtin" [ PineLanguageStrict.valueFromString "head", malformed ] )
-            , ( "condition", tagged "Conditional" [ malformed, literal, environment ] )
-            , ( "false branch", tagged "Conditional" [ literal, malformed, environment ] )
-            , ( "true branch", tagged "Conditional" [ literal, environment, malformed ] )
-            , ( "Eval code", tagged "Eval" [ malformed, environment ] )
-            , ( "Eval environment", tagged "Eval" [ literal, malformed ] )
-            , ( "Label expression", tagged "Label" [ malformed, malformed ] )
-            ]
+        check value =
+            let
+                parsed =
+                    PineLanguageStrict.parseExpressionFromValue value
+            in
+            Expect.all
+                [ \_ -> Expect.equal value (PineLanguageStrict.encodeExpressionAsValue parsed)
+                , \_ -> Expect.equal (MalformedExpression value) parsed
+                , \_ -> Expect.equal (ListValue []) (PineLanguageStrict.evalExpression parsed (BlobValue [ 7 ]))
+                ]
+                ()
     in
     describe "Decoding"
-        [ describe "Reject malformed roots and legacy tags"
+        [ describe "Malformed roots roundtrip and denote the empty list"
             (List.indexedMap
-                (\index value ->
-                    test (String.fromInt index)
-                        (\_ -> expectError (PineLanguageStrict.parseExpressionFromValue value))
-                )
-                [ BlobValue []
+                (\index value -> test (String.fromInt index) (\_ -> check value))
+                [ malformed
                 , ListValue []
                 , ListValue [ BlobValue [ 0 ] ]
                 , tagged "Unknown" []
@@ -157,84 +146,44 @@ decodingTests =
                 , tagged "Condition" [ literal, environment, environment ]
                 , tagged "KernelApplication" [ PineLanguageStrict.valueFromString "head", environment ]
                 , tagged "ParseAndEval" [ literal, environment ]
-                , tagged "StringTag" [ PineLanguageStrict.valueFromString "label", environment ]
-                , tagged "List" [ ListValue [ literal ] ]
+                , tagged "StringTag" [ literal, environment ]
                 , tagged "Builtin" [ ListValue [], environment ]
+                , tagged "Builtin" [ PineLanguageStrict.valueFromString "or", literal ]
                 ]
             )
         , describe "Exact arity for every fixed-size variant"
             (List.concatMap
                 (\( name, arguments ) ->
-                    [ test (name ++ " rejects extra arguments")
-                        (\_ -> expectError (PineLanguageStrict.parseExpressionFromValue (tagged name (arguments ++ [ malformed ]))))
-                    ]
+                    [ test (name ++ " extra argument") (\_ -> check (tagged name (arguments ++ [ malformed ]))) ]
                         ++ (if List.isEmpty arguments then
                                 []
 
                             else
-                                [ test (name ++ " rejects missing arguments")
-                                    (\_ -> expectError (PineLanguageStrict.parseExpressionFromValue (tagged name (List.drop 1 arguments))))
-                                ]
+                                [ test (name ++ " missing argument") (\_ -> check (tagged name (List.drop 1 arguments))) ]
                            )
                 )
-                fixedShapes
+                [ ( "Litral", [ ListValue [] ] )
+                , ( "Builtin", [ PineLanguageStrict.valueFromString "head", environment ] )
+                , ( "Conditional", [ literal, environment, environment ] )
+                , ( "Environment", [] )
+                , ( "Eval", [ literal, environment ] )
+                , ( "Label", [ malformed, environment ] )
+                ]
             )
-        , describe "Recursively validate every operand"
-            (List.map
-                (\( name, value ) ->
-                    test name (\_ -> expectError (PineLanguageStrict.parseExpressionFromValue value))
-                )
-                invalidChildren
-            )
-        , test "decoder validates even an unselected conditional branch" <|
-            \_ ->
-                tagged "Conditional"
-                    [ tagged "Litral" [ PineLanguageStrict.trueValue ], malformed, literal ]
-                    |> PineLanguageStrict.parseExpressionFromValue
-                    |> expectError
-        , test "literal data is not recursively decoded" <|
-            \_ ->
-                Expect.equal (Ok (LitralExpression malformed))
-                    (PineLanguageStrict.parseExpressionFromValue (tagged "Litral" [ malformed ]))
-        , describe "Label data is not decoded as an expression or string"
-            (List.map
-                (\( name, label ) ->
-                    test name <|
-                        \_ ->
-                            Expect.equal (Ok (LabelExpression label EnvironmentExpression))
-                                (PineLanguageStrict.parseExpressionFromValue (tagged "Label" [ label, environment ]))
-                )
-                valueExamples
-            )
-        , test "decoded values re-encode without changing their representation" <|
+        , test "malformed children preserve their parents and raw label and literal data" <|
             \_ ->
                 let
-                    values =
-                        List.map (\( name, arguments ) -> tagged name arguments) fixedShapes
+                    code =
+                        tagged "Label" [ malformed, tagged "Conditional" [ malformed, literal, environment ] ]
+
+                    parsed =
+                        PineLanguageStrict.parseExpressionFromValue code
                 in
-                Expect.equal (List.map Ok values)
-                    (List.map
-                        (\value ->
-                            PineLanguageStrict.parseExpressionFromValue value
-                                |> Result.map PineLanguageStrict.encodeExpressionAsValue
-                        )
-                        values
-                    )
-        , describe "canonical validation rejects invalid builtin names"
-            (List.map
-                (\( description, name ) ->
-                    test description <|
-                        \_ ->
-                            tagged "Builtin" [ PineLanguageStrict.valueFromString name, literal ]
-                                |> PineLanguageStrict.parseExpressionFromValue
-                                |> expectErrorContaining "Unknown builtin function"
-                )
-                [ ( "unknown builtin", "unknown" ), ( "empty builtin name", "" ) ]
-            )
-        , test "nested decoding errors identify the operand" <|
-            \_ ->
-                PineLanguageStrict.parseExpressionFromValue (tagged "List" [ literal, malformed ])
-                    |> expectErrorContaining "List item 1"
+                Expect.all
+                    [ \_ -> Expect.equal code (PineLanguageStrict.encodeExpressionAsValue parsed)
+                    , \_ -> Expect.equal (BlobValue [ 7 ]) (PineLanguageStrict.evalExpression parsed (ListValue []))
+                    ]
+                    ()
         ]
 
 
@@ -247,7 +196,7 @@ evaluationTests =
         run expression =
             PineLanguageStrict.evalExpression expression environment
 
-        crash =
+        invalidEval =
             EvalExpression (LitralExpression (BlobValue [])) EnvironmentExpression
 
         head =
@@ -283,7 +232,7 @@ evaluationTests =
                             (\( environmentName, env ) ->
                                 test ("environment " ++ environmentName) <|
                                     \_ ->
-                                        Expect.equal (Ok literal) (PineLanguageStrict.evalExpression (LitralExpression literal) env)
+                                        Expect.equal literal (PineLanguageStrict.evalExpression (LitralExpression literal) env)
                             )
                             valueExamples
                         )
@@ -295,66 +244,66 @@ evaluationTests =
                 (\( name, env ) ->
                     test name <|
                         \_ ->
-                            Expect.equal (Ok env) (PineLanguageStrict.evalExpression EnvironmentExpression env)
+                            Expect.equal env (PineLanguageStrict.evalExpression EnvironmentExpression env)
                 )
                 valueExamples
             )
         , test "empty list" <|
-            \_ -> Expect.equal (Ok (ListValue [])) (run (ListExpression []))
+            \_ -> Expect.equal (ListValue []) (run (ListExpression []))
         , test "wide lists encode, decode and evaluate without consuming the call stack" <|
             \_ ->
                 ListExpression (List.repeat 10000 EnvironmentExpression)
                     |> PineLanguageStrict.encodeExpressionAsValue
                     |> PineLanguageStrict.parseExpressionFromValue
-                    |> Result.andThen run
-                    |> Expect.equal (Ok (ListValue (List.repeat 10000 environment)))
+                    |> run
+                    |> Expect.equal (ListValue (List.repeat 10000 environment))
         , test "list evaluation preserves order and environment" <|
             \_ ->
-                Expect.equal (Ok (ListValue [ BlobValue [ 3 ], environment, BlobValue [ 7, 8 ] ]))
+                Expect.equal (ListValue [ BlobValue [ 3 ], environment, BlobValue [ 7, 8 ] ])
                     (run (ListExpression [ LitralExpression (BlobValue [ 3 ]), EnvironmentExpression, head ]))
         , test "Builtin evaluates its input expression" <|
             \_ ->
-                Expect.equal (Ok (PineLanguageStrict.valueFromInt 2)) (run (BuiltinExpression "length" EnvironmentExpression))
+                Expect.equal (PineLanguageStrict.valueFromInt 2) (run (BuiltinExpression "length" EnvironmentExpression))
         , describe "Label leaves evaluation unchanged"
             (List.map
                 (\( name, label ) ->
                     test name <|
                         \_ ->
-                            Expect.equal (Ok (BlobValue [ 7, 8 ])) (run (LabelExpression label head))
+                            Expect.equal (BlobValue [ 7, 8 ]) (run (LabelExpression label head))
                 )
                 valueExamples
             )
-        , test "Label does not swallow errors" <|
-            \_ -> Expect.equal (run crash) (run (LabelExpression (BlobValue []) crash))
+        , test "Label preserves the substituted result" <|
+            \_ -> Expect.equal (run invalidEval) (run (LabelExpression (BlobValue []) invalidEval))
         , test "true selects only the true branch" <|
             \_ ->
-                Expect.equal (Ok environment)
-                    (run (ConditionalExpression (LitralExpression PineLanguageStrict.trueValue) crash EnvironmentExpression))
+                Expect.equal environment
+                    (run (ConditionalExpression (LitralExpression PineLanguageStrict.trueValue) invalidEval EnvironmentExpression))
         , describe "Anything other than exactly blob [4] selects the false branch"
             (List.indexedMap
                 (\index condition ->
                     test (String.fromInt index) <|
                         \_ ->
-                            Expect.equal (Ok environment)
-                                (run (ConditionalExpression (LitralExpression condition) EnvironmentExpression crash))
+                            Expect.equal environment
+                                (run (ConditionalExpression (LitralExpression condition) EnvironmentExpression invalidEval))
                 )
                 [ PineLanguageStrict.falseValue, BlobValue [], BlobValue [ 4, 0 ], ListValue [], PineLanguageStrict.valueFromInt 1 ]
             )
-        , test "condition errors propagate" <|
+        , test "malformed condition selects the false branch" <|
             \_ ->
-                run (ConditionalExpression crash EnvironmentExpression EnvironmentExpression)
-                    |> expectErrorContaining "Conditional condition"
-        , test "list element errors propagate with an index" <|
+                run (ConditionalExpression invalidEval EnvironmentExpression invalidEval)
+                    |> Expect.equal environment
+        , test "malformed list elements keep their position" <|
             \_ ->
-                run (ListExpression [ EnvironmentExpression, crash ])
-                    |> expectErrorContaining "List item 1"
-        , test "builtin input errors propagate" <|
+                run (ListExpression [ EnvironmentExpression, invalidEval ])
+                    |> Expect.equal (ListValue [ environment, ListValue [] ])
+        , test "builtin receives the substituted input" <|
             \_ ->
-                run (BuiltinExpression "head" crash)
-                    |> expectErrorContaining "Builtin head input"
+                run (BuiltinExpression "length" invalidEval)
+                    |> Expect.equal (PineLanguageStrict.valueFromInt 0)
         , test "Eval decodes 2026 code and rebinds the environment" <|
             \_ ->
-                Expect.equal (Ok (BlobValue [ 42 ]))
+                Expect.equal (BlobValue [ 42 ])
                     (run
                         (EvalExpression
                             (LitralExpression (PineLanguageStrict.encodeExpressionAsValue EnvironmentExpression))
@@ -376,7 +325,7 @@ evaluationTests =
                                 )
                             )
                 in
-                Expect.equal (Ok (BlobValue [ 99 ]))
+                Expect.equal (BlobValue [ 99 ])
                     (PineLanguageStrict.evalExpression expression
                         (ListValue [ encodedHead, ListValue [ BlobValue [ 99 ] ] ])
                     )
@@ -388,39 +337,39 @@ evaluationTests =
                             (LitralExpression (PineLanguageStrict.encodeExpressionAsValue EnvironmentExpression))
                             EnvironmentExpression
                 in
-                Expect.equal (Ok (BlobValue [ 10 ]))
+                Expect.equal (BlobValue [ 10 ])
                     (run
                         (EvalExpression (LitralExpression (PineLanguageStrict.encodeExpressionAsValue inner))
                             (LitralExpression (BlobValue [ 10 ]))
                         )
                     )
-        , test "Eval rejects invalid encoded values" <|
-            \_ -> run crash |> expectErrorContaining "Eval decode"
-        , test "Eval environment errors propagate" <|
+        , test "Eval of invalid encoded values" <|
+            \_ -> run invalidEval |> Expect.equal (ListValue [])
+        , test "Eval receives the substituted environment" <|
             \_ ->
-                run (EvalExpression (LitralExpression (tagged "Environment" [])) crash)
-                    |> expectErrorContaining "Eval environment"
-        , test "Eval does not demand an environment for a literal" <|
+                run (EvalExpression (LitralExpression (tagged "Environment" [])) invalidEval)
+                    |> Expect.equal (ListValue [])
+        , test "Eval of a literal ignores the substituted environment" <|
             \_ ->
-                run (EvalExpression (LitralExpression (tagged "Litral" [ BlobValue [ 7 ] ])) crash)
-                    |> Expect.equal (Ok (BlobValue [ 7 ]))
-        , test "Eval code operand errors propagate" <|
+                run (EvalExpression (LitralExpression (tagged "Litral" [ BlobValue [ 7 ] ])) invalidEval)
+                    |> Expect.equal (BlobValue [ 7 ])
+        , test "Eval interprets the substituted code operand" <|
             \_ ->
-                run (EvalExpression crash EnvironmentExpression)
-                    |> expectErrorContaining "Eval encoded expression"
+                run (EvalExpression invalidEval EnvironmentExpression)
+                    |> Expect.equal (ListValue [])
         , test "Eval supports recursion through finite environment values" <|
             \_ ->
-                Expect.equal (Ok (PineLanguageStrict.valueFromInt 0))
+                Expect.equal (PineLanguageStrict.valueFromInt 0)
                     (PineLanguageStrict.evalExpression recursiveBody
                         (ListValue [ PineLanguageStrict.encodeExpressionAsValue recursiveBody, PineLanguageStrict.valueFromInt 20 ])
                     )
         , test "literal-wrapped invalid code in an unselected branch stays lazy" <|
             \_ ->
-                ConditionalExpression (LitralExpression PineLanguageStrict.trueValue) crash EnvironmentExpression
+                ConditionalExpression (LitralExpression PineLanguageStrict.trueValue) invalidEval EnvironmentExpression
                     |> PineLanguageStrict.encodeExpressionAsValue
                     |> PineLanguageStrict.parseExpressionFromValue
-                    |> Result.andThen run
-                    |> Expect.equal (Ok environment)
+                    |> run
+                    |> Expect.equal environment
         , test "Eval ignores a malformed child in an unselected branch without an Eval wrapper" <|
             \_ ->
                 EvalExpression
@@ -434,8 +383,8 @@ evaluationTests =
                     )
                     EnvironmentExpression
                     |> run
-                    |> Expect.equal (Ok environment)
-        , test "List length does not demand malformed encoded items, but materialization does" <|
+                    |> Expect.equal environment
+        , test "A malformed encoded item contributes one empty list" <|
             \_ ->
                 let
                     list =
@@ -444,8 +393,8 @@ evaluationTests =
                             EnvironmentExpression
                 in
                 Expect.all
-                    [ \_ -> run (BuiltinExpression "length" list) |> Expect.equal (Ok (PineLanguageStrict.valueFromInt 2))
-                    , \_ -> run list |> expectErrorContaining "Eval decode"
+                    [ \_ -> run (BuiltinExpression "length" list) |> Expect.equal (PineLanguageStrict.valueFromInt 2)
+                    , \_ -> run list |> Expect.equal (ListValue [ ListValue [], environment ])
                     ]
                     ()
         ]
@@ -526,7 +475,7 @@ builtinTests =
                 (\index ( name, input, expected ) ->
                     test (name ++ " " ++ String.fromInt index) <|
                         \_ ->
-                            Expect.equal (Ok expected)
+                            Expect.equal expected
                                 (PineLanguageStrict.evalExpression (BuiltinExpression name (LitralExpression input)) empty)
                 )
                 examples
@@ -535,7 +484,7 @@ builtinTests =
             (List.map
                 (\name ->
                     test name <|
-                        \_ -> Expect.equal (Ok empty) (PineLanguageStrict.applyBuiltinFunction name (BlobValue []))
+                        \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (BlobValue []))
                 )
                 [ "skip", "take", "concat", "int_add", "int_mul", "int_is_sorted_asc", "bit_and", "bit_or", "bit_xor", "bit_shift_left", "bit_shift_right" ]
             )
@@ -545,9 +494,9 @@ builtinTests =
                     test name <|
                         \_ ->
                             Expect.all
-                                [ \_ -> Expect.equal (Ok empty) (PineLanguageStrict.applyBuiltinFunction name empty)
-                                , \_ -> Expect.equal (Ok empty) (PineLanguageStrict.applyBuiltinFunction name (ListValue [ BlobValue [ 1 ], ints [ 2 ] ]))
-                                , \_ -> Expect.equal (Ok (BlobValue [ 3 ])) (PineLanguageStrict.applyBuiltinFunction name (ListValue [ BlobValue [ 3 ] ]))
+                                [ \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name empty)
+                                , \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (ListValue [ BlobValue [ 1 ], ints [ 2 ] ]))
+                                , \_ -> Expect.equal (BlobValue [ 3 ]) (PineLanguageStrict.applyBuiltinFunction name (ListValue [ BlobValue [ 3 ] ]))
                                 ]
                                 ()
                 )
@@ -558,9 +507,9 @@ builtinTests =
                 (\( name, value ) ->
                     test name <|
                         \_ ->
-                            Expect.equal (Ok value)
+                            Expect.equal value
                                 (PineLanguageStrict.applyBuiltinFunction "reverse" value
-                                    |> Result.andThen (PineLanguageStrict.applyBuiltinFunction "reverse")
+                                    |> PineLanguageStrict.applyBuiltinFunction "reverse"
                                 )
                 )
                 valueExamples
@@ -572,12 +521,12 @@ builtinTests =
                         (\count ->
                             test (name ++ ", count " ++ String.fromInt count) <|
                                 \_ ->
-                                    Result.map2
-                                        (\prefix suffix -> ListValue [ prefix, suffix ])
-                                        (PineLanguageStrict.applyBuiltinFunction "take" (ListValue [ int count, value ]))
-                                        (PineLanguageStrict.applyBuiltinFunction "skip" (ListValue [ int count, value ]))
-                                        |> Result.andThen (PineLanguageStrict.applyBuiltinFunction "concat")
-                                        |> Expect.equal (Ok value)
+                                    ListValue
+                                        [ PineLanguageStrict.applyBuiltinFunction "take" (ListValue [ int count, value ])
+                                        , PineLanguageStrict.applyBuiltinFunction "skip" (ListValue [ int count, value ])
+                                        ]
+                                        |> PineLanguageStrict.applyBuiltinFunction "concat"
+                                        |> Expect.equal value
                         )
                         [ -10, -1, 0, 1, 2, 3, 4, 100 ]
                 )
@@ -590,10 +539,10 @@ builtinTests =
                         \_ ->
                             Expect.all
                                 [ \_ ->
-                                    Expect.equal (Ok (BlobValue left))
+                                    Expect.equal (BlobValue left)
                                         (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ int count, BlobValue [ 129, 165 ] ]))
                                 , \_ ->
-                                    Expect.equal (Ok (BlobValue right))
+                                    Expect.equal (BlobValue right)
                                         (PineLanguageStrict.applyBuiltinFunction "bit_shift_right" (ListValue [ int count, BlobValue [ 129, 165 ] ]))
                                 ]
                                 ()
@@ -625,10 +574,10 @@ builtinTests =
                                     in
                                     Expect.all
                                         [ \_ ->
-                                            Expect.equal (Ok (fromNumber (modBy 65536 (number * 2 ^ min 16 count))))
+                                            Expect.equal (fromNumber (modBy 65536 (number * 2 ^ min 16 count)))
                                                 (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ int count, BlobValue bytes ]))
                                         , \_ ->
-                                            Expect.equal (Ok (fromNumber (number // 2 ^ min 16 count)))
+                                            Expect.equal (fromNumber (number // 2 ^ min 16 count))
                                                 (PineLanguageStrict.applyBuiltinFunction "bit_shift_right" (ListValue [ int count, BlobValue bytes ]))
                                         ]
                                         ()
@@ -637,8 +586,8 @@ builtinTests =
                 )
                 [ [ 0, 0 ], [ 255, 255 ] ]
             )
-        , test "unknown builtin is an explicit error" <|
-            \_ -> PineLanguageStrict.applyBuiltinFunction "not_a_builtin" empty |> expectErrorContaining "not_a_builtin"
+        , test "unknown builtin denotes the empty list" <|
+            \_ -> PineLanguageStrict.applyBuiltinFunction "not_a_builtin" empty |> Expect.equal empty
         , test "integer arithmetic and comparisons preserve precision beyond native integers" <|
             \_ ->
                 let
@@ -653,13 +602,13 @@ builtinTests =
                 in
                 Expect.all
                     [ \_ ->
-                        Expect.equal (Ok (int 0))
+                        Expect.equal (int 0)
                             (PineLanguageStrict.applyBuiltinFunction "int_add" (ListValue [ positive, negative ]))
                     , \_ ->
-                        Expect.equal (Ok doubled)
+                        Expect.equal doubled
                             (PineLanguageStrict.applyBuiltinFunction "int_mul" (ListValue [ positive, int 2 ]))
                     , \_ ->
-                        Expect.equal (Ok PineLanguageStrict.trueValue)
+                        Expect.equal PineLanguageStrict.trueValue
                             (PineLanguageStrict.applyBuiltinFunction "int_is_sorted_asc" (ListValue [ negative, int 0, positive ]))
                     ]
                     ()
@@ -671,13 +620,13 @@ builtinTests =
                 in
                 Expect.all
                     [ \_ ->
-                        Expect.equal (Ok (BlobValue []))
+                        Expect.equal (BlobValue [])
                             (PineLanguageStrict.applyBuiltinFunction "skip" (ListValue [ huge, BlobValue [ 1, 2 ] ]))
                     , \_ ->
-                        Expect.equal (Ok (BlobValue [ 1, 2 ]))
+                        Expect.equal (BlobValue [ 1, 2 ])
                             (PineLanguageStrict.applyBuiltinFunction "take" (ListValue [ huge, BlobValue [ 1, 2 ] ]))
                     , \_ ->
-                        Expect.equal (Ok (BlobValue [ 0, 0 ]))
+                        Expect.equal (BlobValue [ 0, 0 ])
                             (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ huge, BlobValue [ 1, 2 ] ]))
                     ]
                     ()
@@ -854,15 +803,4 @@ expectError result =
             Expect.notEqual "" message
 
         Ok _ ->
-            Expect.fail "Expected an error, but decoding or evaluation succeeded."
-
-
-expectErrorContaining : String -> Result String a -> Expect.Expectation
-expectErrorContaining context result =
-    case result of
-        Err message ->
-            Expect.equal True (String.contains context message)
-                |> Expect.onFail ("Error should contain " ++ context ++ ": " ++ message)
-
-        Ok _ ->
-            Expect.fail ("Expected an error containing " ++ context)
+            Expect.fail "Expected an error, but decoding succeeded."

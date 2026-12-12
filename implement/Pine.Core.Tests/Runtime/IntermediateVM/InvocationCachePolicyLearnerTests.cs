@@ -254,25 +254,34 @@ public class InvocationCachePolicyLearnerTests
     }
 
     [Fact]
-    public void Learner_cancellation_and_invalid_evaluation_do_not_mutate_previous_state()
+    public void Learner_cancellation_and_quota_exhaustion_do_not_mutate_previous_state()
     {
-        var learner = new InvocationCachePolicyLearner(CreateVM);
+        var learner =
+            new InvocationCachePolicyLearner(
+                CreateVM,
+                options:
+                new()
+                {
+                    EvaluationConfig =
+                    new(InvocationCountLimit: 0, LoopIterationCountLimit: null, StackDepthLimit: null)
+                });
+
         var previous = InvocationCacheLearningState.Initial;
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var cancelled = () => learner.Learn(previous, [], cancellation.Token);
         cancelled.Should().Throw<OperationCanceledException>();
 
-        var invalid =
+        var overBudget =
             () => learner.Learn(
                 previous,
                 [
                     new(
-                        new Expression.Eval(Expression.LitralInst(PineValue.Blob([1])), Expression.EnvironmentInstance),
-                        PineValue.EmptyList)
+                        new Expression.Eval(Expression.EnvironmentInstance, Expression.EnvironmentInstance),
+                        ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance))
                 ]);
 
-        invalid.Should().Throw<InvalidOperationException>();
+        overBudget.Should().Throw<InvalidOperationException>().WithMessage("*Invocation count limit exceeded*");
         previous.Policy.Should().BeSameAs(InvocationCachePolicy.Empty);
         previous.RunCount.Should().Be(0);
     }

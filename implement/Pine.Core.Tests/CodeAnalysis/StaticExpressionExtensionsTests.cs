@@ -159,23 +159,23 @@ public class StaticExpressionExtensionsTests
     }
 
     [Fact]
-    public void TransformStaticExpression_crashing_parse_and_eval_children_are_transformed_and_flags_aggregated()
+    public void TransformStaticExpression_nested_list_children_are_transformed_and_flags_aggregated()
     {
         var expr =
-            new StaticExpression<string>.CrashingParseAndEval(
-                Encoded:
+            StaticExpression<string>.ListInstance(
+                [
                 StaticExpression<string>.ListInstance(
                     [
                     StaticExpression<string>.EnvironmentInstance,
                     StaticExpression<string>.LiteralInstance(PineValue.EmptyBlob)
                     ]),
-                EnvironmentExpr:
                 StaticExpression<string>.ListInstance(
                     [
                     StaticExpression<string>.LiteralInstance(PineValue.EmptyList)
-                    ]));
+                    ])
+                ]);
 
-        // First, no replacement: should report env presence from Encoded branch
+        // First, no replacement: should report env presence from the first child
         var (_, referencesOriginalEnv1) =
             StaticExpressionExtension.TransformStaticExpressionWithOptionalReplacement(
                 _ => null,

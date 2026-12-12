@@ -13,12 +13,12 @@ public static class CompiledPine
 {
     public static PineValueInProcess Expr_e331d812cd_dispatch(PineValueInProcess environment)
     {
-        return Expr_e331d812cd_constraint_generic(environment);
+        return PineValueInProcess.EmptyList;
     }
 
     /// <summary>Function 0; unconstrained environment. Arguments: 0 = [].</summary>
-    public static PineValueInProcess Expr_e331d812cd_constraint_generic(PineValueInProcess argument_0)
+    public static global::System.ValueTuple Expr_e331d812cd_constraint_generic(PineValueInProcess argument_0)
     {
-        throw new global::Pine.Core.CodeAnalysis.ParseExpressionException("Expected a nonempty expression list.");
+        return new global::System.ValueTuple();
     }
 }

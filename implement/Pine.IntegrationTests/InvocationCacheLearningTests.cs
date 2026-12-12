@@ -189,6 +189,7 @@ public class InvocationCacheLearningTests
 
         await using var controller =
             InvocationCacheLearning.Create(
+                evaluationConfig: new(InvocationCountLimit: 10, LoopIterationCountLimit: 10, StackDepthLimit: 10),
                 logDelegate:
                 message =>
                 {
@@ -201,13 +202,8 @@ public class InvocationCacheLearningTests
         await WaitUntil(() => controller.State.RunCount == 1);
         var previous = controller.State;
 
-        var invalid =
-            new InvocationCacheLearningRequest(
-                new Expression.Eval(Expression.LitralInst(PineValue.Blob([1])), Expression.EnvironmentInstance),
-                PineValue.EmptyList);
-
-        controller.Record(invalid).Should().BeTrue();
-        controller.Record(invalid).Should().BeTrue();
+        controller.Record(InfiniteRequest()).Should().BeTrue();
+        controller.Record(InfiniteRequest()).Should().BeTrue();
 
         var failure = await failed.Task.WaitAsync(s_timeout);
         failure.Should().Contain("exception=InvalidOperationException");

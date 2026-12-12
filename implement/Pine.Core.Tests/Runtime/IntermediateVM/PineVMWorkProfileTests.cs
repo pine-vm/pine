@@ -263,7 +263,7 @@ public class PineVMWorkProfileTests
     }
 
     [Fact]
-    public void Work_profile_uninstrumented_nested_vm_and_errors_do_not_record_or_leak()
+    public void Work_profile_uninstrumented_nested_vm_and_malformed_code_do_not_record_or_leak()
     {
         var vm = Elm.ElmCompilerInDotnet.ElmCompilerTestHelper.PineVMForProfiling(_ => { });
         using var profile = new PineVMWorkProfile();
@@ -274,7 +274,7 @@ public class PineVMWorkProfileTests
 
             vm.EvaluateExpression(
                 new Expression.Eval(Expression.EnvironmentInstance, Expression.EnvironmentInstance),
-                PineValue.EmptyBlob).IsErrOrNull().Should().NotBeNull();
+                PineValue.EmptyBlob).IsOkOrNull().Should().Be(PineValue.EmptyList);
 
             PineVMWorkProfile.Current.Should().BeSameAs(profile);
             profile[PineVMWorkProfile.Metric.WrapperAllocations].Should().Be(0);

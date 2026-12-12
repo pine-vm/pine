@@ -907,6 +907,9 @@ public record FunctionRecord(
     {
         switch (expr)
         {
+            case Expression.Malformed:
+                return "Malformed node does not contain a valid next level expression";
+
             case Expression.Litral lit:
                 {
                     // Check if this literal contains a valid expression (List or ParseAndEval)

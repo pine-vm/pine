@@ -60,8 +60,6 @@ internal sealed partial class PineCSharpEmitter
 
     private int _assignmentIndex;
 
-    private bool _emittedParseError;
-
     private PineBlockId? _continueTarget;
 
     private bool _mutualLoop;
@@ -211,7 +209,7 @@ internal sealed partial class PineCSharpEmitter
         _literalModuleAlias = alias;
     }
 
-    public PineCSharpCompilation Emit(Expression? canonicalEntry = null)
+    public PineCSharpCompilation Emit()
     {
         var methods =
             new StringBuilder().AppendLine("public static class " + _options.ClassName).AppendLine("{");
@@ -369,10 +367,7 @@ internal sealed partial class PineCSharpEmitter
                 _options,
                 declarations,
                 new(hasLoops, hasRecursion || hasMutualRecursion, hasMutualRecursion),
-                _dispatchMethodName)
-            {
-                RecoveryExpression = _emittedParseError ? canonicalEntry : null
-            };
+                _dispatchMethodName);
     }
 
     private void EmitEntry(StringBuilder text)
@@ -747,9 +742,6 @@ internal sealed partial class PineCSharpEmitter
             {
                 EmitOperation(text, function, block.Id, operationIndex, operation, stack);
             }
-
-            if (operation.Instruction.Kind == StackInstructionKind.Parse_Error_Const)
-                return;
 
             UpdateStack(function, operation, stack);
         }
@@ -1744,16 +1736,6 @@ internal sealed partial class PineCSharpEmitter
             case StackInstructionKind.Pop:
                 return;
 
-            case StackInstructionKind.Parse_Error_Const:
-                _emittedParseError = true;
-
-                text.AppendLine(
-                    "throw new global::Pine.Core.CodeAnalysis.ParseExpressionException(" +
-                    Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(instruction.ParseError!, quote: true) +
-                    ");");
-
-                return;
-
             case StackInstructionKind.Slice_Skip_Var_Equal_Const:
                 var offset = "offset_" + Suffix();
 
@@ -2068,7 +2050,7 @@ internal sealed partial class PineCSharpEmitter
     internal static bool Supports(StackInstructionKind kind) =>
         kind switch
         {
-            StackInstructionKind.Push_Literal or StackInstructionKind.Parse_Error_Const or
+            StackInstructionKind.Push_Literal or
             StackInstructionKind.Local_Set or StackInstructionKind.Local_Get or
             StackInstructionKind.Local_Get_Skip_Head_Const or StackInstructionKind.Local_Set_Literal or
             StackInstructionKind.Local_Int_Add_Const or StackInstructionKind.Pop or

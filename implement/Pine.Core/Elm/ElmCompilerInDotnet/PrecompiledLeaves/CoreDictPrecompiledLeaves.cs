@@ -275,7 +275,7 @@ public static class CoreDictPrecompiledLeaves
 
             if (!PineValueInProcess.AreEqual(dictTag, ElmValue.ElmDictNotEmptyTagNameAsValue))
             {
-                throw new ParseExpressionException("Unexpected dict tag");
+                throw new UnsupportedLeafInputException("Unexpected dict tag");
             }
 
             var key = dict.GetElementAt(3);
@@ -560,7 +560,7 @@ public static class CoreDictPrecompiledLeaves
             dict.GetElementAt(1),
             ElmValue.ElmDictNotEmptyTagNameAsValue))
         {
-            throw new ParseExpressionException("Unexpected dict tag");
+            throw new UnsupportedLeafInputException("Unexpected dict tag");
         }
 
         return
@@ -589,7 +589,7 @@ public static class CoreDictPrecompiledLeaves
     {
         if (dict.ValueFromPathOrEmptyList([1]) != ElmValue.ElmDictNotEmptyTagNameAsValue)
         {
-            throw new ParseExpressionException("Unexpected dict tag");
+            throw new UnsupportedLeafInputException("Unexpected dict tag");
         }
 
         return

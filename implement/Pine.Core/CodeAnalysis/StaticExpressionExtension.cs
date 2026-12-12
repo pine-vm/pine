@@ -104,11 +104,6 @@ public static class StaticExpressionExtension
                 yield return functionApp.Arguments;
                 yield break;
 
-            case StaticExpression<TFunctionName>.CrashingParseAndEval crashing:
-                yield return crashing.Encoded;
-                yield return crashing.EnvironmentExpr;
-                yield break;
-
             default:
                 throw new NotSupportedException($"Unknown static expression type: {expression.GetType()}");
         }
@@ -172,9 +167,6 @@ public static class StaticExpressionExtension
 
                 case StaticExpression<TFunctionName>.FunctionApplication functionApp:
                     stack.Push(functionApp.Arguments);
-                    break;
-
-                case StaticExpression<TFunctionName>.CrashingParseAndEval:
                     break;
 
                 default:
@@ -290,24 +282,6 @@ public static class StaticExpressionExtension
                         argumentsTransform.referencesOriginalEnv);
                 }
 
-            case StaticExpression<TFunctionName>.CrashingParseAndEval crashing:
-                {
-                    var encodedTransform =
-                        TransformStaticExpressionWithOptionalReplacement(
-                            findReplacement,
-                            crashing.Encoded);
-
-                    var envTransform =
-                        TransformStaticExpressionWithOptionalReplacement(
-                            findReplacement,
-                            crashing.EnvironmentExpr);
-
-                    return
-                        (new StaticExpression<TFunctionName>.CrashingParseAndEval(
-                            encodedTransform.expr,
-                            envTransform.expr),
-                        encodedTransform.referencesOriginalEnv || envTransform.referencesOriginalEnv);
-                }
         }
 
         throw new NotSupportedException(
@@ -896,11 +870,6 @@ public static class StaticExpressionExtension
 
             case StaticExpression<TFunctionName>.FunctionApplication f:
                 return MentionsEnvPath(f.Arguments, path);
-
-            case StaticExpression<TFunctionName>.CrashingParseAndEval parseAndEval:
-                return
-                    MentionsEnvPath(parseAndEval.Encoded, path) ||
-                    MentionsEnvPath(parseAndEval.EnvironmentExpr, path);
 
             default:
                 throw new NotImplementedException(

@@ -1,6 +1,7 @@
 #nullable enable
 using global::System.Numerics;
 
+using PineLiteralsModule = global::PineLiterals;
 using PineValue = global::Pine.Core.PineLanguage.PineValue;
 using PineValueInProcess = global::Pine.Core.Internal.PineValueInProcess;
 using SliceOffset = global::Pine.Core.DotNet.PineCSharpSliceOffset;
@@ -19,6 +20,12 @@ public static class CompiledPine
     /// <summary>Function 0; unconstrained environment. Arguments: 0 = [].</summary>
     public static PineValueInProcess Expr_fb50be7b95_constraint_generic(PineValueInProcess argument_0)
     {
-        throw new global::Pine.Core.CodeAnalysis.ParseExpressionException("Expected a nonempty expression list.");
+        return Expr_65eb76d7b1_constraint_generic(PineLiteralsModule.Value_int_pos_42_0x2a);
+    }
+
+    /// <summary>Function 1; unconstrained environment. Arguments: 0 = [0].</summary>
+    public static PineValueInProcess Expr_65eb76d7b1_constraint_generic(PineValueInProcess argument_0)
+    {
+        return argument_0;
     }
 }

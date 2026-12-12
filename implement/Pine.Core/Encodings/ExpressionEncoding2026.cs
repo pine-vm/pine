@@ -31,14 +31,14 @@ public static class ExpressionEncoding2026
     /// <summary>
     /// Encodes an expression in the compact 2026 format.
     /// </summary>
-    public static PineValue.ListValue EncodeExpressionAsValue(Expression expression) =>
+    public static PineValue EncodeExpressionAsValue(Expression expression) =>
         EncodeExpressionAsValueViaPostOrder(
             expression,
-            new ConcurrentDictionary<Expression, PineValue.ListValue>());
+            new ConcurrentDictionary<Expression, PineValue>());
 
-    internal static PineValue.ListValue EncodeExpressionAsValueViaPostOrder(
+    internal static PineValue EncodeExpressionAsValueViaPostOrder(
         Expression rootExpression,
-        ConcurrentDictionary<Expression, PineValue.ListValue> store)
+        ConcurrentDictionary<Expression, PineValue> store)
     {
         if (store.TryGetValue(rootExpression, out var alreadyEncoded))
             return alreadyEncoded;
@@ -79,11 +79,12 @@ public static class ExpressionEncoding2026
 
     private static void PushUnencodedChildren(
         Expression expression,
-        ConcurrentDictionary<Expression, PineValue.ListValue> store,
+        ConcurrentDictionary<Expression, PineValue> store,
         Stack<Expression> stack)
     {
         switch (expression)
         {
+            case Expression.Malformed:
             case Expression.Litral:
             case Expression.Environment:
                 break;
@@ -122,7 +123,7 @@ public static class ExpressionEncoding2026
 
     private static void PushChildIfUnencoded(
         Expression child,
-        ConcurrentDictionary<Expression, PineValue.ListValue> store,
+        ConcurrentDictionary<Expression, PineValue> store,
         Stack<Expression> stack)
     {
         if (!store.ContainsKey(child))
@@ -133,11 +134,14 @@ public static class ExpressionEncoding2026
     /// Encodes one expression node, delegating direct subexpressions to
     /// <paramref name="encodeSubexpression"/>.
     /// </summary>
-    public static PineValue.ListValue EncodeExpressionAsValueWithoutTopLevelCacheLookup(
+    public static PineValue EncodeExpressionAsValueWithoutTopLevelCacheLookup(
         Expression expression,
-        Func<Expression, PineValue.ListValue> encodeSubexpression) =>
+        Func<Expression, PineValue> encodeSubexpression) =>
         expression switch
         {
+            Expression.Malformed malformed =>
+            malformed.Encoding,
+
             Expression.Litral literal =>
             PineValue.List([s_literalTag, literal.Value]),
 
@@ -188,7 +192,7 @@ public static class ExpressionEncoding2026
 
     private static PineValue.ListValue EncodeList(
         Expression.List list,
-        Func<Expression, PineValue.ListValue> encodeSubexpression)
+        Func<Expression, PineValue> encodeSubexpression)
     {
         var encoded = new PineValue[list.Items.Count + 1];
 
@@ -201,7 +205,16 @@ public static class ExpressionEncoding2026
     }
 
     /// <summary>
-    /// Parses an expression encoded in the compact 2026 format.
+    /// Decodes any Pine value, preserving malformed nodes for exact re-encoding.
+    /// </summary>
+    public static Expression DecodeExpressionFromValue(PineValue value) =>
+        ParseExpressionFromValueViaPostOrder(
+            value,
+            new Dictionary<PineValue, ParseExpressionResult>(),
+            preserveMalformed: true).Expression!;
+
+    /// <summary>
+    /// Validates every node of an expression encoded in the compact 2026 format.
     /// </summary>
     public static Result<string, Expression> ParseExpressionFromValue(PineValue value) =>
         ParseExpressionFromValueWithoutResultAllocation(value).ToPublicResult();
@@ -214,7 +227,8 @@ public static class ExpressionEncoding2026
 
     internal static ParseExpressionResult ParseExpressionFromValueViaPostOrder(
         PineValue rootValue,
-        IDictionary<PineValue, ParseExpressionResult> store)
+        IDictionary<PineValue, ParseExpressionResult> store,
+        bool preserveMalformed = false)
     {
         if (store.TryGetValue(rootValue, out var alreadyParsed))
             return alreadyParsed;
@@ -238,10 +252,17 @@ public static class ExpressionEncoding2026
                 continue;
             }
 
-            store[current] =
+            var parsed =
                 ParseExpressionFromValue(
                     current,
                     new StoredChildParser(store));
+
+            store[current] =
+                preserveMalformed && !parsed.IsOk
+                ?
+                ParseExpressionResult.Ok(new Expression.Malformed(current))
+                :
+                parsed;
         }
 
         return store[rootValue];

@@ -204,9 +204,8 @@ public class FunctionBlockOptimizationTests(ITestOutputHelper output)
         var optimized = FunctionBlockOptimization.Optimize(withPredicate).Block;
         optimized.Should().BeSameAs(withPredicate);
 
-        FluentActions.Invoking(
-            () => Interpret(ExpressionConversion.ToCanonical(optimized, Layout.Packed), PineValue.EmptyList))
-            .Should().Throw<ParseExpressionException>();
+        Interpret(ExpressionConversion.ToCanonical(optimized, Layout.Packed), PineValue.EmptyList)
+            .Should().Be(PineValue.EmptyList);
     }
 
     private static Retained Switch(

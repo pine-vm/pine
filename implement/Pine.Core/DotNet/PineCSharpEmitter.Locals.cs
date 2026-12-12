@@ -94,12 +94,6 @@ internal sealed partial class PineCSharpEmitter
                         stack.Add(result);
                 }
 
-                if (!block.Operations.IsEmpty &&
-                    block.Operations[^1].Instruction.Kind == StackInstructionKind.Parse_Error_Const)
-                {
-                    continue;
-                }
-
                 if (_tailCalls[function].Contains(block.Id))
                 {
                     var callee = function.Calls[block.Id];

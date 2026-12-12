@@ -459,10 +459,6 @@ public static class StaticExpressionDisplay
                     yield break;
                 }
 
-            case StaticExpression<TFunctionName>.CrashingParseAndEval:
-                yield return (indentLevel, "<always_crash>");
-                yield break;
-
             case StaticExpression<TFunctionName>.Environment:
                 yield return (indentLevel, "<environment>");
                 yield break;

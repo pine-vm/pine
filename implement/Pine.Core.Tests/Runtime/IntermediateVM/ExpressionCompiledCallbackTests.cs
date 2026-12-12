@@ -444,7 +444,9 @@ public class ExpressionCompiledCallbackTests
                 Expression.LitralInst(PineValue.EmptyBlob),
                 Expression.LitralInst(PineValue.EmptyList));
 
-        var canonicalValue = ExpressionEncoding.EncodeExpressionAsValue(child);
+        var canonicalValue =
+            ExpressionEncoding.EncodeExpressionAsValue(child).Should().BeOfType<PineValue.ListValue>().Which;
+
         var equalValue = new PineValue.ListValue(canonicalValue.Items.ToArray());
         var identity = encodings.GetIdentity(Conversion.FromCanonicalCached(child));
         equalValue.Should().Be(canonicalValue).And.NotBeSameAs(canonicalValue);
