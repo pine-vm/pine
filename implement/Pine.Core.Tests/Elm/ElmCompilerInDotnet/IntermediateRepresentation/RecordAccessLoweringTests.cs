@@ -19,14 +19,17 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.IntermediateRepresentation;
 
 public class RecordAccessLoweringTests
 {
-    [Fact]
-    public void Closed_record_updates_reconstruct_the_sorted_physical_tuple()
+    [Theory]
+    [InlineData("{ z : Int, a : Int }")]
+    [InlineData("Pair")]
+    public void Closed_record_updates_reconstruct_the_sorted_physical_tuple(string recordType)
     {
         var lowered =
             Lower(
-                """
+                $$"""
                 module Test exposing (..)
-                select : { z : Int, a : Int } -> { z : Int, a : Int }
+                type alias Pair = { z : Int, a : Int }
+                select : {{recordType}} -> {{recordType}}
                 select record = { record | z = record.a }
                 """);
 
@@ -604,7 +607,7 @@ public class RecordAccessLoweringTests
         OptimizationOpportunityFinder.FindGenericRecordAccessOpportunities(
             lowered.Program,
             [Name("root")],
-            lowered.GenericAccessEvidence)
+            lowered.GenericRecordEvidence)
             .Should().ContainSingle().Which.ContainingDecl.Should().Be(Name("read"));
     }
 
@@ -682,7 +685,7 @@ public class RecordAccessLoweringTests
     private static ImmutableHashSet<Opportunity> Generic(Model.SourceLoweringResult lowered) =>
         OptimizationOpportunityFinder.FindGenericRecordAccessOpportunities(
             lowered.Program,
-            typeEvidence: lowered.GenericAccessEvidence);
+            typeEvidence: lowered.GenericRecordEvidence);
 
     private static Model.SourceLoweringResult Lower(params string[] sources)
     {

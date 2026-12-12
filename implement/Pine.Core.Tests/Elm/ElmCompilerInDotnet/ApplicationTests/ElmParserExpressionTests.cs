@@ -282,7 +282,7 @@ public class ElmParserExpressionTests
             BuildListCount: 24
             BuildListItemCount: 123
             LoopIterationCount: 1
-            InstructionCount: 531
+            InstructionCount: 535
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -307,7 +307,7 @@ public class ElmParserExpressionTests
         ElmSyntaxInterpreterEvalWorkCountersFormatting.FormatCounts(report.InterpreterCounters).ShouldBeWithDiff(
             """
             InstructionLoopCount: 2_158
-            DirectFunctionApplicationCount: 331
+            DirectFunctionApplicationCount: 332
             FunctionValueApplicationCount: 1
             PineBuiltinInvocationCount: 141
             """);
@@ -384,7 +384,7 @@ public class ElmParserExpressionTests
         ElmSyntaxInterpreterEvalWorkCountersFormatting.FormatCounts(report.InterpreterCounters).ShouldBeWithDiff(
             """
             InstructionLoopCount: 4_063
-            DirectFunctionApplicationCount: 615
+            DirectFunctionApplicationCount: 616
             FunctionValueApplicationCount: 1
             PineBuiltinInvocationCount: 263
             """);

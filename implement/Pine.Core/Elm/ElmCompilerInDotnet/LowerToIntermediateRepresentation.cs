@@ -8,8 +8,8 @@ using IR = Pine.Core.Elm.ElmCompilerInDotnet.IntermediateRepresentation;
 
 namespace Pine.Core.Elm.ElmCompilerInDotnet;
 
-/// <summary>Source type evidence for a generic record read.</summary>
-public sealed record GenericRecordAccessEvidence(TypeInference.InferredType SubjectType, RecordOperationProvenance Provenance);
+/// <summary>Source type evidence for a generic record operation.</summary>
+public sealed record GenericRecordOperationEvidence(TypeInference.InferredType SubjectType, RecordOperationProvenance Provenance);
 
 /// <summary>Convenience boundary from canonical source through resolved optimization expressions to emission IR.</summary>
 public static class LowerToIntermediateRepresentation

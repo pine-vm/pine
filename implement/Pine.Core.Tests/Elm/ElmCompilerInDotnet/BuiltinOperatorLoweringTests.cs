@@ -527,6 +527,33 @@ public class BuiltinOperatorLoweringTests
     }
 
     [Fact]
+    public void Lowers_integer_comparison_through_let_bound_record_projection()
+    {
+        var loweredModule =
+            LowerOperators(
+                """
+                module Test exposing (..)
+
+                type alias Location =
+                    { column : Int }
+
+                type alias Range =
+                    { end : Location }
+
+                afterEnd : Location -> Range -> Bool
+                afterEnd location range =
+                    let
+                        end = range.end
+                    in
+                    location.column > end.column
+                """);
+
+        var rendered = RenderCanonicalized(loweredModule);
+        rendered.Should().Contain("Pine_builtin.int_is_sorted_asc");
+        rendered.Should().NotContain("Basics.gt");
+    }
+
+    [Fact]
     public void Lowers_int_le_operator_application()
     {
         var loweredModule =

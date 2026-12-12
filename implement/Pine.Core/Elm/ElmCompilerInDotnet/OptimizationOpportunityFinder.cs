@@ -261,8 +261,7 @@ public static partial class OptimizationOpportunityFinder
         IReadOnlyDictionary<
             DeclQualifiedName,
             TypeInference.TypeAliasDefinition> AliasTypes,
-        ISet<Expression.RecordAccessFunction> ClosedRecordAccessFunctions,
-        ImmutableDictionary<string, RecordOperationProvenance> RecordParameterProvenance);
+        ISet<Expression.RecordAccessFunction> ClosedRecordAccessFunctions);
 
     private sealed record WholeProgramTypeInference(
         ImmutableDictionary<DeclQualifiedName, FunctionTypeInfo> FunctionTypes,
@@ -337,10 +336,11 @@ public static partial class OptimizationOpportunityFinder
         return
             [
                 .. FindSourceOptimizationOpportunities(declarations, restrictToReachableFromEntryPoints),
-                .. FindGenericRecordAccessOpportunities(
+                .. FindGenericRecordOpportunities(
                     lowered.Program,
                     restrictToReachableFromEntryPoints,
-                    lowered.GenericAccessEvidence),
+                    lowered.GenericRecordEvidence,
+                    includeUpdates: true),
             ];
     }
 
@@ -402,9 +402,6 @@ public static partial class OptimizationOpportunityFinder
 
         var constructorArgumentTypes =
             BuildConstructorArgumentTypes(functionTypes);
-
-        var emitterConstructorArgumentTypes =
-            functionTypes.ToDictionary(entry => entry.Key, entry => entry.Value.ParameterTypes);
 
         // Build the single-tag custom-type registry once. Indexed by both
         // the type's qualified name and the (sole) constructor's qualified
@@ -474,13 +471,6 @@ public static partial class OptimizationOpportunityFinder
 
             var parameterTypes = inferredFunctionType.parameterTypes;
 
-            var emitterParameterTypes =
-                ElmCompiler.ExtractParameterTypes(
-                    funcDecl.Function,
-                    emitterConstructorArgumentTypes,
-                    functionTypes,
-                    string.Join(".", qualifiedName.Namespaces));
-
             var qualifiedNameRef =
                 QualifiedNameHelper.FromQualifiedNameString(qualifiedName.FullName);
 
@@ -516,23 +506,7 @@ public static partial class OptimizationOpportunityFinder
                     ConstructorArgumentTypes: constructorArgumentTypes,
                     AliasTypes: aliasTypes,
                     ClosedRecordAccessFunctions:
-                    wholeProgramTypeInference.ClosedRecordAccessFunctions,
-                    RecordParameterProvenance:
-                    parameterTypes
-                    .Where(
-                        parameter =>
-                        parameter.Value is TypeInference.InferredType.RecordType &&
-                        (!emitterParameterTypes.TryGetValue(parameter.Key, out var emitterType) ||
-                        emitterType is not TypeInference.InferredType.RecordType))
-                    .ToImmutableDictionary(
-                        parameter => parameter.Key,
-                        parameter =>
-                        emitterParameterTypes.TryGetValue(parameter.Key, out var emitterType) &&
-                        emitterType is TypeInference.InferredType.ChoiceType
-                        ?
-                        RecordOperationProvenance.UnresolvedNamedAlias
-                        :
-                        RecordOperationProvenance.MissingParameterType));
+                    wholeProgramTypeInference.ClosedRecordAccessFunctions);
 
             var declaredParameterTypes =
                 funcDecl.Function.Signature is { } signature
@@ -775,8 +749,7 @@ public static partial class OptimizationOpportunityFinder
                         FunctionTypes: snapshot,
                         ConstructorArgumentTypes: constructorArgumentTypes,
                         AliasTypes: aliasTypes,
-                        ClosedRecordAccessFunctions: closedRecordAccessFunctions,
-                        RecordParameterProvenance: []);
+                        ClosedRecordAccessFunctions: closedRecordAccessFunctions);
 
                 CollectFunctionTypeSuggestions(
                     implementation.Expression,
@@ -1801,28 +1774,8 @@ public static partial class OptimizationOpportunityFinder
                 break;
 
             case Expression.RecordUpdateExpression recordUpdate:
-                var recordUpdateExpression =
-                    new Expression.Identifier(
-                        DeclQualifiedName.Create([], recordUpdate.RecordName));
-
-                var recordUpdateProvenance =
-                    GetRecordOperationProvenance(recordUpdateExpression, expressionTypeContext);
-
                 foreach (var field in recordUpdate.Fields)
                 {
-                    if (recordUpdateProvenance is { } updateProvenance)
-                    {
-                        MaybeAdd(
-                            OpportunityCategory.RecordUpdate,
-                            field.FieldName,
-                            containing,
-                            resultBuilder,
-                            new OpportunityTypeEvidence(
-                                SubjectType:
-                                InferExpressionType(recordUpdateExpression, expressionTypeContext)),
-                            recordOperationProvenance: updateProvenance);
-                    }
-
                     CollectFromExpression(
                         field.Value,
                         containing,
@@ -2397,56 +2350,6 @@ public static partial class OptimizationOpportunityFinder
         }
     }
 
-    private static RecordOperationProvenance? GetRecordOperationProvenance(
-        Expression expression,
-        ExpressionTypeContext context)
-    {
-        var semanticType = InferExpressionType(expression, context);
-
-        if (semanticType is TypeInference.InferredType.RecordType)
-        {
-            if (expression is Expression.Identifier
-                {
-                    QualifiedName.Namespaces.Count: 0
-                } closedRecordIdentifier)
-            {
-                if (context.RecordParameterProvenance.TryGetValue(
-                    closedRecordIdentifier.QualifiedName.DeclName,
-                    out var provenance))
-                {
-                    return provenance;
-                }
-            }
-
-            return null;
-        }
-
-        if (semanticType is TypeInference.InferredType.OpenRecordType)
-        {
-            return RecordOperationProvenance.OpenRecordSourceType;
-        }
-
-        if (expression is not Expression.Identifier
-            {
-                QualifiedName.Namespaces.Count: 0
-            } identifier)
-        {
-            return RecordOperationProvenance.NonIdentifierRecordExpression;
-        }
-
-        if (context.LocalBindingExpressions.ContainsKey(identifier.QualifiedName.DeclName))
-        {
-            return RecordOperationProvenance.MissingLocalBindingType;
-        }
-
-        if (context.ParameterNames.ContainsKey(identifier.QualifiedName.DeclName))
-        {
-            return RecordOperationProvenance.MissingParameterType;
-        }
-
-        return RecordOperationProvenance.UnknownRecordLayout;
-    }
-
     private static RecordOperationProvenance ProvenanceFromUnresolvedRecordType(
         TypeInference.InferredType type) =>
         type is TypeInference.InferredType.OpenRecordType
@@ -2977,14 +2880,12 @@ public static partial class OptimizationOpportunityFinder
         string description,
         DeclQualifiedName containing,
         ImmutableHashSet<Opportunity>.Builder resultBuilder,
-        OpportunityTypeEvidence? typeEvidence = null,
-        RecordOperationProvenance? recordOperationProvenance = null)
+        OpportunityTypeEvidence? typeEvidence = null)
     {
         resultBuilder.Add(
             new Opportunity(containing, category, description)
             {
-                TypeEvidence = typeEvidence,
-                RecordOperationProvenance = recordOperationProvenance
+                TypeEvidence = typeEvidence
             });
     }
 

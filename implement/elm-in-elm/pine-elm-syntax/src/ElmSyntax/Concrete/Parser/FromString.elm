@@ -49,24 +49,34 @@ type alias ParseError =
     }
 
 
-failure : { a | row : Int, column : Int } -> String -> Result ParseError b
-failure position message =
-    Err { message = message, region = { start = { row = position.row, column = position.column }, end = { row = position.row, column = position.column } } }
+failure : ParserState -> String -> Result ParseError b
+failure state message =
+    failureAt { row = state.row, column = state.column } message
+
+
+failureAt : Location -> String -> Result ParseError b
+failureAt position message =
+    Err { message = message, region = { start = position, end = position } }
+
+
+parseErrorMessage : ParseError -> String
+parseErrorMessage error =
+    error.message
 
 
 parseFile : String -> Result String File.File
 parseFile source =
-    parseFileStructured source |> Result.mapError .message
+    parseFileStructured source |> Result.mapError parseErrorMessage
 
 
 parseExpression : String -> Result String Expression.Expression
 parseExpression source =
-    parseExpressionStructured source |> Result.mapError .message
+    parseExpressionStructured source |> Result.mapError parseErrorMessage
 
 
 parseDeclarationOrExpression : String -> Result String DeclarationOrExpression
 parseDeclarationOrExpression source =
-    parseDeclarationOrExpressionStructured source |> Result.mapError .message
+    parseDeclarationOrExpressionStructured source |> Result.mapError parseErrorMessage
 
 
 {-| The complete state threaded through every recursive parsing function: the original source
@@ -470,7 +480,7 @@ finishChunkedFile moduleDefinition imports start end declarations =
         _ :: _ ->
             case unterminatedComment end.commentsRev of
                 Just location ->
-                    failure location "Unterminated block comment."
+                    failureAt location "Unterminated block comment."
 
                 Nothing ->
                     let
@@ -5183,7 +5193,7 @@ parseLambda indentMin state =
         Ok ( arguments, arrowLocation, afterArrow ) ->
             case arguments of
                 [] ->
-                    failure arrowLocation "Expected at least one argument in lambda expression."
+                    failureAt arrowLocation "Expected at least one argument in lambda expression."
 
                 _ ->
                     case parseExpressionNodeAt indentMin 0 afterArrow of
@@ -5263,7 +5273,7 @@ parseLetBlock indentMin state =
         Ok ( declarations, inTokenLocation, afterIn ) ->
             case declarations of
                 [] ->
-                    failure inTokenLocation "Expected at least one declaration in let expression."
+                    failureAt inTokenLocation "Expected at least one declaration in let expression."
 
                 _ ->
                     case parseExpressionNodeAt indentMin 0 afterIn of
@@ -7723,7 +7733,7 @@ consumeLiteral termination source startRow startColumn offset row column decoded
                 }
 
         LiteralRunUnterminated ->
-            failure { row = startRow, column = startColumn } ("Unterminated literal at " ++ locationString { row = startRow, column = startColumn } ++ ".")
+            failureAt { row = startRow, column = startColumn } ("Unterminated literal at " ++ locationString { row = startRow, column = startColumn } ++ ".")
 
         LiteralRunNewlineLF ->
             consumeLiteral termination
@@ -7773,7 +7783,7 @@ consumeLiteral termination source startRow startColumn offset row column decoded
                         rawChunksAfterRun
 
                 "" ->
-                    failure { row = startRow, column = startColumn } ("Unterminated literal at " ++ locationString { row = startRow, column = startColumn } ++ ".")
+                    failureAt { row = startRow, column = startColumn } ("Unterminated literal at " ++ locationString { row = startRow, column = startColumn } ++ ".")
 
                 escaped ->
                     let
@@ -7846,10 +7856,10 @@ consumeUnicodeEscape termination source startRow startColumn escapeOffset escape
                         )
 
                 else
-                    failure { row = escapeRow, column = escapeColumn } ("Invalid unicode escape at " ++ locationString { row = escapeRow, column = escapeColumn } ++ ".")
+                    failureAt { row = escapeRow, column = escapeColumn } ("Invalid unicode escape at " ++ locationString { row = escapeRow, column = escapeColumn } ++ ".")
 
             Nothing ->
-                failure { row = escapeRow, column = escapeColumn } ("Invalid unicode escape at " ++ locationString { row = escapeRow, column = escapeColumn } ++ ".")
+                failureAt { row = escapeRow, column = escapeColumn } ("Invalid unicode escape at " ++ locationString { row = escapeRow, column = escapeColumn } ++ ".")
 
     else
         consumeLiteral termination

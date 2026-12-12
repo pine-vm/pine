@@ -132,13 +132,13 @@ public static class BuiltinOperatorLowering
 
     internal sealed class SccLowering
     {
-        private readonly DeclarationUnitCache cache;
+        private readonly DeclarationUnitCache _cache;
 
-        private readonly LoweringContext lowering;
+        private readonly LoweringContext _lowering;
 
         public SccLowering(IEnumerable<SccModel> models, Configuration configuration, DeclarationUnitCache cache)
         {
-            this.cache = cache;
+            _cache = cache;
             var declarations = ImmutableDictionary.CreateBuilder<DeclQualifiedName, Declaration>();
 
             foreach (var model in models)
@@ -149,12 +149,12 @@ public static class BuiltinOperatorLowering
                     declarations[entry.Key] = entry.Value;
             }
 
-            lowering = new(declarations.ToImmutable(), configuration);
+            _lowering = new(declarations.ToImmutable(), configuration);
         }
 
         public ImmutableDictionary<string, Declaration> Rewrite(SccModel model)
         {
-            var view = SccCompiler.View(model, cache);
+            var view = SccCompiler.View(model, _cache);
 
             return
                 SccValidation.Members(model).ToImmutableDictionary(
@@ -168,7 +168,7 @@ public static class BuiltinOperatorLowering
 
                         return
                             Canonicalize.MapNames(
-                                lowering.Rewrite(name, view.OwnDeclarations[name]),
+                                _lowering.Rewrite(name, view.OwnDeclarations[name]),
                                 (reference, isType) =>
                                 {
                                     if (SccValidation.Native(reference))
@@ -191,39 +191,39 @@ public static class BuiltinOperatorLowering
 
     private sealed class LoweringContext
     {
-        private readonly Configuration configuration;
+        private readonly Configuration _configuration;
 
-        private readonly TypeInference.FunctionInferenceEnvironment environment;
+        private readonly TypeInference.FunctionInferenceEnvironment _environment;
 
-        private readonly IReadOnlyDictionary<DeclQualifiedName, FunctionTypeInfo> functions;
+        private readonly IReadOnlyDictionary<DeclQualifiedName, FunctionTypeInfo> _functions;
 
-        private readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> aliases;
+        private readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> _aliases;
 
-        private readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> choices;
+        private readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> _choices;
 
-        private readonly IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<TypeInference.InferredType>> constructors;
+        private readonly IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<TypeInference.InferredType>> _constructors;
 
         public LoweringContext(
             ImmutableDictionary<DeclQualifiedName, Declaration> declarations, Configuration configuration)
         {
-            this.configuration = configuration;
-            environment = new(BuildFunctionSignatures(declarations));
-            functions = BuildFunctionTypes(declarations, environment);
-            aliases = BuildAliasTypes(declarations);
-            choices = TypeInference.BuildChoiceTypeDefinitions(declarations);
-            constructors = BuildConstructorArgumentTypes(choices, aliases);
+            _configuration = configuration;
+            _environment = new(BuildFunctionSignatures(declarations));
+            _functions = BuildFunctionTypes(declarations, _environment);
+            _aliases = BuildAliasTypes(declarations);
+            _choices = TypeInference.BuildChoiceTypeDefinitions(declarations);
+            _constructors = BuildConstructorArgumentTypes(_choices, _aliases);
         }
 
         public Declaration Rewrite(DeclQualifiedName name, Declaration declaration) =>
             RewriteDeclaration(
                 declaration,
-                configuration,
+                _configuration,
                 string.Join(".", name.Namespaces),
-                functions,
-                aliases,
-                choices,
-                constructors,
-                environment);
+                _functions,
+                _aliases,
+                _choices,
+                _constructors,
+                _environment);
     }
 
     private static Declaration RewriteDeclaration(
@@ -386,8 +386,7 @@ public static class BuiltinOperatorLowering
                     recordAccess.FieldNameValue),
 
                 AbstractSyntax.Expression.Negation negation =>
-                new AbstractSyntax.Expression.Negation(
-                    RewriteExpression(negation.Expression, context)),
+                RewriteNegation(negation, context, expandedExpectedType),
 
                 AbstractSyntax.Expression.OperatorApplication operatorApplication when operatorApplication.Operator.Contains('.') =>
                 RewriteApplication(
@@ -408,6 +407,40 @@ public static class BuiltinOperatorLowering
                 _ =>
                 expression
             };
+    }
+
+    private static AbstractSyntax.Expression RewriteNegation(
+        AbstractSyntax.Expression.Negation negation,
+        RewriteContext context,
+        TypeInference.InferredType? expectedType)
+    {
+        var rewritten =
+            new AbstractSyntax.Expression.Negation(
+                RewriteExpression(negation.Expression, context, expectedType));
+
+        return
+            context.Configuration.LowerBuiltinOperators
+            ?
+            TryLowerNegation(rewritten, operand => InferExpressionType(operand, context), expectedType) ?? rewritten
+            :
+            rewritten;
+    }
+
+    internal static AbstractSyntax.Expression? TryLowerNegation(
+        AbstractSyntax.Expression.Negation negation,
+        System.Func<AbstractSyntax.Expression, TypeInference.InferredType> infer,
+        TypeInference.InferredType? expectedType = null)
+    {
+        if (negation.Expression is AbstractSyntax.Expression.IntegerLiteral literal)
+            return BuildIntegerLiteral(-literal.Value);
+
+        return
+            expectedType is TypeInference.InferredType.IntType ||
+            infer(negation.Expression) is TypeInference.InferredType.IntType
+            ?
+            BuildIntNegationApplication(negation.Expression)
+            :
+            null;
     }
 
     private static AbstractSyntax.Expression.CaseExpression RewriteCaseExpression(
@@ -1107,6 +1140,26 @@ public static class BuiltinOperatorLowering
             }
         }
 
+        foreach (var declaration in letExpression.Declarations)
+        {
+            if (declaration is LetDeclaration.LetFunction
+                {
+                    Function.Signature: null,
+                    Function.Declaration:
+                    {
+                        Arguments.Count: 0,
+                        Expression: AbstractSyntax.Expression.RecordAccess access
+                    } binding
+                })
+            {
+                var type =
+                    InferExpressionType(access, context with { LocalBindingTypes = localBindingTypes.ToImmutable() });
+
+                if (type is not TypeInference.InferredType.UnknownType)
+                    localBindingTypes[binding.Name] = type;
+            }
+        }
+
         var letContext = context with { LocalBindingTypes = localBindingTypes.ToImmutable() };
 
         var rewrittenDeclarations =
@@ -1430,16 +1483,11 @@ public static class BuiltinOperatorLowering
 
     private static AbstractSyntax.Expression BuildBuiltinSubtractionApplication(
         AbstractSyntax.Expression left,
-        AbstractSyntax.Expression right)
-    {
-        var negatedRight =
-            BuildBuiltinApplication(
-                "int_mul",
-                BuildIntegerLiteral(-1),
-                right);
+        AbstractSyntax.Expression right) =>
+        BuildBuiltinApplication("int_add", left, BuildIntNegationApplication(right));
 
-        return BuildBuiltinApplication("int_add", left, negatedRight);
-    }
+    private static AbstractSyntax.Expression BuildIntNegationApplication(AbstractSyntax.Expression operand) =>
+        BuildBuiltinApplication("int_mul", BuildIntegerLiteral(-1), operand);
 
     /// <summary>
     /// Builds an <c>int_is_sorted_asc</c> application for Int comparison operators.

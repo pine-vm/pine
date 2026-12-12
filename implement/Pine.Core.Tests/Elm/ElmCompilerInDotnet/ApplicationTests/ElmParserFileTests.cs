@@ -280,7 +280,7 @@ public class ElmParserFileTests
             BuildListCount: 381
             BuildListItemCount: 2_308
             LoopIterationCount: 408
-            InstructionCount: 9_217
+            InstructionCount: 9_218
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

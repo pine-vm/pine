@@ -9,11 +9,75 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet;
 
 public static partial class OptimizationOpportunityFinder
 {
+    /// <summary>
+    /// Inventories residual generic Basics operations after compiler lowering, attributed to source declarations.
+    /// </summary>
+    public static ImmutableHashSet<Opportunity> FindResidualBasicsOpportunities(
+        CompilationPipelineStageResults compilation)
+    {
+        var sourceNames = compilation.SourceFunctionIds.ToLookup(entry => entry.Value, entry => entry.Key);
+        var result = ImmutableHashSet.CreateBuilder<Opportunity>();
+
+        foreach (var (id, function) in compilation.CompilerProgram.Functions)
+        {
+            var names = sourceNames[new Model.FunctionId.Source(id.SourceDeclaration)];
+
+            void Visit(Model.Expression expression)
+            {
+                switch (expression)
+                {
+                    case Model.Expression.ReferenceExpression { Reference: Model.Reference.Native { Name.Namespaces: ["Basics"] } native }
+                    when s_basicsFunctionToCategory.TryGetValue(native.Name.DeclName, out var functionCategory):
+                        Report(functionCategory, native.Name.DeclName);
+                        break;
+
+                    case Model.Expression.Operator op
+                    when s_basicsOperatorToCategory.TryGetValue(op.Name, out var operatorCategory):
+                        Report(operatorCategory, "(" + op.Name + ")");
+                        break;
+
+                    case Model.Expression.PrefixOperator prefix
+                    when s_basicsOperatorToCategory.TryGetValue(prefix.Name, out var prefixCategory):
+                        Report(prefixCategory, "(" + prefix.Name + ")");
+                        break;
+
+                    case Model.Expression.Negate:
+                        Report(OpportunityCategory.BasicsArithmetic, "negate");
+                        break;
+                }
+
+                foreach (var child in Model.ExpressionTransform.Children(expression))
+                    Visit(child);
+            }
+
+            void Report(OpportunityCategory category, string description)
+            {
+                foreach (var name in names.DefaultIfEmpty(id.SourceDeclaration))
+                    result.Add(new Opportunity(name, category, description));
+            }
+
+            Visit(function.Body);
+        }
+
+        return result.ToImmutable();
+    }
+
     /// <summary>Inventories compiler-owned generic reads. Generated report names are assigned only at this output boundary.</summary>
     public static ImmutableHashSet<Opportunity> FindGenericRecordAccessOpportunities(
         Model.Program program,
         IReadOnlyCollection<DeclQualifiedName>? restrictToReachableFromEntryPoints = null,
-        IReadOnlyDictionary<Model.Expression, GenericRecordAccessEvidence>? typeEvidence = null)
+        IReadOnlyDictionary<Model.Expression, GenericRecordOperationEvidence>? typeEvidence = null) =>
+        FindGenericRecordOpportunities(
+            program,
+            restrictToReachableFromEntryPoints,
+            typeEvidence,
+            includeUpdates: false);
+
+    private static ImmutableHashSet<Opportunity> FindGenericRecordOpportunities(
+        Model.Program program,
+        IReadOnlyCollection<DeclQualifiedName>? restrictToReachableFromEntryPoints,
+        IReadOnlyDictionary<Model.Expression, GenericRecordOperationEvidence>? typeEvidence,
+        bool includeUpdates)
     {
         var names = Model.DisplayNames.Create(program);
         HashSet<Model.FunctionId>? reachable = null;
@@ -52,35 +116,40 @@ public static partial class OptimizationOpportunityFinder
 
             void Visit(Model.Expression expression)
             {
-                var field =
-                    expression is Model.Expression.RecordAccess access
-                    ?
-                    access.FieldName
-                    :
-                    expression is Model.Expression.RecordAccessor accessor ? accessor.FieldName : null;
+                if (expression is Model.Expression.RecordAccess access)
+                    Report(OpportunityCategory.RecordAccess, access.FieldName, access);
 
-                if (field is not null)
+                else if (expression is Model.Expression.RecordAccessor accessor)
+                    Report(OpportunityCategory.RecordAccess, accessor.FieldName, accessor);
+
+                else if (includeUpdates && expression is Model.Expression.RecordUpdate update)
                 {
-                    GenericRecordAccessEvidence? evidence = null;
-                    typeEvidence?.TryGetValue(expression, out evidence);
-
-                    result.Add(
-                        new Opportunity(name, OpportunityCategory.RecordAccess, field)
-                        {
-                            TypeEvidence =
-                            evidence is null ? null : new OpportunityTypeEvidence(SubjectType: evidence.SubjectType),
-                            RecordOperationProvenance =
-                            evidence?.Provenance ??
-                            (expression is Model.Expression.RecordAccessor
-                            ?
-                            RecordOperationProvenance.RecordAccessFunctionEscaped
-                            :
-                            RecordOperationProvenance.UnknownRecordLayout)
-                        });
+                    foreach (var field in update.Fields)
+                        Report(OpportunityCategory.RecordUpdate, field.Name, update);
                 }
 
                 foreach (var child in Model.ExpressionTransform.Children(expression))
                     Visit(child);
+            }
+
+            void Report(OpportunityCategory category, string field, Model.Expression expression)
+            {
+                GenericRecordOperationEvidence? evidence = null;
+                typeEvidence?.TryGetValue(expression, out evidence);
+
+                result.Add(
+                    new Opportunity(name, category, field)
+                    {
+                        TypeEvidence =
+                        evidence is null ? null : new OpportunityTypeEvidence(SubjectType: evidence.SubjectType),
+                        RecordOperationProvenance =
+                        evidence?.Provenance ??
+                        (expression is Model.Expression.RecordAccessor
+                        ?
+                        RecordOperationProvenance.RecordAccessFunctionEscaped
+                        :
+                        RecordOperationProvenance.UnknownRecordLayout)
+                    });
             }
 
             Visit(function.Body);

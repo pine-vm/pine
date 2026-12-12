@@ -996,7 +996,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 1_057
             BuildListItemCount: 5_383
             LoopIterationCount: 732
-            InstructionCount: 24_478
+            InstructionCount: 24_472
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
@@ -1039,17 +1039,13 @@ public class ElmLanguageServiceTests
         pipeline.Should().NotBeNull();
 
         var opportunities =
-            OptimizationOpportunityFinder.FindGenericRecordAccessOpportunities(pipeline!.CompilerProgram)
-            .Where(opportunity => !ElmCompilerTestHelper.IsParserErrorRecordAccess(pipeline, opportunity));
+            OptimizationOpportunityFinder.FindGenericRecordAccessOpportunities(pipeline!.CompilerProgram);
 
         opportunities.Should().BeEmpty();
 
         var sourceOpportunities =
             OptimizationOpportunityFinder.FindOptimizationOpportunities(pipeline.CanonicalDeclarations)
-            .Where(
-                opportunity =>
-                opportunity.Category is OpportunityCategory.RecordAccess &&
-                !ElmCompilerTestHelper.IsParserErrorRecordAccess(pipeline, opportunity));
+            .Where(opportunity => opportunity.Category is OpportunityCategory.RecordAccess);
 
         sourceOpportunities.Select(
             opportunity => (opportunity.ContainingDecl, opportunity.Category, opportunity.Description))
@@ -1551,7 +1547,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 3_117
             BuildListItemCount: 16_144
             LoopIterationCount: 2_666
-            InstructionCount: 72_213
+            InstructionCount: 72_194
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 45
             DeferredTemplateValueMaterializationCount: 0
@@ -1695,7 +1691,7 @@ public class ElmLanguageServiceTests
             BuildListCount: 3_144
             BuildListItemCount: 16_247
             LoopIterationCount: 2_667
-            InstructionCount: 72_601
+            InstructionCount: 72_582
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 49
             DeferredTemplateValueMaterializationCount: 0
@@ -1899,10 +1895,10 @@ public class ElmLanguageServiceTests
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
             InvocationCount: 2_741
-            BuildListCount: 5_194
-            BuildListItemCount: 28_419
+            BuildListCount: 5_192
+            BuildListItemCount: 28_397
             LoopIterationCount: 7_756
-            InstructionCount: 145_920
+            InstructionCount: 145_909
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 45
             DeferredTemplateValueMaterializationCount: 0

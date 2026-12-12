@@ -2026,18 +2026,6 @@ public static class PineLiterals
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_string_AsPattern_3513edb18a);
     }
 
-    public static readonly PineValue Materialized_Value_string_Elm_Float_45063a4883 =
-        global::Pine.Core.Encodings.StringEncoding.ValueFromString("Elm_Float");
-
-    public static PineValueInProcess Value_string_Elm_Float_45063a4883 =>
-        Literal_Value_string_Elm_Float_45063a4883.Value;
-
-    private static class Literal_Value_string_Elm_Float_45063a4883
-    {
-        internal static readonly PineValueInProcess Value =
-            PineValueInProcess.CreateFullyRepresented(Materialized_Value_string_Elm_Float_45063a4883);
-    }
-
     public static readonly PineValue Materialized_Value_string_arguments_be6323626c =
         global::Pine.Core.Encodings.StringEncoding.ValueFromString("arguments");
 
@@ -2551,17 +2539,6 @@ public static class PineLiterals
     {
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_string_subscription_20f17dc9e2);
-    }
-
-    public static readonly PineValue Materialized_Value_796320c8d8 =
-        global::Pine.Core.Encodings.StringEncoding.ValueFromString("<Record_Type>");
-
-    public static PineValueInProcess Value_796320c8d8 => Literal_Value_796320c8d8.Value;
-
-    private static class Literal_Value_796320c8d8
-    {
-        internal static readonly PineValueInProcess Value =
-            PineValueInProcess.CreateFullyRepresented(Materialized_Value_796320c8d8);
     }
 
     public static readonly PineValue Materialized_Value_string_GenericRecord_2330d25e40 =

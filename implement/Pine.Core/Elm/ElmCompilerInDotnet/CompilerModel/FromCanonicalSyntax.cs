@@ -15,7 +15,7 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 
 /// <summary>Resolved source lowering and evidence for residual generic record operations.</summary>
 public sealed record SourceLoweringResult(Program Program,
-    ImmutableDictionary<Expression, GenericRecordAccessEvidence> GenericAccessEvidence);
+    ImmutableDictionary<Expression, GenericRecordOperationEvidence> GenericRecordEvidence);
 
 /// <summary>One resolved function and its lexical spellings.</summary>
 internal sealed record LoweredSourceFunction(
@@ -274,7 +274,7 @@ public static class FromCanonicalSyntax
             var bindingNames = ImmutableDictionary.CreateBuilder<BindingId, string>();
 
             var evidence =
-                ImmutableDictionary.CreateBuilder<Expression, GenericRecordAccessEvidence>(
+                ImmutableDictionary.CreateBuilder<Expression, GenericRecordOperationEvidence>(
                     ReferenceEqualityComparer.Instance);
 
             foreach (var (name, declaration) in declarations.OrderBy(entry => entry.Key))
@@ -330,8 +330,8 @@ public static class FromCanonicalSyntax
         IReadOnlySet<DeclQualifiedName> functionNames, IReadOnlySet<DeclQualifiedName> constructorNames,
         CaseCoverage caseCoverage)
     {
-        public ImmutableDictionary<Expression, GenericRecordAccessEvidence>.Builder Evidence { get; } =
-            ImmutableDictionary.CreateBuilder<Expression, GenericRecordAccessEvidence>(
+        public ImmutableDictionary<Expression, GenericRecordOperationEvidence>.Builder Evidence { get; } =
+            ImmutableDictionary.CreateBuilder<Expression, GenericRecordOperationEvidence>(
                 ReferenceEqualityComparer.Instance);
 
         public ImmutableDictionary<BindingId, string>.Builder BindingNames { get; } =
@@ -613,7 +613,13 @@ public static class FromCanonicalSyntax
                             function.Body);
 
                 case AST.Expression.Negation negation:
-                    return new Expression.Negate(Rewrite(negation.Expression, context));
+                    return
+                        BuiltinOperatorLowering.TryLowerNegation(negation, operand => Infer(operand, context))
+                        is { } loweredNegation
+                        ?
+                        Rewrite(loweredNegation, context)
+                        :
+                        new Expression.Negate(Rewrite(negation.Expression, context));
 
                 case AST.Expression.ListExpr list:
                     return new Expression.List([.. list.Elements.Select(item => Rewrite(item, context))]);
@@ -685,8 +691,9 @@ public static class FromCanonicalSyntax
 
         private Expression RewriteRecordUpdate(AST.Expression.RecordUpdateExpression update, Context context)
         {
-            var receiver = ReferenceTo(DeclQualifiedName.Create([], update.RecordName), context);
-            var type = Infer(AST.Expression.Identifier.Create([], update.RecordName), context);
+            var sourceReceiver = AST.Expression.Identifier.Create([], update.RecordName);
+            var receiver = ReferenceTo(sourceReceiver.QualifiedName, context);
+            var type = Infer(sourceReceiver, context);
 
             if (IsKnownNonRecord(type))
             {
@@ -697,7 +704,7 @@ public static class FromCanonicalSyntax
 
             if (type is not Type.RecordType record)
             {
-                return
+                var genericUpdate =
                     new Expression.RecordUpdate(
                         receiver,
                         [
@@ -705,6 +712,9 @@ public static class FromCanonicalSyntax
                             field =>
                             new Field(field.FieldName, Rewrite(field.Value, context)))
                         ]);
+
+                Evidence.Add(genericUpdate, new(type, GenericRecordProvenance(type, context, sourceReceiver)));
+                return genericUpdate;
             }
 
             var fields = record.Fields.OrderBy(field => field.FieldName, StringComparer.Ordinal).ToArray();
@@ -772,36 +782,37 @@ public static class FromCanonicalSyntax
 
             var access = new Expression.RecordAccess(receiver, field);
 
-            var provenance =
-                type is Type.OpenRecordType
-                ?
-                RecordOperationProvenance.OpenRecordSourceType
-                :
-                type is Type.ChoiceType
-                ?
-                RecordOperationProvenance.UnresolvedNamedAlias
-                :
-                patternRead
-                ?
-                RecordOperationProvenance.UnknownRecordLayout
-                :
-                originalReceiver is not AST.Expression.Identifier identifier
-                ?
-                RecordOperationProvenance.NonIdentifierRecordExpression
-                :
-                context.Parameters.Contains(identifier.QualifiedName.DeclName)
-                ?
-                RecordOperationProvenance.MissingParameterType
-                :
-                context.Bindings.ContainsKey(identifier.QualifiedName.DeclName)
-                ?
-                RecordOperationProvenance.MissingLocalBindingType
-                :
-                RecordOperationProvenance.UnknownRecordLayout;
-
-            Evidence.Add(access, new(type, provenance));
+            Evidence.Add(access, new(type, GenericRecordProvenance(type, context, originalReceiver, patternRead)));
             return access;
         }
+
+        private static RecordOperationProvenance GenericRecordProvenance(
+            Type type, Context context, AST.Expression? receiver, bool patternRead = false) =>
+            type is Type.OpenRecordType
+            ?
+            RecordOperationProvenance.OpenRecordSourceType
+            :
+            type is Type.ChoiceType
+            ?
+            RecordOperationProvenance.UnresolvedNamedAlias
+            :
+            patternRead
+            ?
+            RecordOperationProvenance.UnknownRecordLayout
+            :
+            receiver is not AST.Expression.Identifier identifier
+            ?
+            RecordOperationProvenance.NonIdentifierRecordExpression
+            :
+            context.Parameters.Contains(identifier.QualifiedName.DeclName)
+            ?
+            RecordOperationProvenance.MissingParameterType
+            :
+            context.Bindings.ContainsKey(identifier.QualifiedName.DeclName)
+            ?
+            RecordOperationProvenance.MissingLocalBindingType
+            :
+            RecordOperationProvenance.UnknownRecordLayout;
 
         private static bool IsKnownNonRecord(Type type) =>
             type is Type.IntType or Type.FloatType or Type.StringType or Type.CharType or Type.BoolType or

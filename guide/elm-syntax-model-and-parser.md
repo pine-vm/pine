@@ -94,6 +94,8 @@ This structure benefits efficiency and response times:
 + Inputs to a declaration parse depend on its text and starting row, not on the
   entire module. PineVM can reuse a cached result when both inputs are unchanged.
 + Independent declaration parsing allows future scheduling across threads.
++ The Elm parser uses closed types for error positions and error values, so error
+  paths can read fields by fixed slot just like successful parses.
 
 ## Origin and Evolution
 

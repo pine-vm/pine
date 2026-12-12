@@ -281,30 +281,39 @@ public class AstToIrLoweringTests
                 sub left right = (-) left right
                 mul : Int -> Int -> Int
                 mul left right = (*) left right
+                negateInt : Int -> Int
+                negateInt value = -value
+                negateLiteral : Int -> Int
+                negateLiteral _ = -1
+                negateFloat : Float -> Float
+                negateFloat value = -value
                 appendString : String -> String -> String
                 appendString left right = left ++ right
                 appendList : List Int -> List Int -> List Int
                 appendList left right = (++) left right
+                genericAppend : appendable -> appendable -> appendable
+                genericAppend left right = left ++ right
+                genericAdd : number -> number -> number
+                genericAdd left right = left + right
                 fromRecord : { amount : Int } -> Int -> Int
                 fromRecord record right = record.amount + right
                 """
                 ],
                 disableInlining: disableOptimization);
 
-        var declarations = pipeline.FunctionsForEmission;
-
         var functions =
             environment.Modules.Single(module => module.moduleName is "Test").moduleContent.FunctionDeclarations;
 
-        foreach (var name in new[] { "add", "sub", "mul", "appendString", "appendList", "fromRecord" })
-        {
-            var declaration =
-                declarations[pipeline.SourceFunctionIds[DeclQualifiedName.Create(["Test"], name)]];
+        var residual =
+            OptimizationOpportunityFinder.FindResidualBasicsOpportunities(pipeline)
+            .Where(opportunity => opportunity.ContainingDecl.Namespaces.SequenceEqual(["Test"]));
 
-            References(declaration.Expression).Should().NotContain(
-                reference => reference == "Basics.add" || reference == "Basics.sub" ||
-                    reference == "Basics.mul" || reference == "Basics.append");
-        }
+        OptimizationOpportunityRenderer.RenderOpportunities(residual).Should().Be(
+            """
+            Test.genericAdd: Basics.arithmetic: add
+            Test.genericAppend: Basics.append: append
+            Test.negateFloat: Basics.arithmetic: negate
+            """.Trim());
 
         var vm = ElmCompilerTestHelper.PineVMForProfiling(_ => { });
 
@@ -319,6 +328,16 @@ public class AstToIrLoweringTests
         CoreLibraryTestHelper.ApplyAndProfileBinary(functions["mul"], ElmValue.Integer(7), ElmValue.Integer(3), vm)
             .value
             .Should().Be(ElmValue.Integer(21));
+
+        CoreLibraryTestHelper.ApplyAndProfileUnary(functions["negateInt"], ElmValue.Integer(7), vm).value
+            .Should().Be(ElmValue.Integer(-7));
+
+        CoreLibraryTestHelper.ApplyAndProfileUnary(functions["negateLiteral"], ElmValue.Integer(0), vm).value
+            .Should().Be(ElmValue.Integer(-1));
+
+        CoreLibraryTestHelper.ApplyAndProfileUnary(functions["negateFloat"], ElmValue.ElmFloat.Normalized(7, 2), vm)
+            .value
+            .Should().Be(ElmValue.ElmFloat.Normalized(-7, 2));
 
         CoreLibraryTestHelper.ApplyAndProfileBinary(
             functions["appendString"],

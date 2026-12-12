@@ -684,6 +684,9 @@ This stage stays in Elm syntax, but it rewrites certain canonicalized Elm operat
 + `Basics.add` / `(+)` to `Pine_builtin.int_add`
 + `Basics.mul` / `(*)` to `Pine_builtin.int_mul`
 + `Basics.sub` / `(-)` to `Pine_builtin.int_add` combined with `Pine_builtin.int_mul [ -1, right ]`
++ Unary `-` on an `Int` to `Pine_builtin.int_mul [ -1, operand ]`. Negated integer literals fold directly to signed literals, and operands that may be floats retain generic negation.
+
+Use the lowered compiler program to inventory remaining generic `Basics` operations. Source syntax alone still contains calls that the compiler specializes, including `++` on known strings and lists.
 
 When type inference proves a comparison is on `Int`, the stage also lowers comparison operators to `Pine_builtin.int_is_sorted_asc`:
 
@@ -1049,8 +1052,9 @@ retain their type-independent matching and deconstruction behavior.
 Every residual `RecordAccess` node emits generic lookup; the emitter no longer
 independently chooses a static implementation. `FindGenericRecordAccessOpportunities`
 inventories these nodes and escaped accessors in the lowered IR, including reads
-inside generated bindings. The source-oriented finder runs the same lowering
-stage for its record-access category and retains the AST for its other categories.
+inside generated bindings. The source-oriented finder reports both record accesses
+and updates from the lowered expressions, after aliases have been expanded. It
+retains the AST for its other categories.
 Tuple-pattern lowering and record representation changes remain separate work.
 
 The Pine VM's inliners retain a call boundary when substituting its environment would

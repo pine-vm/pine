@@ -10,6 +10,8 @@ using System.Collections.Immutable;
 using System.Linq;
 using Xunit;
 
+using IR = Pine.Core.Elm.ElmCompilerInDotnet.IntermediateRepresentation;
+
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 
 public class OptimizationOpportunityFinderTests
@@ -51,16 +53,21 @@ public class OptimizationOpportunityFinderTests
             """.Trim());
     }
 
-    [Fact]
-    public void Reports_record_update_on_open_record_helper()
+    [Theory]
+    [InlineData("{ a | age : Int }")]
+    [InlineData("HasAge a")]
+    public void Reports_record_update_on_open_record_helper(string recordType)
     {
         var rendered =
             FindAndRender(
-                """
+                $$"""
                 module Test exposing (..)
 
 
-                bumpAge : { a | age : Int } -> { a | age : Int }
+                type alias HasAge a = { a | age : Int }
+
+
+                bumpAge : {{recordType}} -> {{recordType}}
                 bumpAge r =
                     { r | age = Pine_kernel.int_add [ r.age, 1 ] }
                 """);
@@ -115,7 +122,7 @@ public class OptimizationOpportunityFinderTests
     }
 
     [Fact]
-    public void Reports_closed_record_alias_update_that_compiler_does_not_specialize()
+    public void Does_not_report_closed_record_alias_update_specialized_by_compiler()
     {
         var rendered =
             FindAndRender(
@@ -134,10 +141,7 @@ public class OptimizationOpportunityFinderTests
                     { state | offset = Pine_kernel.int_add [ state.offset, 1 ] }
                 """);
 
-        rendered.Should().Be(
-            """
-            Test.advance: record-update: offset [provenance: unresolved-named-alias; semantic-layout: { offset : Int, source : String }]
-            """.Trim());
+        rendered.Should().BeEmpty();
     }
 
     [Fact]
@@ -2167,7 +2171,7 @@ public class OptimizationOpportunityFinderTests
     }
 
     [Fact]
-    public void Reports_source_opportunities_and_no_generic_reads_outside_parser_error_helpers()
+    public void Reports_source_opportunities_and_no_generic_record_operations()
     {
         var compilerSources = BundledFiles.CompilerSourceContainerFilesDefault.Value;
         var sourceTree = BundledFiles.ElmKernelModulesDefault.Value;
@@ -2208,22 +2212,15 @@ public class OptimizationOpportunityFinderTests
                 pipelineResults.CanonicalDeclarations)
             .Where(
                 opportunity =>
+                opportunity.Category is not (OpportunityCategory.BasicsArithmetic or OpportunityCategory.BasicsAppend or
+                    OpportunityCategory.BasicsCompare or OpportunityCategory.BasicsEq))
+            .Union(OptimizationOpportunityFinder.FindResidualBasicsOpportunities(pipelineResults))
+            .Where(
+                opportunity =>
                 opportunity.ContainingDecl.Namespaces.SequenceEqual(["LanguageService"]) ||
                 opportunity.ContainingDecl.Namespaces.SequenceEqual(["LanguageServiceAnalysis"]) ||
                 opportunity.ContainingDecl.Namespaces.Take(1).SequenceEqual(["ElmSyntax"]))
             .ToImmutableHashSet();
-
-        opportunities
-            .Where(opportunity => opportunity.Category is OpportunityCategory.RecordAccess)
-            .Select(opportunity => (opportunity.ContainingDecl.FullName, opportunity.Description))
-            .Should().BeEquivalentTo(
-            [
-                ("ElmSyntax.Concrete.Parser.FromString.failure", "row"),
-                ("ElmSyntax.Concrete.Parser.FromString.failure", "column"),
-                ("ElmSyntax.Concrete.Parser.FromString.parseFile", "message"),
-                ("ElmSyntax.Concrete.Parser.FromString.parseExpression", "message"),
-                ("ElmSyntax.Concrete.Parser.FromString.parseDeclarationOrExpression", "message"),
-            ]);
 
         var countsByModuleAndCategory =
             opportunities
@@ -2240,59 +2237,50 @@ public class OptimizationOpportunityFinderTests
         var renderedCounts = string.Join("\n", countsByModuleAndCategory);
 
         OptimizationOpportunityFinder.FindGenericRecordAccessOpportunities(pipelineResults.CompilerProgram)
-            .Where(opportunity => !ElmCompilerTestHelper.IsParserErrorRecordAccess(pipelineResults, opportunity))
+            .Should().BeEmpty();
+
+        var parserDeclarations =
+            pipelineResults.SourceFunctionIds
+            .Where(entry => entry.Key.Namespaces.SequenceEqual(["ElmSyntax", "Concrete", "Parser", "FromString"]))
+            .Select(entry => entry.Value.SourceDeclaration)
+            .ToImmutableHashSet();
+
+        var parserFunctions =
+            pipelineResults.FunctionsForEmission
+            .Where(entry => parserDeclarations.Contains(entry.Key.SourceDeclaration))
+            .ToArray();
+
+        parserFunctions.Should().NotBeEmpty();
+
+        parserFunctions.SelectMany(entry => IR.ExpressionTraversal.Enumerate(entry.Value.Expression))
+            .OfType<IR.Expression.RecordUpdateExpression>()
+            .Should().BeEmpty();
+
+        OptimizationOpportunityRenderer.RenderOpportunities(
+            opportunities.Where(
+                opportunity =>
+                opportunity.Category is OpportunityCategory.RecordAccess or OpportunityCategory.RecordUpdate or
+                    OpportunityCategory.BasicsArithmetic or OpportunityCategory.BasicsAppend or OpportunityCategory.BasicsEq))
             .Should().BeEmpty();
 
         renderedCounts.ShouldBeWithDiff(
             """
-            ElmSyntax.Abstract.ConvertFromConcrete: BasicsArithmetic: 6
-            ElmSyntax.Abstract.ConvertFromConcrete: BasicsCompare: 4
-            ElmSyntax.Abstract.ConvertFromConcrete: BasicsEq: 1
+            ElmSyntax.Abstract.ConvertFromConcrete: BasicsCompare: 1
             ElmSyntax.Abstract.ConvertFromConcrete: RootLevelChoiceTagWrapper: 6
             ElmSyntax.Concrete.Node: HigherOrderParameter_Direct: 2
             ElmSyntax.Concrete.Node: RootLevelChoiceTagWrapper: 8
-            ElmSyntax.Concrete.Parser.FromString: RecordAccess: 5
-            ElmSyntax.Concrete.Parser.FromString: RecordUpdate: 2
-            ElmSyntax.Concrete.Parser.FromString: BasicsArithmetic: 164
-            ElmSyntax.Concrete.Parser.FromString: BasicsCompare: 20
-            ElmSyntax.Concrete.Parser.FromString: BasicsEq: 45
-            ElmSyntax.Concrete.Parser.FromString: BasicsAppend: 52
             ElmSyntax.Concrete.Parser.FromString: PartialApplication: 3
-            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 126
-            ElmSyntax.Concrete.Parser.StringParsing: BasicsArithmetic: 22
-            ElmSyntax.Concrete.Parser.StringParsing: BasicsCompare: 1
-            ElmSyntax.Concrete.Parser.StringParsing: BasicsEq: 5
-            ElmSyntax.Concrete.Parser.StringParsing: BasicsAppend: 1
+            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 128
             ElmSyntax.Concrete.Parser.StringParsing: RootLevelChoiceTagWrapper: 36
-            ElmSyntax.Concrete.Parser.TokensFromString: BasicsArithmetic: 14
-            ElmSyntax.Concrete.Parser.TokensFromString: BasicsCompare: 4
-            ElmSyntax.Concrete.Parser.TokensFromString: BasicsEq: 5
-            ElmSyntax.Concrete.Parser.TokensFromString: BasicsAppend: 4
             ElmSyntax.Concrete.Parser.TokensFromString: RootLevelChoiceTagWrapper: 17
-            ElmSyntax.Concrete.Range: BasicsCompare: 1
-            ElmSyntax.Concrete.Range: BasicsEq: 1
-            ElmSyntax.Concrete.SourceLookup: BasicsArithmetic: 18
-            ElmSyntax.Concrete.SourceLookup: BasicsCompare: 1
-            ElmSyntax.Concrete.SourceLookup: BasicsEq: 7
-            ElmSyntax.Concrete.SourceLookup: BasicsAppend: 1
             ElmSyntax.Concrete.SourceLookup: PartialApplication: 1
             ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Direct: 1
             ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Indirect: 2
             ElmSyntax.Concrete.SourceLookup: RootLevelChoiceTagWrapper: 15
-            ElmSyntax.Path: BasicsEq: 1
-            ElmSyntax.Path: BasicsAppend: 1
-            LanguageService: RecordUpdate: 4
-            LanguageService: BasicsArithmetic: 6
-            LanguageService: BasicsCompare: 9
-            LanguageService: BasicsEq: 33
-            LanguageService: BasicsAppend: 13
+            LanguageService: BasicsCompare: 2
             LanguageService: PartialApplication: 9
             LanguageService: HigherOrderParameter_Indirect: 74
             LanguageService: RootLevelChoiceTagWrapper: 39
-            LanguageServiceAnalysis: BasicsArithmetic: 20
-            LanguageServiceAnalysis: BasicsCompare: 1
-            LanguageServiceAnalysis: BasicsEq: 4
-            LanguageServiceAnalysis: BasicsAppend: 24
             LanguageServiceAnalysis: PartialApplication: 2
             LanguageServiceAnalysis: RootLevelChoiceTagWrapper: 7
             """.Trim());
