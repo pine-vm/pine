@@ -1,6 +1,5 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
-using Pine.Core.Elm;
 using Pine.Core.Elm.ElmCompilerInDotnet;
 using Pine.Core.Elm.ElmInElm;
 using Pine.Core.Encodings;
@@ -187,20 +186,11 @@ public class PineLanguageStrictModuleTests
     private static Result<string, PineValue> Invoke(string function, params PineValue[] arguments)
     {
         var result =
-            CoreLibraryTestHelper.ApplyGeneric(
+            CoreLibraryTestHelper.ApplyGenericPine(
                 s_functions.Value[function],
-                [.. arguments.Select(ElmValueInterop.PineValueEncodedAsInElmCompiler)]);
+                [.. arguments.Select(PineLanguageValueEncoding.Encode)]);
 
-        return
-            ElmValueInterop.ParseElmValueAsCommonResult(
-                result,
-                err => err is ElmValue.ElmString text
-                ?
-                text.Value
-                :
-                throw new InvalidOperationException("Expected an Elm string error."),
-                ok => ElmValueInterop.ElmValueDecodedAsInElmCompiler(ok, null, null),
-                invalid => throw new InvalidOperationException(invalid));
+        return PineLanguageValueEncoding.Decode(result);
     }
 
     private static IReadOnlyDictionary<string, PineValue> CompileFunctions()
@@ -208,18 +198,17 @@ public class PineLanguageStrictModuleTests
         const string adapter =
             """
             module PineLanguageStrictTestAdapter exposing (roundtrip, evaluate)
+            import PineLanguage exposing (Value)
             import PineLanguageStrict exposing (Expression(..))
 
-            roundtrip : PineLanguageStrict.Value -> Result String PineLanguageStrict.Value
+            roundtrip : Value -> Value
             roundtrip encoded =
                 PineLanguageStrict.parseExpressionFromValue encoded
                     |> PineLanguageStrict.encodeExpressionAsValue
-                    |> Ok
 
-            evaluate : PineLanguageStrict.Value -> PineLanguageStrict.Value -> Result String PineLanguageStrict.Value
+            evaluate : Value -> Value -> Value
             evaluate encoded environment =
                 PineLanguageStrict.evalExpression (EvalExpression (LitralExpression encoded) EnvironmentExpression) environment
-                    |> Ok
             """;
 
         var sources =

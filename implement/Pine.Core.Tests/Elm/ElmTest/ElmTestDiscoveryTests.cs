@@ -181,7 +181,17 @@ public class ElmTestDiscoveryTests
                     file => file.path[0] != "tests" ||
                         string.Join('/', file.path.Skip(1)) == testFile ||
                         file.path.SequenceEqual(["tests", "LanguageService", "TestHelpers.elm"]))
+                .Where(file => file.path[0] != "elm-compiler")
                 .Select(file => (file.path, file.fileContent)));
+
+        if (testFile is "PineLanguageStrictTests.elm")
+        {
+            var pineOnlyTest =
+                BundledFiles.CompilerSourceContainerFilesDefault.Value
+                .GetNodeAtPath(["elm-compiler", "tests", testFile])!;
+
+            sources = sources.SetNodeAtPathSorted(["tests", testFile], pineOnlyTest);
+        }
 
         var discovery = ElmTestDiscovery.DiscoverTests(sources);
 

@@ -2,7 +2,8 @@ module PineLanguageStrictTests exposing (tests)
 
 import BigInt
 import Expect
-import PineLanguageStrict exposing (Expression(..), Value(..))
+import PineLanguage exposing (Value(..), bytesFromList)
+import PineLanguageStrict exposing (Expression(..))
 import Test exposing (Test, describe, test)
 
 
@@ -21,16 +22,16 @@ encodingTests : Test
 encodingTests =
     let
         literal =
-            LitralExpression (BlobValue [ 1, 2, 255 ])
+            LitralExpression (blob [ 1, 2, 255 ])
 
         encodedLiteral =
-            tagged "Litral" [ BlobValue [ 1, 2, 255 ] ]
+            tagged "Litral" [ blob [ 1, 2, 255 ] ]
 
         encodedEnvironment =
             tagged "Environment" []
 
         label =
-            ListValue [ BlobValue [ 0, 255 ], ListValue [] ]
+            ListValue [ blob [ 0, 255 ], ListValue [] ]
     in
     describe "Encoding"
         [ describe "Exact wire shapes"
@@ -117,10 +118,10 @@ decodingTests =
             tagged "Environment" []
 
         literal =
-            tagged "Litral" [ BlobValue [ 7 ] ]
+            tagged "Litral" [ blob [ 7 ] ]
 
         malformed =
-            BlobValue []
+            blob []
 
         check value =
             let
@@ -130,7 +131,7 @@ decodingTests =
             Expect.all
                 [ \_ -> Expect.equal value (PineLanguageStrict.encodeExpressionAsValue parsed)
                 , \_ -> Expect.equal (MalformedExpression value) parsed
-                , \_ -> Expect.equal (ListValue []) (PineLanguageStrict.evalExpression parsed (BlobValue [ 7 ]))
+                , \_ -> Expect.equal (ListValue []) (PineLanguageStrict.evalExpression parsed (blob [ 7 ]))
                 ]
                 ()
     in
@@ -140,7 +141,7 @@ decodingTests =
                 (\index value -> test (String.fromInt index) (\_ -> check value))
                 [ malformed
                 , ListValue []
-                , ListValue [ BlobValue [ 0 ] ]
+                , ListValue [ blob [ 0 ] ]
                 , tagged "Unknown" []
                 , tagged "Literal" [ ListValue [] ]
                 , tagged "Condition" [ literal, environment, environment ]
@@ -181,7 +182,7 @@ decodingTests =
                 in
                 Expect.all
                     [ \_ -> Expect.equal code (PineLanguageStrict.encodeExpressionAsValue parsed)
-                    , \_ -> Expect.equal (BlobValue [ 7 ]) (PineLanguageStrict.evalExpression parsed (ListValue []))
+                    , \_ -> Expect.equal (blob [ 7 ]) (PineLanguageStrict.evalExpression parsed (ListValue []))
                     ]
                     ()
         ]
@@ -191,13 +192,13 @@ evaluationTests : Test
 evaluationTests =
     let
         environment =
-            ListValue [ BlobValue [ 7, 8 ], BlobValue [ 9 ] ]
+            ListValue [ blob [ 7, 8 ], blob [ 9 ] ]
 
         run expression =
             PineLanguageStrict.evalExpression expression environment
 
         invalidEval =
-            EvalExpression (LitralExpression (BlobValue [])) EnvironmentExpression
+            EvalExpression (LitralExpression (blob [])) EnvironmentExpression
 
         head =
             BuiltinExpression "head" EnvironmentExpression
@@ -259,8 +260,8 @@ evaluationTests =
                     |> Expect.equal (ListValue (List.repeat 10000 environment))
         , test "list evaluation preserves order and environment" <|
             \_ ->
-                Expect.equal (ListValue [ BlobValue [ 3 ], environment, BlobValue [ 7, 8 ] ])
-                    (run (ListExpression [ LitralExpression (BlobValue [ 3 ]), EnvironmentExpression, head ]))
+                Expect.equal (ListValue [ blob [ 3 ], environment, blob [ 7, 8 ] ])
+                    (run (ListExpression [ LitralExpression (blob [ 3 ]), EnvironmentExpression, head ]))
         , test "Builtin evaluates its input expression" <|
             \_ ->
                 Expect.equal (PineLanguageStrict.valueFromInt 2) (run (BuiltinExpression "length" EnvironmentExpression))
@@ -269,12 +270,12 @@ evaluationTests =
                 (\( name, label ) ->
                     test name <|
                         \_ ->
-                            Expect.equal (BlobValue [ 7, 8 ]) (run (LabelExpression label head))
+                            Expect.equal (blob [ 7, 8 ]) (run (LabelExpression label head))
                 )
                 valueExamples
             )
         , test "Label preserves the substituted result" <|
-            \_ -> Expect.equal (run invalidEval) (run (LabelExpression (BlobValue []) invalidEval))
+            \_ -> Expect.equal (run invalidEval) (run (LabelExpression (blob []) invalidEval))
         , test "true selects only the true branch" <|
             \_ ->
                 Expect.equal environment
@@ -287,7 +288,7 @@ evaluationTests =
                             Expect.equal environment
                                 (run (ConditionalExpression (LitralExpression condition) EnvironmentExpression invalidEval))
                 )
-                [ PineLanguageStrict.falseValue, BlobValue [], BlobValue [ 4, 0 ], ListValue [], PineLanguageStrict.valueFromInt 1 ]
+                [ PineLanguageStrict.falseValue, blob [], blob [ 4, 0 ], ListValue [], PineLanguageStrict.valueFromInt 1 ]
             )
         , test "malformed condition selects the false branch" <|
             \_ ->
@@ -303,11 +304,11 @@ evaluationTests =
                     |> Expect.equal (PineLanguageStrict.valueFromInt 0)
         , test "Eval decodes 2026 code and rebinds the environment" <|
             \_ ->
-                Expect.equal (BlobValue [ 42 ])
+                Expect.equal (blob [ 42 ])
                     (run
                         (EvalExpression
                             (LitralExpression (PineLanguageStrict.encodeExpressionAsValue EnvironmentExpression))
-                            (LitralExpression (BlobValue [ 42 ]))
+                            (LitralExpression (blob [ 42 ]))
                         )
                     )
         , test "both Eval operands are evaluated in the outer environment" <|
@@ -325,9 +326,9 @@ evaluationTests =
                                 )
                             )
                 in
-                Expect.equal (BlobValue [ 99 ])
+                Expect.equal (blob [ 99 ])
                     (PineLanguageStrict.evalExpression expression
-                        (ListValue [ encodedHead, ListValue [ BlobValue [ 99 ] ] ])
+                        (ListValue [ encodedHead, ListValue [ blob [ 99 ] ] ])
                     )
         , test "nested Eval has its own environment" <|
             \_ ->
@@ -337,10 +338,10 @@ evaluationTests =
                             (LitralExpression (PineLanguageStrict.encodeExpressionAsValue EnvironmentExpression))
                             EnvironmentExpression
                 in
-                Expect.equal (BlobValue [ 10 ])
+                Expect.equal (blob [ 10 ])
                     (run
                         (EvalExpression (LitralExpression (PineLanguageStrict.encodeExpressionAsValue inner))
-                            (LitralExpression (BlobValue [ 10 ]))
+                            (LitralExpression (blob [ 10 ]))
                         )
                     )
         , test "Eval of invalid encoded values" <|
@@ -351,8 +352,8 @@ evaluationTests =
                     |> Expect.equal (ListValue [])
         , test "Eval of a literal ignores the substituted environment" <|
             \_ ->
-                run (EvalExpression (LitralExpression (tagged "Litral" [ BlobValue [ 7 ] ])) invalidEval)
-                    |> Expect.equal (BlobValue [ 7 ])
+                run (EvalExpression (LitralExpression (tagged "Litral" [ blob [ 7 ] ])) invalidEval)
+                    |> Expect.equal (blob [ 7 ])
         , test "Eval interprets the substituted code operand" <|
             \_ ->
                 run (EvalExpression invalidEval EnvironmentExpression)
@@ -376,7 +377,7 @@ evaluationTests =
                     (LitralExpression
                         (tagged "Conditional"
                             [ tagged "Litral" [ PineLanguageStrict.trueValue ]
-                            , BlobValue []
+                            , blob []
                             , tagged "Environment" []
                             ]
                         )
@@ -389,7 +390,7 @@ evaluationTests =
                 let
                     list =
                         EvalExpression
-                            (LitralExpression (tagged "List" [ BlobValue [], tagged "Environment" [] ]))
+                            (LitralExpression (tagged "List" [ blob [], tagged "Environment" [] ]))
                             EnvironmentExpression
                 in
                 Expect.all
@@ -413,60 +414,60 @@ builtinTests =
             ListValue []
 
         examples =
-            [ ( "equal", BlobValue [ 5, 5 ], PineLanguageStrict.trueValue )
-            , ( "equal", BlobValue [ 5, 6 ], PineLanguageStrict.falseValue )
+            [ ( "equal", blob [ 5, 5 ], PineLanguageStrict.trueValue )
+            , ( "equal", blob [ 5, 6 ], PineLanguageStrict.falseValue )
             , ( "equal", empty, PineLanguageStrict.trueValue )
             , ( "equal", ListValue [ empty, empty ], PineLanguageStrict.trueValue )
-            , ( "equal", ListValue [ empty, BlobValue [] ], PineLanguageStrict.falseValue )
-            , ( "negate", BlobValue [ 4 ], PineLanguageStrict.falseValue )
+            , ( "equal", ListValue [ empty, blob [] ], PineLanguageStrict.falseValue )
+            , ( "negate", blob [ 4 ], PineLanguageStrict.falseValue )
             , ( "negate", int -258, int 258 )
-            , ( "negate", BlobValue [ 0 ], empty )
-            , ( "length", BlobValue [ 1, 2, 3 ], int 3 )
+            , ( "negate", blob [ 0 ], empty )
+            , ( "length", blob [ 1, 2, 3 ], int 3 )
             , ( "length", ListValue [ empty, empty ], int 2 )
-            , ( "head", BlobValue [ 1, 2 ], BlobValue [ 1 ] )
-            , ( "head", BlobValue [], BlobValue [] )
+            , ( "head", blob [ 1, 2 ], blob [ 1 ] )
+            , ( "head", blob [], blob [] )
             , ( "head", ints [ 4, 5 ], int 4 )
             , ( "head", empty, empty )
-            , ( "skip", ListValue [ int 1, BlobValue [ 8, 9 ] ], BlobValue [ 9 ] )
-            , ( "skip", ListValue [ int -1, BlobValue [ 8, 9 ] ], BlobValue [ 8, 9 ] )
-            , ( "skip", ListValue [ int 8, BlobValue [ 8, 9 ] ], BlobValue [] )
+            , ( "skip", ListValue [ int 1, blob [ 8, 9 ] ], blob [ 9 ] )
+            , ( "skip", ListValue [ int -1, blob [ 8, 9 ] ], blob [ 8, 9 ] )
+            , ( "skip", ListValue [ int 8, blob [ 8, 9 ] ], blob [] )
             , ( "skip", ListValue [ int 1, ints [ 8, 9 ] ], ints [ 9 ] )
             , ( "skip", empty, empty )
-            , ( "take", ListValue [ int 1, BlobValue [ 8, 9 ] ], BlobValue [ 8 ] )
-            , ( "take", ListValue [ int -1, BlobValue [ 8, 9 ] ], BlobValue [] )
+            , ( "take", ListValue [ int 1, blob [ 8, 9 ] ], blob [ 8 ] )
+            , ( "take", ListValue [ int -1, blob [ 8, 9 ] ], blob [] )
             , ( "take", ListValue [ int 8, ints [ 8, 9 ] ], ints [ 8, 9 ] )
             , ( "take", ListValue [ int 1, ints [ 8, 9 ] ], ints [ 8 ] )
             , ( "take", ListValue [ PineLanguageStrict.trueValue, empty ], empty )
-            , ( "reverse", BlobValue [ 1, 2, 3 ], BlobValue [ 3, 2, 1 ] )
+            , ( "reverse", blob [ 1, 2, 3 ], blob [ 3, 2, 1 ] )
             , ( "reverse", ints [ 1, 2 ], ints [ 2, 1 ] )
-            , ( "concat", ListValue [ BlobValue [ 1 ], BlobValue [ 2, 3 ] ], BlobValue [ 1, 2, 3 ] )
-            , ( "concat", ListValue [ empty, BlobValue [ 1 ], empty, BlobValue [ 2 ] ], BlobValue [ 1, 2 ] )
+            , ( "concat", ListValue [ blob [ 1 ], blob [ 2, 3 ] ], blob [ 1, 2, 3 ] )
+            , ( "concat", ListValue [ empty, blob [ 1 ], empty, blob [ 2 ] ], blob [ 1, 2 ] )
             , ( "concat", ListValue [ ints [ 1 ], ints [ 2, 3 ] ], ints [ 1, 2, 3 ] )
-            , ( "concat", ListValue [ ints [ 1 ], BlobValue [ 2 ] ], empty )
-            , ( "concat", ListValue [ BlobValue [], ints [ 1 ] ], empty )
+            , ( "concat", ListValue [ ints [ 1 ], blob [ 2 ] ], empty )
+            , ( "concat", ListValue [ blob [], ints [ 1 ] ], empty )
             , ( "concat", empty, empty )
             , ( "int_add", ints [ 257, -2, 1 ], int 256 )
             , ( "int_add", empty, int 0 )
             , ( "int_add", ListValue [ PineLanguageStrict.trueValue ], empty )
-            , ( "int_add", ListValue [ BlobValue [ 4, 0, 1 ], BlobValue [ 2, 0, 1 ] ], int 0 )
+            , ( "int_add", ListValue [ blob [ 4, 0, 1 ], blob [ 2, 0, 1 ] ], int 0 )
             , ( "int_mul", ints [ -3, 257 ], int -771 )
             , ( "int_mul", empty, int 1 )
-            , ( "int_mul", ListValue [ BlobValue [ 9, 1 ] ], empty )
+            , ( "int_mul", ListValue [ blob [ 9, 1 ] ], empty )
             , ( "int_is_sorted_asc", ints [ -3, -3, 0, 2 ], PineLanguageStrict.trueValue )
             , ( "int_is_sorted_asc", ints [ 2, 1 ], PineLanguageStrict.falseValue )
             , ( "int_is_sorted_asc", empty, PineLanguageStrict.trueValue )
             , ( "int_is_sorted_asc", ListValue [ PineLanguageStrict.trueValue ], empty )
-            , ( "bit_and", ListValue [ BlobValue [ 255, 170 ], BlobValue [ 15 ] ], BlobValue [ 10 ] )
-            , ( "bit_and", ListValue [ BlobValue [], BlobValue [ 1 ] ], BlobValue [] )
-            , ( "bit_or", ListValue [ BlobValue [ 16, 128 ], BlobValue [ 1 ] ], BlobValue [ 16, 129 ] )
-            , ( "bit_xor", ListValue [ BlobValue [ 16, 128 ], BlobValue [ 255 ] ], BlobValue [ 16, 127 ] )
-            , ( "bit_not", BlobValue [ 0, 15, 255 ], BlobValue [ 255, 240, 0 ] )
+            , ( "bit_and", ListValue [ blob [ 255, 170 ], blob [ 15 ] ], blob [ 10 ] )
+            , ( "bit_and", ListValue [ blob [], blob [ 1 ] ], blob [] )
+            , ( "bit_or", ListValue [ blob [ 16, 128 ], blob [ 1 ] ], blob [ 16, 129 ] )
+            , ( "bit_xor", ListValue [ blob [ 16, 128 ], blob [ 255 ] ], blob [ 16, 127 ] )
+            , ( "bit_not", blob [ 0, 15, 255 ], blob [ 255, 240, 0 ] )
             , ( "bit_not", empty, empty )
-            , ( "bit_shift_left", ListValue [ int 4, BlobValue [ 18, 52 ] ], BlobValue [ 35, 64 ] )
-            , ( "bit_shift_left", ListValue [ int 8, BlobValue [ 18, 52 ] ], BlobValue [ 52, 0 ] )
-            , ( "bit_shift_right", ListValue [ int 4, BlobValue [ 18, 52 ] ], BlobValue [ 1, 35 ] )
-            , ( "bit_shift_right", ListValue [ int 8, BlobValue [ 18, 52 ] ], BlobValue [ 0, 18 ] )
-            , ( "bit_shift_right", ListValue [ int 16, BlobValue [ 18, 52 ] ], BlobValue [ 0, 0 ] )
+            , ( "bit_shift_left", ListValue [ int 4, blob [ 18, 52 ] ], blob [ 35, 64 ] )
+            , ( "bit_shift_left", ListValue [ int 8, blob [ 18, 52 ] ], blob [ 52, 0 ] )
+            , ( "bit_shift_right", ListValue [ int 4, blob [ 18, 52 ] ], blob [ 1, 35 ] )
+            , ( "bit_shift_right", ListValue [ int 8, blob [ 18, 52 ] ], blob [ 0, 18 ] )
+            , ( "bit_shift_right", ListValue [ int 16, blob [ 18, 52 ] ], blob [ 0, 0 ] )
             ]
     in
     describe "Builtins"
@@ -484,7 +485,7 @@ builtinTests =
             (List.map
                 (\name ->
                     test name <|
-                        \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (BlobValue []))
+                        \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (blob []))
                 )
                 [ "skip", "take", "concat", "int_add", "int_mul", "int_is_sorted_asc", "bit_and", "bit_or", "bit_xor", "bit_shift_left", "bit_shift_right" ]
             )
@@ -495,8 +496,8 @@ builtinTests =
                         \_ ->
                             Expect.all
                                 [ \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name empty)
-                                , \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (ListValue [ BlobValue [ 1 ], ints [ 2 ] ]))
-                                , \_ -> Expect.equal (BlobValue [ 3 ]) (PineLanguageStrict.applyBuiltinFunction name (ListValue [ BlobValue [ 3 ] ]))
+                                , \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (ListValue [ blob [ 1 ], ints [ 2 ] ]))
+                                , \_ -> Expect.equal (blob [ 3 ]) (PineLanguageStrict.applyBuiltinFunction name (ListValue [ blob [ 3 ] ]))
                                 ]
                                 ()
                 )
@@ -539,11 +540,11 @@ builtinTests =
                         \_ ->
                             Expect.all
                                 [ \_ ->
-                                    Expect.equal (BlobValue left)
-                                        (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ int count, BlobValue [ 129, 165 ] ]))
+                                    Expect.equal (blob left)
+                                        (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ int count, blob [ 129, 165 ] ]))
                                 , \_ ->
-                                    Expect.equal (BlobValue right)
-                                        (PineLanguageStrict.applyBuiltinFunction "bit_shift_right" (ListValue [ int count, BlobValue [ 129, 165 ] ]))
+                                    Expect.equal (blob right)
+                                        (PineLanguageStrict.applyBuiltinFunction "bit_shift_right" (ListValue [ int count, blob [ 129, 165 ] ]))
                                 ]
                                 ()
                 )
@@ -570,15 +571,15 @@ builtinTests =
                                             List.foldl (\byte aggregate -> aggregate * 256 + byte) 0 bytes
 
                                         fromNumber n =
-                                            BlobValue [ n // 256, modBy 256 n ]
+                                            blob [ n // 256, modBy 256 n ]
                                     in
                                     Expect.all
                                         [ \_ ->
                                             Expect.equal (fromNumber (modBy 65536 (number * 2 ^ min 16 count)))
-                                                (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ int count, BlobValue bytes ]))
+                                                (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ int count, blob bytes ]))
                                         , \_ ->
                                             Expect.equal (fromNumber (number // 2 ^ min 16 count))
-                                                (PineLanguageStrict.applyBuiltinFunction "bit_shift_right" (ListValue [ int count, BlobValue bytes ]))
+                                                (PineLanguageStrict.applyBuiltinFunction "bit_shift_right" (ListValue [ int count, blob bytes ]))
                                         ]
                                         ()
                         )
@@ -592,13 +593,13 @@ builtinTests =
             \_ ->
                 let
                     positive =
-                        BlobValue (4 :: 1 :: List.repeat 16 0)
+                        blob (4 :: 1 :: List.repeat 16 0)
 
                     negative =
-                        BlobValue (2 :: 1 :: List.repeat 16 0)
+                        blob (2 :: 1 :: List.repeat 16 0)
 
                     doubled =
-                        BlobValue (4 :: 2 :: List.repeat 16 0)
+                        blob (4 :: 2 :: List.repeat 16 0)
                 in
                 Expect.all
                     [ \_ ->
@@ -616,18 +617,18 @@ builtinTests =
             \_ ->
                 let
                     huge =
-                        BlobValue (4 :: List.repeat 40 255)
+                        blob (4 :: List.repeat 40 255)
                 in
                 Expect.all
                     [ \_ ->
-                        Expect.equal (BlobValue [])
-                            (PineLanguageStrict.applyBuiltinFunction "skip" (ListValue [ huge, BlobValue [ 1, 2 ] ]))
+                        Expect.equal (blob [])
+                            (PineLanguageStrict.applyBuiltinFunction "skip" (ListValue [ huge, blob [ 1, 2 ] ]))
                     , \_ ->
-                        Expect.equal (BlobValue [ 1, 2 ])
-                            (PineLanguageStrict.applyBuiltinFunction "take" (ListValue [ huge, BlobValue [ 1, 2 ] ]))
+                        Expect.equal (blob [ 1, 2 ])
+                            (PineLanguageStrict.applyBuiltinFunction "take" (ListValue [ huge, blob [ 1, 2 ] ]))
                     , \_ ->
-                        Expect.equal (BlobValue [ 0, 0 ])
-                            (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ huge, BlobValue [ 1, 2 ] ]))
+                        Expect.equal (blob [ 0, 0 ])
+                            (PineLanguageStrict.applyBuiltinFunction "bit_shift_left" (ListValue [ huge, blob [ 1, 2 ] ]))
                     ]
                     ()
         ]
@@ -643,7 +644,7 @@ valueEncodingTests =
                         \_ ->
                             let
                                 encoded =
-                                    BlobValue bytes
+                                    blob bytes
                             in
                             Expect.all
                                 [ \_ -> Expect.equal encoded (PineLanguageStrict.valueFromString text)
@@ -662,7 +663,7 @@ valueEncodingTests =
             )
         , test "strings use four big-endian bytes per Unicode scalar" <|
             \_ ->
-                Expect.equal (BlobValue [ 0, 0, 0, 65, 0, 1, 246, 0 ])
+                Expect.equal (blob [ 0, 0, 0, 65, 0, 1, 246, 0 ])
                     (PineLanguageStrict.valueFromString "A😀")
         , describe "Invalid string encodings are errors"
             (List.indexedMap
@@ -670,12 +671,10 @@ valueEncodingTests =
                     test (String.fromInt index) (\_ -> expectError (PineLanguageStrict.stringFromValue value))
                 )
                 [ ListValue []
-                , BlobValue [ 0 ]
-                , BlobValue [ 0, 0, 0 ]
-                , BlobValue [ 0, 0, 216, 0 ]
-                , BlobValue [ 0, 17, 0, 0 ]
-                , BlobValue [ 256, 0, 0, 0 ]
-                , BlobValue [ 0, 0, 0, -1 ]
+                , blob [ 0 ]
+                , blob [ 0, 0, 0 ]
+                , blob [ 0, 0, 216, 0 ]
+                , blob [ 0, 17, 0, 0 ]
                 ]
             )
         , describe "Signed integer reference encodings and roundtrips"
@@ -685,7 +684,7 @@ valueEncodingTests =
                         \_ ->
                             let
                                 encoded =
-                                    BlobValue bytes
+                                    blob bytes
                             in
                             Expect.all
                                 [ \_ -> Expect.equal encoded (PineLanguageStrict.valueFromInt integer)
@@ -716,7 +715,7 @@ valueEncodingTests =
                         \_ ->
                             let
                                 encoded =
-                                    BlobValue bytes
+                                    blob bytes
 
                                 decoded =
                                     PineLanguageStrict.bigIntFromValue encoded
@@ -738,16 +737,21 @@ valueEncodingTests =
         , test "zero and signed multibyte integers have canonical encodings" <|
             \_ ->
                 Expect.equal
-                    [ BlobValue [ 4, 0 ], BlobValue [ 4, 1, 0 ], BlobValue [ 2, 1, 0 ] ]
+                    [ blob [ 4, 0 ], blob [ 4, 1, 0 ], blob [ 2, 1, 0 ] ]
                     (List.map PineLanguageStrict.valueFromInt [ 0, 256, -256 ])
         , describe "Invalid integer encodings are errors"
             (List.indexedMap
                 (\index value ->
                     test (String.fromInt index) (\_ -> expectError (PineLanguageStrict.bigIntFromValue value))
                 )
-                [ ListValue [], BlobValue [], PineLanguageStrict.trueValue, PineLanguageStrict.falseValue, BlobValue [ 0, 1 ], BlobValue [ 4, 256 ] ]
+                [ ListValue [], blob [], PineLanguageStrict.trueValue, PineLanguageStrict.falseValue, blob [ 0, 1 ] ]
             )
         ]
+
+
+blob : List Int -> Value
+blob =
+    BlobValue << bytesFromList
 
 
 tagged : String -> List Value -> Value
@@ -757,16 +761,16 @@ tagged name arguments =
 
 valueExamples : List ( String, Value )
 valueExamples =
-    [ ( "empty blob", BlobValue [] )
-    , ( "zero byte", BlobValue [ 0 ] )
-    , ( "byte boundaries", BlobValue [ 0, 1, 127, 128, 255 ] )
+    [ ( "empty blob", blob [] )
+    , ( "zero byte", blob [ 0 ] )
+    , ( "byte boundaries", blob [ 0, 1, 127, 128, 255 ] )
     , ( "true", PineLanguageStrict.trueValue )
     , ( "false", PineLanguageStrict.falseValue )
     , ( "empty list", ListValue [] )
-    , ( "singleton list", ListValue [ BlobValue [ 255 ] ] )
-    , ( "mixed nested list", ListValue [ BlobValue [], ListValue [ ListValue [], BlobValue [ 0, 255 ] ], BlobValue [ 42 ] ] )
+    , ( "singleton list", ListValue [ blob [ 255 ] ] )
+    , ( "mixed nested list", ListValue [ blob [], ListValue [ ListValue [], blob [ 0, 255 ] ], blob [ 42 ] ] )
     , ( "encoded expression", tagged "Environment" [] )
-    , ( "malformed expression", tagged "Eval" [ BlobValue [] ] )
+    , ( "malformed expression", tagged "Eval" [ blob [] ] )
     ]
 
 
@@ -774,10 +778,10 @@ expressionExamples : List ( String, Expression )
 expressionExamples =
     let
         literal =
-            LitralExpression (BlobValue [ 0, 255 ])
+            LitralExpression (blob [ 0, 255 ])
 
         invalidEval =
-            EvalExpression (LitralExpression (BlobValue [])) EnvironmentExpression
+            EvalExpression (LitralExpression (blob [])) EnvironmentExpression
     in
     List.map (\( name, value ) -> ( "literal " ++ name, LitralExpression value )) valueExamples
         ++ [ ( "environment", EnvironmentExpression )
@@ -791,8 +795,8 @@ expressionExamples =
            , ( "invalid eval", invalidEval )
            , ( "builtin input error", BuiltinExpression "head" invalidEval )
            , ( "list item error", ListExpression [ literal, invalidEval ] )
-           , ( "label with raw data", LabelExpression (tagged "Unknown" [ BlobValue [ 0, 255 ] ]) EnvironmentExpression )
-           , ( "nested labels", LabelExpression (ListValue []) (LabelExpression (BlobValue []) literal) )
+           , ( "label with raw data", LabelExpression (tagged "Unknown" [ blob [ 0, 255 ] ]) EnvironmentExpression )
+           , ( "nested labels", LabelExpression (ListValue []) (LabelExpression (blob []) literal) )
            ]
 
 

@@ -1,6 +1,5 @@
 module PineLanguageStrict exposing
     ( Expression(..)
-    , Value(..)
     , applyBuiltinFunction
     , bigIntFromValue
     , encodeExpressionAsValue
@@ -19,18 +18,14 @@ module PineLanguageStrict exposing
 
 Malformed nodes retain their encoding but evaluate to the empty list.
 
-Blob bytes are represented as lists of integers in the range 0 through 255.
 Labels are arbitrary Pine values and have no effect on evaluation.
 
 -}
 
 import BigInt
 import Bitwise
-
-
-type Value
-    = BlobValue (List Int)
-    | ListValue (List Value)
+import Bytes
+import PineLanguage exposing (Value(..), bytesFromList, bytesToList)
 
 
 type Expression
@@ -176,7 +171,7 @@ builtinFunction name =
                 (\input ->
                     case input of
                         BlobValue bytes ->
-                            valueFromBool (allEqual bytes)
+                            valueFromBool (allEqual (bytesToList bytes))
 
                         ListValue items ->
                             valueFromBool (allEqual items)
@@ -186,13 +181,18 @@ builtinFunction name =
             Just
                 (\input ->
                     case input of
-                        BlobValue (4 :: rest) ->
-                            BlobValue (2 :: rest)
+                        BlobValue bytes ->
+                            case bytesToList bytes of
+                                4 :: rest ->
+                                    blob (2 :: rest)
 
-                        BlobValue (2 :: rest) ->
-                            BlobValue (4 :: rest)
+                                2 :: rest ->
+                                    blob (4 :: rest)
 
-                        _ ->
+                                _ ->
+                                    ListValue []
+
+                        ListValue _ ->
                             ListValue []
                 )
 
@@ -207,7 +207,7 @@ builtinFunction name =
                             Maybe.withDefault (ListValue []) (List.head items)
 
                         BlobValue bytes ->
-                            BlobValue (List.take 1 bytes)
+                            blob (List.take 1 (bytesToList bytes))
                 )
 
         "skip" ->
@@ -245,7 +245,7 @@ builtinFunction name =
                 (\input ->
                     case input of
                         BlobValue bytes ->
-                            BlobValue (List.map (\byte -> Bitwise.xor 255 byte) bytes)
+                            blob (List.map (Bitwise.xor 255) (bytesToList bytes))
 
                         ListValue _ ->
                             ListValue []
@@ -275,7 +275,7 @@ sequenceLength : Value -> Int
 sequenceLength value =
     case value of
         BlobValue bytes ->
-            List.length bytes
+            Bytes.width bytes
 
         ListValue items ->
             List.length items
@@ -285,7 +285,7 @@ mapSequence : (List Int -> List Int) -> (List Value -> List Value) -> Value -> V
 mapSequence mapBlob mapList value =
     case value of
         BlobValue bytes ->
-            BlobValue (mapBlob bytes)
+            blob (mapBlob (bytesToList bytes))
 
         ListValue items ->
             ListValue (mapList items)
@@ -339,7 +339,7 @@ concatSequences input =
 
                 (BlobValue _) :: _ ->
                     collectBlobs [] items
-                        |> Maybe.map (List.concat >> BlobValue)
+                        |> Maybe.map (List.concat >> blob)
                         |> Maybe.withDefault (ListValue [])
 
                 _ ->
@@ -358,7 +358,7 @@ collectBlobs reversed remaining =
             Just (List.reverse reversed)
 
         (BlobValue bytes) :: rest ->
-            collectBlobs (bytes :: reversed) rest
+            collectBlobs (bytesToList bytes :: reversed) rest
 
         (ListValue []) :: rest ->
             collectBlobs reversed rest
@@ -446,7 +446,7 @@ combineBlobs : Bool -> (Int -> Int -> Int) -> Value -> Value
 combineBlobs pad combine input =
     case input of
         ListValue ((BlobValue first) :: rest) ->
-            combineBlobList pad combine first rest
+            combineBlobList pad combine (bytesToList first) rest
 
         _ ->
             ListValue []
@@ -456,10 +456,13 @@ combineBlobList : Bool -> (Int -> Int -> Int) -> List Int -> List Value -> Value
 combineBlobList pad combine aggregate remaining =
     case remaining of
         [] ->
-            BlobValue aggregate
+            blob aggregate
 
-        (BlobValue bytes) :: rest ->
+        (BlobValue next) :: rest ->
             let
+                bytes =
+                    bytesToList next
+
                 width =
                     if pad then
                         max (List.length aggregate) (List.length bytes)
@@ -483,7 +486,11 @@ combineBlobList pad combine aggregate remaining =
 shiftBlob : Bool -> Value -> Value
 shiftBlob left input =
     case input of
-        ListValue [ countValue, BlobValue bytes ] ->
+        ListValue [ countValue, BlobValue inputBytes ] ->
+            let
+                bytes =
+                    bytesToList inputBytes
+            in
             case boundedCount (List.length bytes * 8) countValue of
                 Ok count ->
                     let
@@ -507,7 +514,7 @@ shiftBlob left input =
                                             (List.take (List.length bytes - byteOffset) bytes)
                                         )
                     in
-                    BlobValue shifted
+                    blob shifted
 
                 Err _ ->
                     ListValue []
@@ -544,12 +551,17 @@ shiftBytesRight offset carry result remaining =
 
 trueValue : Value
 trueValue =
-    BlobValue [ 4 ]
+    blob [ 4 ]
 
 
 falseValue : Value
 falseValue =
-    BlobValue [ 2 ]
+    blob [ 2 ]
+
+
+blob : List Int -> Value
+blob =
+    BlobValue << bytesFromList
 
 
 valueFromBool : Bool -> Value
@@ -562,8 +574,8 @@ valueFromBool value =
 
 
 valueFromInt : Int -> Value
-valueFromInt integer =
-    valueFromBigInt (BigInt.fromInt integer)
+valueFromInt =
+    PineLanguage.valueFromInt
 
 
 valueFromBigInt : BigInt.BigInt -> Value
@@ -576,7 +588,7 @@ valueFromBigInt integer =
             else
                 4
     in
-    BlobValue (sign :: unsignedIntegerBytes (BigInt.abs integer))
+    blob (sign :: unsignedIntegerBytes (BigInt.abs integer))
 
 
 unsignedIntegerBytes : BigInt.BigInt -> List Int
@@ -618,24 +630,29 @@ decimalDigitsToInt digits =
 bigIntFromValue : Value -> Result String BigInt.BigInt
 bigIntFromValue value =
     case value of
-        BlobValue (sign :: first :: rest) ->
-            if (sign == 2 || sign == 4) && List.all validByte (first :: rest) then
-                let
-                    magnitude =
-                        unsignedIntegerFromBytes (first :: rest)
-                in
-                Ok
-                    (if sign == 2 then
-                        BigInt.negate magnitude
+        BlobValue bytes ->
+            case bytesToList bytes of
+                sign :: first :: rest ->
+                    if sign == 2 || sign == 4 then
+                        let
+                            magnitude =
+                                unsignedIntegerFromBytes (first :: rest)
+                        in
+                        Ok
+                            (if sign == 2 then
+                                BigInt.negate magnitude
 
-                     else
-                        magnitude
-                    )
+                             else
+                                magnitude
+                            )
 
-            else
-                Err "Invalid signed integer sign or magnitude bytes."
+                    else
+                        Err "Invalid signed integer sign byte."
 
-        _ ->
+                _ ->
+                    Err "A signed integer requires a sign byte and at least one magnitude byte."
+
+        ListValue _ ->
             Err "A signed integer requires a sign byte and at least one magnitude byte."
 
 
@@ -649,56 +666,11 @@ unsignedIntegerFromBytes bytes =
         bytes
 
 
-validByte : Int -> Bool
-validByte byte =
-    byte >= 0 && byte <= 255
-
-
 valueFromString : String -> Value
-valueFromString text =
-    BlobValue
-        (String.toList text
-            |> List.concatMap
-                (\char ->
-                    let
-                        code =
-                            Char.toCode char
-                    in
-                    [ code // 16777216
-                    , modBy 256 (code // 65536)
-                    , modBy 256 (code // 256)
-                    , modBy 256 code
-                    ]
-                )
-        )
+valueFromString =
+    PineLanguage.valueFromString
 
 
 stringFromValue : Value -> Result String String
-stringFromValue value =
-    case value of
-        BlobValue bytes ->
-            stringFromUtf32Bytes [] bytes
-
-        ListValue _ ->
-            Err "A string must be a UTF-32 big-endian blob."
-
-
-stringFromUtf32Bytes : List Char -> List Int -> Result String String
-stringFromUtf32Bytes reversed remaining =
-    case remaining of
-        [] ->
-            Ok (String.fromList (List.reverse reversed))
-
-        a :: b :: c :: d :: rest ->
-            let
-                code =
-                    a * 16777216 + b * 65536 + c * 256 + d
-            in
-            if List.all validByte [ a, b, c, d ] && code <= 1114111 && not (code >= 55296 && code <= 57343) then
-                stringFromUtf32Bytes (Char.fromCode code :: reversed) rest
-
-            else
-                Err "Invalid Unicode scalar in UTF-32 string."
-
-        _ ->
-            Err "UTF-32 string length must be a multiple of four bytes."
+stringFromValue =
+    PineLanguage.stringFromValue
