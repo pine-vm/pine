@@ -318,7 +318,7 @@ public class InternalExpressionTests
                 source,
                 instructions,
                 input,
-                new Memory<PineValueInProcess?>(slots).Slice(instructions.LocalsCount),
+                new Memory<PineValueInProcess?>(slots)[instructions.LocalsCount..],
                 slots.AsMemory(0, instructions.LocalsCount),
                 default,
                 null));

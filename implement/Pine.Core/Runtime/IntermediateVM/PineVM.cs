@@ -415,8 +415,8 @@ public partial class PineVM : ICancellablePineVM
         _expressionCompilationOverrides = expressionCompilationOverrides?.ToFrozenDictionary();
         _invocationCacheConfiguration = invocationCacheConfiguration ?? InvocationCacheConfiguration.Default;
 
-        CompilationConfiguration =
-            new(
+        var configuration =
+            new ExpressionCompilationConfiguration(
                 new(
                     disableReductionInCompilation,
                     enableTailRecursionOptimization,
@@ -439,7 +439,7 @@ public partial class PineVM : ICancellablePineVM
                 null,
                 _invocationCacheConfiguration.AlwaysCacheExpressions);
 
-        _staticDispatchCache = expressionCompilationCache.GetStaticDispatch(CompilationConfiguration);
+        (CompilationConfiguration, _staticDispatchCache) = expressionCompilationCache.GetPartition(configuration);
 
         _workProfile = workProfile;
 
@@ -561,12 +561,12 @@ public partial class PineVM : ICancellablePineVM
         StackFrameInput stackFrameInput,
         StackFrameProfilingBaseline profilingBaseline)
     {
-        var storageCount = checked(instructions.LocalsCount + instructions.MaxStackUsage);
+        var storageCount = instructions.SlotCount;
 
         var storage =
             storageCount is 0 ? [] : new PineValueInProcess[storageCount];
 
-        if (stackFrameInput.Arguments.Count > instructions.LocalsCount)
+        if (stackFrameInput.Arguments.Count > instructions.LocalSlotCount)
             throw new InvalidOperationException("More arguments than local slots.");
 
         for (var i = 0; i < stackFrameInput.Arguments.Count; ++i)
@@ -579,10 +579,10 @@ public partial class PineVM : ICancellablePineVM
                 expressionValue,
                 identity,
                 instructions,
-                InputValues: stackFrameInput,
-                Slots: storage,
-                ProfilingBaseline: profilingBaseline,
-                Specialization: null);
+                inputValues: stackFrameInput,
+                slots: storage,
+                profilingBaseline: profilingBaseline,
+                specialization: null);
     }
 
     private ExpressionCompilationCacheKey CompilationKey(Retained expression) =>
@@ -601,9 +601,11 @@ public partial class PineVM : ICancellablePineVM
     {
         var key = CompilationKey(rootExpression);
 
-        if (TryGetExpressionEntry(key, out var cachedCompilation))
-            return cachedCompilation;
+        return TryGetExpressionEntry(key, out var cachedCompilation) ? cachedCompilation : CompileMissingEntry(key);
+    }
 
+    private ExpressionCompilationCacheEntry CompileMissingEntry(ExpressionCompilationCacheKey key)
+    {
         ExpressionCompilationCacheEntry Compile()
         {
             var compilation = ExpressionEntryLessCache(key);
@@ -624,7 +626,7 @@ public partial class PineVM : ICancellablePineVM
                 {
                     // Expression-only callbacks may be backed by another VM's cache. Never trust an
                     // entry they return unless we can verify its compilation inputs.
-                    var legacy = _getOrAddLegacyCompilation?.Invoke(rootExpression, Compile);
+                    var legacy = _getOrAddLegacyCompilation?.Invoke(key.Expression, Compile);
                     return legacy is { CacheKey: { } legacyKey } && legacyKey.Equals(key) ? legacy.Value : Compile();
                 });
     }
@@ -766,8 +768,7 @@ public partial class PineVM : ICancellablePineVM
                 parameters,
                 returns,
                 () => graph,
-                new(
-                    () => new StackFrameInstructions(parameters, graph.LowerToStackInstructions(), constraint, returns)));
+                new(() => graph.LowerToFrame(parameters, constraint, returns)));
     }
 
     private static bool ClosureReferencesCode(PineValueClass constraint, PineValue code)
@@ -904,6 +905,14 @@ public partial class PineVM : ICancellablePineVM
         _workProfile?.Checkpoint(force: true);
 
         long instructionCount = 0;
+        long physicalDispatchCount = 0;
+        long slotCopyCount = 0;
+        long frameCount = 0;
+        long frameSlotCount = 0;
+        long logicalFrameSlotCount = 0;
+        long argumentSlotCount = 0;
+        long physicalListBuildCount = 0;
+        long reifiedListBuildCount = 0;
         long invocationCount = 0;
         long loopIterationCount = 0;
         long evalCount = 0;
@@ -921,6 +930,7 @@ public partial class PineVM : ICancellablePineVM
         long lastCacheEntryEvalCount = 0;
         long tailLoopIterationCount = 0;
         long expressionTemplatePlanParseCount = 0;
+        Action? reportPlanParse = null;
         long deferredTemplateValueAllocationCount = 0;
         long templateDirectInvocationCount = 0;
         long templateConsolidatedEvalCount = 0;
@@ -940,6 +950,13 @@ public partial class PineVM : ICancellablePineVM
 
         EvalWorkCounters CurrentCounters() => CurrentCountersByOrigin().Total;
 
+        StackFrameProfilingBaseline FrameBaseline() =>
+            _reportFunctionApplication is null
+            ?
+            StackFrameProfilingBaseline.ForAdmission(instructionCount, stackFrameCount)
+            :
+            new(CurrentCountersByOrigin(), evalCount, stackFrameCount);
+
         EvalWorkCounters CurrentVmCounters() =>
             new(
                 InstructionCount: instructionCount,
@@ -949,7 +966,15 @@ public partial class PineVM : ICancellablePineVM
                 LoopIterationCount: loopIterationCount,
                 DeferredTemplateValueAllocationCount: deferredTemplateValueAllocationCount,
                 TemplateDirectInvocationCount: templateDirectInvocationCount,
-                TemplateConsolidatedEvalCount: templateConsolidatedEvalCount);
+                TemplateConsolidatedEvalCount: templateConsolidatedEvalCount,
+                PhysicalDispatchCount: physicalDispatchCount,
+                SlotCopyCount: slotCopyCount,
+                FrameCount: frameCount,
+                FrameSlotCount: frameSlotCount,
+                LogicalFrameSlotCount: logicalFrameSlotCount,
+                ArgumentSlotCount: argumentSlotCount,
+                PhysicalListBuildCount: physicalListBuildCount,
+                ReifiedListBuildCount: reifiedListBuildCount);
 
         EvaluationError BuildEvaluationError(EvaluationErrorReason reason)
         {
@@ -1357,7 +1382,7 @@ public partial class PineVM : ICancellablePineVM
                 plan =
                     ResolveExpressionTemplatePlan(
                         materializedTemplateValue,
-                        reportPlanParse: () => ++expressionTemplatePlanParseCount,
+                        reportPlanParse ??= () => ++expressionTemplatePlanParseCount,
                         planParsingCounters);
 
                 existingEnvironments = CollectedTemplateEnvironments.Empty;
@@ -1457,11 +1482,15 @@ public partial class PineVM : ICancellablePineVM
                 _selectPrecompiled is null &&
                 !(_expressionCompilationOverrides?.ContainsKey(plan.RetainedTerminalExpression) ?? false)
                 ?
+                (_staticDispatchCache.Templates.TryGetValue(plan, out var cachedTemplate)
+                ?
+                cachedTemplate
+                :
                 _staticDispatchCache.Templates.GetValue(
                     plan,
                     key => PrepareTemplateCompilation(
                         key,
-                        CreateStaticDispatchCompilation(key.RetainedTerminalExpression, []))).Value
+                        CreateStaticDispatchCompilation(key.RetainedTerminalExpression, [])))).Value
                 ?? compilation.Generic
                 :
                 compilation.SelectInstructionsForTemplate(plan.TerminalEnvironmentRecipe, environments);
@@ -1566,25 +1595,17 @@ public partial class PineVM : ICancellablePineVM
             var currentFrame = stack.Peek();
             replaceCurrentFrame = replaceCurrentFrame && !PreserveCacheBoundary(currentFrame);
 
-            var profilingBaseline =
-                replaceCurrentFrame
-                ?
-                currentFrame.ProfilingBaseline
-                :
-                new StackFrameProfilingBaseline(
-                    BeginCountersByOrigin: CurrentCountersByOrigin(),
-                    BeginEvalCount: evalCount,
-                    BeginStackFrameCount: stackFrameCount);
+            var profilingBaseline = replaceCurrentFrame ? currentFrame.ProfilingBaseline : FrameBaseline();
 
             var continuationFrame =
                 new StackFrame(
-                    ExpressionValue: null,
-                    Identity: currentFrame.Identity,
-                    Instructions: null,
-                    InputValues: null,
-                    Slots: [],
-                    ProfilingBaseline: profilingBaseline,
-                    Specialization:
+                    expressionValue: null,
+                    identity: currentFrame.Identity,
+                    instructions: null,
+                    inputValues: null,
+                    slots: [],
+                    profilingBaseline: profilingBaseline,
+                    specialization:
                     initialStep switch
                     {
                         ApplyStepwise.StepResult.Continue continueStep =>
@@ -1646,15 +1667,18 @@ public partial class PineVM : ICancellablePineVM
         {
             replaceCurrentFrame = replaceCurrentFrame && !PreserveCacheBoundary(stack.Peek());
 
-            var newFrameProfilingBaseline =
-                replaceCurrentFrame
-                ?
-                stack.Peek().ProfilingBaseline
-                :
-                new StackFrameProfilingBaseline(
-                    BeginCountersByOrigin: CurrentCountersByOrigin(),
-                    BeginEvalCount: evalCount,
-                    BeginStackFrameCount: stackFrameCount);
+            var newFrameProfilingBaseline = replaceCurrentFrame ? stack.Peek().ProfilingBaseline : FrameBaseline();
+
+            if (_reportExecutedStackInstruction is not null || _reportEvaluationEvent is not null)
+                instructions = instructions.ForInspection();
+
+            ++frameCount;
+            frameSlotCount += instructions.SlotCount;
+            logicalFrameSlotCount += instructions.LocalsCount + instructions.MaxStackUsage;
+            argumentSlotCount += stackFrameInput.Arguments.Count;
+            _workProfile?.Count(PineVMWorkProfile.Metric.FrameSlots, instructions.SlotCount);
+            _workProfile?.Count(PineVMWorkProfile.Metric.LogicalFrameSlots, instructions.LocalsCount + instructions.MaxStackUsage);
+            _workProfile?.Count(PineVMWorkProfile.Metric.ArgumentSlots, stackFrameInput.Arguments.Count);
 
             var newFrame =
                 BuildInternalStackFrame(
@@ -1784,10 +1808,8 @@ public partial class PineVM : ICancellablePineVM
                 currentFrame.InputValues is { } frameInput)
             {
                 var frameTotalInstructionCount =
-                    instructionCount -
-                    currentFrame.ProfilingBaseline.BeginCountersByOrigin.VirtualMachine.InstructionCount;
+                    instructionCount - currentFrame.ProfilingBaseline.BeginInstructionCount;
 
-                var frameEvalCount = evalCount - currentFrame.ProfilingBaseline.BeginEvalCount;
                 var frameStackFrameCount = stackFrameCount - currentFrame.ProfilingBaseline.BeginStackFrameCount;
 
                 var evalCountSinceLastCacheEntry =
@@ -1889,7 +1911,8 @@ public partial class PineVM : ICancellablePineVM
                         Identity: frame.Identity,
                         Input: frame.InputValues,
                         Instructions: frame.Instructions,
-                        InstructionPointer: frame.InstructionPointer);
+                        InstructionPointer:
+                        frame.Instructions?.LogicalOffset(frame.InstructionPointer) ?? frame.InstructionPointer);
             }
 
             return stackTrace;
@@ -1912,7 +1935,9 @@ public partial class PineVM : ICancellablePineVM
                     Identity: stackFrame.Identity,
                     InputValues: stackFrame.InputValues,
                     Instructions: stackFrame.Instructions,
-                    FrameInstructionPointer: stackFrame.InstructionPointer);
+                    FrameInstructionPointer:
+                    stackFrame.Instructions?.LogicalOffset(stackFrame.InstructionPointer) ??
+                    stackFrame.InstructionPointer);
         }
 
         while (true)
@@ -2042,23 +2067,10 @@ public partial class PineVM : ICancellablePineVM
                 var last = operation.Last;
                 var previous = operation.Previous;
 
-                if (operation.Store == IndexedInstruction.ForwardLoad && _reportExecutedStackInstruction is null)
-                {
-                    ++instructionCount;
-                    ++currentFrame.InstructionCount;
-                    operation = ref frameInstructions.Code[++currentFrame.InstructionPointer];
-                }
-
                 var operands = frameInstructions.Operands;
                 var resultSlot = operation.Destination;
-
-                if (operation.Store >= 0 && _reportExecutedStackInstruction is null)
-                {
-                    resultSlot = operation.Store;
-                    ++instructionCount;
-                    ++currentFrame.InstructionCount;
-                    ++currentFrame.InstructionPointer;
-                }
+                instructionCount += operation.LogicalCount - 1;
+                currentFrame.InstructionCount += operation.LogicalCount - 1;
 
                 if (_reportExecutedStackInstruction is { } reportExecutedStackInstruction)
                 {
@@ -2078,6 +2090,21 @@ public partial class PineVM : ICancellablePineVM
                 }
 
                 var instructionKind = operation.Kind;
+                ++physicalDispatchCount;
+
+                if (_workProfile is { } profile)
+                {
+                    profile.Count(PineVMWorkProfile.Metric.PhysicalDispatches);
+
+                    if (instructionKind is StackInstructionKind.Local_Get or StackInstructionKind.Local_Set)
+                        profile.Count(PineVMWorkProfile.Metric.SlotCopies, operands.Locals(operation.Data).Length);
+
+                    if (instructionKind is StackInstructionKind.Local_Set_Sparse)
+                        profile.Count(PineVMWorkProfile.Metric.SlotCopies, operands.Moves(operation.Data).Length);
+
+                    if (instructionKind is StackInstructionKind.Build_List or StackInstructionKind.Build_List_With_Prefix)
+                        profile.Count(PineVMWorkProfile.Metric.PhysicalListBuilds);
+                }
 
                 switch (instructionKind)
                 {
@@ -2220,14 +2247,7 @@ public partial class PineVM : ICancellablePineVM
                                     "Invalid operation form: Missing integer literal value for length comparison");
 
                             var areEqual =
-                                testedLength < 0
-                                ?
-                                false
-                                :
-                                testedLength > long.MaxValue
-                                ?
-                                false
-                                :
+                                testedLength >= 0 && testedLength <= long.MaxValue &&
                                 topmostValue.LengthEqual((long)testedLength);
 
                             currentFrame.WriteResult(
@@ -2385,6 +2405,15 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Build_List:
                         {
+                            ++physicalListBuildCount;
+                            // Fused constructors retain the original logical work and cache thresholds.
+                            if (operation.Data > 1)
+                            {
+                                ++reifiedListBuildCount;
+                                _workProfile?.Count(PineVMWorkProfile.Metric.ReifiedListBuilds);
+                                buildListCount += operation.Data - 1;
+                            }
+
                             var itemsCount =
                                 operation.Immediate
                                 ??
@@ -2420,7 +2449,7 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[itemsCount - i - 1] = currentFrame.Read(last - i);
+                                items[itemsCount - i - 1] = currentFrame.Read(operands.Input(last, i));
                             }
 
                             currentFrame.WriteResult(
@@ -2435,6 +2464,8 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Build_List_With_Prefix:
                         {
+                            ++physicalListBuildCount;
+
                             var prefixItems =
                                 operands.Literal(operation.Data)
                                 ?.ListItemsOrNull()
@@ -2470,7 +2501,7 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[items.Length - i - 1] = currentFrame.Read(last - i);
+                                items[items.Length - i - 1] = currentFrame.Read(operands.Input(last, i));
                             }
 
                             currentFrame.WriteResult(
@@ -2503,7 +2534,7 @@ public partial class PineVM : ICancellablePineVM
                                 throw new Exception("Invalid operation form: Missing take count for Prepend_List_Items");
 
                             // Pop the target list first (it's on top after the items)
-                            var targetList = currentFrame.Read(last);
+                            var targetList = currentFrame.Read(operands.Input(last, 0));
 
                             if (itemsCount is 1)
                             {
@@ -2526,7 +2557,7 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[itemsCount - i - 1] = currentFrame.Read(previous - i);
+                                items[itemsCount - i - 1] = currentFrame.Read(operands.Input(last, i + 1));
                             }
 
                             var resultValue = PineValueInProcess.EmptyList;
@@ -2575,11 +2606,11 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[itemsCount - i - 1] = currentFrame.Read(last - i);
+                                items[itemsCount - i - 1] = currentFrame.Read(operands.Input(last, i));
                             }
 
                             // Pop the target list (it was pushed first)
-                            var targetList = currentFrame.Read(operation.Destination);
+                            var targetList = currentFrame.Read(operands.Input(last, itemsCount));
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2612,7 +2643,7 @@ public partial class PineVM : ICancellablePineVM
                             var takeCountValue = currentFrame.Read(last);
                             var skipCountValue = currentFrame.Read(previous);
 
-                            var prevValue = currentFrame.Read(operation.Destination);
+                            var prevValue = currentFrame.Read(operation.Immediate!.Value);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2672,6 +2703,7 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Local_Set:
                         {
                             var indices = operands.Locals(operation.Data);
+                            slotCopyCount += indices.Length;
 
                             for (var depth = 0; depth < indices.Length; depth++)
                             {
@@ -2695,8 +2727,11 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Local_Set_Sparse:
                         {
-                            foreach (var write in operands.Writes(operation.Data))
-                                currentFrame.Slots[write.LocalIndex] = currentFrame.Read(last - write.Depth);
+                            var moves = operands.Moves(operation.Data);
+                            slotCopyCount += moves.Length;
+
+                            foreach (var move in moves)
+                                currentFrame.Slots[move.Destination] = currentFrame.Read(move.Source);
 
                             currentFrame.InstructionPointer++;
 
@@ -2706,8 +2741,10 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Local_Get:
                         {
                             var destination = operation.Destination;
+                            var indices = operands.Locals(operation.Data);
+                            slotCopyCount += indices.Length;
 
-                            foreach (var localIndex in operands.Locals(operation.Data))
+                            foreach (var localIndex in indices)
                                 currentFrame.Slots[destination++] = currentFrame.Read(localIndex);
 
                             currentFrame.InstructionPointer++;
@@ -3057,7 +3094,7 @@ public partial class PineVM : ICancellablePineVM
                             // for a flattened result. The frame's layout determines its width.
                             var start = operation.Top - frameInstructions.ReturnLayout.SlotCount;
 
-                            if (start < frameInstructions.LocalsCount)
+                            if (start < 0)
                             {
                                 throw new InvalidOperationException(
                                     "Not enough temporary slots for the return layout.");
@@ -3173,12 +3210,12 @@ public partial class PineVM : ICancellablePineVM
                                 throw new Exception(
                                     "Invalid operation form: Missing environment count for Eval_Multi");
 
-                            var templateValue = currentFrame.Read(last);
+                            var templateValue = currentFrame.Read(operands.Input(last, 0));
                             var environments = new PineValueInProcess[environmentCount];
 
                             for (var i = 0; i < environmentCount; ++i)
                             {
-                                environments[i] = currentFrame.Read(previous - i);
+                                environments[i] = currentFrame.Read(operands.Input(last, i + 1));
                             }
 
                             if (TryResolveExpressionTemplate(
@@ -3437,7 +3474,7 @@ public partial class PineVM : ICancellablePineVM
                                 var reverseIndex = forwardedValueCount - i - 1;
 
                                 forwardedArguments[reverseIndex] =
-                                    currentFrame.Read(last - i);
+                                    currentFrame.Read(operands.Input(last, i));
                             }
 
                             var directInput =
@@ -4086,40 +4123,47 @@ public partial class PineVM : ICancellablePineVM
     {
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheProbes);
 
-        _workProfile?.Count(
-                _expressionTemplatePlanCache.Entries.ContainsKey(templateValue)
-                ?
-                PineVMWorkProfile.Metric.TemplateCacheHits
-                :
-                PineVMWorkProfile.Metric.TemplateCacheMisses);
+        var entries = _expressionTemplatePlanCache.Entries;
 
-        var resolution =
-            _expressionTemplatePlanCache.Entries.GetOrAdd(
-                templateValue,
-                value =>
-                {
-                    _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheFactoryRuns);
-                    reportPlanParse();
-                    var budgetFailuresBefore = _workProfile?[PineVMWorkProfile.Metric.RecognizerBudgetFailures] ?? 0;
-                    var plan = ExpressionTemplatePlan.TryParseTemplate(value, ParseCache, counters);
+        if (entries.TryGetValue(templateValue, out var resolution))
+            _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheHits);
 
-                    if (plan is null && _workProfile is not null)
-                    {
-                        _workProfile.Count(
-                            _workProfile[PineVMWorkProfile.Metric.RecognizerBudgetFailures] > budgetFailuresBefore
-                            ?
-                            PineVMWorkProfile.Metric.RecognizerRejectedByBudget
-                            :
-                            PineVMWorkProfile.Metric.RecognizerMalformedOrUnsupportedFailures);
-                    }
+        else
+        {
+            _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheMisses);
 
-                    return new PineVMExpressionTemplatePlanCache.Resolution(plan);
-                });
+            resolution =
+                entries.GetOrAdd(
+                    templateValue,
+                    static (value, state) => state.Vm.ParseTemplate(value, state.Report, state.Counters),
+                    (Vm: this, Report: reportPlanParse, Counters: counters));
+        }
 
         if (resolution.Plan is null)
             _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheNullResults);
 
         return resolution.Plan;
+    }
+
+    private PineVMExpressionTemplatePlanCache.Resolution ParseTemplate(
+        PineValue value, Action reportPlanParse, DirectInterpreterCounters counters)
+    {
+        _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheFactoryRuns);
+        reportPlanParse();
+        var budgetFailuresBefore = _workProfile?[PineVMWorkProfile.Metric.RecognizerBudgetFailures] ?? 0;
+        var plan = ExpressionTemplatePlan.TryParseTemplate(value, ParseCache, counters);
+
+        if (plan is null && _workProfile is not null)
+        {
+            _workProfile.Count(
+                _workProfile[PineVMWorkProfile.Metric.RecognizerBudgetFailures] > budgetFailuresBefore
+                ?
+                PineVMWorkProfile.Metric.RecognizerRejectedByBudget
+                :
+                PineVMWorkProfile.Metric.RecognizerMalformedOrUnsupportedFailures);
+        }
+
+        return new(plan);
     }
 
     private Retained DecodeExpression(PineValue expressionValue)

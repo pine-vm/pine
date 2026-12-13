@@ -65,7 +65,8 @@ public sealed class ConcurrentInvocationCache : IInvocationCacheAccess
         EvalCacheEntryKey key,
         out PineValue value)
     {
-        key.StackFrameInput.Materialize();
+        // Hash outside the lock. Only insertion publishes the full argument snapshot.
+        _ = key.StackFrameInput.GetHashCode();
 
         lock (_lock)
         {
@@ -200,7 +201,7 @@ public sealed class BufferedInvocationCacheAccess : IInvocationCacheAccess
         EvalCacheEntryKey key,
         out PineValue value)
     {
-        key.StackFrameInput.Materialize();
+        _ = key.StackFrameInput.GetHashCode();
 
         return
             _localCache.TryGet(key, out value) ||

@@ -4057,13 +4057,213 @@ public class PineControlFlowGraphTests
         }
     }
 
+    [Fact]
+    public void Single_use_fixed_list_tree_is_filled_once_but_shared_inputs_stay_materialized()
+    {
+        var leaf = new[] { StackInstruction.Local_Get(0), StackInstruction.Build_List(1) };
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    [.. leaf, .. leaf, StackInstruction.Concat_Binary, .. leaf, StackInstruction.Concat_Binary]));
+
+        var physical = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
+
+        physical.Code.Select(op => op.Kind).Should().Equal(
+            StackInstructionKind.Build_List,
+            StackInstructionKind.Return);
+
+        var item = PineValue.Blob([7]);
+        Evaluate(graph, item).Should().Be(PineValue.List([item, item, item]));
+
+        var expression = Expression.ListInst([Expression.EnvironmentInstance]);
+        var vm = CreateVm(new Dictionary<Expression, ExpressionCompilation> { [expression] = new(physical, []) });
+
+        var report =
+            vm.EvaluateExpressionOnCustomStack(
+                expression,
+                item,
+                Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Default)
+            .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+        report.PhysicalDispatchCount.Should().Be(2);
+        report.InstructionCount.Should().Be(physical.Instructions.Count);
+        report.PhysicalListBuildCount.Should().Be(1);
+        report.ReifiedListBuildCount.Should().Be(1);
+        report.BuildListCount.Should().Be(3);
+        report.FrameSlotCount.Should().BeLessThan(report.LogicalFrameSlotCount);
+
+        var shared =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    [
+                        .. leaf, StackInstruction.Local_Set(1), .. leaf, StackInstruction.Concat_Binary,
+                        StackInstruction.Local_Get(1), StackInstruction.Build_List(2)
+                    ]));
+
+        var sharedFrame = shared.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
+        sharedFrame.Code.Select(op => op.Kind).Should().Contain(StackInstructionKind.Concat_Binary);
+        Evaluate(shared, item).Should().Be(PineValue.List([PineValue.List([item, item]), PineValue.List([item])]));
+    }
+
+    [Fact]
+    public void Only_the_escaping_branch_constructs_the_list()
+    {
+        var original =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Local_Get([0, 0]),
+                    StackInstruction.Build_List(2),
+                    StackInstruction.Local_Set([1], popCount: 1),
+                    StackInstruction.Local_Get(0))
+                .Append(
+                    Conditional(
+                        PineKernelValues.TrueValue,
+                        Ops(StackInstruction.Local_Get(1), StackInstruction.Head_Generic),
+                        Ops(StackInstruction.Local_Get(1))))).ForwardJumpsToReturn();
+
+        var optimized = original.ReplaceNonEscapingLists(1);
+
+        var builder =
+            optimized.Blocks.Single(
+                block =>
+                block.Operations.Any(op => op.Instruction.Kind == StackInstructionKind.Build_List));
+
+        builder.Id.Should().NotBe(optimized.Entry);
+        builder.Terminator.Should().BeOfType<PineControlFlowTerminator.Return>();
+
+        foreach (var input in new[] { PineKernelValues.TrueValue, PineKernelValues.FalseValue })
+            Evaluate(optimized, input).Should().Be(Evaluate(original, input));
+    }
+
+    [Fact]
+    public void Joined_blob_proofs_eliminate_disjoint_lengths_bits_and_integer_ranges()
+    {
+        var arms =
+            Ops(StackInstruction.Local_Get(0))
+            .Append(
+                Conditional(
+                    PineKernelValues.TrueValue,
+                    Ops(StackInstruction.Push_Literal(PineValue.Blob([4, 32]))),
+                    Ops(StackInstruction.Push_Literal(PineValue.Blob([4, 35])))));
+
+        foreach (var predicate in new[]
+        {
+            StackInstruction.Is_Blob_Value,
+            StackInstruction.Length_Equal_Const(3),
+            StackInstruction.Equal_Binary_Const(PineValue.Blob([4, 48])),
+            StackInstruction.Int_Less_Than_Const(36)
+        })
+        {
+            var original = PineControlFlowGraph.FromFragment(arms.AppendOperation(predicate));
+            var folded = original.FoldKnownLiteralValues(1);
+            folded.LowerToStackInstructions().Select(op => op.Kind).Should().NotContain(predicate.Kind);
+
+            foreach (var environment in new[] { PineKernelValues.TrueValue, PineKernelValues.FalseValue })
+                Evaluate(folded, environment).Should().Be(Evaluate(original, environment));
+        }
+
+        var uncertain =
+            PineControlFlowGraph.FromFragment(arms.AppendOperation(StackInstruction.Int_Less_Than_Const(34)));
+
+        uncertain.FoldKnownLiteralValues(1).LowerToStackInstructions().Should().Contain(
+            StackInstruction.Int_Less_Than_Const(34));
+    }
+
+    [Fact]
+    public void Joined_canonical_and_noncanonical_encodings_do_not_prove_numeric_identity()
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(StackInstruction.Local_Get(0))
+                .Append(
+                    Conditional(
+                        PineKernelValues.TrueValue,
+                        Ops(StackInstruction.Push_Literal(PineValue.Blob([4, 1]))),
+                        Ops(StackInstruction.Push_Literal(PineValue.Blob([4, 0, 1])))))
+                .AppendOperation(StackInstruction.Equal_Binary_Const(PineValue.Blob([4, 1]))));
+
+        var folded = graph.FoldKnownLiteralValues(1);
+        Evaluate(folded, PineKernelValues.TrueValue).Should().Be(PineKernelValues.FalseValue);
+        Evaluate(folded, PineKernelValues.FalseValue).Should().Be(PineKernelValues.TrueValue);
+    }
+
+    [Fact]
+    public void Indexed_lowering_reuses_one_definition_for_nonadjacent_reads_of_an_old_version()
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Local_Get(0),
+                    StackInstruction.Length,
+                    StackInstruction.Local_Set(90),
+                    StackInstruction.Local_Set(91),
+                    StackInstruction.Pop,
+                    StackInstruction.Local_Get(90),
+                    StackInstruction.Local_Set_Literal(90, PineValue.EmptyBlob),
+                    StackInstruction.Local_Get([90, 91]),
+                    StackInstruction.Build_List(3)));
+
+        var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
+
+        frame.Code.Select(item => item.Kind).Should().Equal(
+            StackInstructionKind.Length,
+            StackInstructionKind.Push_Literal,
+            StackInstructionKind.Build_List,
+            StackInstructionKind.Return);
+
+        frame.SlotCount.Should().BeLessThan(5);
+        var length = IntegerEncoding.EncodeSignedInteger(2);
+        Evaluate(graph, PineValue.Blob([1, 2])).Should().Be(PineValue.List([length, PineValue.EmptyBlob, length]));
+    }
+
+    [Fact]
+    public void Indexed_lowering_preserves_parallel_copies_and_branch_inputs()
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Local_Set_Literal(1, PineValue.EmptyList),
+                    StackInstruction.Local_Get(0))
+                .Append(
+                    new PineControlFlowNode.Conditional(
+                        PineKernelValues.TrueValue,
+                        PineControlFlowFragment.Empty,
+                        PineControlFlowFragment.Empty,
+                        ResultCount: 0))
+                .AppendOperations(
+                    [
+                    StackInstruction.Local_Get([0, 1]),
+                    StackInstruction.Local_Set([0, 1], popCount: 2),
+                    StackInstruction.Local_Get(1)
+                    ])
+                .Append(
+                    Conditional(
+                        PineKernelValues.TrueValue,
+                        Ops(StackInstruction.Local_Get(1)),
+                        Ops(StackInstruction.Local_Get(0)))));
+
+        Evaluate(graph, PineKernelValues.TrueValue).Should().Be(PineValue.EmptyList);
+        Evaluate(graph, PineKernelValues.FalseValue).Should().Be(PineKernelValues.FalseValue);
+    }
+
     private static PineValue Evaluate(PineControlFlowGraph graph, PineValue environment)
+    {
+        var logical = new StackFrameInstructions(StaticFunctionInterface.Generic, graph.LowerToStackInstructions());
+        var physical = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
+        var expected = Execute(logical, environment);
+        var actual = Execute(physical, environment);
+        actual.Should().Be(expected);
+        return actual;
+    }
+
+    private static PineValue Execute(StackFrameInstructions frame, PineValue environment)
     {
         var expression = Expression.ListInst([Expression.EnvironmentInstance]);
 
         var compilation =
             new ExpressionCompilation(
-                new StackFrameInstructions(StaticFunctionInterface.Generic, graph.LowerToStackInstructions()),
+                frame,
                 Specialized: []);
 
         var vm =

@@ -1,3 +1,4 @@
+using Pine.Core.Encodings;
 using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using System;
@@ -8,14 +9,135 @@ namespace Pine.Core.Runtime.IntermediateVM;
 
 public sealed partial record PineControlFlowGraph
 {
+    // Facts describe the observable value, not its chosen runtime representation.
+    // Numeric bounds are only retained for canonical small signed integers.
+    private sealed record SequenceProof(
+        bool? IsBlob,
+        int MinimumLength,
+        int MaximumLength,
+        ulong Ones = 0,
+        ulong Zeros = 0,
+        (long Lower, long Upper)? Integer = null)
+    {
+        public static SequenceProof Blob(PineValue.BlobValue value)
+        {
+            var bytes = value.Bytes.Span;
+
+            if (bytes.Length > sizeof(ulong))
+                return new(true, bytes.Length, bytes.Length);
+
+            ulong bits = 0;
+
+            foreach (var item in bytes)
+                bits = (bits << 8) | item;
+
+            return
+                new(
+                    true,
+                    bytes.Length,
+                    bytes.Length,
+                    bits,
+                    ~bits,
+                    IntegerEncoding.TryParseSignedIntegerStrict(bytes, out var integer)
+                    ?
+                    ((long)integer, (long)integer)
+                    :
+                    null);
+        }
+
+        public SequenceProof Join(SequenceProof other) =>
+            new(
+                IsBlob == other.IsBlob ? IsBlob : null,
+                Math.Min(MinimumLength, other.MinimumLength),
+                Math.Max(MaximumLength, other.MaximumLength),
+                Ones & other.Ones,
+                Zeros & other.Zeros,
+                Integer is { } left && other.Integer is { } right
+                ?
+                (Math.Min(left.Lower, right.Lower), Math.Max(left.Upper, right.Upper))
+                :
+                null);
+
+        public bool Excludes(PineValue literal)
+        {
+            if (IsBlob is { } blob && blob != (literal is PineValue.BlobValue))
+                return true;
+
+            var length =
+                literal is PineValue.BlobValue bytes ? bytes.Bytes.Length : ((PineValue.ListValue)literal).Items.Length;
+
+            if (length < MinimumLength || length > MaximumLength)
+                return true;
+
+            if (literal is not PineValue.BlobValue candidate || length > sizeof(ulong))
+                return false;
+
+            var actual = Blob(candidate);
+
+            return
+                (Ones & actual.Zeros) != 0 || (Zeros & actual.Ones) != 0 ||
+                Integer is not null && actual.Integer is null;
+        }
+
+        public bool? Predicate(StackInstruction instruction)
+        {
+            if (instruction.Kind == StackInstructionKind.Is_Blob_Value)
+                return IsBlob;
+
+            if (instruction.Kind == StackInstructionKind.Is_List_Value)
+                return !IsBlob;
+
+            if (instruction.IntegerLiteral is not { } constant)
+                return null;
+
+            if (instruction.Kind == StackInstructionKind.Length_Equal_Const)
+            {
+                return
+                    constant < MinimumLength || constant > MaximumLength
+                    ?
+                    false
+                    :
+                    MinimumLength == MaximumLength ? true : null;
+            }
+
+            if (Integer is not { } range)
+                return null;
+
+            return instruction.Kind switch
+            {
+                StackInstructionKind.Int_Less_Than_Const =>
+                range.Upper < constant ? true : range.Lower >= constant ? false : null,
+
+                StackInstructionKind.Int_Less_Than_Or_Equal_Const =>
+                range.Upper <= constant ? true : range.Lower > constant ? false : null,
+
+                StackInstructionKind.Int_Greater_Than_Or_Equal_Const =>
+                range.Lower >= constant ? true : range.Upper < constant ? false : null,
+
+                _ =>
+                null
+            };
+        }
+    }
+
     private readonly record struct ValueFacts(
         PineValue? ExactValue,
         int? ExplicitLength,
-        ImmutableArray<KeyValuePair<int, PineValue>> Elements)
+        ImmutableArray<KeyValuePair<int, PineValue>> Elements,
+        SequenceProof? Proof = null)
     {
         public static ValueFacts Unknown => new(null, null, []);
 
-        public bool IsUnknown => ExactValue is null && ExplicitLength is null && Elements.IsDefaultOrEmpty;
+        public bool IsUnknown =>
+            ExactValue is null && ExplicitLength is null && Elements.IsDefaultOrEmpty && Proof is null;
+
+        public SequenceProof? Shape =>
+            Proof ??
+            (KnownListLength is { } length
+            ?
+            new(false, length, length)
+            :
+            ExactValue is PineValue.BlobValue blob ? SequenceProof.Blob(blob) : null);
 
         public static ValueFacts ForLiteral(PineValue value) =>
             new(value, null, []);
@@ -92,6 +214,9 @@ public sealed partial record PineControlFlowGraph
                         PineValueInProcess.Create(exact),
                         PineValueInProcess.Create(literal));
             }
+
+            if (Proof?.Excludes(literal) is true)
+                return false;
 
             if (KnownListLength is not { } length)
             {
@@ -180,13 +305,14 @@ public sealed partial record PineControlFlowGraph
                     (common ??= ImmutableArray.CreateBuilder<KeyValuePair<int, PineValue>>()).Add(element);
             }
 
-            return new(exact, length, common?.ToImmutable() ?? []);
+            var proof = exact is null && length is null && Shape is { } a && other.Shape is { } b ? a.Join(b) : null;
+            return new(exact, length, common?.ToImmutable() ?? [], proof);
         }
 
         public bool SameFacts(ValueFacts other)
         {
             if (!Equals(ExactValue, other.ExactValue) || ExplicitLength != other.ExplicitLength ||
-                Elements.Length != other.Elements.Length)
+                Elements.Length != other.Elements.Length || Proof != other.Proof)
             {
                 return false;
             }
@@ -416,18 +542,73 @@ public sealed partial record PineControlFlowGraph
         return ForwardProvenEqualityBranches(context?.GetValueFlow(this) ?? AnalyzeValueFlow(), context);
     }
 
-    private ValueFlowState?[] AnalyzeValueFlow()
+    private ValueFlowState?[] AnalyzeValueFlow(
+        PineControlFlowGraph? previousGraph = null,
+        ValueFlowState?[]? previousStates = null)
     {
-        var states = new ValueFlowState?[Blocks.Length];
-        states[Entry.Value] = new ValueFlowState([], [], 0);
+        var states =
+            previousStates is null ? new ValueFlowState?[Blocks.Length] : (ValueFlowState?[])previousStates.Clone();
 
         var pending = new Queue<PineBlockId>();
-        var queued = new HashSet<PineBlockId> { Entry };
-        pending.Enqueue(Entry);
+        var queued = new bool[Blocks.Length];
+
+        void Enqueue(PineBlockId block)
+        {
+            if (!queued[block.Value])
+            {
+                queued[block.Value] = true;
+                pending.Enqueue(block);
+            }
+        }
+
+        if (previousGraph is not null)
+        {
+            // A rewrite can strengthen a proof. Discard the entire dependent region,
+            // including cycles, before meeting the unchanged boundary inputs again.
+            var dirty = new bool[Blocks.Length];
+
+            foreach (var block in Blocks)
+            {
+                if (!ReferenceEquals(block, previousGraph.Blocks[block.Id.Value]))
+                    Enqueue(block.Id);
+            }
+
+            while (pending.TryDequeue(out var id))
+            {
+                dirty[id.Value] = true;
+                states[id.Value] = null;
+
+                foreach (var edge in Successors(Blocks[id.Value].Terminator))
+                    Enqueue(edge.Target);
+            }
+
+            Array.Clear(queued);
+
+            foreach (var block in Blocks)
+            {
+                if (states[block.Id.Value] is null)
+                    continue;
+
+                foreach (var edge in Successors(block.Terminator))
+                {
+                    if (dirty[edge.Target.Value])
+                    {
+                        Enqueue(block.Id);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (states[Entry.Value] is null)
+        {
+            states[Entry.Value] = new ValueFlowState([], [], 0);
+            Enqueue(Entry);
+        }
 
         while (pending.TryDequeue(out var id))
         {
-            queued.Remove(id);
+            queued[id.Value] = false;
             var block = Blocks[id.Value];
             var trace = TraceValueFacts(block, states[id.Value]!);
 
@@ -444,8 +625,7 @@ public sealed partial record PineControlFlowGraph
 
                 states[edge.Target.Value] = merged;
 
-                if (queued.Add(edge.Target))
-                    pending.Enqueue(edge.Target);
+                Enqueue(edge.Target);
             }
         }
 
@@ -592,6 +772,13 @@ public sealed partial record PineControlFlowGraph
                                         operations.RemoveAt(operations.Count - 1);
                                     }
                                 }
+                            }
+                            else if (operation.Inputs is [var subject] && operation.Results is [var output] &&
+                                IsShapePredicate(instruction.Kind) &&
+                                trace.Value(output).Facts.ExactValue is { } predicate)
+                            {
+                                literal = predicate;
+                                operations.Add(new(StackInstruction.Pop, [subject], []));
                             }
                             else if (trace.ConstantComparisonResult(operation) is { } comparison)
                             {
@@ -822,6 +1009,11 @@ public sealed partial record PineControlFlowGraph
         }
     }
 
+    private static bool IsShapePredicate(StackInstructionKind kind) =>
+        kind is StackInstructionKind.Is_List_Value or StackInstructionKind.Is_Blob_Value or
+            StackInstructionKind.Length_Equal_Const or StackInstructionKind.Int_Less_Than_Const or
+            StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const;
+
     private static ValueFlowTrace TraceValueFacts(
         PineBasicBlock block,
         ValueFlowState state,
@@ -917,19 +1109,22 @@ public sealed partial record PineControlFlowGraph
 
                     break;
 
-                case StackInstructionKind.Length or StackInstructionKind.Length_Equal_Const:
-                    var listFacts = trace.Value(operation.Inputs[0]).Facts;
-
-                    if (listFacts.KnownListLength is { } length)
+                case StackInstructionKind.Length:
+                    if (trace.Value(operation.Inputs[0]).Facts.Shape is { } shape)
                     {
                         facts =
-                            ValueFacts.ForLiteral(
-                                instruction.Kind is StackInstructionKind.Length
-                                ?
-                                PineValueInProcess.CreateInteger(length).Evaluate()
-                                :
-                                PineValueInProcess.CreateBool(length == instruction.IntegerLiteral).Evaluate());
+                            shape.MinimumLength == shape.MaximumLength
+                            ?
+                            ValueFacts.ForLiteral(IntegerEncoding.EncodeSignedInteger(shape.MinimumLength))
+                            :
+                            new(null, null, [], new(true, 2, 5, Integer: (shape.MinimumLength, shape.MaximumLength)));
                     }
+
+                    break;
+
+                case var kind when IsShapePredicate(kind):
+                    if (trace.Value(operation.Inputs[0]).Facts.Shape?.Predicate(instruction) is { } proven)
+                        facts = ValueFacts.ForLiteral(BuiltinFunction.ValueFromBool(proven));
 
                     break;
             }

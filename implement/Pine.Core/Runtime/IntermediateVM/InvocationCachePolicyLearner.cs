@@ -207,8 +207,8 @@ public sealed class InvocationCachePolicyLearner
                     requests.Count,
                     known.Length,
                     count,
-                    policy.Expressions.Except(previous.Policy.Expressions).Count(),
-                    previous.Policy.Expressions.Except(policy.Expressions).Count(),
+                    policy.Expressions.Except(previous.Policy.Expressions).Count,
+                    previous.Policy.Expressions.Except(policy.Expressions).Count,
                     clock.Elapsed)
             };
     }

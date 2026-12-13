@@ -49,14 +49,14 @@ public record StackFrame
     /// <summary>Compatibility view of temporary slots.</summary>
     public Memory<PineValueInProcess?> StackValues
     {
-        get => _external?.Stack ?? new Memory<PineValueInProcess?>(Slots).Slice(Instructions?.LocalsCount ?? 0);
+        get => _external?.Stack ?? new Memory<PineValueInProcess?>(Slots)[(Instructions?.LocalSlotCount ?? 0)..];
         init => _external = new(value, LocalsValues);
     }
 
     /// <summary>Local variable storage.</summary>
     public Memory<PineValueInProcess> LocalsValues
     {
-        get => _external?.Locals ?? Slots.AsMemory(0, Instructions?.LocalsCount ?? 0);
+        get => _external?.Locals ?? Slots.AsMemory(0, Instructions?.LocalSlotCount ?? 0);
         init => _external = new(StackValues, value);
     }
 
@@ -88,62 +88,62 @@ public record StackFrame
 
     /// <summary>Creates a frame from the public canonical expression representation.</summary>
     public StackFrame(
-        PineValue? ExpressionValue,
-        Expression Expression,
-        StackFrameInstructions Instructions,
-        StackFrameInput InputValues,
-        Memory<PineValueInProcess?> StackValues,
-        Memory<PineValueInProcess> LocalsValues,
-        StackFrameProfilingBaseline ProfilingBaseline,
-        ApplyStepwise? Specialization)
+        PineValue? expressionValue,
+        Expression expression,
+        StackFrameInstructions instructions,
+        StackFrameInput inputValues,
+        Memory<PineValueInProcess?> stackValues,
+        Memory<PineValueInProcess> localsValues,
+        StackFrameProfilingBaseline profilingBaseline,
+        ApplyStepwise? specialization)
     {
-        this.ExpressionValue = ExpressionValue;
-        _canonicalExpression = Expression;
-        this.Instructions = Instructions;
-        this.InputValues = InputValues;
-        _external = new(StackValues, LocalsValues);
-        this.ProfilingBaseline = ProfilingBaseline;
-        this.Specialization = Specialization;
+        ExpressionValue = expressionValue;
+        _canonicalExpression = expression;
+        Instructions = instructions;
+        InputValues = inputValues;
+        _external = new(stackValues, localsValues);
+        ProfilingBaseline = profilingBaseline;
+        Specialization = specialization;
     }
 
     internal StackFrame(
-        PineValue? ExpressionValue,
-        ExpressionIdentity Identity,
-        StackFrameInstructions? Instructions,
-        StackFrameInput? InputValues,
-        PineValueInProcess[] Slots,
-        StackFrameProfilingBaseline ProfilingBaseline,
-        ApplyStepwise? Specialization)
+        PineValue? expressionValue,
+        ExpressionIdentity identity,
+        StackFrameInstructions? instructions,
+        StackFrameInput? inputValues,
+        PineValueInProcess[] slots,
+        StackFrameProfilingBaseline profilingBaseline,
+        ApplyStepwise? specialization)
     {
-        this.ExpressionValue = ExpressionValue;
-        _identity = Identity;
+        ExpressionValue = expressionValue;
+        _identity = identity;
 
-        this.Instructions = Instructions;
-        this.InputValues = InputValues;
-        this.Slots = Slots;
-        this.ProfilingBaseline = ProfilingBaseline;
-        this.Specialization = Specialization;
+        Instructions = instructions;
+        InputValues = inputValues;
+        Slots = slots;
+        ProfilingBaseline = profilingBaseline;
+        Specialization = specialization;
     }
 
     /// <summary>Deconstructs the public canonical frame contract.</summary>
     public void Deconstruct(
-        out PineValue? ExpressionValue,
-        out Expression Expression,
-        out StackFrameInstructions? Instructions,
-        out StackFrameInput? InputValues,
-        out Memory<PineValueInProcess?> StackValues,
-        out Memory<PineValueInProcess> LocalsValues,
-        out StackFrameProfilingBaseline ProfilingBaseline,
-        out ApplyStepwise? Specialization)
+        out PineValue? expressionValue,
+        out Expression expression,
+        out StackFrameInstructions? instructions,
+        out StackFrameInput? inputValues,
+        out Memory<PineValueInProcess?> stackValues,
+        out Memory<PineValueInProcess> localsValues,
+        out StackFrameProfilingBaseline profilingBaseline,
+        out ApplyStepwise? specialization)
     {
-        ExpressionValue = this.ExpressionValue;
-        Expression = this.Expression;
-        Instructions = this.Instructions;
-        InputValues = this.InputValues;
-        StackValues = this.StackValues;
-        LocalsValues = this.LocalsValues;
-        ProfilingBaseline = this.ProfilingBaseline;
-        Specialization = this.Specialization;
+        expressionValue = ExpressionValue;
+        expression = Expression;
+        instructions = Instructions;
+        inputValues = InputValues;
+        stackValues = StackValues;
+        localsValues = LocalsValues;
+        profilingBaseline = ProfilingBaseline;
+        specialization = Specialization;
     }
 
     /// <inheritdoc/>
@@ -348,7 +348,31 @@ public record StackFrame
 public record struct StackFrameProfilingBaseline(
     EvalWorkCountersByOrigin BeginCountersByOrigin,
     long BeginEvalCount,
-    long BeginStackFrameCount);
+    long BeginStackFrameCount)
+{
+    // Three full counter sets are needed only for per-application reporting.
+    // Ordinary cache admission only reads the instruction and frame counts.
+    private sealed record Snapshot(EvalWorkCountersByOrigin Counters);
+
+    private Snapshot? _snapshot = BeginCountersByOrigin == default ? null : new(BeginCountersByOrigin);
+
+    internal long BeginInstructionCount { get; private set; } = BeginCountersByOrigin.VirtualMachine.InstructionCount;
+
+    /// <summary>Counter origins at frame entry for function-application reports.</summary>
+    public EvalWorkCountersByOrigin BeginCountersByOrigin
+    {
+        readonly get => _snapshot?.Counters ??
+            new EvalWorkCountersByOrigin(default(EvalWorkCounters) with { InstructionCount = BeginInstructionCount }, default, default);
+        set
+        {
+            _snapshot = value == default ? null : new(value);
+            BeginInstructionCount = value.VirtualMachine.InstructionCount;
+        }
+    }
+
+    internal static StackFrameProfilingBaseline ForAdmission(long instructionCount, long stackFrameCount) =>
+        new() { BeginInstructionCount = instructionCount, BeginStackFrameCount = stackFrameCount };
+}
 
 
 /*

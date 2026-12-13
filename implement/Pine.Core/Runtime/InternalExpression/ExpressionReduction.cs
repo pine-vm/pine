@@ -1466,8 +1466,7 @@ internal static class ExpressionReduction
         BuiltinId functionName,
         IReadOnlyList<Expression> items)
     {
-        var anyFlattened = false;
-        var flattened = new List<Expression>(capacity: items.Count);
+        List<Expression>? flattened = null;
 
         for (var i = 0; i < items.Count; i++)
         {
@@ -1475,7 +1474,13 @@ internal static class ExpressionReduction
 
             if (Expression.TryGetBuiltinInput(item, functionName) is { IsList: true } innerList)
             {
-                anyFlattened = true;
+                if (flattened is null)
+                {
+                    flattened = new(items.Count);
+
+                    for (var prior = 0; prior < i; prior++)
+                        flattened.Add(items[prior]);
+                }
 
                 for (var j = 0; j < innerList.Items.Length; j++)
                 {
@@ -1484,11 +1489,11 @@ internal static class ExpressionReduction
             }
             else
             {
-                flattened.Add(item);
+                flattened?.Add(item);
             }
         }
 
-        return anyFlattened ? flattened : null;
+        return flattened;
     }
 
     private static Expression? ReduceFlattenedIntegerBuiltinApplication(
@@ -1505,38 +1510,54 @@ internal static class ExpressionReduction
         var changed =
             flattenedItems is not null;
 
-        var constants =
-            CollectConstantIntegers(reducedItems);
+        var firstConstant = -1;
+        var foldedConstant = BigInteger.Zero;
+        List<Expression>? variables = null;
 
-        if (1 < constants.constants.Count)
+        for (var i = 0; i < reducedItems.Count; i++)
         {
-            var foldedConstant =
+            if (reducedItems[i] is not Expression.Literal literal ||
+                Kernel.SignedIntegerFromValueRelaxed(literal.Value) is not { } constant)
+            {
+                variables?.Add(reducedItems[i]);
+                continue;
+            }
+
+            if (firstConstant < 0)
+            {
+                firstConstant = i;
+                foldedConstant = constant;
+                continue;
+            }
+
+            if (variables is null)
+            {
+                variables = new(reducedItems.Count - 2);
+
+                for (var prior = 0; prior < i; prior++)
+                {
+                    if (prior != firstConstant)
+                        variables.Add(reducedItems[prior]);
+                }
+            }
+
+            foldedConstant =
                 functionName switch
                 {
-                    BuiltinId.IntAdd => BigInteger.Zero,
-                    BuiltinId.IntMul => BigInteger.One,
+                    BuiltinId.IntAdd => foldedConstant + constant,
+                    BuiltinId.IntMul => foldedConstant * constant,
 
                     _ =>
                     throw new NotSupportedException($"Unsupported integer kernel application: {functionName}")
                 };
+        }
 
-            foreach (var constant in constants.constants)
-            {
-                foldedConstant =
-                    functionName switch
-                    {
-                        BuiltinId.IntAdd => foldedConstant + constant,
-                        BuiltinId.IntMul => foldedConstant * constant,
-
-                        _ =>
-                        throw new NotSupportedException($"Unsupported integer kernel application: {functionName}")
-                    };
-            }
-
+        if (variables is not null)
+        {
             reducedItems =
                 [
                 Expression.LiteralInstance(IntegerEncoding.EncodeSignedInteger(foldedConstant)),
-                .. constants.variables
+                .. variables
                 ];
 
             changed = true;
@@ -1637,19 +1658,24 @@ internal static class ExpressionReduction
             return (expression, BigInteger.One);
         }
 
-        var parsedFactors = CollectConstantIntegers(factors.Items);
-
-        if (parsedFactors.variables.Count is not 1)
-            return (expression, BigInteger.One);
-
         var coefficient = BigInteger.One;
+        Expression? variable = null;
 
-        foreach (var constant in parsedFactors.constants)
+        foreach (var factor in factors.Items)
         {
-            coefficient *= constant;
+            if (factor is Expression.Literal literal &&
+                Kernel.SignedIntegerFromValueRelaxed(literal.Value) is { } constant)
+            {
+                coefficient *= constant;
+            }
+            else if (variable is null)
+                variable = factor;
+
+            else
+                return (expression, BigInteger.One);
         }
 
-        return (parsedFactors.variables[0], coefficient);
+        return variable is null ? (expression, BigInteger.One) : (variable, coefficient);
     }
 
     /// <summary>
@@ -2310,28 +2336,6 @@ internal static class ExpressionReduction
         ReduceFlattenedIntegerBuiltinApplication(builtin.Function, operands, parseCache) ?? rebuilt
         :
         rebuilt;
-
-    private static (IReadOnlyList<BigInteger> constants, IReadOnlyList<Expression> variables) CollectConstantIntegers(
-        IReadOnlyList<Expression> items)
-    {
-        var constants = new List<BigInteger>();
-        var variableExpressions = new List<Expression>();
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (items[i] is Expression.Literal literal &&
-                Kernel.SignedIntegerFromValueRelaxed(literal.Value) is { } intValue)
-            {
-                constants.Add(intValue);
-            }
-            else
-            {
-                variableExpressions.Add(items[i]);
-            }
-        }
-
-        return (constants, variableExpressions);
-    }
 
     /// <summary>
     /// Reduces an Eval expression bottom-up by reducing both the encoded expression and the environment.

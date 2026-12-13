@@ -996,7 +996,15 @@ public class ElmLanguageServiceTests
             BuildListCount: 1_057
             BuildListItemCount: 5_383
             LoopIterationCount: 732
-            InstructionCount: 24_472
+            InstructionCount: 24_466
+            PhysicalDispatchCount: 17_239
+            SlotCopyCount: 2_626
+            FrameCount: 558
+            FrameSlotCount: 13_958
+            LogicalFrameSlotCount: 17_570
+            ArgumentSlotCount: 2_241
+            PhysicalListBuildCount: 1_057
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
@@ -1547,7 +1555,15 @@ public class ElmLanguageServiceTests
             BuildListCount: 3_117
             BuildListItemCount: 16_144
             LoopIterationCount: 2_666
-            InstructionCount: 72_194
+            InstructionCount: 72_185
+            PhysicalDispatchCount: 50_710
+            SlotCopyCount: 8_223
+            FrameCount: 1_540
+            FrameSlotCount: 36_774
+            LogicalFrameSlotCount: 46_878
+            ArgumentSlotCount: 6_096
+            PhysicalListBuildCount: 3_117
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 45
             DeferredTemplateValueMaterializationCount: 0
@@ -1691,7 +1707,15 @@ public class ElmLanguageServiceTests
             BuildListCount: 3_144
             BuildListItemCount: 16_247
             LoopIterationCount: 2_667
-            InstructionCount: 72_582
+            InstructionCount: 72_573
+            PhysicalDispatchCount: 50_962
+            SlotCopyCount: 8_236
+            FrameCount: 1_556
+            FrameSlotCount: 36_991
+            LogicalFrameSlotCount: 47_152
+            ArgumentSlotCount: 6_165
+            PhysicalListBuildCount: 3_142
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 49
             DeferredTemplateValueMaterializationCount: 0
@@ -1898,7 +1922,15 @@ public class ElmLanguageServiceTests
             BuildListCount: 5_192
             BuildListItemCount: 28_397
             LoopIterationCount: 7_756
-            InstructionCount: 145_909
+            InstructionCount: 145_900
+            PhysicalDispatchCount: 106_034
+            SlotCopyCount: 15_096
+            FrameCount: 2_743
+            FrameSlotCount: 61_119
+            LogicalFrameSlotCount: 78_987
+            ArgumentSlotCount: 11_034
+            PhysicalListBuildCount: 5_192
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 45
             DeferredTemplateValueMaterializationCount: 0

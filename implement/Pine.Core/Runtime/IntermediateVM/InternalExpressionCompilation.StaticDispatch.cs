@@ -267,12 +267,7 @@ internal static partial class InternalExpressionCompilation
                     parameters,
                     returns,
                     CreateGraph,
-                    new Lazy<StackFrameInstructions>(
-                        () => new StackFrameInstructions(
-                            parameters,
-                            CreateGraph().LowerToStackInstructions(),
-                            constraint,
-                            returns)))
+                    new Lazy<StackFrameInstructions>(() => CreateGraph().LowerToFrame(parameters, constraint, returns)))
                 {
                     CreateUnlinkedGraph = unlinked is null ? CreateUnlinkedGraph : () => unlinked.Value,
                     TryCreateClosedGraph = unlinked is null ? null : TryCreateClosedGraph,

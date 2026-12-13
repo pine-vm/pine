@@ -961,18 +961,18 @@ public class InvokeStackFrameConstTests
         int parameterCount,
         IReadOnlyList<StackInstruction> instructions) =>
         new(
-            Parameters: ForwardedArgumentsInterface(parameterCount),
-            Instructions: instructions,
-            TrackEnvConstraint: null);
+            parameters: ForwardedArgumentsInterface(parameterCount),
+            instructions: instructions,
+            trackEnvConstraint: null);
 
     private static StackFrameInstructions BuildEnvironmentValueFrame(
         IReadOnlyList<IReadOnlyList<int>> parameterPaths,
         IReadOnlyList<StackInstruction> instructions,
         PineValueClass? trackEnvConstraint = null) =>
         new(
-            Parameters: StaticFunctionInterface.FromPathsSorted(parameterPaths),
-            Instructions: instructions,
-            TrackEnvConstraint: trackEnvConstraint);
+            parameters: StaticFunctionInterface.FromPathsSorted(parameterPaths),
+            instructions: instructions,
+            trackEnvConstraint: trackEnvConstraint);
 
     private static StaticFunctionInterface ForwardedArgumentsInterface(
         int parameterCount) =>

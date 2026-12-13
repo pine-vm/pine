@@ -14,6 +14,31 @@ public sealed partial record PineControlFlowGraph
 
     internal sealed record CallRegionFunction(PineControlFlowGraph Graph, int ParameterCount, ReturnValueLayout Returns);
 
+    // Keep the hard instruction cap, but also charge for peak operand pressure.
+    // One compact instruction costs four reference slots on a 64-bit runtime.
+    // Repeated calls and the argument/result envelopes they replace earn credit.
+    internal int InlineCost(int instructions, int arguments, int returns, bool repeated)
+    {
+        var peak = 0;
+
+        foreach (var block in Blocks)
+        {
+            var depth = block.Parameters.Length;
+            peak = Math.Max(peak, depth);
+
+            foreach (var operation in block.Operations)
+            {
+                depth += operation.Results.Length - operation.Inputs.Length;
+                peak = Math.Max(peak, depth);
+            }
+        }
+
+        var avoided = (1L + arguments + returns) * (repeated ? 2 : 1);
+        var extra = Math.Max(0, peak - avoided);
+        var bytesPerInstruction = System.Runtime.CompilerServices.Unsafe.SizeOf<IndexedInstruction>();
+        return checked(instructions + (int)((extra * IntPtr.Size + bytesPerInstruction - 1) / bytesPerInstruction));
+    }
+
     internal bool ForwardsInvocationResult(PineControlFlowTerminator.Invoke invoke, int returnSlots)
     {
         if (invoke.Arguments.Length != returnSlots)
@@ -141,7 +166,21 @@ public sealed partial record PineControlFlowGraph
             if (function.Graph.CountStackInstructionsUpTo(instructionBudget) is not { } size)
                 return null;
 
-            instructionBudget -= size;
+            var cost =
+                parent is null
+                ?
+                size
+                :
+                function.Graph.InlineCost(
+                    size,
+                    function.ParameterCount,
+                    function.Returns.SlotCount,
+                    requireRecursiveTransfer);
+
+            if (cost > instructionBudget)
+                return null;
+
+            instructionBudget -= cost;
 
             var region = new CallRegion(key, function, returns, nextBlock, nextLocal, parent);
             nextBlock += function.Graph.Blocks.Length;

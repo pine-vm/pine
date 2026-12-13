@@ -50,6 +50,14 @@ public class EvaluationCancellationTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 0
+            PhysicalDispatchCount: 0
+            SlotCopyCount: 0
+            FrameCount: 0
+            FrameSlotCount: 0
+            LogicalFrameSlotCount: 0
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -167,9 +175,9 @@ public class EvaluationCancellationTests
 
             var targetInstructions =
                 new StackFrameInstructions(
-                    Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                    Instructions: instructions,
-                    TrackEnvConstraint: null);
+                    parameters: StaticFunctionInterface.FromPathsSorted([]),
+                    instructions: instructions,
+                    trackEnvConstraint: null);
 
             var rootExpression =
                 new Expression.Eval(
@@ -185,15 +193,15 @@ public class EvaluationCancellationTests
                     new ExpressionCompilation(
                         Generic:
                         new StackFrameInstructions(
-                            Parameters: StaticFunctionInterface.Generic,
-                            Instructions:
+                            parameters: StaticFunctionInterface.Generic,
+                            instructions:
                             [
                             StackInstruction.Local_Get(0),
                             StackInstruction.Eval_Const(
                                 ExpressionEncoding.EncodeExpressionAsValue(targetExpression)),
                             StackInstruction.Return,
                             ],
-                            TrackEnvConstraint: null),
+                            trackEnvConstraint: null),
                         Specialized: []),
                     [targetExpression] =
                     new ExpressionCompilation(

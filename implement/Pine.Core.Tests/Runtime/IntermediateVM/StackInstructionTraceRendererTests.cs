@@ -302,8 +302,8 @@ public class StackInstructionTraceRendererTests
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions: [.. examples.Select(example => example.Instruction)]))
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions: [.. examples.Select(example => example.Instruction)]))
             .Should().Be(
             string.Join(
                 "\n",
@@ -322,8 +322,8 @@ public class StackInstructionTraceRendererTests
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions: [instruction, StackInstruction.Return]))
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions: [instruction, StackInstruction.Return]))
             .Should().Contain("Invoke_StackFrame_Const (hash 0xcb2c8951, 0)");
     }
 
@@ -396,8 +396,8 @@ public class StackInstructionTraceRendererTests
 
         var frameInstructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Jump_Unconditional(6),
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(7)),
@@ -444,8 +444,8 @@ public class StackInstructionTraceRendererTests
 
         var frameInstructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Push_Literal(complexBlob),
                 StackInstruction.Push_Literal(listValue),
@@ -477,8 +477,8 @@ public class StackInstructionTraceRendererTests
 
         var instructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions: [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions: [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
 
         StackInstructionTraceRenderer.RenderStackFrameIdentifier(expression, instructions)
             .Should().Be($"expr-0x{expressionHash}-no-constraint");
@@ -505,8 +505,8 @@ public class StackInstructionTraceRendererTests
 
         var instructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions: [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions: [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
 
         ExecutedStackInstruction Item(long index, int depth, Expression expression, long frameIndex) =>
             new(
@@ -730,13 +730,13 @@ public class StackInstructionTraceRendererTests
     {
         var linkedInstructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Return,
                 ],
-                TrackEnvConstraint: null);
+                trackEnvConstraint: null);
 
         var invokeInstruction =
             StackInstruction.Invoke_StackFrame_Const(

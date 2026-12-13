@@ -100,27 +100,40 @@ in the rendering path and is not prepared during ordinary compilation or executi
 For `Select_Value_Const`, the stack effect describes fall-through; a missing-key
 jump consumes the key without pushing a value.
 
-The stack notation remains the logical instruction and persistence format. During
-frame sizing the VM assigns absolute slots to reachable operations. Locals start
-at zero, followed by temporary slots. At incoming depth `h`, a normal operation
-consuming `p` values starts its results at `LocalsCount + h - p`. Predecessors
-must agree on the incoming depth. Calls resume at their assigned destination;
-flattened returns still borrow a contiguous range.
+The stack notation remains the logical instruction and persistence format.
+`LowerToFrame` builds explicit value definitions and uses from optimized blocks.
+Local writes bind new versions. A read refers to the value at the point of
+the read, even if the local is overwritten before the value is consumed.
+Only arguments and locals live across blocks need fixed storage. The allocator
+prefers the eventual destination, recycles temporaries at last use, and
+schedules simultaneous transfers (including swaps) before the control
+transfer. Calls resume at their assigned destination; flattened returns
+still borrow a contiguous range. A successful `Select_Value_Const` defines
+its last output on the fall-through edge only.
 
-Execution can read one or two inputs directly from a preceding `Local_Get` and
-write a single result directly to an immediately consuming `Local_Set`. The
-original entry at each instruction remains addressable by other edges. These
-shortcuts preserve logical work counts and are disabled when reporting individual
-instructions. Reported stack depth comes from the compiled layout, not a runtime
-stack pointer. The VM's call stack and stepwise continuations are independent of
-this addressing scheme.
+Branch offsets in executable code address the compact stream. An offset
+map translates physical PCs for errors. `LogicalCount` preserves the work
+represented by each dispatch, including removed transfers. Individual
+instruction and evaluation-event observers request a lazily prepared logical
+layout, also used by hand-authored and parsed instructions. This layout
+uses `LocalsCount + h - p` for the ordinary result position given incoming
+stack height `h` and pop count `p`. The public layout sizes therefore
+describe the logical listing, not necessarily the allocated physical bank.
 
 `IndexedInstruction` is the physical representation. Its immediate and side
 table index are interpreted by opcode, not by the persistence format. Update
-`InstructionOperands.Encode`, the corresponding dispatch handler and the
-logical `GetStackEffect` together when adding an opcode. The
+`InstructionOperands.Encode`, the corresponding dispatch handler, the value
+lowering and the logical `GetStackEffect` together when adding an opcode.
+Wide inputs are contiguous or gathered via a negative `Last` encoding.
+Only specialize a representation with a proof valid on every incoming path;
+otherwise retain the generic operation. For example, the single-use list
+tree rule preserves evaluation order, never exposes a partial list, and
+retains the logical list counters. A proof of a blob length bound alone does
+not permit changing the blob's width or interpreting it as a canonical integer.
+The
 [elm-in-elm profiling harness](../explore/elm-test-ir/README.md) compares the
-stack, indexed and compact versions.
+stack, indexed and compact versions; the [CFG measurements](../explore/elm-test-ir/cfg-overview.md)
+cover the value backend and compiler changes.
 
 ## Scoped function expressions
 
@@ -178,6 +191,24 @@ positions.
 all evaluation counters. `DirectInterpreter.Counters` records external entries separately from
 recursive expression visits, with per-kind counters except for trivial labels.
 Label visits remain included in the aggregate expression count.
+
+`InstructionCount` measures logical work and still drives cache admission.
+`PhysicalDispatchCount` counts actual interpreter opcodes, not direct evaluator
+work or synthetic continuations. `SlotCopyCount` counts explicit moves and
+cycle saves, not argument initialization or call results. `FrameCount` counts
+ordinary frames including replacements. `FrameSlotCount`, `LogicalFrameSlotCount`
+and `ArgumentSlotCount` are cumulative physical, listing and input slots,
+not peak live state. `PhysicalListBuildCount` counts VM list construction
+opcodes; `ReifiedListBuildCount` counts the subset replacing fixed list trees.
+These fields are present in standard text and JSON without a profiler.
+Instruction and evaluation-event tracing uses the inspection layout, so its
+physical counts describe that execution, not an unobserved optimized replay.
+
+Only application reporting needs full counter snapshots at each frame entry.
+Ordinary frames keep the instruction and stack-frame counts used by the
+admission policy. Tail replacement inherits the replaced frame's baseline.
+Transient cache probes can hash a list range and compare it to an existing key
+without allocating a suffix. Publishing a key still materializes its arguments.
 `BuildListItemCount` counts immediate list slots, including literal prefixes and
 direct evaluation, rather than sizes of referenced subtrees. It is rendered
 immediately after `BuildListCount` in both text and JSON. Evaluation-work-counter snapshots use the test

@@ -17,6 +17,34 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 public class TemplateAllocationTests
 {
     [Fact]
+    public void Admission_baselines_do_not_allocate_or_capture_report_snapshots()
+    {
+        var counters =
+            default(EvalWorkCountersByOrigin) with
+            {
+                VirtualMachine = default(EvalWorkCounters) with { InstructionCount = 23, InvocationCount = 42 }
+            };
+
+        var reporting = new StackFrameProfilingBaseline(counters, 5, 11);
+        var copy = reporting;
+        copy.BeginCountersByOrigin = default;
+        reporting.BeginCountersByOrigin.Should().Be(counters);
+        copy.BeginInstructionCount.Should().Be(0);
+        new StackFrameProfilingBaseline(default, 0, 0).Should().Be(default(StackFrameProfilingBaseline));
+
+        var entry = StackFrameProfilingBaseline.ForAdmission(0, 0);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (var i = 0; i < 1000; ++i)
+            entry = StackFrameProfilingBaseline.ForAdmission(entry.BeginInstructionCount + 1, i);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        entry.BeginCountersByOrigin.VirtualMachine.InstructionCount.Should().Be(1000);
+        entry.BeginStackFrameCount.Should().Be(999);
+        allocated.Should().Be(0);
+    }
+
+    [Fact]
     public void Prepared_projections_are_scoped_to_compilation_and_recipe()
     {
         var recipe = new TemplateValueRecipe.List([new TemplateValueRecipe.Slot(0), new TemplateValueRecipe.Slot(1)]);

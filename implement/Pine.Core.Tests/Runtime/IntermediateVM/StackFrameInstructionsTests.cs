@@ -95,8 +95,8 @@ public class StackFrameInstructionsTests
     {
         var instructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(1)),
@@ -106,8 +106,8 @@ public class StackFrameInstructionsTests
 
         var other =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(1)),
@@ -124,8 +124,8 @@ public class StackFrameInstructionsTests
     {
         var a =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Return,
@@ -133,8 +133,8 @@ public class StackFrameInstructionsTests
 
         var b =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(1)),
@@ -149,8 +149,8 @@ public class StackFrameInstructionsTests
     {
         var a =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Return,
@@ -158,8 +158,8 @@ public class StackFrameInstructionsTests
 
         var b =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0], [1]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0], [1]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Return,
@@ -173,8 +173,8 @@ public class StackFrameInstructionsTests
     {
         var a =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Return,
@@ -182,8 +182,8 @@ public class StackFrameInstructionsTests
 
         var b =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
+                instructions:
                 [
                 StackInstruction.Local_Get(0),
                 StackInstruction.Return,

@@ -46,6 +46,14 @@ public class DirectInterpreterTests
             BuildListItemCount: 5
             LoopIterationCount: 0
             InstructionCount: 0
+            PhysicalDispatchCount: 0
+            SlotCopyCount: 0
+            FrameCount: 0
+            FrameSlotCount: 0
+            LogicalFrameSlotCount: 0
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

@@ -39,7 +39,7 @@ public readonly record struct PineSwitchCase(
 /// Ends a basic block and names all possible successor blocks explicitly.
 /// <para>
 /// Terminators do not contain instruction offsets. Offsets are only assigned when lowering the graph
-/// to sequential stack instructions in <see cref="PineControlFlowGraph.LowerToStackInstructions"/>.
+/// to sequential stack instructions in <see cref="PineControlFlowGraph.LowerToStackInstructions()"/>.
 /// </para>
 /// </summary>
 public abstract record PineControlFlowTerminator
@@ -1327,14 +1327,16 @@ public sealed partial record PineControlFlowGraph(
     /// Assigns physical instruction offsets after the graph has been validated.
     /// This is the only place where sequential stack instructions are created from the graph.
     /// </summary>
-    public ImmutableArray<StackInstruction> LowerToStackInstructions()
+    public ImmutableArray<StackInstruction> LowerToStackInstructions() =>
+        LowerToStackInstructions(new int[Blocks.Length + 1]);
+
+    private ImmutableArray<StackInstruction> LowerToStackInstructions(int[] offsets)
     {
         Validate();
 
         var loweredOperationsByBlock =
             new Dictionary<PineBlockId, (ImmutableArray<StackInstruction> Operations, BigInteger? FusedLength)>();
 
-        var firstInstructionIndexByBlock = new Dictionary<PineBlockId, int>();
         var loweredOperations = ImmutableArray.CreateBuilder<StackInstruction>();
         var instructionCount = 0;
 
@@ -1356,12 +1358,13 @@ public sealed partial record PineControlFlowGraph(
             }
 
             loweredOperationsByBlock.Add(block.Id, (loweredOperations.ToImmutable(), fusedLength));
-            firstInstructionIndexByBlock.Add(block.Id, instructionCount);
+            offsets[block.Id.Value] = instructionCount;
 
             instructionCount += loweredOperations.Count + TerminatorInstructionCount(block.Terminator);
             loweredOperations.Clear();
         }
 
+        offsets[^1] = instructionCount;
         var result = ImmutableArray.CreateBuilder<StackInstruction>(instructionCount);
 
         foreach (var block in Blocks)
@@ -1390,7 +1393,7 @@ public sealed partial record PineControlFlowGraph(
                     {
                         result.Add(
                             StackInstruction.Jump_Unconditional(
-                                firstInstructionIndexByBlock[jump.Target] - result.Count));
+                                offsets[jump.Target.Value] - result.Count));
                     }
                     else if (jump.Target.Value != block.Id.Value + 1)
                     {
@@ -1405,11 +1408,11 @@ public sealed partial record PineControlFlowGraph(
                         fusedLength is { } length
                         ?
                         StackInstruction.Jump_If_Length_Equal(
-                            offset: firstInstructionIndexByBlock[conditional.Branch] - result.Count,
+                            offset: offsets[conditional.Branch.Value] - result.Count,
                             length: length)
                         :
                         StackInstruction.Jump_If_Equal(
-                            offset: firstInstructionIndexByBlock[conditional.Branch] - result.Count,
+                            offset: offsets[conditional.Branch.Value] - result.Count,
                             literal: conditional.Literal));
 
                     if (conditional.FallThrough.Value != block.Id.Value + 1)
@@ -1430,7 +1433,7 @@ public sealed partial record PineControlFlowGraph(
                                     switchCase =>
                                     new SliceSwitchCase(
                                         switchCase.Literal,
-                                        firstInstructionIndexByBlock[switchCase.Target] - result.Count))
+                                        offsets[switchCase.Target.Value] - result.Count))
                                 ],
                                 skipCountMultiplier: switchTerminator.SkipCountMultiplier));
                     }
@@ -1443,7 +1446,7 @@ public sealed partial record PineControlFlowGraph(
                                 switchTerminator.Cases
                                 .ToImmutableDictionary(
                                     switchCase => switchCase.Literal,
-                                    switchCase => firstInstructionIndexByBlock[switchCase.Target] - result.Count)));
+                                    switchCase => offsets[switchCase.Target.Value] - result.Count)));
                     }
 
                     if (switchTerminator.FallThrough.Value != block.Id.Value + 1)
@@ -1458,7 +1461,7 @@ public sealed partial record PineControlFlowGraph(
                     result.Add(
                         StackInstruction.Select_Value_Const(
                             valueMap.Map,
-                            jumpOffset: firstInstructionIndexByBlock[valueMap.Fallback] - result.Count));
+                            jumpOffset: offsets[valueMap.Fallback.Value] - result.Count));
 
                     if (valueMap.FallThrough.Value != block.Id.Value + 1)
                     {

@@ -268,6 +268,20 @@ public sealed class PineVMWorkProfile : IDisposable
         FixedCodeProofVisits,
         /// <summary>Bounded-proof applications rejecting a recognizer's remaining budget.</summary>
         FixedCodeBudgetRejections,
+        /// <summary>Physical opcode dispatches, excluding synthetic continuations.</summary>
+        PhysicalDispatches,
+        /// <summary>Explicit slot transfers, including cycle-breaking saves.</summary>
+        SlotCopies,
+        /// <summary>Slots allocated by ordinary frames.</summary>
+        FrameSlots,
+        /// <summary>Slots the logical listing would have required for the same frames.</summary>
+        LogicalFrameSlots,
+        /// <summary>Slots copied to initialize arguments.</summary>
+        ArgumentSlots,
+        /// <summary>Lists constructed by physical build instructions.</summary>
+        PhysicalListBuilds,
+        /// <summary>Fixed list constructions replacing a tree of concatenations.</summary>
+        ReifiedListBuilds,
         /// <summary>Number of metric slots; sentinel excluded from recorded measurements.</summary>
         Count
     }

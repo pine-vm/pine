@@ -524,6 +524,14 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 1
+            PhysicalDispatchCount: 1
+            SlotCopyCount: 0
+            FrameCount: 1
+            FrameSlotCount: 0
+            LogicalFrameSlotCount: 0
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -557,6 +565,14 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 1
+            PhysicalDispatchCount: 1
+            SlotCopyCount: 0
+            FrameCount: 1
+            FrameSlotCount: 0
+            LogicalFrameSlotCount: 0
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -590,6 +606,14 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 1
+            PhysicalDispatchCount: 1
+            SlotCopyCount: 0
+            FrameCount: 1
+            FrameSlotCount: 0
+            LogicalFrameSlotCount: 0
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -625,6 +649,14 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 2
             InstructionCount: 122
+            PhysicalDispatchCount: 92
+            SlotCopyCount: 8
+            FrameCount: 1
+            FrameSlotCount: 13
+            LogicalFrameSlotCount: 24
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -658,6 +690,14 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 2
             InstructionCount: 94
+            PhysicalDispatchCount: 72
+            SlotCopyCount: 8
+            FrameCount: 1
+            FrameSlotCount: 11
+            LogicalFrameSlotCount: 24
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -690,7 +730,15 @@ public class ParserFastTests
             BuildListCount: 1
             BuildListItemCount: 3
             LoopIterationCount: 1
-            InstructionCount: 136
+            InstructionCount: 135
+            PhysicalDispatchCount: 94
+            SlotCopyCount: 16
+            FrameCount: 2
+            FrameSlotCount: 31
+            LogicalFrameSlotCount: 63
+            ArgumentSlotCount: 1
+            PhysicalListBuildCount: 1
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 1
             DeferredTemplateValueMaterializationCount: 0
@@ -745,13 +793,21 @@ public class ParserFastTests
 
         EvalWorkCountersFormatting.FormatCounts(report1).ShouldBeWithDiff(
             """
-            InvocationCount: 26
-            BuildListCount: 1
-            BuildListItemCount: 7
-            LoopIterationCount: 25
-            InstructionCount: 690
+            InvocationCount: 3
+            BuildListCount: 2
+            BuildListItemCount: 10
+            LoopIterationCount: 12
+            InstructionCount: 582
+            PhysicalDispatchCount: 413
+            SlotCopyCount: 7
+            FrameCount: 4
+            FrameSlotCount: 36
+            LogicalFrameSlotCount: 49
+            ArgumentSlotCount: 15
+            PhysicalListBuildCount: 2
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 25
+            TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
             DirectInterpreterInvocationCount: 0
@@ -766,13 +822,21 @@ public class ParserFastTests
 
         EvalWorkCountersFormatting.FormatCounts(report2).ShouldBeWithDiff(
             """
-            InvocationCount: 52
-            BuildListCount: 1
-            BuildListItemCount: 7
-            LoopIterationCount: 51
-            InstructionCount: 1_366
+            InvocationCount: 3
+            BuildListCount: 2
+            BuildListItemCount: 10
+            LoopIterationCount: 25
+            InstructionCount: 1_115
+            PhysicalDispatchCount: 790
+            SlotCopyCount: 7
+            FrameCount: 4
+            FrameSlotCount: 36
+            LogicalFrameSlotCount: 49
+            ArgumentSlotCount: 15
+            PhysicalListBuildCount: 2
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 51
+            TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
             DirectInterpreterInvocationCount: 0

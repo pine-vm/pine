@@ -13,13 +13,21 @@ public record StackFrameInstructions
     /// <summary>The parameter layout exposed as locals when the frame starts.</summary>
     public StaticFunctionInterface Parameters { get; init; }
 
+    private readonly IReadOnlyList<StackInstruction> _instructions = [];
+
+    private readonly int _localsCount;
+
+    private readonly int[]? _logicalOffsets;
+
+    private StackFrameInstructions? _inspection;
+
     /// <summary>The logical instructions used for persistence, diagnostics and work counts.</summary>
     public IReadOnlyList<StackInstruction> Instructions
     {
-        get;
+        get => _instructions;
         init
         {
-            field = value;
+            _instructions = value;
             LocalsCount = ComputeLocalsCount(value, Parameters);
         }
     }
@@ -27,6 +35,26 @@ public record StackFrameInstructions
     internal IndexedInstruction[] Code { get; private init; } = [];
 
     internal InstructionOperands Operands { get; private init; } = null!;
+
+    internal int SlotCount { get; private init; }
+
+    internal int LocalSlotCount { get; private init; }
+
+    internal int LogicalOffset(int pc) =>
+        _logicalOffsets is null
+        ?
+        pc
+        :
+        pc == _logicalOffsets.Length ? Instructions.Count : _logicalOffsets[pc];
+
+    internal StackFrameInstructions ForInspection() =>
+        _logicalOffsets is null
+        ?
+        this
+        :
+        System.Threading.LazyInitializer.EnsureInitialized(
+            ref _inspection,
+            () => new StackFrameInstructions(Parameters, Instructions, TrackEnvConstraint, ReturnLayout));
 
     /// <summary>Optional environment constraint associated with this instruction variant.</summary>
     public PineValueClass? TrackEnvConstraint { get; init; }
@@ -38,18 +66,45 @@ public record StackFrameInstructions
     internal bool CanForwardReturn(int instructionPointer, ReturnValueLayout invocationLayout) =>
         instructionPointer + 1 < Code.Length &&
         Code[instructionPointer + 1].Kind is StackInstructionKind.Return &&
+        LogicalOffset(instructionPointer + 1) == LogicalOffset(instructionPointer) + 1 &&
         ReturnLayout.Equals(invocationLayout);
+
+    internal StackFrameInstructions(
+        StaticFunctionInterface parameters,
+        IReadOnlyList<StackInstruction> instructions,
+        PineValueClass? constraint,
+        ReturnValueLayout returns,
+        int localsCount,
+        int maxStackUsage,
+        int localSlotCount,
+        int slotCount,
+        IndexedInstruction[] code,
+        InstructionOperands operands,
+        int[] logicalOffsets)
+    {
+        Parameters = parameters;
+        _instructions = instructions;
+        TrackEnvConstraint = constraint;
+        ReturnLayout = returns;
+        _localsCount = localsCount;
+        MaxStackUsage = maxStackUsage;
+        LocalSlotCount = localSlotCount;
+        SlotCount = slotCount;
+        Code = code;
+        Operands = operands;
+        _logicalOffsets = logicalOffsets;
+    }
 
     /// <summary>Constructs a frame and computes its resource requirements.</summary>
     public StackFrameInstructions(
-        StaticFunctionInterface Parameters,
-        IReadOnlyList<StackInstruction> Instructions,
-        PineValueClass? TrackEnvConstraint = null,
+        StaticFunctionInterface parameters,
+        IReadOnlyList<StackInstruction> instructions,
+        PineValueClass? trackEnvConstraint = null,
         ReturnValueLayout? returnLayout = null)
     {
-        this.Parameters = Parameters;
-        this.Instructions = Instructions;
-        this.TrackEnvConstraint = TrackEnvConstraint;
+        Parameters = parameters;
+        Instructions = instructions;
+        TrackEnvConstraint = trackEnvConstraint;
         ReturnLayout = returnLayout ?? ReturnValueLayout.Canonical;
     }
 
@@ -72,13 +127,13 @@ public record StackFrameInstructions
 
     /// <summary>Deconstructs a frame into its parameter layout, instructions, and constraint.</summary>
     public void Deconstruct(
-        out StaticFunctionInterface Parameters,
-        out IReadOnlyList<StackInstruction> Instructions,
-        out PineValueClass? TrackEnvConstraint)
+        out StaticFunctionInterface parameters,
+        out IReadOnlyList<StackInstruction> instructions,
+        out PineValueClass? trackEnvConstraint)
     {
-        Parameters = this.Parameters;
-        Instructions = this.Instructions;
-        TrackEnvConstraint = this.TrackEnvConstraint;
+        parameters = Parameters;
+        instructions = Instructions;
+        trackEnvConstraint = TrackEnvConstraint;
     }
 
     /// <summary>
@@ -86,10 +141,13 @@ public record StackFrameInstructions
     /// </summary>
     public int LocalsCount
     {
-        get;
+        get => _localsCount;
         init
         {
-            field = value;
+            _localsCount = value;
+            LocalSlotCount = value;
+            _logicalOffsets = null;
+            _inspection = null;
             Code = new IndexedInstruction[Instructions.Count];
             Operands = new();
             MaxStackUsage = Layout(Instructions, value, this);
@@ -99,7 +157,15 @@ public record StackFrameInstructions
     /// <summary>
     /// Maximum evaluation-stack depth required by these instructions.
     /// </summary>
-    public int MaxStackUsage { init; get; }
+    public int MaxStackUsage
+    {
+        get;
+        init
+        {
+            field = value;
+            SlotCount = checked(LocalsCount + value);
+        }
+    }
 
     /// <summary>
     /// Computes the maximum stack depth required by a sequence of instructions.
@@ -222,35 +288,7 @@ public record StackFrameInstructions
                 var last = top - 1;
                 var previous = top - 2;
 
-                // Entering the consumer from a different edge must still use its ordinary slots.
-                var forwardLoad =
-                    instruction.Kind is StackInstructionKind.Local_Get &&
-                    instructionIndex + 1 < instructions.Count &&
-                    CanForwardLoad(instructions[instructionIndex + 1].Kind) &&
-                    stackEffects[instructionIndex + 1].PopCount is 1 or 2 &&
-                    instruction.LocalIndices.Length <= stackEffects[instructionIndex + 1].PopCount;
-
-                if (forwardLoad)
-                {
-                    last = instruction.LocalIndices[^1];
-                    previous = instruction.LocalIndices.Length == 2 ? instruction.LocalIndices[0] : top - 1;
-                }
-
-                // Only straight-line producers can bypass an immediately consuming store.
-                var store =
-                    stackEffect.PushCount == 1 &&
-                    instruction.Kind is not (StackInstructionKind.Local_Get or StackInstructionKind.Local_Get_Skip_Head_Const
-                        or StackInstructionKind.Select_Value_Const) &&
-                    !PineControlFlowGraph.IsInvocation(instruction.Kind) &&
-                    instructionIndex + 1 < instructions.Count &&
-                    instructions[instructionIndex + 1] is
-                    { Kind: StackInstructionKind.Local_Set, PopCount: 1, LocalIndices: [var local] }
-                    ?
-                    local
-                    :
-                    -1;
-
-                var (immediate, data) = frame.Operands.Encode(instruction);
+                var (immediate, data) = frame.Operands.Encode(instruction, last);
 
                 frame.Code[instructionIndex] =
                     new(
@@ -258,7 +296,7 @@ public record StackFrameInstructions
                         top - stackEffect.PopCount,
                         last,
                         previous,
-                        forwardLoad ? IndexedInstruction.ForwardLoad : store,
+                        1,
                         immediate,
                         data);
             }
@@ -302,13 +340,6 @@ public record StackFrameInstructions
 
         return maxDepth;
     }
-
-    private static bool CanForwardLoad(StackInstructionKind kind) =>
-        kind is not (StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse or
-            StackInstructionKind.Pop or StackInstructionKind.Return or StackInstructionKind.Build_List or
-            StackInstructionKind.Build_List_With_Prefix or StackInstructionKind.Prepend_List_Items or
-            StackInstructionKind.Append_List_Items or StackInstructionKind.Invoke_StackFrame_Const or
-            StackInstructionKind.Eval_Multi);
 
     /// <summary>
     /// Computes the number of locals required for a frame based on its parameter layout and local instructions.

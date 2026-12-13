@@ -2,28 +2,25 @@ using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Numerics;
 
 namespace Pine.Core.Runtime.IntermediateVM;
 
 /// <summary>
 /// Eight 32-bit words with no managed references. Last and Previous name inputs in
-/// pop order. Wider operations use a contiguous range ending at Last.
+/// pop order. A negative Last on a wide gather encodes an operand-table offset.
 /// </summary>
 internal readonly record struct IndexedInstruction(
     StackInstructionKind Kind,
     int Destination,
     int Last,
     int Previous,
-    int Store,
+    int LogicalCount,
     int? Immediate,
     int Data)
 {
-    // A forwarded Local_Get cannot itself consume a store. Its original position
-    // is the first output slot rather than one past its redirected input.
-    internal const int ForwardLoad = -2;
-
-    internal int Top => Store == ForwardLoad ? Destination : Last + 1;
+    internal int Top => Last + 1;
 }
 
 /// <summary>
@@ -38,7 +35,24 @@ internal sealed class InstructionOperands
 
     private List<ImmutableArray<int>>? _locals;
 
-    private List<ImmutableArray<StackInstruction.LocalStackWrite>>? _writes;
+    internal readonly record struct Move(int Source, int Destination);
+
+    private List<ImmutableArray<Move>>? _moves;
+
+    private List<int>? _gather;
+
+    internal int Gather(System.ReadOnlySpan<int> inputs)
+    {
+        _gather ??= [];
+        var start = _gather.Count;
+
+        for (var i = inputs.Length - 1; i >= 0; --i)
+            _gather.Add(inputs[i]);
+
+        return ~start;
+    }
+
+    internal int Input(int last, int depth) => last < 0 ? _gather![~last + depth] : last - depth;
 
     private List<DirectInvocation?>? _calls;
 
@@ -56,7 +70,14 @@ internal sealed class InstructionOperands
 
     internal ImmutableArray<int> Locals(int index) => _locals![index];
 
-    internal ImmutableArray<StackInstruction.LocalStackWrite> Writes(int index) => _writes![index];
+    internal ImmutableArray<Move> Moves(int index) => _moves![index];
+
+    internal int AddMoves(ImmutableArray<Move> moves)
+    {
+        _moves ??= [];
+        _moves.Add(moves);
+        return _moves.Count - 1;
+    }
 
     internal DirectInvocation? Call(int index) => _calls![index];
 
@@ -70,7 +91,23 @@ internal sealed class InstructionOperands
     internal (ImmutableDictionary<PineValue, PineValue>? Map, PineValueInProcess? Fallback) Map(int index) =>
         _maps![index];
 
-    internal (int? Immediate, int Data) Encode(StackInstruction instruction)
+    internal void RelocateSwitch(IndexedInstruction operation, System.Func<int, int> offset)
+    {
+        var index = operation.Data;
+
+        if (operation.Kind == StackInstructionKind.Switch_Jump_If_Equal_Const)
+            _switches![index] = Switch(index)!.ToImmutableDictionary(pair => pair.Key, pair => offset(pair.Value));
+
+        else
+        {
+            var (cases, multiplier) = Slice(index);
+
+            _slices![index] =
+                ([.. cases.Select(item => item with { JumpOffset = offset(item.JumpOffset) })], multiplier);
+        }
+    }
+
+    internal (int? Immediate, int Data) Encode(StackInstruction instruction, int last)
     {
         static int Add<T>(ref List<T>? table, T item)
         {
@@ -91,7 +128,14 @@ internal sealed class InstructionOperands
             (Add(ref _integers, instruction.IntegerLiteral), Add(ref _locals, instruction.LocalIndices)),
 
             StackInstructionKind.Local_Set_Sparse =>
-            (null, Add(ref _writes, instruction.SparseLocalWrites)),
+            (null,
+            AddMoves(
+                [
+                .. instruction.SparseLocalWrites.Select(write => new Move(last - write.Depth, write.LocalIndex))
+                ])),
+
+            StackInstructionKind.Slice_Skip_Var_Take_Var =>
+            (last - 2, 0),
 
             StackInstructionKind.Invoke_StackFrame_Const =>
             (instruction.TakeCount, Add(ref _calls, instruction.OptimizedInvocation)),

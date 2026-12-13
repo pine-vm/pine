@@ -949,6 +949,27 @@ public class PineValueInProcess
     /// </summary>
     public int? LengthOrNull => _length >= 0 ? _length : null;
 
+    // A probe only needs the structural hash. Borrow the immutable range for
+    // this computation; never store a view retaining the discarded prefix.
+    internal int InvocationArgumentHash()
+    {
+        if (_evaluated is { } evaluated)
+            return evaluated.GetHashCode();
+
+        if (SliceBuilderOrNull is { Original: PineValue.ListValue list, FinalValue: null } slice)
+        {
+            var length = slice.GetLength();
+
+            if (length == 0)
+                return PineValue.EmptyList.GetHashCode();
+
+            var range = list.Items.Slice(slice.SkipCount, length);
+            return new PineValue.ListValue.ListValueStruct(range).GetHashCode();
+        }
+
+        return Evaluate().GetHashCode();
+    }
+
     /// <summary>
     /// Materializes this instance into a concrete <see cref="PineValue"/>.
     /// </summary>

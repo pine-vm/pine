@@ -36,14 +36,14 @@ public class LoopIterationCountLimitTests
         // on every iteration; there is no path out of this frame.
         var loopingInstructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Push_Literal(PineValue.EmptyList),
                 StackInstruction.Pop,
                 StackInstruction.Jump_Unconditional(-2),
                 ],
-                TrackEnvConstraint: null);
+                trackEnvConstraint: null);
 
         var evaluationResult =
             EvaluateWithInjectedCompilation(
@@ -81,14 +81,14 @@ public class LoopIterationCountLimitTests
 
         var loopingInstructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Push_Literal(PineValue.EmptyList),
                 StackInstruction.Pop,
                 StackInstruction.Jump_Unconditional(-2),
                 ],
-                TrackEnvConstraint: null);
+                trackEnvConstraint: null);
 
         var evaluationResult =
             EvaluateWithInjectedCompilation(
@@ -131,15 +131,15 @@ public class LoopIterationCountLimitTests
                 new ExpressionCompilation(
                     Generic:
                     new StackFrameInstructions(
-                        Parameters: StaticFunctionInterface.Generic,
-                        Instructions:
+                        parameters: StaticFunctionInterface.Generic,
+                        instructions:
                         [
                         StackInstruction.Local_Get(0),
                         StackInstruction.Eval_Const(
                             ExpressionEncoding.EncodeExpressionAsValue(targetExpression)),
                         StackInstruction.Return,
                         ],
-                        TrackEnvConstraint: null),
+                        trackEnvConstraint: null),
                     Specialized: []),
                 [targetExpression] =
                 new ExpressionCompilation(

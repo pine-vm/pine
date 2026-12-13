@@ -63,6 +63,14 @@ public static class EvalWorkCountersFormatting
         yield return "BuildListItemCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.BuildListItemCount);
         yield return "LoopIterationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.LoopIterationCount);
         yield return "InstructionCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.InstructionCount);
+        yield return "PhysicalDispatchCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.PhysicalDispatchCount);
+        yield return "SlotCopyCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.SlotCopyCount);
+        yield return "FrameCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.FrameCount);
+        yield return "FrameSlotCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.FrameSlotCount);
+        yield return "LogicalFrameSlotCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.LogicalFrameSlotCount);
+        yield return "ArgumentSlotCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ArgumentSlotCount);
+        yield return "PhysicalListBuildCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.PhysicalListBuildCount);
+        yield return "ReifiedListBuildCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ReifiedListBuildCount);
         yield return "DeferredTemplateValueAllocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DeferredTemplateValueAllocationCount);
         yield return "TemplateDirectInvocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.TemplateDirectInvocationCount);
         yield return "DeferredTemplateValueMaterializationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DeferredTemplateValueMaterializationCount);

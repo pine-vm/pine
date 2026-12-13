@@ -1336,7 +1336,15 @@ public class ExpressionTemplateRuntimeTests
                 DirectInterpreterBuiltinCount: 15,
                 DirectInterpreterConditionalCount: 16,
                 DirectInterpreterEnvironmentCount: 17,
-                TemplateConsolidatedEvalCount: 18);
+                TemplateConsolidatedEvalCount: 18,
+                PhysicalDispatchCount: 19,
+                SlotCopyCount: 20,
+                FrameCount: 21,
+                FrameSlotCount: 22,
+                LogicalFrameSlotCount: 23,
+                ArgumentSlotCount: 24,
+                PhysicalListBuildCount: 25,
+                ReifiedListBuildCount: 26);
 
         EvalWorkCountersFormatting.FormatCounts(counters).ShouldBeWithDiff(
             """
@@ -1345,6 +1353,14 @@ public class ExpressionTemplateRuntimeTests
             BuildListItemCount: 9
             LoopIterationCount: 3
             InstructionCount: 4
+            PhysicalDispatchCount: 19
+            SlotCopyCount: 20
+            FrameCount: 21
+            FrameSlotCount: 22
+            LogicalFrameSlotCount: 23
+            ArgumentSlotCount: 24
+            PhysicalListBuildCount: 25
+            ReifiedListBuildCount: 26
             DeferredTemplateValueAllocationCount: 6
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 8

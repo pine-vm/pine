@@ -1428,6 +1428,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 131
             LoopIterationCount: 8
             InstructionCount: 1_458
+            PhysicalDispatchCount: 1_026
+            SlotCopyCount: 161
+            FrameCount: 37
+            FrameSlotCount: 655
+            LogicalFrameSlotCount: 1_036
+            ArgumentSlotCount: 98
+            PhysicalListBuildCount: 43
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 2
             TemplateDirectInvocationCount: 11
             DeferredTemplateValueMaterializationCount: 0
@@ -1463,6 +1471,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 69
             LoopIterationCount: 10
             InstructionCount: 1_048
+            PhysicalDispatchCount: 749
+            SlotCopyCount: 109
+            FrameCount: 20
+            FrameSlotCount: 412
+            LogicalFrameSlotCount: 662
+            ArgumentSlotCount: 51
+            PhysicalListBuildCount: 24
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
@@ -1532,7 +1548,15 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 33
             BuildListItemCount: 93
             LoopIterationCount: 14
-            InstructionCount: 1_290
+            InstructionCount: 1_288
+            PhysicalDispatchCount: 913
+            SlotCopyCount: 126
+            FrameCount: 25
+            FrameSlotCount: 475
+            LogicalFrameSlotCount: 784
+            ArgumentSlotCount: 61
+            PhysicalListBuildCount: 33
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 2
             TemplateDirectInvocationCount: 12
             DeferredTemplateValueMaterializationCount: 0
@@ -1568,7 +1592,15 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 87
             BuildListItemCount: 242
             LoopIterationCount: 22
-            InstructionCount: 2_452
+            InstructionCount: 2_450
+            PhysicalDispatchCount: 1_745
+            SlotCopyCount: 251
+            FrameCount: 62
+            FrameSlotCount: 993
+            LogicalFrameSlotCount: 1_580
+            ArgumentSlotCount: 152
+            PhysicalListBuildCount: 87
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 4
             TemplateDirectInvocationCount: 36
             DeferredTemplateValueMaterializationCount: 0
@@ -1605,6 +1637,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 114
             LoopIterationCount: 6
             InstructionCount: 1_169
+            PhysicalDispatchCount: 848
+            SlotCopyCount: 142
+            FrameCount: 26
+            FrameSlotCount: 517
+            LogicalFrameSlotCount: 839
+            ArgumentSlotCount: 67
+            PhysicalListBuildCount: 40
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
@@ -1639,6 +1679,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 116
             LoopIterationCount: 6
             InstructionCount: 1_173
+            PhysicalDispatchCount: 848
+            SlotCopyCount: 142
+            FrameCount: 26
+            FrameSlotCount: 522
+            LogicalFrameSlotCount: 845
+            ArgumentSlotCount: 67
+            PhysicalListBuildCount: 40
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
@@ -1714,7 +1762,15 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 111
             BuildListItemCount: 341
             LoopIterationCount: 14
-            InstructionCount: 2_268
+            InstructionCount: 2_267
+            PhysicalDispatchCount: 1_599
+            SlotCopyCount: 221
+            FrameCount: 67
+            FrameSlotCount: 1_363
+            LogicalFrameSlotCount: 2_063
+            ArgumentSlotCount: 160
+            PhysicalListBuildCount: 99
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 16
             DeferredTemplateValueMaterializationCount: 0
@@ -1748,6 +1804,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 182
             LoopIterationCount: 9
             InstructionCount: 1_472
+            PhysicalDispatchCount: 1_040
+            SlotCopyCount: 160
+            FrameCount: 41
+            FrameSlotCount: 846
+            LogicalFrameSlotCount: 1_319
+            ArgumentSlotCount: 103
+            PhysicalListBuildCount: 54
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 0
@@ -1809,6 +1873,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 131
             LoopIterationCount: 0
             InstructionCount: 873
+            PhysicalDispatchCount: 647
+            SlotCopyCount: 128
+            FrameCount: 31
+            FrameSlotCount: 646
+            LogicalFrameSlotCount: 1_167
+            ArgumentSlotCount: 90
+            PhysicalListBuildCount: 41
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -1867,6 +1939,14 @@ public partial class KernelJsonFunctionTests
             BuildListItemCount: 100
             LoopIterationCount: 8
             InstructionCount: 1_442
+            PhysicalDispatchCount: 1_029
+            SlotCopyCount: 148
+            FrameCount: 30
+            FrameSlotCount: 822
+            LogicalFrameSlotCount: 1_341
+            ArgumentSlotCount: 78
+            PhysicalListBuildCount: 33
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0

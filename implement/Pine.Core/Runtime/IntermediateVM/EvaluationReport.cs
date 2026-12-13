@@ -11,7 +11,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// <param name="InvocationCount">The total number of runtime invocations performed, including parse-and-eval and direct stack-frame invocations.</param>
 /// <param name="BuildListCount">The total number of VM list-building instructions and direct-interpreter list expression evaluations.</param>
 /// <param name="LoopIterationCount">The total number of loop iterations reported by the active stack frames.</param>
-/// <param name="InstructionCount">The total number of VM instructions executed.</param>
+/// <param name="InstructionCount">Logical instruction work including direct evaluation and fused operations.</param>
 /// <param name="DeferredTemplateValueAllocationCount">The number of compact intermediate template values allocated.</param>
 /// <param name="TemplateDirectInvocationCount">The number of direct terminal plan invocations, including terminal Eval wrapper elision when present.</param>
 /// <param name="DeferredTemplateValueMaterializationCount">The number of deferred template values reconstructed as concrete Pine values.</param>
@@ -25,6 +25,14 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// <param name="DirectInterpreterConditionalCount">The number of conditional expression evaluations in direct interpreters.</param>
 /// <param name="DirectInterpreterEnvironmentCount">The number of environment expression evaluations in direct interpreters.</param>
 /// <param name="TemplateConsolidatedEvalCount">The number of logical Eval invocations bypassed by a structural template plan, including nonterminal application stages and elided terminal Eval wrappers.</param>
+/// <param name="PhysicalDispatchCount">Interpreter opcodes entered, excluding synthetic continuations.</param>
+/// <param name="SlotCopyCount">Explicit slot transfers, including saves to break parallel copy cycles.</param>
+/// <param name="FrameCount">Ordinary instruction frames entered, including tail replacements.</param>
+/// <param name="FrameSlotCount">Total physical slots allocated for those frames, not peak live storage.</param>
+/// <param name="LogicalFrameSlotCount">Slots required by the equivalent logical instruction listings.</param>
+/// <param name="ArgumentSlotCount">Frame slots initialized from input arguments.</param>
+/// <param name="PhysicalListBuildCount">List construction opcodes entered, excluding direct evaluation.</param>
+/// <param name="ReifiedListBuildCount">Physical list builds replacing a fixed-length concatenation tree.</param>
 public readonly record struct EvalWorkCounters(
     [property: JsonPropertyOrder(0)] long InvocationCount,
     [property: JsonPropertyOrder(3)] long BuildListCount,
@@ -42,7 +50,15 @@ public readonly record struct EvalWorkCounters(
     [property: JsonPropertyOrder(14)] long DirectInterpreterBuiltinCount = 0,
     [property: JsonPropertyOrder(15)] long DirectInterpreterConditionalCount = 0,
     [property: JsonPropertyOrder(16)] long DirectInterpreterEnvironmentCount = 0,
-    [property: JsonPropertyOrder(17)] long TemplateConsolidatedEvalCount = 0)
+    [property: JsonPropertyOrder(17)] long TemplateConsolidatedEvalCount = 0,
+    [property: JsonPropertyOrder(18)] long PhysicalDispatchCount = 0,
+    [property: JsonPropertyOrder(19)] long SlotCopyCount = 0,
+    [property: JsonPropertyOrder(20)] long FrameCount = 0,
+    [property: JsonPropertyOrder(21)] long FrameSlotCount = 0,
+    [property: JsonPropertyOrder(22)] long LogicalFrameSlotCount = 0,
+    [property: JsonPropertyOrder(23)] long ArgumentSlotCount = 0,
+    [property: JsonPropertyOrder(24)] long PhysicalListBuildCount = 0,
+    [property: JsonPropertyOrder(25)] long ReifiedListBuildCount = 0)
 {
     /// <summary>
     /// Returns the element-wise sum of two <see cref="EvalWorkCounters"/> instances.
@@ -67,7 +83,15 @@ public readonly record struct EvalWorkCounters(
             DirectInterpreterBuiltinCount: a.DirectInterpreterBuiltinCount + b.DirectInterpreterBuiltinCount,
             DirectInterpreterConditionalCount: a.DirectInterpreterConditionalCount + b.DirectInterpreterConditionalCount,
             DirectInterpreterEnvironmentCount: a.DirectInterpreterEnvironmentCount + b.DirectInterpreterEnvironmentCount,
-            TemplateConsolidatedEvalCount: a.TemplateConsolidatedEvalCount + b.TemplateConsolidatedEvalCount);
+            TemplateConsolidatedEvalCount: a.TemplateConsolidatedEvalCount + b.TemplateConsolidatedEvalCount,
+            PhysicalDispatchCount: a.PhysicalDispatchCount + b.PhysicalDispatchCount,
+            SlotCopyCount: a.SlotCopyCount + b.SlotCopyCount,
+            FrameCount: a.FrameCount + b.FrameCount,
+            FrameSlotCount: a.FrameSlotCount + b.FrameSlotCount,
+            LogicalFrameSlotCount: a.LogicalFrameSlotCount + b.LogicalFrameSlotCount,
+            ArgumentSlotCount: a.ArgumentSlotCount + b.ArgumentSlotCount,
+            PhysicalListBuildCount: a.PhysicalListBuildCount + b.PhysicalListBuildCount,
+            ReifiedListBuildCount: a.ReifiedListBuildCount + b.ReifiedListBuildCount);
 
     /// <summary>Returns counter deltas between two snapshots of the same evaluation.</summary>
     public static EvalWorkCounters Subtract(EvalWorkCounters a, EvalWorkCounters b) =>
@@ -90,7 +114,15 @@ public readonly record struct EvalWorkCounters(
             DirectInterpreterBuiltinCount: a.DirectInterpreterBuiltinCount - b.DirectInterpreterBuiltinCount,
             DirectInterpreterConditionalCount: a.DirectInterpreterConditionalCount - b.DirectInterpreterConditionalCount,
             DirectInterpreterEnvironmentCount: a.DirectInterpreterEnvironmentCount - b.DirectInterpreterEnvironmentCount,
-            TemplateConsolidatedEvalCount: a.TemplateConsolidatedEvalCount - b.TemplateConsolidatedEvalCount);
+            TemplateConsolidatedEvalCount: a.TemplateConsolidatedEvalCount - b.TemplateConsolidatedEvalCount,
+            PhysicalDispatchCount: a.PhysicalDispatchCount - b.PhysicalDispatchCount,
+            SlotCopyCount: a.SlotCopyCount - b.SlotCopyCount,
+            FrameCount: a.FrameCount - b.FrameCount,
+            FrameSlotCount: a.FrameSlotCount - b.FrameSlotCount,
+            LogicalFrameSlotCount: a.LogicalFrameSlotCount - b.LogicalFrameSlotCount,
+            ArgumentSlotCount: a.ArgumentSlotCount - b.ArgumentSlotCount,
+            PhysicalListBuildCount: a.PhysicalListBuildCount - b.PhysicalListBuildCount,
+            ReifiedListBuildCount: a.ReifiedListBuildCount - b.ReifiedListBuildCount);
 
     /// <summary>Sums the counters in a sequence; an empty sequence has zero counters.</summary>
     public static EvalWorkCounters Aggregate(IEnumerable<EvalWorkCounters> counters)
@@ -136,9 +168,33 @@ public record EvaluationReport(
     public CachedWorkCounters CachedWorkCounters => CountersByOrigin.CachedWorkCounters;
 
     /// <summary>
-    /// The total number of VM instructions executed.
+    /// Logical instruction work including direct evaluation and fused operations.
     /// </summary>
     public long InstructionCount => Counters.InstructionCount;
+
+    /// <summary>Physical VM opcode dispatches.</summary>
+    public long PhysicalDispatchCount => Counters.PhysicalDispatchCount;
+
+    /// <summary>Explicit slot transfers performed by the interpreter.</summary>
+    public long SlotCopyCount => Counters.SlotCopyCount;
+
+    /// <summary>Ordinary instruction frames entered, including tail replacements.</summary>
+    public long FrameCount => Counters.FrameCount;
+
+    /// <summary>Cumulative physical frame slots allocated.</summary>
+    public long FrameSlotCount => Counters.FrameSlotCount;
+
+    /// <summary>Cumulative slots required by the logical listings.</summary>
+    public long LogicalFrameSlotCount => Counters.LogicalFrameSlotCount;
+
+    /// <summary>Slots initialized from frame arguments.</summary>
+    public long ArgumentSlotCount => Counters.ArgumentSlotCount;
+
+    /// <summary>Physical list construction opcodes entered.</summary>
+    public long PhysicalListBuildCount => Counters.PhysicalListBuildCount;
+
+    /// <summary>Fixed-length list trees constructed in one operation.</summary>
+    public long ReifiedListBuildCount => Counters.ReifiedListBuildCount;
 
     /// <summary>
     /// The total number of runtime invocations performed.

@@ -330,6 +330,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 7
+            PhysicalDispatchCount: 5
+            SlotCopyCount: 0
+            FrameCount: 3
+            FrameSlotCount: 5
+            LogicalFrameSlotCount: 5
+            ArgumentSlotCount: 2
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -371,6 +379,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 11
+            PhysicalDispatchCount: 9
+            SlotCopyCount: 0
+            FrameCount: 4
+            FrameSlotCount: 8
+            LogicalFrameSlotCount: 11
+            ArgumentSlotCount: 4
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 1
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -410,6 +426,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 11
+            PhysicalDispatchCount: 8
+            SlotCopyCount: 0
+            FrameCount: 4
+            FrameSlotCount: 7
+            LogicalFrameSlotCount: 7
+            ArgumentSlotCount: 3
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0
@@ -455,6 +479,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 6
             LoopIterationCount: 0
             InstructionCount: 55
+            PhysicalDispatchCount: 38
+            SlotCopyCount: 0
+            FrameCount: 8
+            FrameSlotCount: 30
+            LogicalFrameSlotCount: 33
+            ArgumentSlotCount: 13
+            PhysicalListBuildCount: 2
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -544,22 +576,31 @@ public class FunctionApplicationOverheadTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 25
-            BuildListCount: 31
-            BuildListItemCount: 80
+            InvocationCount: 13
+            BuildListCount: 5
+            BuildListItemCount: 15
             LoopIterationCount: 0
-            InstructionCount: 205
+            InstructionCount: 203
+            PhysicalDispatchCount: 150
+            SlotCopyCount: 0
+            FrameCount: 14
+            FrameSlotCount: 66
+            LogicalFrameSlotCount: 78
+            ArgumentSlotCount: 37
+            PhysicalListBuildCount: 5
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 6
+            TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 0
-            DirectInterpreterInvocationCount: 2
-            DirectInterpreterExpressionCount: 64
-            DirectInterpreterLiteralCount: 37
-            DirectInterpreterListCount: 25
+            TemplateConsolidatedEvalCount: 19
+            DirectInterpreterInvocationCount: 0
+            DirectInterpreterExpressionCount: 0
+            DirectInterpreterLiteralCount: 0
+            DirectInterpreterListCount: 0
             DirectInterpreterEvalCount: 0
             DirectInterpreterBuiltinCount: 0
             DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 2
+            DirectInterpreterEnvironmentCount: 0
             """);
 
         // --- StackFrameInstructions tracking ---
@@ -816,6 +857,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 7
+            PhysicalDispatchCount: 5
+            SlotCopyCount: 0
+            FrameCount: 3
+            FrameSlotCount: 6
+            LogicalFrameSlotCount: 7
+            ArgumentSlotCount: 3
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -858,6 +907,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 13
+            PhysicalDispatchCount: 9
+            SlotCopyCount: 1
+            FrameCount: 4
+            FrameSlotCount: 10
+            LogicalFrameSlotCount: 12
+            ArgumentSlotCount: 5
+            PhysicalListBuildCount: 0
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0
@@ -914,6 +971,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 54
             LoopIterationCount: 0
             InstructionCount: 346
+            PhysicalDispatchCount: 228
+            SlotCopyCount: 0
+            FrameCount: 42
+            FrameSlotCount: 167
+            LogicalFrameSlotCount: 187
+            ArgumentSlotCount: 81
+            PhysicalListBuildCount: 18
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 21
             DeferredTemplateValueMaterializationCount: 0
@@ -965,6 +1030,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 8
             LoopIterationCount: 0
             InstructionCount: 54
+            PhysicalDispatchCount: 39
+            SlotCopyCount: 0
+            FrameCount: 7
+            FrameSlotCount: 29
+            LogicalFrameSlotCount: 38
+            ArgumentSlotCount: 12
+            PhysicalListBuildCount: 2
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1023,6 +1096,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 72
             LoopIterationCount: 0
             InstructionCount: 338
+            PhysicalDispatchCount: 230
+            SlotCopyCount: 0
+            FrameCount: 40
+            FrameSlotCount: 177
+            LogicalFrameSlotCount: 223
+            ArgumentSlotCount: 93
+            PhysicalListBuildCount: 18
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 21
             DeferredTemplateValueMaterializationCount: 0
@@ -1069,6 +1150,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 6
             LoopIterationCount: 0
             InstructionCount: 55
+            PhysicalDispatchCount: 40
+            SlotCopyCount: 0
+            FrameCount: 8
+            FrameSlotCount: 30
+            LogicalFrameSlotCount: 33
+            ArgumentSlotCount: 13
+            PhysicalListBuildCount: 2
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1123,6 +1212,14 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 54
             LoopIterationCount: 0
             InstructionCount: 346
+            PhysicalDispatchCount: 246
+            SlotCopyCount: 0
+            FrameCount: 42
+            FrameSlotCount: 167
+            LogicalFrameSlotCount: 187
+            ArgumentSlotCount: 81
+            PhysicalListBuildCount: 18
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 21
             DeferredTemplateValueMaterializationCount: 0

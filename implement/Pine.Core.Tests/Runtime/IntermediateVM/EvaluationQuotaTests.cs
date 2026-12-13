@@ -24,14 +24,14 @@ public class EvaluationQuotaTests
 
         var loopingInstructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Push_Literal(PineValue.EmptyList),
                 StackInstruction.Pop,
                 StackInstruction.Jump_Unconditional(-2),
                 ],
-                TrackEnvConstraint: null);
+                trackEnvConstraint: null);
 
         var error =
             EvaluateWithInjectedCompilationExpectingError(
@@ -229,15 +229,15 @@ public class EvaluationQuotaTests
                 new ExpressionCompilation(
                     Generic:
                     new StackFrameInstructions(
-                        Parameters: StaticFunctionInterface.Generic,
-                        Instructions:
+                        parameters: StaticFunctionInterface.Generic,
+                        instructions:
                         [
                         StackInstruction.Local_Get(0),
                         StackInstruction.Eval_Const(
                             ExpressionEncoding.EncodeExpressionAsValue(targetExpression)),
                         StackInstruction.Return,
                         ],
-                        TrackEnvConstraint: null),
+                        trackEnvConstraint: null),
                     Specialized: []),
                 [targetExpression] =
                 new ExpressionCompilation(

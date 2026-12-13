@@ -63,12 +63,18 @@ public delegate ExpressionCompilationCacheEntry GetOrAddExpressionCompilation(
 /// </summary>
 public sealed class ConcurrentExpressionCompilationCache
 {
-    private readonly ConcurrentDictionary<ExpressionCompilationConfiguration, InternalExpressionCompilation.StaticDispatchCache>
+    private readonly ConcurrentDictionary<ExpressionCompilationConfiguration,
+        (ExpressionCompilationConfiguration Configuration, InternalExpressionCompilation.StaticDispatchCache Dispatch)>
         _staticDispatch = [];
+
+    // Pay structural equality once per VM, not once per expression lookup across VMs.
+    internal (ExpressionCompilationConfiguration Configuration, InternalExpressionCompilation.StaticDispatchCache Dispatch)
+        GetPartition(ExpressionCompilationConfiguration configuration) =>
+        _staticDispatch.GetOrAdd(configuration, static key => (key, new()));
 
     internal InternalExpressionCompilation.StaticDispatchCache GetStaticDispatch(
         ExpressionCompilationConfiguration configuration) =>
-        _staticDispatch.GetOrAdd(configuration, static _ => new());
+        GetPartition(configuration).Dispatch;
 
     private readonly ConcurrentDictionary<
         ExpressionCompilationCacheKey,

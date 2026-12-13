@@ -58,8 +58,8 @@ public class StackInstructionBatchTests
 
         var instructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Push_Literal(first),
                 StackInstruction.Push_Literal(second),
@@ -102,15 +102,15 @@ public class StackInstructionBatchTests
                     new ExpressionCompilation(
                         Generic:
                         new StackFrameInstructions(
-                            Parameters: StaticFunctionInterface.Generic,
-                            Instructions:
+                            parameters: StaticFunctionInterface.Generic,
+                            instructions:
                             [
                             StackInstruction.Local_Get(0),
                             StackInstruction.Eval_Const(
                                 ExpressionEncoding.EncodeExpressionAsValue(targetExpression)),
                             StackInstruction.Return,
                             ],
-                            TrackEnvConstraint: null),
+                            trackEnvConstraint: null),
                         Specialized: []),
                     [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(targetExpression)] =
                     new ExpressionCompilation(
@@ -204,8 +204,8 @@ public class StackInstructionBatchTests
     {
         var instructions =
             new StackFrameInstructions(
-                Parameters: StaticFunctionInterface.FromPathsSorted([]),
-                Instructions:
+                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                instructions:
                 [
                 StackInstruction.Push_Literal(addend),
                 StackInstruction.Push_Literal(multiplied),
@@ -250,15 +250,15 @@ public class StackInstructionBatchTests
                     new ExpressionCompilation(
                         Generic:
                         new StackFrameInstructions(
-                            Parameters: StaticFunctionInterface.Generic,
-                            Instructions:
+                            parameters: StaticFunctionInterface.Generic,
+                            instructions:
                             [
                             StackInstruction.Local_Get(0),
                             StackInstruction.Eval_Const(
                                 ExpressionEncoding.EncodeExpressionAsValue(targetExpression)),
                             StackInstruction.Return,
                             ],
-                            TrackEnvConstraint: null),
+                            trackEnvConstraint: null),
                         Specialized: []),
                     [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(targetExpression)] =
                     new ExpressionCompilation(

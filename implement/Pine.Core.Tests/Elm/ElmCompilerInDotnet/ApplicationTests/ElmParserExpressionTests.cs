@@ -218,6 +218,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 104
             LoopIterationCount: 2
             InstructionCount: 460
+            PhysicalDispatchCount: 333
+            SlotCopyCount: 54
+            FrameCount: 10
+            FrameSlotCount: 423
+            LogicalFrameSlotCount: 773
+            ArgumentSlotCount: 40
+            PhysicalListBuildCount: 19
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -254,6 +262,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 127
             LoopIterationCount: 5
             InstructionCount: 569
+            PhysicalDispatchCount: 414
+            SlotCopyCount: 56
+            FrameCount: 10
+            FrameSlotCount: 437
+            LogicalFrameSlotCount: 808
+            ArgumentSlotCount: 47
+            PhysicalListBuildCount: 25
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -283,6 +299,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 123
             LoopIterationCount: 1
             InstructionCount: 535
+            PhysicalDispatchCount: 377
+            SlotCopyCount: 58
+            FrameCount: 10
+            FrameSlotCount: 437
+            LogicalFrameSlotCount: 809
+            ArgumentSlotCount: 47
+            PhysicalListBuildCount: 24
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -334,6 +358,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 95
             LoopIterationCount: 0
             InstructionCount: 383
+            PhysicalDispatchCount: 275
+            SlotCopyCount: 58
+            FrameCount: 11
+            FrameSlotCount: 487
+            LogicalFrameSlotCount: 893
+            ArgumentSlotCount: 44
+            PhysicalListBuildCount: 16
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -366,6 +398,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 222
             LoopIterationCount: 0
             InstructionCount: 821
+            PhysicalDispatchCount: 580
+            SlotCopyCount: 106
+            FrameCount: 20
+            FrameSlotCount: 850
+            LogicalFrameSlotCount: 1_537
+            ArgumentSlotCount: 87
+            PhysicalListBuildCount: 40
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -413,6 +453,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 1_833
             LoopIterationCount: 0
             InstructionCount: 5_028
+            PhysicalDispatchCount: 3_767
+            SlotCopyCount: 926
+            FrameCount: 200
+            FrameSlotCount: 6_619
+            LogicalFrameSlotCount: 10_411
+            ArgumentSlotCount: 879
+            PhysicalListBuildCount: 364
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -450,6 +498,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 1_332
             LoopIterationCount: 27
             InstructionCount: 4_067
+            PhysicalDispatchCount: 3_031
+            SlotCopyCount: 686
+            FrameCount: 141
+            FrameSlotCount: 4_831
+            LogicalFrameSlotCount: 7_672
+            ArgumentSlotCount: 617
+            PhysicalListBuildCount: 267
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -489,6 +545,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 7_203
             LoopIterationCount: 20
             InstructionCount: 19_508
+            PhysicalDispatchCount: 14_757
+            SlotCopyCount: 3_696
+            FrameCount: 800
+            FrameSlotCount: 25_849
+            LogicalFrameSlotCount: 39_991
+            ArgumentSlotCount: 3_519
+            PhysicalListBuildCount: 1_444
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -534,6 +598,14 @@ public class ElmParserExpressionTests
             BuildListItemCount: 7_846
             LoopIterationCount: 20
             InstructionCount: 23_204
+            PhysicalDispatchCount: 17_341
+            SlotCopyCount: 4_557
+            FrameCount: 873
+            FrameSlotCount: 28_339
+            LogicalFrameSlotCount: 43_854
+            ArgumentSlotCount: 3_845
+            PhysicalListBuildCount: 1_570
+            ReifiedListBuildCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

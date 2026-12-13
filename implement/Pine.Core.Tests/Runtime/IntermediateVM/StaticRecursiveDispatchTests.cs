@@ -439,6 +439,12 @@ public class StaticRecursiveDispatchTests
 
         var firstEnvironment = PineValue.List([template, NumberValue(11), NumberValue(13)]);
         var vm = CreateVM([], reduce: false, caches: caches);
+        var secondVm = CreateVM([], reduce: false, caches: caches);
+        secondVm.CompilationConfiguration.Should().BeSameAs(vm.CompilationConfiguration);
+
+        CreateVM([], reduce: true, caches: caches).CompilationConfiguration.Should().NotBeSameAs(
+            vm.CompilationConfiguration);
+
         var first = Evaluate(vm, expression, firstEnvironment);
         var plan = caches.ExpressionTemplatePlans.Entries[template].Plan!;
         var dispatch = caches.ExpressionCompilations.GetStaticDispatch(vm.CompilationConfiguration);
@@ -447,7 +453,7 @@ public class StaticRecursiveDispatchTests
             .Should().BeTrue();
 
         var secondEnvironment = PineValue.List([template, NumberValue(17), NumberValue(19)]);
-        var second = Evaluate(CreateVM([], reduce: false, caches: caches), expression, secondEnvironment);
+        var second = Evaluate(secondVm, expression, secondEnvironment);
 
         dispatch.Templates.TryGetValue(plan, out var reused)
             .Should().BeTrue();

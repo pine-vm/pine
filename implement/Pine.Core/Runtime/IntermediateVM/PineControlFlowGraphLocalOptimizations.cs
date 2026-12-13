@@ -17,6 +17,28 @@ public sealed partial record PineControlFlowGraph
     private PineControlFlowGraph EliminateLocalCopies(OptimizationContext? context)
     {
         var blocks = Blocks;
+        Dictionary<int, PineBlockId?>? owners = null;
+
+        // This pass only removes intra-block copies. Replacing a use by its source
+        // in that same block cannot introduce a new cross-block dependency.
+        Dictionary<int, PineBlockId?> IndexOwners()
+        {
+            var result = new Dictionary<int, PineBlockId?>();
+
+            foreach (var candidate in Blocks)
+            {
+                foreach (var operation in candidate.Operations)
+                {
+                    foreach (var slot in operation.Instruction.LocalIndices.AsSpan())
+                    {
+                        if (!result.TryAdd(slot, candidate.Id) && result[slot] != candidate.Id)
+                            result[slot] = null;
+                    }
+                }
+            }
+
+            return result;
+        }
 
         foreach (var originalBlock in Blocks)
         {
@@ -46,36 +68,34 @@ public sealed partial record PineControlFlowGraph
                     continue;
                 }
 
+                owners ??= IndexOwners();
+
+                if (owners[destination] != block.Id)
+                    continue;
+
                 var lastRead = -1;
                 var safe = true;
 
-                foreach (var otherBlock in blocks)
+                for (var otherIndex = 0; otherIndex < block.Operations.Length; otherIndex++)
                 {
-                    for (var otherIndex = 0; otherIndex < otherBlock.Operations.Length; otherIndex++)
+                    var instruction = block.Operations[otherIndex].Instruction;
+
+                    if (WritesLocal(instruction, destination) && otherIndex != index + 1)
                     {
-                        var instruction = otherBlock.Operations[otherIndex].Instruction;
-
-                        if (WritesLocal(instruction, destination) &&
-                            (otherBlock.Id != block.Id || otherIndex != index + 1))
-                        {
-                            safe = false;
-                        }
-
-                        if (instruction.Kind is not
-                            (StackInstructionKind.Local_Get or
-                             StackInstructionKind.Local_Get_Skip_Head_Const) ||
-                            !instruction.LocalIndices.Contains(destination))
-                        {
-                            continue;
-                        }
-
-                        if (otherBlock.Id != block.Id || otherIndex <= index + 2)
-                        {
-                            safe = false;
-                        }
-
-                        lastRead = otherIndex;
+                        safe = false;
+                        break;
                     }
+
+                    if (!ReadLocals(instruction).Contains(destination))
+                        continue;
+
+                    if (otherIndex <= index + 2)
+                    {
+                        safe = false;
+                        break;
+                    }
+
+                    lastRead = otherIndex;
                 }
 
                 if (!safe || lastRead < 0 ||

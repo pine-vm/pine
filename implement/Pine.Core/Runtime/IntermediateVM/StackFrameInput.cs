@@ -90,11 +90,15 @@ public record StackFrameInput
         hashCode.Add(Parameters);
         hashCode.Add(EnvironmentConstraint);
 
-        var evaluatedArguments = GetEvaluatedArguments();
-
-        for (var i = 0; i < evaluatedArguments.Length; i++)
+        if (_evaluatedArguments is { } evaluated)
         {
-            hashCode.Add(evaluatedArguments[i]);
+            foreach (var argument in evaluated)
+                hashCode.Add(argument);
+        }
+        else
+        {
+            for (var i = 0; i < Arguments.Count; i++)
+                hashCode.Add(Arguments[i].InvocationArgumentHash());
         }
 
         return hashCode.ToHashCode();
@@ -288,15 +292,29 @@ public record StackFrameInput
             return false;
         }
 
-        var evaluatedArguments = GetEvaluatedArguments();
-        var otherEvaluatedArguments = other.GetEvaluatedArguments();
+        var count = _evaluatedArguments?.Length ?? Arguments.Count;
 
-        if (evaluatedArguments.Length != otherEvaluatedArguments.Length)
+        if (count != (other._evaluatedArguments?.Length ?? other.Arguments.Count))
             return false;
 
-        for (var i = 0; i < evaluatedArguments.Length; i++)
+        for (var i = 0; i < count; i++)
         {
-            if (!evaluatedArguments[i].Equals(otherEvaluatedArguments[i]))
+            var equal =
+                _evaluatedArguments is { } left
+                ?
+                other._evaluatedArguments is { } right
+                ?
+                left[i].Equals(right[i])
+                :
+                PineValueInProcess.AreEqual(other.Arguments[i], left[i])
+                :
+                other._evaluatedArguments is { } materialized
+                ?
+                PineValueInProcess.AreEqual(Arguments[i], materialized[i])
+                :
+                PineValueInProcess.AreEqual(Arguments[i], other.Arguments[i]);
+
+            if (!equal)
                 return false;
         }
 

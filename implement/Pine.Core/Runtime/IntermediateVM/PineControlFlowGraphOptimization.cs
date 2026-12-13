@@ -198,6 +198,9 @@ public sealed partial record PineControlFlowGraph
                             StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const =>
                             OperationFlags.EqualityOperation,
 
+                            var kind when IsShapePredicate(kind) =>
+                            OperationFlags.EqualityOperation,
+
                             _ =>
                             OperationFlags.None
                         };
@@ -333,8 +336,15 @@ public sealed partial record PineControlFlowGraph
                 return _valueFlow!;
             }
 
+            var states =
+                SameTopology(_valueGraph, graph)
+                ?
+                graph.AnalyzeValueFlow(_valueGraph, _valueFlow)
+                :
+                graph.AnalyzeValueFlow();
+
             _valueGraph = graph;
-            return _valueFlow = graph.AnalyzeValueFlow();
+            return _valueFlow = states;
         }
 
         public PineControlFlowLoopAnalysis GetLoops(PineControlFlowGraph graph)

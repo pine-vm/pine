@@ -248,26 +248,20 @@ internal static partial class InternalExpressionCompilation
                 pathMaxHighInclusive: pathMaxHighInclusive,
                 disableGenericApplicationChainConsolidation: disableGenericApplicationChainConsolidation);
 
-        var expressionWithEnvConstraint =
-            envConstraintId is null
-            ?
-            inlinedStaticInvocations
-            :
-            SubstituteSubexpressionsForEnvironmentConstraint(
-                inlinedStaticInvocations,
-                envConstraintId: envConstraintId);
-
-        /*
-         * Substituting subexpressions for the given environment constraint once at the root should be enough.
-         * */
+        // The constrained inliner already substitutes its input, including the root.
+        if (disableReduction)
+        {
+            return
+                envConstraintId is null
+                ?
+                inlinedStaticInvocations
+                :
+                SubstituteSubexpressionsForEnvironmentConstraint(inlinedStaticInvocations, envConstraintId);
+        }
 
         return
-            disableReduction
-            ?
-            expressionWithEnvConstraint
-            :
             ReduceExpressionAndInlineRecursive(
-                currentExpression: expressionWithEnvConstraint,
+                currentExpression: inlinedStaticInvocations,
                 inlinedParents: [],
                 maxDepth: 7,
                 maxSubexpressionCount: 4_000,
@@ -392,7 +386,23 @@ internal static partial class InternalExpressionCompilation
             callerInstructionCount ??=
                 graph.CountStackInstructionsUpTo(MaxFrameInstructions) ?? MaxFrameInstructions + 1;
 
-            if (callerInstructionCount > MaxFrameInstructions - calleeInstructionCount)
+            var available = Math.Min(MaxCalleeInstructions, MaxFrameInstructions - callerInstructionCount.Value);
+
+            if (calleeInstructionCount > available)
+            {
+                continue;
+            }
+
+            var cost =
+                callee.InlineCost(calleeInstructionCount, invoke.Inputs.Length, direct.ReturnLayout.SlotCount, false);
+
+            if (cost > available &&
+                (callee.InlineCost(
+                    calleeInstructionCount,
+                    invoke.Inputs.Length,
+                    direct.ReturnLayout.SlotCount,
+                    true) > available ||
+                !graph.AnalyzeLoops().Loops.Any(loop => loop.Blocks.Contains(callBlock.Id))))
             {
                 continue;
             }
@@ -956,6 +966,9 @@ internal static partial class InternalExpressionCompilation
         Expression expression,
         Func<Expression.Eval, bool> isExpansionCandidate)
     {
+        if (expression.EvalCount == 0)
+            return 0;
+
         var costs = new Dictionary<Expression, int>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(Expression expression, bool childrenReady)>();
         pending.Push((expression, false));
@@ -964,6 +977,12 @@ internal static partial class InternalExpressionCompilation
         {
             if (costs.ContainsKey(next.expression))
                 continue;
+
+            if (next.expression.EvalCount == 0)
+            {
+                costs.Add(next.expression, 0);
+                continue;
+            }
 
             if (!next.childrenReady)
             {
@@ -1126,22 +1145,6 @@ internal static partial class InternalExpressionCompilation
         {
             return expressionReduced;
         }
-
-        if (envConstraintId is null)
-        {
-            /*
-             * Adapt to observation 2024-07-14:
-             * Stopping recursion here if envConstraintId is null resulted in significantly faster
-             * completion times in a test compiling all modules of the Elm compiler.
-             * */
-
-            /*
-             * 2024-11-30: Enable inlining also for cases without environment classes.
-             * 
-            return expressionReduced;
-            */
-        }
-
 
         /*
          * Install a limit after observing cases with more than a hundred million subexpressions.
