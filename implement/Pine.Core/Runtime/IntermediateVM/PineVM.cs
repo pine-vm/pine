@@ -566,11 +566,12 @@ public partial class PineVM : ICancellablePineVM
         var storage =
             storageCount is 0 ? [] : new PineValueInProcess[storageCount];
 
-        var localsValues = storage.AsMemory(0, instructions.LocalsCount);
+        if (stackFrameInput.Arguments.Count > instructions.LocalsCount)
+            throw new InvalidOperationException("More arguments than local slots.");
 
         for (var i = 0; i < stackFrameInput.Arguments.Count; ++i)
         {
-            localsValues.Span[i] = stackFrameInput.Arguments[i];
+            storage[i] = stackFrameInput.Arguments[i];
         }
 
         return
@@ -579,9 +580,7 @@ public partial class PineVM : ICancellablePineVM
                 identity,
                 instructions,
                 InputValues: stackFrameInput,
-                StackValues:
-                new Memory<PineValueInProcess?>(storage, instructions.LocalsCount, instructions.MaxStackUsage),
-                LocalsValues: localsValues,
+                Slots: storage,
                 ProfilingBaseline: profilingBaseline,
                 Specialization: null);
     }
@@ -1167,7 +1166,7 @@ public partial class PineVM : ICancellablePineVM
 
                             stackFrameCount += finalValue.StackFrameCount;
 
-                            currentFrame.ReturnFromChildFrame(PineValueInProcess.Create(finalValue.Value));
+                            currentFrame.CompleteCall(PineValueInProcess.Create(finalValue.Value));
 
                             return null;
 
@@ -1210,7 +1209,7 @@ public partial class PineVM : ICancellablePineVM
 
                             if (cache.TryGetResult(leafKey.Value, ReturnValueLayout.Canonical, out var fromCache))
                             {
-                                currentFrame.ReturnFromChildFrame(fromCache.Materialize());
+                                currentFrame.CompleteCall(fromCache.Materialize());
                                 return null;
                             }
                         }
@@ -1247,7 +1246,7 @@ public partial class PineVM : ICancellablePineVM
                                 OfferInvocationResult(cache, leafKey ?? BuildLeafKey(), computedValue);
                             }
 
-                            currentFrame.ReturnFromChildFrame(computedValue);
+                            currentFrame.CompleteCall(computedValue);
 
                             return null;
                         }
@@ -1279,7 +1278,7 @@ public partial class PineVM : ICancellablePineVM
                         }
 
                         if (!_disableDirectEvalForSimpleTemplate &&
-                            currentFrame.StackValues.Length > 0 &&
+                            currentFrame.Instructions?.MaxStackUsage > 0 &&
                             DirectEvalIfSimpleTemplate(expression, environmentValue) is { } directEvalResult)
                         {
                             buildListCount += directEvalResult.evalWorkCounters.BuildListCount;
@@ -1293,7 +1292,7 @@ public partial class PineVM : ICancellablePineVM
                                 return quotaError;
                             }
 
-                            currentFrame.PushInstructionResult(directEvalResult.value);
+                            currentFrame.CompleteCall(directEvalResult.value);
 
                             return null;
                         }
@@ -1432,7 +1431,7 @@ public partial class PineVM : ICancellablePineVM
             {
                 ++templateConsolidatedEvalCount;
 
-                stack.Peek().ReturnFromChildFrame(
+                stack.Peek().CompleteCall(
                     CreateDeferredTemplateValue(plan, combinedEnvironments));
 
                 return null;
@@ -1583,8 +1582,7 @@ public partial class PineVM : ICancellablePineVM
                     Identity: currentFrame.Identity,
                     Instructions: null,
                     InputValues: null,
-                    StackValues: Memory<PineValueInProcess?>.Empty,
-                    LocalsValues: Memory<PineValueInProcess>.Empty,
+                    Slots: [],
                     ProfilingBaseline: profilingBaseline,
                     Specialization:
                     initialStep switch
@@ -1615,7 +1613,7 @@ public partial class PineVM : ICancellablePineVM
 
             if (expressionValue is not null &&
                 (!expression.ContainsMalformed || reportMalformedExpression is null) &&
-                (currentFrame.StackValues.Length > 0 ||
+                (currentFrame.Instructions?.MaxStackUsage > 0 ||
                 _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
                 _invocationCache is { } invocationCache &&
                 invocationCache.MayContainExpression(expressionValue))
@@ -1733,25 +1731,28 @@ public partial class PineVM : ICancellablePineVM
         {
             if (parent.Specialization is not null)
             {
-                parent.ReturnFromChildFrame(result.Materialize());
+                parent.CompleteCall(result.Materialize());
                 return;
             }
 
             var parentInstructions =
                 parent.Instructions ?? throw new InvalidOperationException("Missing parent frame instructions.");
 
-            var instruction = parentInstructions.Instructions[parent.InstructionPointer];
+            ref readonly var instruction = ref parentInstructions.Code[parent.InstructionPointer];
 
             if (instruction.Kind is StackInstructionKind.Invoke_StackFrame_Const &&
-                instruction.OptimizedInvocation is { } direct)
+                parentInstructions.Operands.Call(instruction.Data) is { } direct)
             {
                 var count = direct.ReturnLayout.SlotCount;
-                result.CopyTo(direct.ReturnLayout, parent.StackValues.Span.Slice(parent.StackPointer, count));
-                parent.StackPointer += count;
+
+                result.CopyTo(
+                    direct.ReturnLayout,
+                    new Span<PineValueInProcess?>(parent.Slots, instruction.Destination, count));
+
                 parent.InstructionPointer++;
             }
             else
-                parent.ReturnFromChildFrame(result.Materialize());
+                parent.CompleteCall(result.Materialize());
         }
 
         void OfferInvocationResult(IInvocationCacheAccess cache, EvalCacheEntryKey key, InvocationResult result)
@@ -2030,17 +2031,34 @@ public partial class PineVM : ICancellablePineVM
                     throw new InvalidOperationException("An instruction frame must have both instructions and inputs.");
                 }
 
-                if (frameInstructions.Instructions.Count <= currentFrame.InstructionPointer)
+                if (frameInstructions.Code.Length <= currentFrame.InstructionPointer)
                 {
                     return
                         BuildEvaluationError(
                             new EvaluationErrorReason.InstructionPointerOutOfBounds());
                 }
 
-                var currentInstruction =
-                    frameInstructions.Instructions[currentFrame.InstructionPointer]
-                    ??
-                    throw new InvalidOperationException("currentInstruction is null");
+                ref readonly var operation = ref frameInstructions.Code[currentFrame.InstructionPointer];
+                var last = operation.Last;
+                var previous = operation.Previous;
+
+                if (operation.Store == IndexedInstruction.ForwardLoad && _reportExecutedStackInstruction is null)
+                {
+                    ++instructionCount;
+                    ++currentFrame.InstructionCount;
+                    operation = ref frameInstructions.Code[++currentFrame.InstructionPointer];
+                }
+
+                var operands = frameInstructions.Operands;
+                var resultSlot = operation.Destination;
+
+                if (operation.Store >= 0 && _reportExecutedStackInstruction is null)
+                {
+                    resultSlot = operation.Store;
+                    ++instructionCount;
+                    ++currentFrame.InstructionCount;
+                    ++currentFrame.InstructionPointer;
+                }
 
                 if (_reportExecutedStackInstruction is { } reportExecutedStackInstruction)
                 {
@@ -2049,8 +2067,8 @@ public partial class PineVM : ICancellablePineVM
                             InstructionIndex: instructionCount - 1,
                             StackFrameDepth: stack.Count,
                             InstructionPointer: currentFrame.InstructionPointer,
-                            EvaluationStackDepth: currentFrame.StackPointer,
-                            Instruction: currentInstruction,
+                            EvaluationStackDepth: operation.Top - frameInstructions.LocalsCount,
+                            Instruction: frameInstructions.Instructions[currentFrame.InstructionPointer],
                             Identity: currentFrame.Identity,
                             LoadFrameInput: frameInput.DiagnosticLoader,
                             FrameInstructions: frameInstructions,
@@ -2059,19 +2077,19 @@ public partial class PineVM : ICancellablePineVM
                     reportExecutedStackInstruction(in executedStackInstruction);
                 }
 
-                var instructionKind = currentInstruction.Kind;
+                var instructionKind = operation.Kind;
 
                 switch (instructionKind)
                 {
                     case StackInstructionKind.Report_Malformed_Branch:
                         {
                             var inlineEnvironment =
-                                currentInstruction.PopCount is 1 ? currentFrame.PopTopmostFromStack() : null;
+                                operation.Immediate is 1 ? currentFrame.Read(last) : null;
 
                             if (reportMalformedExpression is not null)
                             {
                                 var branch =
-                                    currentInstruction.Literal ??
+                                    operands.Literal(operation.Data) ??
                                     throw new InvalidOperationException("Missing malformed branch encoding.");
 
                                 var context =
@@ -2093,8 +2111,9 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Push_Literal:
                         {
-                            currentFrame.PushInstructionResult(
-                                currentInstruction.Literal
+                            currentFrame.WriteResult(
+                                resultSlot,
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value"));
 
@@ -2103,22 +2122,23 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Equal_Generic:
                         {
-                            var input = currentFrame.PopTopmostFromStack();
+                            var input = currentFrame.Read(last);
 
-                            currentFrame.PushInstructionResult(EvaluateGenericEquality(input));
+                            currentFrame.WriteResult(resultSlot, EvaluateGenericEquality(input));
 
                             continue;
                         }
 
                     case StackInstructionKind.Equal_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var areEqual =
                                 PineValueInProcess.AreEqual(left, right);
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(areEqual));
 
                             continue;
@@ -2127,17 +2147,18 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Equal_Binary_Const:
                         {
                             var right =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
                             var left =
-                                currentFrame.PopTopmostFromStack();
+                                currentFrame.Read(last);
 
                             var areEqual =
                                 PineValueInProcess.AreEqual(left, right);
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(areEqual));
 
                             continue;
@@ -2145,13 +2166,14 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Not_Equal_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var areEqual =
                                 PineValueInProcess.AreEqual(left, right);
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(!areEqual));
 
                             continue;
@@ -2160,16 +2182,17 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Not_Equal_Binary_Const:
                         {
                             var right =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack();
+                            var left = currentFrame.Read(last);
 
                             var areEqual =
                                 PineValueInProcess.AreEqual(left, right);
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(!areEqual));
 
                             continue;
@@ -2177,21 +2200,21 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Length:
                         {
-                            var sourceValue = currentFrame.PopTopmostFromStack();
+                            var sourceValue = currentFrame.Read(last);
 
                             var length = sourceValue.GetLength();
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.CreateInteger(length));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.CreateInteger(length));
 
                             continue;
                         }
 
                     case StackInstructionKind.Length_Equal_Const:
                         {
-                            var topmostValue = currentFrame.PopTopmostFromStack();
+                            var topmostValue = currentFrame.Read(last);
 
                             var testedLength =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception(
                                     "Invalid operation form: Missing integer literal value for length comparison");
@@ -2207,7 +2230,8 @@ public partial class PineVM : ICancellablePineVM
                                 :
                                 topmostValue.LengthEqual((long)testedLength);
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(areEqual));
 
                             continue;
@@ -2216,28 +2240,28 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Skip_Head_Const:
                         {
                             var index =
-                                currentInstruction.SkipCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing index value");
 
                             var indexClamped =
                                 index < 0 ? 0 : index;
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(last);
 
                             var fromIndexValue =
                                 prevValue.GetElementAt(index);
 
-                            currentFrame.PushInstructionResult(fromIndexValue);
+                            currentFrame.WriteResult(resultSlot, fromIndexValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Skip_Head_Binary:
                         {
-                            var indexValue = currentFrame.PopTopmostFromStack();
+                            var indexValue = currentFrame.Read(last);
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(previous);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2252,27 +2276,27 @@ public partial class PineVM : ICancellablePineVM
                                     prevValue.GetElementAt((int)skipCount);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Head_Generic:
                         {
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(last);
 
                             var headValue = prevValue.GetElementAt(0);
 
-                            currentFrame.PushInstructionResult(headValue);
+                            currentFrame.WriteResult(resultSlot, headValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Skip_Binary:
                         {
-                            var skipCountValue = currentFrame.PopTopmostFromStack();
+                            var skipCountValue = currentFrame.Read(last);
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(previous);
 
                             var resultValue =
                                 PineValueInProcess.EmptyList;
@@ -2283,7 +2307,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.Skip((int)skipCount, prevValue);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2291,25 +2315,25 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Skip_Const:
                         {
                             var skipCount =
-                                currentInstruction.SkipCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing skip count");
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(last);
 
                             var resultValue =
                                 PineValueInProcess.Skip(skipCount, prevValue);
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Take_Binary:
                         {
-                            var takeCountValue = currentFrame.PopTopmostFromStack();
+                            var takeCountValue = currentFrame.Read(last);
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(previous);
 
                             var resultValue =
                                 PineValueInProcess.EmptyList;
@@ -2320,7 +2344,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.Take((int)takeCount, prevValue);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2328,16 +2352,16 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Take_Const:
                         {
                             var takeCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(last);
 
                             var resultValue =
                                 PineValueInProcess.Take(takeCount, prevValue);
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2345,16 +2369,16 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Take_Last_Const:
                         {
                             var takeCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(last);
 
                             var resultValue =
                                 PineValueInProcess.TakeLast(takeCount, prevValue);
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2362,14 +2386,15 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Build_List:
                         {
                             var itemsCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
 
                             if (itemsCount is 1)
                             {
-                                currentFrame.PushInstructionResult(
-                                    PineValueInProcess.CreateList1(currentFrame.PopTopmostFromStack()));
+                                currentFrame.WriteResult(
+                                    resultSlot,
+                                    PineValueInProcess.CreateList1(currentFrame.Read(last)));
 
                                 ++buildListCount;
                                 buildListItemCount += 1;
@@ -2378,10 +2403,11 @@ public partial class PineVM : ICancellablePineVM
 
                             if (itemsCount is 2)
                             {
-                                var item1 = currentFrame.PopTopmostFromStack();
-                                var item0 = currentFrame.PopTopmostFromStack();
+                                var item1 = currentFrame.Read(last);
+                                var item0 = currentFrame.Read(previous);
 
-                                currentFrame.PushInstructionResult(
+                                currentFrame.WriteResult(
+                                    resultSlot,
                                     PineValueInProcess.CreateList2(item0, item1));
 
                                 ++buildListCount;
@@ -2394,10 +2420,11 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[itemsCount - i - 1] = currentFrame.PopTopmostFromStack();
+                                items[itemsCount - i - 1] = currentFrame.Read(last - i);
                             }
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateList(items));
 
                             ++buildListCount;
@@ -2409,23 +2436,24 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Build_List_With_Prefix:
                         {
                             var prefixItems =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ?.ListItemsOrNull()
                                 ??
                                 throw new Exception(
                                     "Invalid operation form: Literal prefix has no direct list representation");
 
                             var itemsCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
 
                             if (prefixItems.Count is 1 && itemsCount is 1)
                             {
-                                currentFrame.PushInstructionResult(
+                                currentFrame.WriteResult(
+                                    resultSlot,
                                     PineValueInProcess.CreateList2(
                                         prefixItems[0],
-                                        currentFrame.PopTopmostFromStack()));
+                                        currentFrame.Read(last)));
 
                                 ++buildListCount;
                                 buildListItemCount += 2;
@@ -2442,10 +2470,11 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[items.Length - i - 1] = currentFrame.PopTopmostFromStack();
+                                items[items.Length - i - 1] = currentFrame.Read(last - i);
                             }
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateList(items));
 
                             ++buildListCount;
@@ -2455,13 +2484,13 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Concat_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var resultValue =
                                 PineValueInProcess.ConcatBinary(left, right);
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2469,18 +2498,19 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Prepend_List_Items:
                         {
                             var itemsCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count for Prepend_List_Items");
 
                             // Pop the target list first (it's on top after the items)
-                            var targetList = currentFrame.PopTopmostFromStack();
+                            var targetList = currentFrame.Read(last);
 
                             if (itemsCount is 1)
                             {
-                                var item0 = currentFrame.PopTopmostFromStack();
+                                var item0 = currentFrame.Read(previous);
 
-                                currentFrame.PushInstructionResult(
+                                currentFrame.WriteResult(
+                                    resultSlot,
                                     targetList.IsList()
                                     ?
                                     PineValueInProcess.PrependItem(item0, targetList)
@@ -2496,7 +2526,7 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[itemsCount - i - 1] = currentFrame.PopTopmostFromStack();
+                                items[itemsCount - i - 1] = currentFrame.Read(previous - i);
                             }
 
                             var resultValue = PineValueInProcess.EmptyList;
@@ -2509,7 +2539,7 @@ public partial class PineVM : ICancellablePineVM
                                         targetList);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2517,16 +2547,17 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Append_List_Items:
                         {
                             var itemsCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count for Append_List_Items");
 
                             if (itemsCount is 1)
                             {
-                                var item0 = currentFrame.PopTopmostFromStack();
-                                var targetList1 = currentFrame.PopTopmostFromStack();
+                                var item0 = currentFrame.Read(last);
+                                var targetList1 = currentFrame.Read(previous);
 
-                                currentFrame.PushInstructionResult(
+                                currentFrame.WriteResult(
+                                    resultSlot,
                                     targetList1.IsList()
                                     ?
                                     PineValueInProcess.ConcatBinary(
@@ -2544,11 +2575,11 @@ public partial class PineVM : ICancellablePineVM
 
                             for (var i = 0; i < itemsCount; ++i)
                             {
-                                items[itemsCount - i - 1] = currentFrame.PopTopmostFromStack();
+                                items[itemsCount - i - 1] = currentFrame.Read(last - i);
                             }
 
                             // Pop the target list (it was pushed first)
-                            var targetList = currentFrame.PopTopmostFromStack();
+                            var targetList = currentFrame.Read(operation.Destination);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2560,28 +2591,28 @@ public partial class PineVM : ICancellablePineVM
                                         PineValueInProcess.CreateList(items));
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Concat_Generic:
                         {
-                            var listValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var listValue = currentFrame.Read(last).Evaluate();
 
                             var concatenated = BuiltinFunction.concat(listValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(concatenated));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(concatenated));
 
                             continue;
                         }
 
                     case StackInstructionKind.Slice_Skip_Var_Take_Var:
                         {
-                            var takeCountValue = currentFrame.PopTopmostFromStack();
-                            var skipCountValue = currentFrame.PopTopmostFromStack();
+                            var takeCountValue = currentFrame.Read(last);
+                            var skipCountValue = currentFrame.Read(previous);
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(operation.Destination);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2594,7 +2625,7 @@ public partial class PineVM : ICancellablePineVM
                                 }
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2602,13 +2633,13 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Slice_Skip_Var_Take_Const:
                         {
                             var takeCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing take count");
 
-                            var skipCountValue = currentFrame.PopTopmostFromStack();
+                            var skipCountValue = currentFrame.Read(last);
 
-                            var prevValue = currentFrame.PopTopmostFromStack();
+                            var prevValue = currentFrame.Read(previous);
 
                             var resultValue =
                                 PineValueInProcess.EmptyList;
@@ -2622,35 +2653,30 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.Slice(skipCountInt, takeCount, prevValue);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Reverse:
                         {
-                            var listValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var listValue = currentFrame.Read(last).Evaluate();
 
                             var reversed = BuiltinFunction.reverse(listValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(reversed));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(reversed));
 
                             continue;
                         }
 
                     case StackInstructionKind.Local_Set:
                         {
-                            if (currentInstruction.LocalIndices.IsDefaultOrEmpty)
-                                throw new Exception("Invalid operation form: Missing local indices");
+                            var indices = operands.Locals(operation.Data);
 
-                            for (var depth = 0; depth < currentInstruction.LocalIndices.Length; depth++)
+                            for (var depth = 0; depth < indices.Length; depth++)
                             {
-                                currentFrame.LocalSet(
-                                    currentInstruction.LocalIndices[depth],
-                                    currentFrame.PeekFromStack(depth));
+                                currentFrame.Slots[indices[depth]] = currentFrame.Read(last - depth);
                             }
-
-                            currentFrame.PopFromStack(currentInstruction.PopCount ?? 0);
 
                             currentFrame.InstructionPointer++;
 
@@ -2659,10 +2685,9 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Local_Set_Literal:
                         {
-                            currentFrame.LocalSet(
-                                currentInstruction.SingleLocalIndex,
-                                currentInstruction.Literal
-                                ?? throw new Exception("Invalid operation form: Missing literal value"));
+                            currentFrame.Slots[operation.Immediate!.Value] =
+                                operands.Literal(operation.Data)
+                                ?? throw new Exception("Invalid operation form: Missing literal value");
 
                             currentFrame.InstructionPointer++;
                             continue;
@@ -2670,10 +2695,9 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Local_Set_Sparse:
                         {
-                            foreach (var write in currentInstruction.SparseLocalWrites)
-                                currentFrame.LocalSet(write.LocalIndex, currentFrame.PeekFromStack(write.Depth));
+                            foreach (var write in operands.Writes(operation.Data))
+                                currentFrame.Slots[write.LocalIndex] = currentFrame.Read(last - write.Depth);
 
-                            currentFrame.PopFromStack(currentInstruction.PopCount!.Value);
                             currentFrame.InstructionPointer++;
 
                             continue;
@@ -2681,14 +2705,10 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Local_Get:
                         {
-                            if (currentInstruction.LocalIndices.IsDefaultOrEmpty)
-                                throw new Exception("Invalid operation form: Missing local indices");
+                            var destination = operation.Destination;
 
-                            foreach (var localIndex in currentInstruction.LocalIndices)
-                            {
-                                currentFrame.PushInstructionResult(currentFrame.LocalGet(localIndex));
-                                currentFrame.InstructionPointer--;
-                            }
+                            foreach (var localIndex in operands.Locals(operation.Data))
+                                currentFrame.Slots[destination++] = currentFrame.Read(localIndex);
 
                             currentFrame.InstructionPointer++;
 
@@ -2697,20 +2717,17 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Local_Get_Skip_Head_Const:
                         {
-                            if (currentInstruction.LocalIndices.IsDefaultOrEmpty)
-                                throw new Exception("Invalid operation form: Missing local indices");
-
                             var skipCount =
-                                currentInstruction.SkipCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing skip count");
 
-                            foreach (var localIndex in currentInstruction.LocalIndices)
-                            {
-                                var value = currentFrame.LocalGet(localIndex).GetElementAt(skipCount);
+                            var destination = operation.Destination;
 
-                                currentFrame.PushInstructionResult(value);
-                                currentFrame.InstructionPointer--;
+                            foreach (var localIndex in operands.Locals(operation.Data))
+                            {
+                                currentFrame.Slots[destination++] =
+                                    currentFrame.Read(localIndex).GetElementAt(skipCount);
                             }
 
                             currentFrame.InstructionPointer++;
@@ -2719,8 +2736,8 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Int_Add_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2733,7 +2750,7 @@ public partial class PineVM : ICancellablePineVM
                                 }
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2741,11 +2758,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Add_Const:
                         {
                             var rightInt =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var leftValue = currentFrame.PopTopmostFromStack();
+                            var leftValue = currentFrame.Read(last);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2755,28 +2772,25 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateInteger(leftInt + rightInt);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Local_Int_Add_Const:
                         {
-                            if (currentInstruction.LocalIndices.IsDefaultOrEmpty)
-                                throw new Exception("Invalid operation form: Missing local indices");
-
                             var increment =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Immediate!.Value)
                                 ?? throw new Exception("Invalid operation form: Missing literal value");
 
-                            foreach (var localIndex in currentInstruction.LocalIndices)
+                            foreach (var localIndex in operands.Locals(operation.Data))
                             {
                                 var resultValue = PineValueInProcess.EmptyList;
 
-                                if (currentFrame.LocalGet(localIndex).AsInteger() is { } currentValue)
+                                if (currentFrame.Read(localIndex).AsInteger() is { } currentValue)
                                     resultValue = PineValueInProcess.CreateInteger(currentValue + increment);
 
-                                currentFrame.LocalSet(localIndex, resultValue);
+                                currentFrame.Slots[localIndex] = resultValue;
                             }
 
                             currentFrame.InstructionPointer++;
@@ -2786,11 +2800,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Unsigned_Add_Const:
                         {
                             var rightInt =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var leftValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var leftValue = currentFrame.Read(last).Evaluate();
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2799,7 +2813,7 @@ public partial class PineVM : ICancellablePineVM
                                 resultValue = PineValueInProcess.CreateInteger(leftInt + rightInt);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2807,12 +2821,12 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Mul_Const_Add_Binary:
                         {
                             var multiplier =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var resultValue =
                                 PineValueInProcess.EmptyList;
@@ -2826,15 +2840,15 @@ public partial class PineVM : ICancellablePineVM
                                 }
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Int_Mul_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2847,7 +2861,7 @@ public partial class PineVM : ICancellablePineVM
                                 }
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2855,11 +2869,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Mul_Const:
                         {
                             var right =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack();
+                            var left = currentFrame.Read(last);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2869,15 +2883,15 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateInteger(leftInt * right);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Int_Less_Than_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2890,15 +2904,15 @@ public partial class PineVM : ICancellablePineVM
                                 }
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Int_Less_Than_Or_Equal_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack();
-                            var left = currentFrame.PopTopmostFromStack();
+                            var right = currentFrame.Read(last);
+                            var left = currentFrame.Read(previous);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2909,7 +2923,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateBool(leftInt <= rightInt);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2917,11 +2931,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Less_Than_Const:
                         {
                             var right =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack();
+                            var left = currentFrame.Read(last);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2931,7 +2945,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateBool(leftInt < right);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2939,12 +2953,12 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Less_Than_Or_Equal_Const:
                         {
                             var right =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
                             var left =
-                                currentFrame.PopTopmostFromStack();
+                                currentFrame.Read(last);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2954,7 +2968,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateBool(leftInt <= right);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2962,12 +2976,12 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const:
                         {
                             var right =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
                             var left =
-                                currentFrame.PopTopmostFromStack().Evaluate();
+                                currentFrame.Read(last).Evaluate();
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2977,7 +2991,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateBool(leftInt <= right);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -2985,11 +2999,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Greater_Than_Or_Equal_Const:
                         {
                             var right =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack();
+                            var left = currentFrame.Read(last);
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -2999,7 +3013,7 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateBool(leftInt >= right);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -3007,11 +3021,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const:
                         {
                             var right =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var left = currentFrame.Read(last).Evaluate();
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -3021,29 +3035,40 @@ public partial class PineVM : ICancellablePineVM
                                     PineValueInProcess.CreateBool(leftInt >= right);
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
 
                     case StackInstructionKind.Negate:
                         {
-                            var value = currentFrame.PopTopmostFromStack().Evaluate();
+                            var value = currentFrame.Read(last).Evaluate();
 
                             var resultValue = BuiltinFunction.negate(value);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Return:
                         {
+                            // A forwarded tail call may use the implicit Return instruction
+                            // for a flattened result. The frame's layout determines its width.
+                            var start = operation.Top - frameInstructions.ReturnLayout.SlotCount;
+
+                            if (start < frameInstructions.LocalsCount)
+                            {
+                                throw new InvalidOperationException(
+                                    "Not enough temporary slots for the return layout.");
+                            }
+
                             var frameReturnValue =
                                 new InvocationResult(
                                     frameInstructions.ReturnLayout,
-                                    currentFrame.StackValues.Slice(
-                                        currentFrame.StackPointer - frameInstructions.ReturnLayout.SlotCount,
+                                    new ReadOnlyMemory<PineValueInProcess?>(
+                                        currentFrame.Slots,
+                                        start,
                                         frameInstructions.ReturnLayout.SlotCount));
 
                             var returnOverall =
@@ -3059,33 +3084,33 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Skip_Generic:
                         {
-                            var genericValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var genericValue = currentFrame.Read(last).Evaluate();
 
                             var resultValue = BuiltinFunction.skip(genericValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Take_Generic:
                         {
-                            var genericValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var genericValue = currentFrame.Read(last).Evaluate();
 
                             var resultValue = BuiltinFunction.take(genericValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Int_Is_Sorted_Asc_Generic:
                         {
-                            var listValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var listValue = currentFrame.Read(last).Evaluate();
 
                             var isSorted = BuiltinFunction.int_is_sorted_asc(listValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(isSorted));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(isSorted));
 
                             continue;
                         }
@@ -3097,9 +3122,9 @@ public partial class PineVM : ICancellablePineVM
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
 
-                            var expressionValueInProcess = currentFrame.PopTopmostFromStack();
+                            var expressionValueInProcess = currentFrame.Read(last);
 
-                            var environmentValue = currentFrame.PopTopmostFromStack();
+                            var environmentValue = currentFrame.Read(previous);
 
                             var replaceCurrentFrame =
                                 frameInstructions.CanForwardReturn(
@@ -3143,17 +3168,17 @@ public partial class PineVM : ICancellablePineVM
                                 return cancellationError;
 
                             var environmentCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception(
                                     "Invalid operation form: Missing environment count for Eval_Multi");
 
-                            var templateValue = currentFrame.PopTopmostFromStack();
+                            var templateValue = currentFrame.Read(last);
                             var environments = new PineValueInProcess[environmentCount];
 
                             for (var i = 0; i < environmentCount; ++i)
                             {
-                                environments[i] = currentFrame.PopTopmostFromStack();
+                                environments[i] = currentFrame.Read(previous - i);
                             }
 
                             if (TryResolveExpressionTemplate(
@@ -3181,7 +3206,8 @@ public partial class PineVM : ICancellablePineVM
 
                                 if (environments.Length < remainingEnvironmentCount)
                                 {
-                                    currentFrame.PushInstructionResult(
+                                    currentFrame.WriteResult(
+                                        resultSlot,
                                         CreateDeferredTemplateValue(plan, combinedEnvironments));
 
                                     continue;
@@ -3292,18 +3318,21 @@ public partial class PineVM : ICancellablePineVM
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
 
+                            var template = operands.Template(operation.Data);
+
                             var expressionValueInProcess =
-                                currentInstruction.Literal
+                                template.Literal
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal");
 
-                            var environmentValue = currentFrame.PopTopmostFromStack();
+                            var environmentValue = currentFrame.Read(last);
 
-                            if (currentInstruction.TemplateProducer)
+                            if (template.Producer)
                             {
-                                currentFrame.PushInstructionResult(
+                                currentFrame.WriteResult(
+                                    resultSlot,
                                     CreateDeferredTemplateValue(
-                                        currentInstruction.TemplatePlan!,
+                                        template.Plan!,
                                         CollectedTemplateEnvironments.Empty.Append(environmentValue)));
 
                                 continue;
@@ -3321,7 +3350,7 @@ public partial class PineVM : ICancellablePineVM
                                 environmentValue,
                                 replaceCurrentFrame,
                                 out var evaluated,
-                                establishedPlan: currentInstruction.TemplatePlan) is { } templateError)
+                                establishedPlan: template.Plan) is { } templateError)
                             {
                                 return templateError;
                             }
@@ -3356,7 +3385,7 @@ public partial class PineVM : ICancellablePineVM
                             }
 
                             var jumpOffset =
-                                currentInstruction.JumpOffset
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing jump offset");
 
@@ -3381,7 +3410,7 @@ public partial class PineVM : ICancellablePineVM
                             }
 
                             var directInvocation =
-                                currentInstruction.OptimizedInvocation
+                                operands.Call(operation.Data)
                                 ??
                                 throw new Exception(
                                     "Invalid operation form: Missing direct stack-frame invocation expression");
@@ -3396,7 +3425,7 @@ public partial class PineVM : ICancellablePineVM
                                     "Invalid operation form: Missing direct stack-frame invocation interface");
 
                             var forwardedValueCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception(
                                     "Invalid operation form: Missing take count for direct stack-frame invocation");
@@ -3408,7 +3437,7 @@ public partial class PineVM : ICancellablePineVM
                                 var reverseIndex = forwardedValueCount - i - 1;
 
                                 forwardedArguments[reverseIndex] =
-                                    currentFrame.PopTopmostFromStack();
+                                    currentFrame.Read(last - i);
                             }
 
                             var directInput =
@@ -3449,17 +3478,17 @@ public partial class PineVM : ICancellablePineVM
                                 return cancellationError;
                             }
 
-                            var conditionValue = currentFrame.PopTopmostFromStack();
+                            var conditionValue = currentFrame.Read(last);
 
                             var literal =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
                             if (PineValueInProcess.AreEqual(conditionValue, literal))
                             {
                                 var jumpOffset =
-                                    currentInstruction.JumpOffset
+                                    operation.Immediate
                                     ??
                                     throw new Exception("Invalid operation form: Missing jump offset");
 
@@ -3487,16 +3516,16 @@ public partial class PineVM : ICancellablePineVM
                                 return cancellationError;
                             }
 
-                            var value = currentFrame.PopTopmostFromStack();
+                            var value = currentFrame.Read(last);
 
                             var length =
-                                currentInstruction.IntegerLiteral
+                                operands.Integer(operation.Data)
                                 ?? throw new Exception("Invalid operation form: Missing length literal");
 
                             if (value.GetLength() == length)
                             {
                                 var jumpOffset =
-                                    currentInstruction.JumpOffset
+                                    operation.Immediate
                                     ?? throw new Exception("Invalid operation form: Missing jump offset");
 
                                 currentFrame.InstructionPointer += jumpOffset;
@@ -3521,28 +3550,31 @@ public partial class PineVM : ICancellablePineVM
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
 
-                            var key = currentFrame.PopTopmostFromStack().Evaluate();
+                            var key = currentFrame.Read(last).Evaluate();
+
+                            var selection = operands.Map(operation.Data);
 
                             var map =
-                                currentInstruction.ValueMap
+                                selection.Map
                                 ?? throw new Exception("Invalid operation form: Missing value map");
 
                             if (map.TryGetValue(key, out var mappedValue))
                             {
-                                currentFrame.PushInstructionResult(
+                                currentFrame.WriteResult(
+                                    resultSlot,
                                     PineValueInProcess.CreateFullyRepresented(mappedValue));
 
                                 continue;
                             }
 
-                            if (currentInstruction.Literal is { } fallback)
+                            if (selection.Fallback is { } fallback)
                             {
-                                currentFrame.PushInstructionResult(fallback);
+                                currentFrame.WriteResult(resultSlot, fallback);
                                 continue;
                             }
 
                             var jumpOffset =
-                                currentInstruction.JumpOffset
+                                operation.Immediate
                                 ?? throw new Exception("Invalid operation form: Missing value map fallback");
 
                             currentFrame.InstructionPointer += jumpOffset;
@@ -3563,10 +3595,10 @@ public partial class PineVM : ICancellablePineVM
                                 return cancellationError;
                             }
 
-                            var conditionValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var conditionValue = currentFrame.Read(last).Evaluate();
 
                             var jumpTable =
-                                currentInstruction.SwitchJumpTable
+                                operands.Switch(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing switch jump table");
 
@@ -3597,10 +3629,11 @@ public partial class PineVM : ICancellablePineVM
                                 return cancellationError;
                             }
 
-                            var skipCountValue = currentFrame.PopTopmostFromStack();
-                            var slicedValue = currentFrame.PopTopmostFromStack();
+                            var skipCountValue = currentFrame.Read(last);
+                            var slicedValue = currentFrame.Read(previous);
 
-                            var switchCasesArray = currentInstruction.SliceSwitchCases;
+                            var slice = operands.Slice(operation.Data);
+                            var switchCasesArray = slice.Cases;
 
                             if (switchCasesArray.IsDefault)
                             {
@@ -3612,7 +3645,7 @@ public partial class PineVM : ICancellablePineVM
                             var skipCount = skipCountValue.AsInteger();
 
                             var skipCountMultiplier =
-                                currentInstruction.IntegerLiteral
+                                slice.Multiplier
                                 ?? throw new Exception("Invalid operation form: Missing skip count multiplier");
 
                             var matchedJumpOffset = 0;
@@ -3682,7 +3715,7 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Bit_Shift_Left_Generic:
                     case StackInstructionKind.Bit_Shift_Right_Generic:
                         {
-                            var input = currentFrame.PopTopmostFromStack().Evaluate();
+                            var input = currentFrame.Read(last).Evaluate();
 
                             var result =
                                 instructionKind switch
@@ -3701,19 +3734,19 @@ public partial class PineVM : ICancellablePineVM
                                     throw new NotImplementedException("Unexpected bit operation: " + instructionKind)
                                 };
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(result));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(result));
                             continue;
                         }
 
                     case StackInstructionKind.Bit_And_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack().Evaluate();
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var right = currentFrame.Read(last).Evaluate();
+                            var left = currentFrame.Read(previous).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_and(left, right);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
@@ -3721,29 +3754,29 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Bit_And_Const:
                         {
                             var right =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var left = currentFrame.Read(last).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_and(left, right.Evaluate());
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Bit_Or_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack().Evaluate();
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var right = currentFrame.Read(last).Evaluate();
+                            var left = currentFrame.Read(previous).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_or(left, right);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
@@ -3751,48 +3784,48 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Bit_Or_Const:
                         {
                             var right =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var left = currentFrame.Read(last).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_or(left, right.Evaluate());
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Bit_Xor_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack().Evaluate();
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var right = currentFrame.Read(last).Evaluate();
+                            var left = currentFrame.Read(previous).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_xor(left, right);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Bit_Not:
                         {
-                            var value = currentFrame.PopTopmostFromStack().Evaluate();
+                            var value = currentFrame.Read(last).Evaluate();
 
                             var resultValue = BuiltinFunction.bit_not(value);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Bit_Shift_Left_Binary:
                         {
-                            var shiftValue = currentFrame.PopTopmostFromStack().Evaluate();
-                            var value = currentFrame.PopTopmostFromStack().Evaluate();
+                            var shiftValue = currentFrame.Read(last).Evaluate();
+                            var value = currentFrame.Read(previous).Evaluate();
 
                             PineValue resultValue = PineValue.EmptyList;
 
@@ -3802,7 +3835,7 @@ public partial class PineVM : ICancellablePineVM
                                     BuiltinFunctionSpecialized.bit_shift_left(shiftCount, value);
                             }
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
@@ -3810,25 +3843,25 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Bit_Shift_Left_Const:
                         {
                             var shiftCount =
-                                currentInstruction.ShiftCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var value = currentFrame.PopTopmostFromStack().Evaluate();
+                            var value = currentFrame.Read(last).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_shift_left(shiftCount, value);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Bit_Shift_Right_Binary:
                         {
-                            var shiftValue = currentFrame.PopTopmostFromStack();
+                            var shiftValue = currentFrame.Read(last);
 
-                            var prevValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var prevValue = currentFrame.Read(previous).Evaluate();
 
                             var resultValue = PineValueInProcess.EmptyList;
 
@@ -3839,7 +3872,7 @@ public partial class PineVM : ICancellablePineVM
                                         BuiltinFunctionSpecialized.bit_shift_right(shiftCount, prevValue));
                             }
 
-                            currentFrame.PushInstructionResult(resultValue);
+                            currentFrame.WriteResult(resultSlot, resultValue);
 
                             continue;
                         }
@@ -3847,48 +3880,46 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Bit_Shift_Right_Const:
                         {
                             var shiftCount =
-                                currentInstruction.ShiftCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var value = currentFrame.PopTopmostFromStack().Evaluate();
+                            var value = currentFrame.Read(last).Evaluate();
 
                             var resultValue =
                                 BuiltinFunctionSpecialized.bit_shift_right(shiftCount, value);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Int_Add_Generic:
                         {
-                            var listValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var listValue = currentFrame.Read(last).Evaluate();
 
                             var sumValue = BuiltinFunction.int_add(listValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(sumValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(sumValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Int_Mul_Generic:
                         {
-                            var listValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var listValue = currentFrame.Read(last).Evaluate();
 
                             var productValue = BuiltinFunction.int_mul(listValue);
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(productValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(productValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Pop:
                         {
-                            currentFrame.PopFromStack(
-                                currentInstruction.PopCount
-                                ??
-                                throw new Exception("Invalid operation form: Missing pop count"));
+                            currentFrame.Slots
+                                .AsSpan(operation.Destination, operation.Top - operation.Destination).Clear();
 
                             currentFrame.InstructionPointer++;
 
@@ -3897,8 +3928,8 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Logical_And_Binary:
                         {
-                            var right = currentFrame.PopTopmostFromStack().Evaluate();
-                            var left = currentFrame.PopTopmostFromStack().Evaluate();
+                            var right = currentFrame.Read(last).Evaluate();
+                            var left = currentFrame.Read(previous).Evaluate();
 
                             var resultValue = PineKernelValues.FalseValue;
 
@@ -3907,7 +3938,7 @@ public partial class PineVM : ICancellablePineVM
                                 resultValue = PineKernelValues.TrueValue;
                             }
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
@@ -3915,11 +3946,11 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Blob_Trim_Leading_Zeros:
                         {
                             var minRemainingCount =
-                                currentInstruction.TakeCount
+                                operation.Immediate
                                 ??
                                 throw new Exception("Invalid operation form: Missing min remaining count");
 
-                            var blobValue = currentFrame.PopTopmostFromStack().Evaluate();
+                            var blobValue = currentFrame.Read(last).Evaluate();
 
                             PineValue resultValue = PineValue.EmptyList;
 
@@ -3959,18 +3990,19 @@ public partial class PineVM : ICancellablePineVM
                                 }
                             }
 
-                            currentFrame.PushInstructionResult(PineValueInProcess.Create(resultValue));
+                            currentFrame.WriteResult(resultSlot, PineValueInProcess.Create(resultValue));
 
                             continue;
                         }
 
                     case StackInstructionKind.Is_Blob_Value:
                         {
-                            var topmostValue = currentFrame.PopTopmostFromStack();
+                            var topmostValue = currentFrame.Read(last);
 
                             var isBlob = topmostValue.IsBlob();
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(isBlob));
 
                             continue;
@@ -3978,11 +4010,12 @@ public partial class PineVM : ICancellablePineVM
 
                     case StackInstructionKind.Is_List_Value:
                         {
-                            var topmostValue = currentFrame.PopTopmostFromStack();
+                            var topmostValue = currentFrame.Read(last);
 
                             var isList = topmostValue.IsList();
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(isList));
 
                             continue;
@@ -3991,13 +4024,13 @@ public partial class PineVM : ICancellablePineVM
                     case StackInstructionKind.Slice_Skip_Var_Equal_Const:
                         {
                             var literalValue =
-                                currentInstruction.Literal
+                                operands.Literal(operation.Data)
                                 ??
                                 throw new Exception("Invalid operation form: Missing literal value");
 
-                            var skipCountValue = currentFrame.PopTopmostFromStack();
+                            var skipCountValue = currentFrame.Read(last);
 
-                            var slicedValue = currentFrame.PopTopmostFromStack();
+                            var slicedValue = currentFrame.Read(previous);
 
                             var resultValue = false;
 
@@ -4019,7 +4052,8 @@ public partial class PineVM : ICancellablePineVM
                                         PineValueInProcess.EmptyList);
                             }
 
-                            currentFrame.PushInstructionResult(
+                            currentFrame.WriteResult(
+                                resultSlot,
                                 PineValueInProcess.CreateBool(resultValue));
 
                             continue;

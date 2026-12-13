@@ -13,8 +13,20 @@ public record StackFrameInstructions
     /// <summary>The parameter layout exposed as locals when the frame starts.</summary>
     public StaticFunctionInterface Parameters { get; init; }
 
-    /// <summary>The instructions executed by the frame.</summary>
-    public IReadOnlyList<StackInstruction> Instructions { get; init; }
+    /// <summary>The logical instructions used for persistence, diagnostics and work counts.</summary>
+    public IReadOnlyList<StackInstruction> Instructions
+    {
+        get;
+        init
+        {
+            field = value;
+            LocalsCount = ComputeLocalsCount(value, Parameters);
+        }
+    }
+
+    internal IndexedInstruction[] Code { get; private init; } = [];
+
+    internal InstructionOperands Operands { get; private init; } = null!;
 
     /// <summary>Optional environment constraint associated with this instruction variant.</summary>
     public PineValueClass? TrackEnvConstraint { get; init; }
@@ -24,8 +36,8 @@ public record StackFrameInstructions
 
     // Adjacent returns can interpret identical slot counts through different canonical recipes.
     internal bool CanForwardReturn(int instructionPointer, ReturnValueLayout invocationLayout) =>
-        instructionPointer + 1 < Instructions.Count &&
-        Instructions[instructionPointer + 1].Kind is StackInstructionKind.Return &&
+        instructionPointer + 1 < Code.Length &&
+        Code[instructionPointer + 1].Kind is StackInstructionKind.Return &&
         ReturnLayout.Equals(invocationLayout);
 
     /// <summary>Constructs a frame and computes its resource requirements.</summary>
@@ -34,13 +46,10 @@ public record StackFrameInstructions
         IReadOnlyList<StackInstruction> Instructions,
         PineValueClass? TrackEnvConstraint = null,
         ReturnValueLayout? returnLayout = null)
-        : this(
-            Parameters,
-            Instructions,
-            TrackEnvConstraint,
-            ComputeLocalsCount(Instructions, Parameters),
-            ComputeMaxStackUsage(Instructions))
     {
+        this.Parameters = Parameters;
+        this.Instructions = Instructions;
+        this.TrackEnvConstraint = TrackEnvConstraint;
         ReturnLayout = returnLayout ?? ReturnValueLayout.Canonical;
     }
 
@@ -50,11 +59,14 @@ public record StackFrameInstructions
         PineValueClass? trackEnvConstraint,
         int localsCount,
         int maxStackUsage)
+        : this(parameters, instructions, trackEnvConstraint)
     {
-        Parameters = parameters;
-        Instructions = instructions;
-        TrackEnvConstraint = trackEnvConstraint;
-        LocalsCount = localsCount;
+        if (localsCount < LocalsCount || maxStackUsage < MaxStackUsage)
+            throw new InvalidOperationException("Serialized frame is smaller than its instruction layout.");
+
+        if (localsCount != LocalsCount)
+            LocalsCount = localsCount;
+
         MaxStackUsage = maxStackUsage;
     }
 
@@ -72,7 +84,17 @@ public record StackFrameInstructions
     /// <summary>
     /// Total number of locals required to execute this frame, including parameter locals.
     /// </summary>
-    public int LocalsCount { init; get; }
+    public int LocalsCount
+    {
+        get;
+        init
+        {
+            field = value;
+            Code = new IndexedInstruction[Instructions.Count];
+            Operands = new();
+            MaxStackUsage = Layout(Instructions, value, this);
+        }
+    }
 
     /// <summary>
     /// Maximum evaluation-stack depth required by these instructions.
@@ -84,8 +106,17 @@ public record StackFrameInstructions
     /// </summary>
     /// <param name="instructions">The instructions to analyze.</param>
     public static int ComputeMaxStackUsage(
-        IReadOnlyList<StackInstruction> instructions)
+        IReadOnlyList<StackInstruction> instructions) =>
+        Layout(instructions, 0, null);
+
+    private static int Layout(
+        IReadOnlyList<StackInstruction> instructions,
+        int locals,
+        StackFrameInstructions? frame)
     {
+        if (instructions.Count == 0)
+            return 0;
+
         IEnumerable<(int Index, int? PushCount)> GetSuccessors(
             int instructionIndex)
         {
@@ -169,13 +200,68 @@ public record StackFrameInstructions
             var inDepth =
                 stackDepthIn[instructionIndex]!.Value;
 
+            if (stackEffect.PopCount < 0 || stackEffect.PushCount < 0)
+                throw new InvalidOperationException($"Negative operand count at instruction {instructionIndex}.");
+
             var delta =
                 -stackEffect.PopCount + stackEffect.PushCount;
 
-            var outDepth = inDepth + delta;
+            var outDepth = checked(inDepth + delta);
 
-            if (inDepth < stackEffect.PopCount)
+            if (inDepth < stackEffect.PopCount ||
+                instructions[instructionIndex] is { Kind: StackInstructionKind.Local_Set } set &&
+                set.LocalIndices.Length > inDepth)
+            {
                 throw new InvalidOperationException($"Stack under-flow at instruction {instructionIndex}.");
+            }
+
+            if (frame is not null)
+            {
+                var top = checked(locals + inDepth);
+                var instruction = instructions[instructionIndex];
+                var last = top - 1;
+                var previous = top - 2;
+
+                // Entering the consumer from a different edge must still use its ordinary slots.
+                var forwardLoad =
+                    instruction.Kind is StackInstructionKind.Local_Get &&
+                    instructionIndex + 1 < instructions.Count &&
+                    CanForwardLoad(instructions[instructionIndex + 1].Kind) &&
+                    stackEffects[instructionIndex + 1].PopCount is 1 or 2 &&
+                    instruction.LocalIndices.Length <= stackEffects[instructionIndex + 1].PopCount;
+
+                if (forwardLoad)
+                {
+                    last = instruction.LocalIndices[^1];
+                    previous = instruction.LocalIndices.Length == 2 ? instruction.LocalIndices[0] : top - 1;
+                }
+
+                // Only straight-line producers can bypass an immediately consuming store.
+                var store =
+                    stackEffect.PushCount == 1 &&
+                    instruction.Kind is not (StackInstructionKind.Local_Get or StackInstructionKind.Local_Get_Skip_Head_Const
+                        or StackInstructionKind.Select_Value_Const) &&
+                    !PineControlFlowGraph.IsInvocation(instruction.Kind) &&
+                    instructionIndex + 1 < instructions.Count &&
+                    instructions[instructionIndex + 1] is
+                    { Kind: StackInstructionKind.Local_Set, PopCount: 1, LocalIndices: [var local] }
+                    ?
+                    local
+                    :
+                    -1;
+
+                var (immediate, data) = frame.Operands.Encode(instruction);
+
+                frame.Code[instructionIndex] =
+                    new(
+                        instruction.Kind,
+                        top - stackEffect.PopCount,
+                        last,
+                        previous,
+                        forwardLoad ? IndexedInstruction.ForwardLoad : store,
+                        immediate,
+                        data);
+            }
 
             if (instructions[instructionIndex] is { Kind: StackInstructionKind.Local_Set_Sparse } transfer)
             {
@@ -216,6 +302,13 @@ public record StackFrameInstructions
 
         return maxDepth;
     }
+
+    private static bool CanForwardLoad(StackInstructionKind kind) =>
+        kind is not (StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse or
+            StackInstructionKind.Pop or StackInstructionKind.Return or StackInstructionKind.Build_List or
+            StackInstructionKind.Build_List_With_Prefix or StackInstructionKind.Prepend_List_Items or
+            StackInstructionKind.Append_List_Items or StackInstructionKind.Invoke_StackFrame_Const or
+            StackInstructionKind.Eval_Multi);
 
     /// <summary>
     /// Computes the number of locals required for a frame based on its parameter layout and local instructions.
@@ -259,7 +352,12 @@ public record StackFrameInstructions
                 throw new InvalidOperationException($"Local instruction without indices at {index}.");
 
             foreach (var local in instruction.LocalIndices)
-                count = Math.Max(count, local + 1);
+            {
+                if (local < 0)
+                    throw new InvalidOperationException($"Invalid local index at {index}.");
+
+                count = Math.Max(count, checked(local + 1));
+            }
         }
 
         return count;

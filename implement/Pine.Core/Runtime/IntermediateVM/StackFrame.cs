@@ -7,8 +7,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 
 /// <summary>
 /// Represents an active stack frame in the Pine intermediate VM.
-/// Each frame holds the compiled instructions, input arguments, an evaluation stack for operand passing,
-/// local variable storage, and profiling counters.
+/// Each frame holds the compiled instructions, input arguments, indexed slots and profiling counters.
 /// </summary>
 public record StackFrame
 {
@@ -42,11 +41,44 @@ public record StackFrame
     /// <summary>Frame arguments, absent for synthetic continuations.</summary>
     public StackFrameInput? InputValues { get; init; }
 
-    /// <summary>Operand storage.</summary>
-    public Memory<PineValueInProcess?> StackValues { get; init; }
+    private sealed record ExternalStorage(Memory<PineValueInProcess?> Stack, Memory<PineValueInProcess> Locals);
+
+    // Only callers of the public constructor can supply disjoint regions.
+    private readonly ExternalStorage? _external;
+
+    /// <summary>Compatibility view of temporary slots.</summary>
+    public Memory<PineValueInProcess?> StackValues
+    {
+        get => _external?.Stack ?? new Memory<PineValueInProcess?>(Slots).Slice(Instructions?.LocalsCount ?? 0);
+        init => _external = new(value, LocalsValues);
+    }
 
     /// <summary>Local variable storage.</summary>
-    public Memory<PineValueInProcess> LocalsValues { get; init; }
+    public Memory<PineValueInProcess> LocalsValues
+    {
+        get => _external?.Locals ?? Slots.AsMemory(0, Instructions?.LocalsCount ?? 0);
+        init => _external = new(StackValues, value);
+    }
+
+    internal PineValueInProcess[] Slots { get; } = [];
+
+    internal PineValueInProcess Read(int index) =>
+        Slots[index] ?? throw new InvalidOperationException($"Uninitialized frame slot {index}.");
+
+    internal void WriteResult(int destination, PineValueInProcess value)
+    {
+        Slots[destination] = value;
+        ++InstructionPointer;
+    }
+
+    internal void CompleteCall(PineValueInProcess value)
+    {
+        if (Specialization is not null)
+            Specialization.ReturningFromChildFrame(value);
+
+        else
+            WriteResult(Instructions!.Code[InstructionPointer].Destination, value);
+    }
 
     /// <summary>Counters at entry.</summary>
     public StackFrameProfilingBaseline ProfilingBaseline { get; init; }
@@ -69,8 +101,7 @@ public record StackFrame
         _canonicalExpression = Expression;
         this.Instructions = Instructions;
         this.InputValues = InputValues;
-        this.StackValues = StackValues;
-        this.LocalsValues = LocalsValues;
+        _external = new(StackValues, LocalsValues);
         this.ProfilingBaseline = ProfilingBaseline;
         this.Specialization = Specialization;
     }
@@ -80,8 +111,7 @@ public record StackFrame
         ExpressionIdentity Identity,
         StackFrameInstructions? Instructions,
         StackFrameInput? InputValues,
-        Memory<PineValueInProcess?> StackValues,
-        Memory<PineValueInProcess> LocalsValues,
+        PineValueInProcess[] Slots,
         StackFrameProfilingBaseline ProfilingBaseline,
         ApplyStepwise? Specialization)
     {
@@ -90,8 +120,7 @@ public record StackFrame
 
         this.Instructions = Instructions;
         this.InputValues = InputValues;
-        this.StackValues = StackValues;
-        this.LocalsValues = LocalsValues;
+        this.Slots = Slots;
         this.ProfilingBaseline = ProfilingBaseline;
         this.Specialization = Specialization;
     }

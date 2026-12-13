@@ -294,6 +294,7 @@ public class InternalExpressionTests
                 [StackInstruction.Push_Literal(PineValue.EmptyList), StackInstruction.Return]);
 
         var input = StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyList);
+        var slots = new PineValueInProcess[instructions.LocalsCount + instructions.MaxStackUsage];
 
         var frame =
             new StackFrame(
@@ -301,8 +302,7 @@ public class InternalExpressionTests
                 new ExpressionIdentity(retained),
                 instructions,
                 input,
-                Memory<PineValueInProcess?>.Empty,
-                Memory<PineValueInProcess>.Empty,
+                slots,
                 default,
                 null);
 
@@ -318,8 +318,8 @@ public class InternalExpressionTests
                 source,
                 instructions,
                 input,
-                Memory<PineValueInProcess?>.Empty,
-                Memory<PineValueInProcess>.Empty,
+                new Memory<PineValueInProcess?>(slots).Slice(instructions.LocalsCount),
+                slots.AsMemory(0, instructions.LocalsCount),
                 default,
                 null));
     }

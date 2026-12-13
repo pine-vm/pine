@@ -100,6 +100,28 @@ in the rendering path and is not prepared during ordinary compilation or executi
 For `Select_Value_Const`, the stack effect describes fall-through; a missing-key
 jump consumes the key without pushing a value.
 
+The stack notation remains the logical instruction and persistence format. During
+frame sizing the VM assigns absolute slots to reachable operations. Locals start
+at zero, followed by temporary slots. At incoming depth `h`, a normal operation
+consuming `p` values starts its results at `LocalsCount + h - p`. Predecessors
+must agree on the incoming depth. Calls resume at their assigned destination;
+flattened returns still borrow a contiguous range.
+
+Execution can read one or two inputs directly from a preceding `Local_Get` and
+write a single result directly to an immediately consuming `Local_Set`. The
+original entry at each instruction remains addressable by other edges. These
+shortcuts preserve logical work counts and are disabled when reporting individual
+instructions. Reported stack depth comes from the compiled layout, not a runtime
+stack pointer. The VM's call stack and stepwise continuations are independent of
+this addressing scheme.
+
+`IndexedInstruction` is the physical representation. Its immediate and side
+table index are interpreted by opcode, not by the persistence format. Update
+`InstructionOperands.Encode`, the corresponding dispatch handler and the
+logical `GetStackEffect` together when adding an opcode. The
+[elm-in-elm profiling harness](../explore/elm-test-ir/README.md) compares the
+stack, indexed and compact versions.
+
 ## Scoped function expressions
 
 `InternalExpression.Expression.LetFunctions` groups functions with an entry
