@@ -128,7 +128,7 @@ internal static partial class InternalExpressionCompilation
             preparedExpression,
             returnLayout,
             requireStaticClosure)
-        .LowerToStackInstructions();
+        .LowerToFrame(parametersAsLocals, envConstraintId, returnLayout ?? ReturnValueLayout.Canonical).Instructions;
 
     internal static PineControlFlowGraph OptimizedControlFlowGraphFromExpression(
         Expression rootExpression,
@@ -377,14 +377,14 @@ internal static partial class InternalExpressionCompilation
                     remainingDepth - 1)
                 .ForwardConstantBooleanBranches();
 
-            if (callee.CountStackInstructionsUpTo(MaxCalleeInstructions) is not { } calleeInstructionCount ||
+            if (callee.CountLogicalWorkUpTo(MaxCalleeInstructions) is not { } calleeInstructionCount ||
                 calleeInstructionCount <= 2)
             {
                 continue;
             }
 
             callerInstructionCount ??=
-                graph.CountStackInstructionsUpTo(MaxFrameInstructions) ?? MaxFrameInstructions + 1;
+                graph.CountLogicalWorkUpTo(MaxFrameInstructions) ?? MaxFrameInstructions + 1;
 
             var available = Math.Min(MaxCalleeInstructions, MaxFrameInstructions - callerInstructionCount.Value);
 

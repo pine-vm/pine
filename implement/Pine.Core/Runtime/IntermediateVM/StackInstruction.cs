@@ -22,9 +22,8 @@ namespace Pine.Core.Runtime.IntermediateVM;
  * */
 
 /// <summary>
-/// On execution of an instruction, the arguments are popped from the stack and the result is pushed to the stack.
-/// 
-/// For more information on how these instructions are interpreted, see <see cref="StackInstruction"/>
+/// Operation vocabulary. Stack effects describe compiler fragments only. Executable
+/// instructions identify their ordered sources and destinations explicitly.
 /// </summary>
 public enum StackInstructionKind
 {
@@ -56,240 +55,220 @@ public enum StackInstructionKind
     Pop,
 
     /// <summary>
-    /// Gets the length of the top value from the stack as integer.
+    /// Gets the length of the input as integer.
     /// <para />
     /// This corresponds to the built-in function 'length' of the Pine language.
     /// </summary>
     Length,
 
     /// <summary>
-    /// Gets the length of the top value from the stack as integer and
+    /// Gets the length of the input as integer and
     /// checks if it is equal to the constant from <see cref="StackInstruction.IntegerLiteral"/>.
     /// </summary>
     Length_Equal_Const,
 
     /// <summary>
-    /// Concatenates the items in the list from the top value on the stack.
+    /// Concatenates the items in the list from the input.
     /// </summary>
     Concat_Generic,
 
     /// <summary>
-    /// Concatenates the top value from the stack and the second value from the stack.
-    /// 
-    /// If the two arguments are not both lists or both blobs, returns only the top value.
+    /// Concatenate input 0 and input 1. For mismatched types, return input 1.
     /// </summary>
     Concat_Binary,
 
     /// <summary>
-    /// Prepends multiple items from the stack to the list on the stack.
-    /// Pops <see cref="StackInstruction.TakeCount"/> items from the stack,
-    /// then pops the target list, and pushes the result of prepending those items to the list.
+    /// Prepend the first TakeCount inputs, in order, to the last input list.
     /// </summary>
     Prepend_List_Items,
 
     /// <summary>
-    /// Appends multiple items from the stack to the list on the stack.
-    /// Pops the target list first, then pops <see cref="StackInstruction.TakeCount"/> items from the stack,
-    /// and pushes the result of appending those items to the list.
+    /// Append the next TakeCount inputs, in order, to input 0.
     /// </summary>
     Append_List_Items,
 
     /// <summary>
-    /// Slice the third value from the stack,
-    /// using the second value as the start index and the top value as the length.
+    /// Slice input 0 at the offset in input 1 for the length in input 2.
     /// </summary>
     Slice_Skip_Var_Take_Var,
 
     /// <summary>
-    /// Slice the second value from the stack,
-    /// using the top value as the start index and the <see cref="StackInstruction.TakeCount"/> as the length.
+    /// Slice input 0 at the offset in input 1 for TakeCount elements.
     /// </summary>
     Slice_Skip_Var_Take_Const,
 
     /// <summary>
-    /// Pops the top value from the stack, passes it to the generic Pine built-in function 'skip',
-    /// and pushes the result.
+    /// Apply the generic Pine skip function to the input.
     /// </summary>
     Skip_Generic,
 
     /// <summary>
-    /// Pops the skip count (top) and the source value (second) from the stack.
-    /// Skips that many elements from the source value and pushes the result.
-    /// If the skip count is not a valid integer, pushes an empty list.
+    /// Skip the number of elements in input 1 from input 0. An invalid count yields an empty list.
     /// </summary>
     Skip_Binary,
 
     /// <summary>
-    /// Skips a constant number of elements from the top value on the stack,
+    /// Skips a constant number of elements from the input,
     /// using the count from <see cref="StackInstruction.SkipCount"/>.
     /// </summary>
     Skip_Const,
 
     /// <summary>
-    /// Pops the top value from the stack, passes it to the generic Pine built-in function 'take',
-    /// and pushes the result.
+    /// Apply the generic Pine take function to the input.
     /// </summary>
     Take_Generic,
 
     /// <summary>
-    /// Pops the take count (top) and the source value (second) from the stack.
-    /// Takes that many elements from the beginning of the source value and pushes the result.
-    /// If the take count is not a valid integer, pushes an empty list.
+    /// Take the number of elements in input 1 from input 0. An invalid count yields an empty list.
     /// </summary>
     Take_Binary,
 
     /// <summary>
-    /// Takes a constant number of elements from the beginning of the top value on the stack,
+    /// Takes a constant number of elements from the beginning of the input,
     /// using the count from <see cref="StackInstruction.TakeCount"/>.
     /// </summary>
     Take_Const,
 
     /// <summary>
-    /// Takes a constant number of elements from the end of the top value on the stack,
+    /// Takes a constant number of elements from the end of the input,
     /// using the count from <see cref="StackInstruction.TakeCount"/>.
     /// </summary>
     Take_Last_Const,
 
     /// <summary>
-    /// From the second value on the stack, get the element at the index of the top value on the stack.
+    /// Read the element of input 0 at the index in input 1.
     /// </summary>
     Skip_Head_Binary,
 
     /// <summary>
-    /// From the top value on the stack, get the element at the index of <see cref="StackInstruction.SkipCount"/>.
+    /// From the input, get the element at the index of <see cref="StackInstruction.SkipCount"/>.
     /// </summary>
     Skip_Head_Const,
 
     /// <summary>
-    /// Pops the top value from the stack and pushes the first element (element at index 0).
+    /// Read the first element of the input.
     /// </summary>
     Head_Generic,
 
     /// <summary>
-    /// Pops the top value from the stack, reverses it using the Pine built-in function 'reverse',
-    /// and pushes the result.
+    /// Reverse the input sequence.
     /// </summary>
     Reverse,
 
     /// <summary>
-    /// Builds a list from the top <see cref="StackInstruction.TakeCount"/> values on the stack.
+    /// Build a list from the ordered inputs.
     /// </summary>
     Build_List,
 
     /// <summary>
-    /// Builds a list by popping <see cref="StackInstruction.TakeCount"/> values from the stack,
-    /// prepending the items from the list in <see cref="StackInstruction.Literal"/>,
-    /// and pushing the resulting list.
+    /// Build a list from the literal prefix followed by the ordered inputs.
     /// </summary>
     Build_List_With_Prefix,
 
     /// <summary>
-    /// Check if the top two values on the stack are equal.
+    /// Check if both inputs are equal.
     /// </summary>
     Equal_Binary,
 
     /// <summary>
-    /// Checks if the top two values on the stack are not equal. Pushes the negated boolean result.
+    /// Checks if both inputs are not equal. Returns the negated boolean result.
     /// </summary>
     Not_Equal_Binary,
 
     /// <summary>
-    /// Checks if the top value on the stack is equal to the literal from <see cref="StackInstruction.Literal"/>.
+    /// Checks if the input is equal to the literal from <see cref="StackInstruction.Literal"/>.
     /// </summary>
     Equal_Binary_Const,
 
     /// <summary>
-    /// Checks if the top value on the stack is not equal to the literal from <see cref="StackInstruction.Literal"/>.
-    /// Pushes the negated boolean result.
+    /// Checks if the input is not equal to the literal from <see cref="StackInstruction.Literal"/>.
+    /// Returns the negated boolean result.
     /// </summary>
     Not_Equal_Binary_Const,
 
     /// <summary>
-    /// Check if all items in the list from the top value on the stack are equal.
+    /// Check if all items in the list from the input are equal.
     /// </summary>
     Equal_Generic,
 
     /// <summary>
-    /// An application of <see cref="BuiltinFunction.equal(PineValue)"/> which checks if the top value is a list.
+    /// An application of <see cref="BuiltinFunction.equal(PineValue)"/> which checks if the input is a list.
     /// One way compilers form such a test is to <see cref="BuiltinFunction.take(PineValue)"/> zero items from the value and
     /// then compare that to an empty list.
     /// </summary>
     Is_List_Value,
 
     /// <summary>
-    /// An application of <see cref="BuiltinFunction.equal(PineValue)"/> which checks if the top value is a blob.
+    /// An application of <see cref="BuiltinFunction.equal(PineValue)"/> which checks if the input is a blob.
     /// One way compilers form such a test is to <see cref="BuiltinFunction.take(PineValue)"/> zero items from the value and
     /// then compare that to an empty blob.
     /// </summary>
     Is_Blob_Value,
 
     /// <summary>
-    /// Negate the top value on the stack, works for both integers and booleans.
+    /// Negate the input, works for both integers and booleans.
     /// </summary>
     Negate,
 
     /// <summary>
     /// Corresponding to the built-in function 'int_is_sorted_asc' of the Pine language,
-    /// where we cannot proof a more specific representation is possible at compile time.
+    /// when the compiler cannot prove a more specific representation.
     /// </summary>
     Int_Is_Sorted_Asc_Generic,
 
     /// <summary>
-    /// Pops the top two values as integers and checks if the second value is less than the top value.
-    /// Pushes a boolean result. If either value is not a valid integer, pushes an empty list.
+    /// Test whether input 0 is less than input 1. Invalid integers yield an empty list.
     /// </summary>
     Int_Less_Than_Binary,
 
     /// <summary>
-    /// Pops the top two values as integers and checks if the second value is less than or equal to the top value.
-    /// Pushes a boolean result. If either value is not a valid integer, pushes an empty list.
+    /// Test whether input 0 is at most input 1. Invalid integers yield an empty list.
     /// </summary>
     Int_Less_Than_Or_Equal_Binary,
 
     /// <summary>
-    /// Pops the top value as an integer and checks if it is less than the constant
+    /// Reads the input as an integer and checks if it is less than the constant
     /// from <see cref="StackInstruction.IntegerLiteral"/>.
-    /// Pushes a boolean result. If the value is not a valid integer, pushes an empty list.
+    /// Returns a boolean result. If the value is not a valid integer, returns an empty list.
     /// </summary>
     Int_Less_Than_Const,
 
     /// <summary>
-    /// Pops the top value as an integer and checks if it is less than or equal to the constant
+    /// Reads the input as an integer and checks if it is less than or equal to the constant
     /// from <see cref="StackInstruction.IntegerLiteral"/>.
-    /// Pushes a boolean result. If the value is not a valid integer, pushes an empty list.
+    /// Returns a boolean result. If the value is not a valid integer, returns an empty list.
     /// </summary>
     Int_Less_Than_Or_Equal_Const,
 
     /// <summary>
-    /// Pops the top value as an integer and checks if it is greater than or equal to the constant
+    /// Reads the input as an integer and checks if it is greater than or equal to the constant
     /// from <see cref="StackInstruction.IntegerLiteral"/>.
-    /// Pushes a boolean result. If the value is not a valid integer, pushes an empty list.
+    /// Returns a boolean result. If the value is not a valid integer, returns an empty list.
     /// </summary>
     Int_Greater_Than_Or_Equal_Const,
 
     /// <summary>
-    /// Pops the top value, interprets it as an unsigned integer, and checks if it is less than or equal to
+    /// Interprets the input as an unsigned integer and checks if it is less than or equal to
     /// the constant from <see cref="StackInstruction.IntegerLiteral"/>.
-    /// Pushes a boolean result. If conversion fails, pushes an empty list.
+    /// Returns a boolean result. If conversion fails, returns an empty list.
     /// </summary>
     Int_Unsigned_Less_Than_Or_Equal_Const,
 
     /// <summary>
-    /// Pops the top value, interprets it as an unsigned integer, and checks if it is greater than or equal to
+    /// Interprets the input as an unsigned integer and checks if it is greater than or equal to
     /// the constant from <see cref="StackInstruction.IntegerLiteral"/>.
-    /// Pushes a boolean result. If conversion fails, pushes an empty list.
+    /// Returns a boolean result. If conversion fails, returns an empty list.
     /// </summary>
     Int_Unsigned_Greater_Than_Or_Equal_Const,
 
     /// <summary>
-    /// Jump to the offset from <see cref="StackInstruction.JumpOffset"/> if the top value on the stack
+    /// Jump to the offset from <see cref="StackInstruction.JumpOffset"/> if the input
     /// is equal to the value from <see cref="StackInstruction.Literal"/>.
     /// </summary>
     Jump_If_Equal_Const,
 
     /// <summary>
-    /// Pops the top value and jumps by <see cref="StackInstruction.JumpOffset"/> if its length
-    /// equals <see cref="StackInstruction.IntegerLiteral"/>.
+    /// Jump by JumpOffset when the input length equals IntegerLiteral.
     /// </summary>
     Jump_If_Length_Equal_Const,
 
@@ -299,31 +278,27 @@ public enum StackInstructionKind
     Jump_Const,
 
     /// <summary>
-    /// The top value on the stack becomes the result of the function.
+    /// Return the indicated contiguous range of slots using the frame return layout.
     /// </summary>
     Return,
 
     /// <summary>
-    /// Tries to parse the top value from the stack as an expression and evaluates it using
-    /// the second value on the stack as the environment.
+    /// Parse input 1 as an expression and evaluate it in the environment in input 0.
     /// </summary>
     Eval_Binary,
 
     /// <summary>
-    /// Repeated variant of <see cref="Eval_Binary"/>,
-    /// taking the expression value from the top of the stack.
-    /// <see cref="StackInstruction.TakeCount"/> contains the `Eval` count.
-    /// Behaves the same as <see cref="Eval_Binary"/> when <see cref="StackInstruction.TakeCount"/> is `1`.
+    /// Evaluate the final input in each of the preceding TakeCount environments, innermost first.
     /// </summary>
     Eval_Multi,
 
     /// <summary>
-    /// Invokes a specific stack-frame representation using values forwarded directly from the stack.
+    /// Call the specified frame with the ordered inputs. Results occupy contiguous output slots.
     /// </summary>
     Invoke_StackFrame_Const,
 
     /// <summary>
-    /// Add the top two values on the stack.
+    /// Add both inputs.
     /// </summary>
     Int_Add_Binary,
 
@@ -333,157 +308,141 @@ public enum StackInstructionKind
     Int_Add_Const,
 
     /// <summary>
-    /// Interpret the top value on the stack as unsigned integer and add the integer literal from <see cref="StackInstruction.IntegerLiteral"/>.
+    /// Interpret the input as unsigned integer and add the integer literal from <see cref="StackInstruction.IntegerLiteral"/>.
     /// </summary>
     Int_Unsigned_Add_Const,
 
     /// <summary>
-    /// Add all items in the list from the top value from the stack.
+    /// Add all items in the list from the input.
     /// </summary>
     Int_Add_Generic,
 
     /// <summary>
-    /// Multiply the top value on the stack with the integer literal from
-    /// <see cref="StackInstruction.IntegerLiteral"/> and add it to the second value.
+    /// Compute input 0 plus input 1 times IntegerLiteral.
     /// </summary>
     Int_Mul_Const_Add_Binary,
 
     /// <summary>
-    /// Multiply the top two values on the stack.
+    /// Multiply both inputs.
     /// </summary>
     Int_Mul_Binary,
 
     /// <summary>
-    /// Multiply the top value on the stack with the integer literal from <see cref="StackInstruction.IntegerLiteral"/>.
+    /// Multiply the input with the integer literal from <see cref="StackInstruction.IntegerLiteral"/>.
     /// </summary>
     Int_Mul_Const,
 
     /// <summary>
-    /// Multiply all items in the list from the top value from the stack.
+    /// Multiply all items in the list from the input.
     /// </summary>
     Int_Mul_Generic,
 
     /// <summary>
-    /// Bitwise AND all items in the list from the top value on the stack.
+    /// Bitwise AND all items in the list from the input.
     /// Not yet implemented in the VM; will throw at runtime.
     /// </summary>
     Bit_And_Generic,
 
     /// <summary>
-    /// Pops the top two values from the stack and computes their bitwise AND.
+    /// Computes the inputs' bitwise AND.
     /// </summary>
     Bit_And_Binary,
 
     /// <summary>
-    /// Pops the top value from the stack and computes its bitwise AND
+    /// Computes the input's bitwise AND
     /// with the constant from <see cref="StackInstruction.Literal"/>.
     /// </summary>
     Bit_And_Const,
 
     /// <summary>
-    /// Bitwise OR all items in the list from the top value on the stack.
+    /// Bitwise OR all items in the list from the input.
     /// Not yet implemented in the VM; will throw at runtime.
     /// </summary>
     Bit_Or_Generic,
 
     /// <summary>
-    /// Pops the top two values from the stack and computes their bitwise OR.
+    /// Computes the inputs' bitwise OR.
     /// </summary>
     Bit_Or_Binary,
 
     /// <summary>
-    /// Pops the top value from the stack and computes its bitwise OR
+    /// Computes the input's bitwise OR
     /// with the constant from <see cref="StackInstruction.Literal"/>.
     /// </summary>
     Bit_Or_Const,
 
     /// <summary>
-    /// Bitwise XOR all items in the list from the top value on the stack.
+    /// Bitwise XOR all items in the list from the input.
     /// Not yet implemented in the VM; will throw at runtime.
     /// </summary>
     Bit_Xor_Generic,
 
     /// <summary>
-    /// Pops the top two values from the stack and computes their bitwise XOR.
+    /// Computes the inputs' bitwise XOR.
     /// </summary>
     Bit_Xor_Binary,
 
     /// <summary>
-    /// Pops the top value from the stack and computes its bitwise NOT.
+    /// Computes the input's bitwise NOT.
     /// </summary>
     Bit_Not,
 
     /// <summary>
-    /// Pops the shift count (top) and the value (second) from the stack,
-    /// shifts the value left by the shift count, and pushes the result.
-    /// If the shift count is not a valid integer, pushes an empty list.
+    /// Shift input 0 left by input 1. An invalid count yields an empty list.
     /// </summary>
     Bit_Shift_Left_Binary,
 
     /// <summary>
-    /// Pops the top value from the stack and shifts it left by the constant
+    /// Shifts the input left by the constant
     /// from <see cref="StackInstruction.ShiftCount"/>.
     /// </summary>
     Bit_Shift_Left_Const,
 
     /// <summary>
-    /// Shift left all items in the list from the top value on the stack.
+    /// Shift left all items in the list from the input.
     /// Not yet implemented in the VM; will throw at runtime.
     /// </summary>
     Bit_Shift_Left_Generic,
 
     /// <summary>
-    /// Pops the shift count (top) and the value (second) from the stack,
-    /// shifts the value right by the shift count, and pushes the result.
-    /// If the shift count is not a valid integer, pushes an empty list.
+    /// Shift input 0 right by input 1. An invalid count yields an empty list.
     /// </summary>
     Bit_Shift_Right_Binary,
 
     /// <summary>
-    /// Pops the top value from the stack and shifts it right by the constant
+    /// Shifts the input right by the constant
     /// from <see cref="StackInstruction.ShiftCount"/>.
     /// </summary>
     Bit_Shift_Right_Const,
 
     /// <summary>
-    /// Shift right all items in the list from the top value on the stack.
+    /// Shift right all items in the list from the input.
     /// Not yet implemented in the VM; will throw at runtime.
     /// </summary>
     Bit_Shift_Right_Generic,
 
     /// <summary>
-    /// Pops the top two values from the stack and computes their logical AND.
-    /// Pushes true only if both values are true.
+    /// Return true only when both inputs are true.
     /// </summary>
     Logical_And_Binary,
 
     /// <summary>
-    /// Pops a blob from the stack and trims leading zero bytes,
-    /// keeping at least <see cref="StackInstruction.TakeCount"/> bytes.
+    /// Trim leading zero bytes from the input, keeping at least TakeCount bytes.
     /// </summary>
     Blob_Trim_Leading_Zeros,
 
     /// <summary>
-    /// Pops the skip count (top) and the source value (second) from the stack.
-    /// Checks whether the source slice, skipping the variable count and taking the length
-    /// implied by <see cref="StackInstruction.Literal"/>, equals that literal.
-    /// Pushes a boolean result.
+    /// Test whether the slice of input 0 at the offset in input 1 matches Literal.
     /// </summary>
     Slice_Skip_Var_Equal_Const,
 
     /// <summary>
-    /// Analog to <see cref="Jump_If_Equal_Const"/>, pops the topmost value from the stack for equality checks,
-    /// but combines an arbitrary number of equality checks in a single statement.
-    /// Depends on the property <see cref="StackInstruction.SwitchJumpTable"/>.
+    /// Branch by the offset in SwitchJumpTable for the input, or fall through.
     /// </summary>
     Switch_Jump_If_Equal_Const,
 
     /// <summary>
-    /// Pops the skip count (top) and source value (second) from the stack and jumps by the
-    /// offset for the case whose literal equals the source slice beginning at the skip count
-    /// multiplied by <see cref="StackInstruction.IntegerLiteral"/>.
-    /// Depends on the properties <see cref="StackInstruction.SliceSwitchCases"/> and
-    /// <see cref="StackInstruction.IntegerLiteral"/>.
+    /// Match SliceSwitchCases in order against input 0 at the offset given by input 1 times IntegerLiteral.
     /// </summary>
     Switch_Jump_If_Slice_Skip_Var_Equal_Const,
 
@@ -494,8 +453,7 @@ public enum StackInstructionKind
     Local_Set_Literal,
 
     /// <summary>
-    /// Evaluates the expression encoded in <see cref="StackInstruction.Literal"/>
-    /// using the environment from the top of the stack.
+    /// Evaluate the expression encoded by Literal in the input environment.
     /// </summary>
     Eval_Const,
 
@@ -507,24 +465,42 @@ public enum StackInstructionKind
     Local_Int_Add_Const,
 
     /// <summary>
-    /// Pops a key and pushes its mapped value from <see cref="StackInstruction.ValueMap"/>.
-    /// On a missing key, either pushes <see cref="StackInstruction.Literal"/> and falls through,
-    /// or jumps by <see cref="StackInstruction.JumpOffset"/> without pushing a value.
-    /// Exactly one of these fallback fields must be present.
+    /// Look up the input in ValueMap. On a miss, write Literal or jump without defining the output.
     /// </summary>
     Select_Value_Const,
-
-    /// <summary>
-    /// Copies selected stack depths to locals in order, then pops a fixed number of values.
-    /// This instruction is produced by VM lowering, not used as a control-flow graph operation.
-    /// </summary>
-    Local_Set_Sparse,
 
     /// <summary>
     /// Marks entry to a branch containing malformed syntax. The literal holds the original branch encoding.
     /// For a wholly malformed constant Eval target, consumes the callee environment instead of opening a frame.
     /// </summary>
     Report_Malformed_Branch,
+
+    /// <summary>Write a sequence of independent literal values to the listed frame slots.</summary>
+    Load_Literals,
+
+    /// <summary>Load a constant into an assigned slot.</summary>
+    Load_Literal,
+
+    /// <summary>Execute an ordered schedule of source-to-destination transfers.</summary>
+    Copy_Slots,
+
+    /// <summary>Transfer one reference using only inline operands.</summary>
+    Copy_Slot,
+
+    /// <summary>Charge logical work at an otherwise empty block boundary.</summary>
+    Account_Work,
+
+    /// <summary>Release a contiguous range of dead references.</summary>
+    Clear_Slots,
+
+    /// <summary>Return input 1 if equal to input 0, otherwise retain input 0.</summary>
+    Merge_Equal,
+
+    /// <summary>
+    /// Compare the optional literal prefix and TakeCount items to the last input
+    /// before building a list. Reuse that input on equality.
+    /// </summary>
+    Build_List_Or_Reuse,
 }
 
 /// <summary>
@@ -651,20 +627,10 @@ public readonly record struct SliceSwitchCase(
     int JumpOffset);
 
 /// <summary>
-/// Represents a single instruction for the Pine stack-based virtual machine. 
-/// Depending on the <see cref="Kind"/>, this instruction may consume zero or more values 
-/// from the evaluation stack, optionally produce a new value to push onto the stack, 
-/// or manipulate local variables and control flow.
+/// Operation metadata used by compiler fragments and on-demand disassembly.
+/// Executable instructions always specify their frame slots in <see cref="Slots"/>.
+/// LocalIndices and PopCount are only used during compilation, never by the dispatcher.
 /// </summary>
-/// <remarks>
-/// The fields <see cref="Literal"/>, <see cref="LocalIndices"/>, <see cref="SkipCount"/>,
-/// <see cref="TakeCount"/>, <see cref="JumpOffset"/>, and <see cref="ShiftCount"/> may or may not 
-/// be relevant depending on the specific <see cref="Kind"/>. For instance, 
-/// <see cref="StackInstructionKind.Push_Literal"/> uses <see cref="Literal"/>, 
-/// <see cref="StackInstructionKind.Local_Set"/> uses <see cref="LocalIndices"/>,
-/// and jump instructions use <see cref="JumpOffset"/>. 
-/// Refer to the documentation on each <see cref="StackInstructionKind"/> value for more details.
-/// </remarks>
 /// <param name="Kind">The enum value specifying which operation to perform.</param>
 /// <param name="Literal">An optional literal value (used by push or parse instructions).</param>
 /// <param name="LocalIndices">Ordered local indices for local reads and writes.</param>
@@ -704,17 +670,46 @@ public record StackInstruction(
     int? PopCount = null,
     ImmutableDictionary<PineValue, PineValue>? ValueMap = null)
 {
-    internal const int MaxInlineSwitchCases = 32;
+    /// <summary>Ordered frame slots and accounting for one executable operation.</summary>
+    public sealed record Addressing(
+        ImmutableArray<int> Inputs,
+        ImmutableArray<int> Outputs,
+        int Work = 1,
+        int Builds = 0)
+    {
+        /// <inheritdoc/>
+        public bool Equals(Addressing? other) =>
+            other is not null && Work == other.Work && Builds == other.Builds &&
+            Inputs.AsSpan().SequenceEqual(other.Inputs.AsSpan()) &&
+            Outputs.AsSpan().SequenceEqual(other.Outputs.AsSpan());
 
-    internal readonly record struct LocalStackWrite(int LocalIndex, int Depth);
-
-    internal ImmutableArray<LocalStackWrite> SparseLocalWrites { get; init; }
-
-    internal static StackInstruction Local_Set_Sparse(ImmutableArray<LocalStackWrite> writes, int popCount) =>
-        new(StackInstructionKind.Local_Set_Sparse, PopCount: popCount)
+        /// <inheritdoc/>
+        public override int GetHashCode()
         {
-            SparseLocalWrites = writes
-        };
+            var hash = new HashCode();
+            hash.Add(Work);
+            hash.Add(Builds);
+
+            foreach (var input in Inputs.AsSpan())
+                hash.Add(input);
+
+            foreach (var output in Outputs.AsSpan())
+                hash.Add(output);
+
+            return hash.ToHashCode();
+        }
+    }
+
+    /// <summary>Always present on disassembled executable instructions; absent on compiler fragments.</summary>
+    public Addressing? Slots { get; init; }
+
+    internal static bool IsCompilerOperation(StackInstructionKind kind) =>
+        kind is StackInstructionKind.Local_Get or StackInstructionKind.Local_Set or
+            StackInstructionKind.Local_Get_Skip_Head_Const or StackInstructionKind.Local_Int_Add_Const or
+            StackInstructionKind.Local_Set_Literal or
+            StackInstructionKind.Pop or StackInstructionKind.Push_Literal;
+
+    internal const int MaxInlineSwitchCases = 32;
 
     internal ExpressionTemplatePlan? TemplatePlan { get; init; }
 
@@ -744,9 +739,9 @@ public record StackInstruction(
 
         if (other is null ||
             Kind != other.Kind ||
+            Slots != other.Slots ||
             IntegerLiteral != other.IntegerLiteral ||
             !LocalIndices.AsSpan().SequenceEqual(other.LocalIndices.AsSpan()) ||
-            !SparseLocalWrites.AsSpan().SequenceEqual(other.SparseLocalWrites.AsSpan()) ||
             PopCount != other.PopCount ||
             SkipCount != other.SkipCount ||
             TakeCount != other.TakeCount ||
@@ -775,6 +770,7 @@ public record StackInstruction(
         var hashCode = new HashCode();
 
         hashCode.Add(Kind);
+        hashCode.Add(Slots);
         hashCode.Add(TemplateProducer);
         hashCode.Add(Literal?.Evaluate());
         hashCode.Add(IntegerLiteral);
@@ -784,12 +780,6 @@ public record StackInstruction(
         {
             foreach (var localIndex in LocalIndices)
                 hashCode.Add(localIndex);
-        }
-
-        if (!SparseLocalWrites.IsDefault)
-        {
-            foreach (var write in SparseLocalWrites)
-                hashCode.Add(write);
         }
 
         hashCode.Add(SkipCount);
@@ -857,7 +847,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a new instruction to jump to the specified offset from the current instruction
-    /// if the top value on the stack
+    /// if the input
     /// is equal to the given literal value.
     /// </summary>
     public static StackInstruction Jump_If_Equal(int offset, PineValue literal) =>
@@ -867,7 +857,7 @@ public record StackInstruction(
             Literal: PineValueInProcess.CreateFullyRepresented(literal));
 
     /// <summary>
-    /// Jumps to the given offset if the length of the top stack value equals the given integer.
+    /// Jumps to the given offset if the input length equals the given integer.
     /// </summary>
     public static StackInstruction Jump_If_Length_Equal(int offset, BigInteger length) =>
         new(
@@ -876,7 +866,7 @@ public record StackInstruction(
             IntegerLiteral: length);
 
     /// <summary>
-    /// Creates a new instruction to jump to the specified offset if the top value on the stack is true.
+    /// Creates a new instruction to jump to the specified offset if the input is true.
     /// This is a convenience wrapper around <see cref="Jump_If_Equal"/> using <see cref="PineKernelValues.TrueValue"/>.
     /// </summary>
     public static StackInstruction Jump_If_True(int offset) =>
@@ -894,7 +884,7 @@ public record StackInstruction(
         new(
             StackInstructionKind.Report_Malformed_Branch,
             Literal: PineValueInProcess.CreateFullyRepresented(branch),
-            PopCount: inlineEval ? 1 : null);
+            TakeCount: inlineEval ? 1 : null);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Local_Set"/> instruction that copies the top stack value
@@ -996,14 +986,14 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Build_List"/> instruction that builds a list
-    /// from the given number of values on the stack.
+    /// from the specified inputs.
     /// </summary>
     public static StackInstruction Build_List(int takeCount) =>
         new(StackInstructionKind.Build_List, TakeCount: takeCount);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Build_List_With_Prefix"/> instruction that builds a list
-    /// with the given literal prefix and the given number of values from the stack.
+    /// with the given literal prefix and the specified inputs.
     /// </summary>
     public static StackInstruction Build_List_With_Prefix(PineValue.ListValue prefix, int takeCount) =>
         new(
@@ -1032,7 +1022,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Length_Equal_Const"/> instruction that checks
-    /// if the length of the top value equals the given integer constant.
+    /// if the length of the input equals the given integer constant.
     /// </summary>
     public static StackInstruction Length_Equal_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Length_Equal_Const, IntegerLiteral: integerLiteral);
@@ -1069,21 +1059,21 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Less_Than_Const"/> instruction that checks
-    /// if the top value is less than the given integer constant.
+    /// if the input is less than the given integer constant.
     /// </summary>
     public static StackInstruction Int_Less_Than_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Less_Than_Const, IntegerLiteral: integerLiteral);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Add_Const"/> instruction that adds
-    /// the given integer constant to the top value on the stack.
+    /// the given integer constant to the input.
     /// </summary>
     public static StackInstruction Int_Add_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Add_Const, IntegerLiteral: integerLiteral);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Unsigned_Add_Const"/> instruction that interprets
-    /// the top value as an unsigned integer and adds the given integer constant.
+    /// the input as an unsigned integer and adds the given integer constant.
     /// </summary>
     public static StackInstruction Int_Unsigned_Add_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Unsigned_Add_Const, IntegerLiteral: integerLiteral);
@@ -1102,14 +1092,14 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Mul_Const_Add_Binary"/> instruction that multiplies
-    /// the top value on the stack by the given integer constant and adds it to the second value.
+    /// input 1 by the given integer constant and adds it to input 0.
     /// </summary>
     public static StackInstruction Int_Mul_Const_Add_Binary(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Mul_Const_Add_Binary, IntegerLiteral: integerLiteral);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Mul_Const"/> instruction that multiplies
-    /// the top value on the stack by the given integer constant.
+    /// the input by the given integer constant.
     /// </summary>
     public static StackInstruction Int_Mul_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Mul_Const, IntegerLiteral: integerLiteral);
@@ -1134,7 +1124,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Skip_Const"/> instruction that skips
-    /// the given constant number of elements from the top value.
+    /// the given constant number of elements from the input.
     /// </summary>
     public static StackInstruction Skip_Const(int skipCount) =>
         new(StackInstructionKind.Skip_Const, SkipCount: skipCount);
@@ -1167,7 +1157,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Skip_Head_Const"/> instruction
-    /// that gets the element at the given constant index from the top value.
+    /// that gets the element at the given constant index from the input.
     /// </summary>
     public static StackInstruction Skip_Head_Const(
         int skipCount) =>
@@ -1193,14 +1183,14 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Take_Const"/> instruction that takes
-    /// the given constant number of elements from the beginning of the top value.
+    /// the given constant number of elements from the beginning of the input.
     /// </summary>
     public static StackInstruction Take_Const(int takeCount) =>
         new(StackInstructionKind.Take_Const, TakeCount: takeCount);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Take_Last_Const"/> instruction that takes
-    /// the given constant number of elements from the end of the top value.
+    /// the given constant number of elements from the end of the input.
     /// </summary>
     public static StackInstruction Take_Last_Const(int takeCount) =>
         new(StackInstructionKind.Take_Last_Const, TakeCount: takeCount);
@@ -1213,14 +1203,14 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Prepend_List_Items"/> instruction that prepends
-    /// the given number of items from the stack to the target list.
+    /// the specified input items to the target list.
     /// </summary>
     public static StackInstruction Prepend_List_Items(int takeCount) =>
         new(StackInstructionKind.Prepend_List_Items, TakeCount: takeCount);
 
     /// <summary>
     /// Creates an <see cref="StackInstructionKind.Append_List_Items"/> instruction that appends
-    /// the given number of items from the stack to the target list.
+    /// the specified input items to the target list.
     /// </summary>
     public static StackInstruction Append_List_Items(int takeCount) =>
         new(StackInstructionKind.Append_List_Items, TakeCount: takeCount);
@@ -1239,7 +1229,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Not_Equal_Binary_Const"/> instruction that checks
-    /// if the top value is not equal to the given literal.
+    /// if the input is not equal to the given literal.
     /// </summary>
     public static StackInstruction Not_Equal_Binary_Const(PineValue literal) =>
         new(
@@ -1248,7 +1238,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Equal_Binary_Const"/> instruction that checks
-    /// if the top value is equal to the given literal.
+    /// if the input is equal to the given literal.
     /// </summary>
     public static StackInstruction Equal_Binary_Const(PineValue literal) =>
         new(
@@ -1299,7 +1289,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Eval_Const"/> instruction that evaluates
-    /// the given encoded expression using the environment from the top of the stack.
+    /// the given encoded expression using the input as the environment.
     /// </summary>
     public static StackInstruction Eval_Const(PineValue expressionValue) =>
         new(
@@ -1326,7 +1316,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Invoke_StackFrame_Const"/> instruction that invokes
-    /// the given expression as a stack frame, forwarding the given number of arguments from the stack.
+    /// the given expression as a stack frame, forwarding the specified input arguments.
     /// Uses the provided pre-encoded expression value.
     /// </summary>
     public static StackInstruction Invoke_StackFrame_Const(
@@ -1372,7 +1362,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Bit_And_Const"/> instruction that computes
-    /// the bitwise AND of the top value with the given constant.
+    /// the bitwise AND of the input with the given constant.
     /// </summary>
     public static StackInstruction Bit_And_Const(PineValue blobValue) =>
         new(
@@ -1393,7 +1383,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Bit_Or_Const"/> instruction that computes
-    /// the bitwise OR of the top value with the given constant.
+    /// the bitwise OR of the input with the given constant.
     /// </summary>
     public static StackInstruction Bit_Or_Const(PineValue blobValue) =>
         new(
@@ -1420,7 +1410,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Bit_Shift_Left_Const"/> instruction that shifts
-    /// the top value left by the given constant number of bits.
+    /// the input left by the given constant number of bits.
     /// </summary>
     public static StackInstruction Bit_Shift_Left_Const(int shiftCount) =>
         new(StackInstructionKind.Bit_Shift_Left_Const, ShiftCount: shiftCount);
@@ -1439,7 +1429,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Bit_Shift_Right_Const"/> instruction that shifts
-    /// the top value right by the given constant number of bits.
+    /// the input right by the given constant number of bits.
     /// </summary>
     public static StackInstruction Bit_Shift_Right_Const(int shiftCount) =>
         new(StackInstructionKind.Bit_Shift_Right_Const, ShiftCount: shiftCount);
@@ -1458,28 +1448,28 @@ public record StackInstruction(
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Less_Than_Or_Equal_Const"/> instruction that checks
-    /// if the top value is less than or equal to the given integer constant.
+    /// if the input is less than or equal to the given integer constant.
     /// </summary>
     public static StackInstruction Int_Less_Than_Or_Equal_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Less_Than_Or_Equal_Const, IntegerLiteral: integerLiteral);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Greater_Than_Or_Equal_Const"/> instruction that checks
-    /// if the top value is greater than or equal to the given integer constant.
+    /// if the input is greater than or equal to the given integer constant.
     /// </summary>
     public static StackInstruction Int_Greater_Than_Or_Equal_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Greater_Than_Or_Equal_Const, IntegerLiteral: integerLiteral);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const"/> instruction that
-    /// interprets the top value as an unsigned integer and checks if it is less than or equal to the given constant.
+    /// interprets the input as an unsigned integer and checks if it is less than or equal to the given constant.
     /// </summary>
     public static StackInstruction Int_Unsigned_Less_Than_Or_Equal_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const, IntegerLiteral: integerLiteral);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const"/> instruction that
-    /// interprets the top value as an unsigned integer and checks if it is greater than or equal to the given constant.
+    /// interprets the input as an unsigned integer and checks if it is greater than or equal to the given constant.
     /// </summary>
     public static StackInstruction Int_Unsigned_Greater_Than_Or_Equal_Const(BigInteger integerLiteral) =>
         new(StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const, IntegerLiteral: integerLiteral);
@@ -1580,7 +1570,7 @@ public record StackInstruction(
         Action<PineValue>? observeValue = null)
     {
         if (displayOverride is null)
-            _ = GetStackEffect(instruction);
+            _ = GetArity(instruction);
 
         var rendered =
             displayOverride ??
@@ -1610,12 +1600,27 @@ public record StackInstruction(
         var headerText =
             instructionName + argumentsText +
             (displayOverride is null &&
-            instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse &&
+            instruction.Kind is StackInstructionKind.Local_Set &&
             instruction.PopCount is > 0
             ?
             ", Pop(" + instruction.PopCount + ")"
             :
             "");
+
+        if (displayOverride is null && instruction.Slots is { } slots)
+        {
+            string Names(ImmutableArray<int> indices) =>
+                indices.Length <= 32
+                ?
+                string.Join(", ", indices.Select(i => "s" + i.ToString(CultureInfo.InvariantCulture)))
+                :
+                literalDisplayString(StackInstructionMetadataEncoding.EncodePath(indices));
+
+            headerText =
+                (slots.Outputs.IsEmpty ? "" : Names(slots.Outputs) + " <- ") +
+                headerText +
+                (slots.Inputs.IsEmpty ? "" : " " + Names(slots.Inputs));
+        }
 
         if (rendered.DetailLines.Count is 0 || !detailLinesIndent.HasValue)
             return headerText;
@@ -1711,13 +1716,13 @@ public record StackInstruction(
 
 
     /// <summary>
-    /// Describes the stack effects and display arguments of a single instruction.
-    /// For <see cref="StackInstructionKind.Select_Value_Const"/>, the push count describes
+    /// Describes the operand counts and display arguments of a single instruction.
+    /// For <see cref="StackInstructionKind.Select_Value_Const"/>, the output count describes
     /// fall-through; its missing-key jump produces no value.
     /// </summary>
     public record struct InstructionDetails(
-        int PopCount,
-        int PushCount,
+        int InputCount,
+        int OutputCount,
         Func<InstructionDisplay> Display)
     {
         /// <summary>
@@ -1747,31 +1752,52 @@ public record StackInstruction(
     }
 
     /// <summary>
-    /// Stack effects on normal fall-through. A missing-key jump from
-    /// <see cref="StackInstructionKind.Select_Value_Const"/> consumes its key without pushing a value.
+    /// Operand counts on normal fall-through. A missing-key jump from
+    /// <see cref="StackInstructionKind.Select_Value_Const"/> consumes its key without defining a result.
     /// </summary>
-    public readonly record struct StackEffect(int PopCount, int PushCount);
+    public readonly record struct OperandArity(int InputCount, int OutputCount);
 
-    /// <summary>Obtains semantic stack effects without allocating or preparing display metadata.</summary>
-    public static StackEffect GetStackEffect(StackInstruction instruction) =>
+    /// <summary>Obtains semantic operand counts without allocating or preparing display metadata.</summary>
+    public static OperandArity GetArity(StackInstruction instruction) =>
         instruction.Kind switch
         {
-            StackInstructionKind.Push_Literal =>
-            new(PopCount: 0, PushCount: 1),
+            StackInstructionKind.Push_Literal or StackInstructionKind.Load_Literal =>
+            new(InputCount: 0, OutputCount: 1),
 
-            StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Sparse
-            or StackInstructionKind.Report_Malformed_Branch =>
-            new(PopCount: instruction.PopCount ?? 0, PushCount: 0),
+            StackInstructionKind.Copy_Slots =>
+            new(instruction.TakeCount ?? 0, instruction.TakeCount ?? 0),
+
+            StackInstructionKind.Copy_Slot => new(1, 1),
+            StackInstructionKind.Merge_Equal => new(2, 1),
+
+            StackInstructionKind.Build_List_Or_Reuse =>
+            new(checked((instruction.TakeCount ?? throw new FormatException("Missing item count.")) + 1), 1),
+
+            StackInstructionKind.Account_Work => new(0, 0),
+
+            StackInstructionKind.Clear_Slots =>
+            new(instruction.TakeCount ?? 0, 0),
+
+            StackInstructionKind.Load_Literals =>
+            new(
+                InputCount: 0,
+                OutputCount: instruction.TakeCount ?? throw new InvalidOperationException("Missing literal count.")),
+
+            StackInstructionKind.Report_Malformed_Branch =>
+            new(InputCount: instruction.TakeCount ?? 0, OutputCount: 0),
+
+            StackInstructionKind.Local_Set =>
+            new(InputCount: instruction.PopCount ?? 0, OutputCount: 0),
 
             StackInstructionKind.Local_Set_Literal
             or StackInstructionKind.Local_Int_Add_Const
             or StackInstructionKind.Jump_Const =>
-            new(PopCount: 0, PushCount: 0),
+            new(InputCount: 0, OutputCount: 0),
 
             StackInstructionKind.Local_Get =>
             new(
-                PopCount: 0,
-                PushCount:
+                InputCount: 0,
+                OutputCount:
                 instruction.LocalIndices.IsDefaultOrEmpty
                 ?
                 throw new Exception("Missing LocalIndices for Local_Get instruction")
@@ -1779,12 +1805,12 @@ public record StackInstruction(
                 instruction.LocalIndices.Length),
 
             StackInstructionKind.Local_Get_Skip_Head_Const =>
-            new(PopCount: 0, PushCount: instruction.LocalIndices.Length),
+            new(InputCount: 0, OutputCount: instruction.LocalIndices.Length),
 
             StackInstructionKind.Pop =>
             new(
-                PopCount: instruction.PopCount ?? throw new Exception("Missing PopCount for Pop instruction"),
-                PushCount: 0),
+                InputCount: instruction.PopCount ?? throw new Exception("Missing PopCount for Pop instruction"),
+                OutputCount: 0),
 
             StackInstructionKind.Length
             or StackInstructionKind.Length_Equal_Const
@@ -1827,7 +1853,7 @@ public record StackInstruction(
             or StackInstructionKind.Bit_Shift_Right_Generic
             or StackInstructionKind.Blob_Trim_Leading_Zeros
             or StackInstructionKind.Select_Value_Const =>
-            new(PopCount: 1, PushCount: 1),
+            new(InputCount: 1, OutputCount: 1),
 
             StackInstructionKind.Concat_Binary
             or StackInstructionKind.Slice_Skip_Var_Take_Const
@@ -1849,72 +1875,72 @@ public record StackInstruction(
             or StackInstructionKind.Bit_Shift_Right_Binary
             or StackInstructionKind.Logical_And_Binary
             or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
-            new(PopCount: 2, PushCount: 1),
+            new(InputCount: 2, OutputCount: 1),
 
             StackInstructionKind.Prepend_List_Items =>
             new(
-                PopCount:
+                InputCount:
                 (instruction.TakeCount ?? throw new Exception("Missing TakeCount for Prepend_List_Items instruction")) +
                 1,
-                PushCount: 1),
+                OutputCount: 1),
 
             StackInstructionKind.Append_List_Items =>
             new(
-                PopCount:
+                InputCount:
                 (instruction.TakeCount ?? throw new Exception("Missing TakeCount for Append_List_Items instruction")) +
                 1,
-                PushCount: 1),
+                OutputCount: 1),
 
             StackInstructionKind.Slice_Skip_Var_Take_Var =>
-            new(PopCount: 3, PushCount: 1),
+            new(InputCount: 3, OutputCount: 1),
 
             StackInstructionKind.Build_List =>
             new(
-                PopCount: instruction.TakeCount ?? throw new Exception("Missing TakeCount for BuildList instruction"),
-                PushCount: 1),
+                InputCount: instruction.TakeCount ?? throw new Exception("Missing TakeCount for BuildList instruction"),
+                OutputCount: 1),
 
             StackInstructionKind.Build_List_With_Prefix =>
             new(
-                PopCount:
+                InputCount:
                 instruction.TakeCount ?? throw new Exception("Missing TakeCount for BuildListWithPrefix instruction"),
-                PushCount: 1),
+                OutputCount: 1),
 
             StackInstructionKind.Jump_If_Equal_Const
             or StackInstructionKind.Jump_If_Length_Equal_Const
             or StackInstructionKind.Switch_Jump_If_Equal_Const =>
-            new(PopCount: 1, PushCount: 0),
+            new(InputCount: 1, OutputCount: 0),
 
             StackInstructionKind.Return =>
-            new(PopCount: instruction.TakeCount ?? 1, PushCount: 0),
+            new(InputCount: instruction.TakeCount ?? 1, OutputCount: 0),
 
             StackInstructionKind.Eval_Multi =>
             new(
-                PopCount:
+                InputCount:
                 (instruction.TakeCount ?? throw new Exception("Missing TakeCount for Eval_Multi instruction")) + 1,
-                PushCount: 1),
+                OutputCount: 1),
 
             StackInstructionKind.Invoke_StackFrame_Const =>
             new(
-                PopCount:
+                InputCount:
                 instruction.TakeCount ??
                 throw new Exception("Missing TakeCount for Invoke_StackFrame_Const instruction"),
-                PushCount: instruction.OptimizedInvocation?.ReturnLayout.SlotCount ?? 1),
+                OutputCount: instruction.OptimizedInvocation?.ReturnLayout.SlotCount ?? 1),
 
             StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>
-            new(PopCount: 2, PushCount: 0),
+            new(InputCount: 2, OutputCount: 0),
 
             var otherKind =>
             throw new NotImplementedException("Unknown StackInstructionKind: " + otherKind)
         };
 
     /// <summary>
-    /// Gets stack effects and a deferred display for inspection. Production analyses should use
-    /// <see cref="GetStackEffect"/> instead.
+    /// Gets operand counts and a deferred display for inspection. Production analyses should use
+    /// <see cref="GetArity"/> instead.
     /// </summary>
     public static InstructionDetails GetDetails(StackInstruction instruction) =>
         GetDetails(instruction, LiteralDisplayStringDefault);
 
-    /// <summary>Gets stack effects and a deferred, custom-formatted display for inspection.</summary>
+    /// <summary>Gets operand counts and a deferred, custom-formatted display for inspection.</summary>
     public static InstructionDetails GetDetails(
         StackInstruction instruction,
         Func<PineValue, string> literalDisplayString,
@@ -1922,12 +1948,12 @@ public record StackInstruction(
         int? instructionIndex = null,
         Action<PineValue>? observeValue = null)
     {
-        var effect = GetStackEffect(instruction);
+        var effect = GetArity(instruction);
 
         return
             new(
-                effect.PopCount,
-                effect.PushCount,
+                effect.InputCount,
+                effect.OutputCount,
                 () => GetDisplay(instruction, literalDisplayString, renderExpression, instructionIndex, observeValue));
     }
 
@@ -1939,7 +1965,8 @@ public record StackInstruction(
         Action<PineValue>? observeValue) =>
         instruction.Kind switch
         {
-            StackInstructionKind.Push_Literal or StackInstructionKind.Report_Malformed_Branch =>
+            StackInstructionKind.Push_Literal or StackInstructionKind.Report_Malformed_Branch or
+            StackInstructionKind.Load_Literals or StackInstructionKind.Load_Literal =>
             InstructionDisplay.WithoutDetailLines(
                 [
                 literalDisplayString(
@@ -1949,20 +1976,14 @@ public record StackInstruction(
                         "Missing Literal for " + instruction.Kind))
                 ]),
 
+            StackInstructionKind.Merge_Equal or StackInstructionKind.Copy_Slot or StackInstructionKind.Copy_Slots or
+            StackInstructionKind.Account_Work or StackInstructionKind.Clear_Slots =>
+            InstructionDisplay.WithoutDetailLines([]),
+
             StackInstructionKind.Local_Set
             or StackInstructionKind.Local_Get =>
             InstructionDisplay.WithoutDetailLines(
                 [RenderLocalIndices(instruction.LocalIndices, literalDisplayString)]),
-
-            StackInstructionKind.Local_Set_Sparse =>
-            InstructionDisplay.WithoutDetailLines(
-                [
-                    "[ " +
-                    string.Join(
-                        ", ",
-                        instruction.SparseLocalWrites.Select(
-                            write => $"{write.LocalIndex} <- depth {write.Depth}")) + " ]"
-                ]),
 
             StackInstructionKind.Local_Set_Literal =>
             InstructionDisplay.WithoutDetailLines(
@@ -2115,7 +2136,13 @@ public record StackInstruction(
                     "Missing TakeCount for BuildList instruction")
                 ]),
 
-            StackInstructionKind.Build_List_With_Prefix =>
+            StackInstructionKind.Build_List_Or_Reuse when instruction.Literal is null =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                instruction.TakeCount!.Value.ToString(CultureInfo.InvariantCulture)
+                ]),
+
+            StackInstructionKind.Build_List_With_Prefix or StackInstructionKind.Build_List_Or_Reuse =>
             Render_Build_List_With_Prefix_Details(instruction, literalDisplayString, observeValue),
 
             StackInstructionKind.Equal_Binary_Const =>

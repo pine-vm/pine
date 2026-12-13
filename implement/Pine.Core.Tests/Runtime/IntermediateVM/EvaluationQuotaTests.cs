@@ -23,7 +23,7 @@ public class EvaluationQuotaTests
         var targetExpression = Expression.EnvironmentInstance;
 
         var loopingInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -228,7 +228,7 @@ public class EvaluationQuotaTests
                 [rootExpression] =
                 new ExpressionCompilation(
                     Generic:
-                    new StackFrameInstructions(
+                    TestFrame.Create(
                         parameters: StaticFunctionInterface.Generic,
                         instructions:
                         [

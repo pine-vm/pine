@@ -253,7 +253,9 @@ public sealed partial record PineControlFlowGraph
         }
 
         var escapes = new bool[candidates.Count];
-        var projections = new Dictionary<(PineBlockId, int), ListOrigin>();
+        // A batched projection can read different records (or an unknown value)
+        // for each result. Demand and escape decisions are per result, not per op.
+        var projections = new Dictionary<(PineBlockId Block, int Operation, int Result), ListOrigin>();
         var returnedBuilders = new Dictionary<PineBlockId, int>();
 
         for (var index = 0; index < candidates.Count; index++)
@@ -264,7 +266,7 @@ public sealed partial record PineControlFlowGraph
             }
         }
 
-        void RecordProjection(PineBlockId block, int index, ListOrigin origin)
+        void RecordProjection(PineBlockId block, int index, ListOrigin origin, int result = 0)
         {
             if (origin.MayBeOther)
             {
@@ -272,7 +274,7 @@ public sealed partial record PineControlFlowGraph
             }
             else if (origin.Candidates.Count > 0)
             {
-                projections.Add((block, index), origin);
+                projections.Add((block, index, result), origin);
             }
         }
 
@@ -310,13 +312,18 @@ public sealed partial record PineControlFlowGraph
                             StackInstructionKind.Length or
                             StackInstructionKind.Length_Equal_Const;
 
-                        if (kind is StackInstructionKind.Local_Get_Skip_Head_Const &&
-                            operation.Instruction.LocalIndices.Length is 1 &&
-                            operation.Instruction.SingleLocalIndex is var localIndex)
+                        if (kind is StackInstructionKind.Local_Get_Skip_Head_Const)
                         {
-                            var origin = locals.GetValueOrDefault(localIndex, ListOrigin.Other);
+                            var sources = operation.Instruction.LocalIndices;
 
-                            RecordProjection(block.Id, index, origin);
+                            for (var result = 0; result < sources.Length; ++result)
+                            {
+                                RecordProjection(
+                                    block.Id,
+                                    index,
+                                    locals.GetValueOrDefault(sources[result], ListOrigin.Other),
+                                    result);
+                            }
                         }
 
                         if (isProjection && inputs.Length is 1)
@@ -388,7 +395,7 @@ public sealed partial record PineControlFlowGraph
                         break;
                     }
 
-                    var operandCount = StackInstruction.GetStackEffect(tailInvoke.InvokeInstruction).PopCount;
+                    var operandCount = StackInstruction.GetArity(tailInvoke.InvokeInstruction).InputCount;
 
                     for (var depth = 1; depth <= operandCount; depth++)
                     {
@@ -440,7 +447,7 @@ public sealed partial record PineControlFlowGraph
         var fields = new Dictionary<int, HashSet<int>>();
         var lengths = new HashSet<int>();
 
-        foreach (var ((block, index), origin) in projections)
+        foreach (var ((block, index, _), origin) in projections)
         {
             var group = groupByCandidate[origin.Candidates.First()];
             projected.Add(group);
@@ -588,7 +595,7 @@ public sealed partial record PineControlFlowGraph
                 for (var index = 0; index < candidate.OperationIndex; index++)
                 {
                     var operation = block.Operations[index];
-                    var popCount = StackInstruction.GetStackEffect(operation.Instruction).PopCount;
+                    var popCount = StackInstruction.GetArity(operation.Instruction).InputCount;
                     stack.RemoveRange(stack.Count - popCount, popCount);
                     stack.AddRange(operation.Results);
                 }
@@ -784,7 +791,29 @@ public sealed partial record PineControlFlowGraph
                             continue;
                         }
 
-                        if (projections.TryGetValue((block.Id, index), out var projected) &&
+                        if (operation.Instruction.Kind == StackInstructionKind.Local_Get_Skip_Head_Const &&
+                            operation.Results.Length > 1)
+                        {
+                            var sources = operation.Instruction.LocalIndices;
+                            var skip = operation.Instruction.SkipCount!.Value;
+
+                            for (var result = 0; result < sources.Length; ++result)
+                            {
+                                var read =
+                                    projections.TryGetValue((block.Id, index, result), out var origin) &&
+                                    layouts[origin.Candidates.First()] is { } layoutForResult
+                                    ?
+                                    ProjectElement(layoutForResult, skip)
+                                    :
+                                    StackInstruction.Local_Get_Skip_Head_Const(sources[result], skip);
+
+                                operations.Add(new(read, [], [operation.Results[result]]));
+                            }
+
+                            continue;
+                        }
+
+                        if (projections.TryGetValue((block.Id, index, 0), out var projected) &&
                             layouts[projected.Candidates.First()] is { } projectionLayout)
                         {
                             var instruction = operation.Instruction;
@@ -902,7 +931,7 @@ public sealed partial record PineControlFlowGraph
 
         foreach (var operation in block.Operations)
         {
-            var count = StackInstruction.GetStackEffect(operation.Instruction).PopCount;
+            var count = StackInstruction.GetArity(operation.Instruction).InputCount;
             stack.RemoveRange(stack.Count - count, count);
             stack.AddRange(operation.Results);
         }
@@ -980,7 +1009,7 @@ public sealed partial record PineControlFlowGraph
                 values.Add(result, origin);
             }
 
-            var popCount = StackInstruction.GetStackEffect(instruction).PopCount;
+            var popCount = StackInstruction.GetArity(instruction).InputCount;
             stack.RemoveRange(stack.Count - popCount, popCount);
             stack.AddRange(operation.Results);
         }

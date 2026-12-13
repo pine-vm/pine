@@ -1080,7 +1080,7 @@ internal sealed partial class PineCSharpEmitter
                     ReturnType(callee.Prepared.Returns) + " " + result + " = " +
                     Invoke(callee, invoke.Instruction, inputs) + ";");
 
-                var count = StackInstruction.GetStackEffect(invoke.Instruction).PushCount;
+                var count = StackInstruction.GetArity(invoke.Instruction).OutputCount;
 
                 var results = new TransferSource[count];
 
@@ -1117,7 +1117,7 @@ internal sealed partial class PineCSharpEmitter
                     block.Id,
                     function.Calls[block.Id],
                     tail.InvokeInstruction,
-                    CollectionsMarshal.AsSpan(stack)[^StackInstruction.GetStackEffect(tail.InvokeInstruction).PopCount..]);
+                    CollectionsMarshal.AsSpan(stack)[^StackInstruction.GetArity(tail.InvokeInstruction).InputCount..]);
 
                 break;
 

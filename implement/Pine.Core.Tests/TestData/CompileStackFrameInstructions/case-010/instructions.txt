@@ -1,9 +1,7 @@
-Local_Get ([ 0 ])
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3)
-Push_Literal (Blob [2] (int 17))
-Return
-Push_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
-Push_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
-Skip_Const (13)
-Eval_Binary
-Return
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3) s0
+s1 <- Load_Literal (Blob [2] (int 17))
+Return (1) s1
+s1, s2 <- Load_Literals (List [2] (2 | hash 0x00234268))
+s2 <- Skip_Const (13) s2
+s1 <- Eval_Binary s1, s2
+Return (1) s1

@@ -72,9 +72,9 @@ environment on demand. All three delegates can be retained after the callback re
 
 The IR compiler emits one `Report_Malformed_Branch` instruction
 at the entry of each affected branch, whether or not a callback is supplied.
-The same cached instructions serve both cases. The instruction normally leaves
-the stack unchanged. For a wholly malformed constant `Eval` target it consumes
-the callee environment before pushing `[]` instead of opening a frame.
+The same cached instructions serve both cases. The instruction normally has no inputs.
+For a wholly malformed constant `Eval` target it reads the callee environment;
+the compiler supplies `[]` instead of opening a frame.
 Well-formed branches have no reporting instruction. Reporting does not replay
 the evaluation.
 
@@ -92,39 +92,53 @@ derivations such as expression encoding and hashing only on demand.
 
 ## Instruction semantics and inspection
 
-Compiler analyses and frame sizing use `StackInstruction.GetStackEffect`, which
-returns only value-type pop/push counts without allocating display delegates,
-closures, or formatted metadata. These counts have a single definition, also
-used by the compatibility inspection API `GetDetails`. Formatting is isolated
-in the rendering path and is not prepared during ordinary compilation or execution.
-For `Select_Value_Const`, the stack effect describes fall-through; a missing-key
-jump consumes the key without pushing a value.
+`StackInstruction.GetArity` describes operand counts on normal fall-through.
+It does not determine placement. Only the compiler's fragment builder uses
+implicit operands. No executable opcode reads a stack pointer.
 
-The stack notation remains the logical instruction and persistence format.
 `LowerToFrame` builds explicit value definitions and uses from optimized blocks.
 Local writes bind new versions. A read refers to the value at the point of
 the read, even if the local is overwritten before the value is consumed.
 Only arguments and locals live across blocks need fixed storage. The allocator
 prefers the eventual destination, recycles temporaries at last use, and
 schedules simultaneous transfers (including swaps) before the control
-transfer. Calls resume at their assigned destination; flattened returns
-still borrow a contiguous range. A successful `Select_Value_Const` defines
+transfer. For an adjacent single-predecessor continuation and one result,
+the allocator keeps the live definitions across the call. This is not
+inlining: the call still runs, or hits the invocation cache, and writes its
+allocated destination. Other continuations use the normal edge schedule.
+Flattened returns borrow any already contiguous range. A successful `Select_Value_Const` defines
 its last output on the fall-through edge only.
 
-Branch offsets in executable code address the compact stream. An offset
-map translates physical PCs for errors. `LogicalCount` preserves the work
-represented by each dispatch, including removed transfers. Individual
-instruction and evaluation-event observers request a lazily prepared logical
-layout, also used by hand-authored and parsed instructions. This layout
-uses `LocalsCount + h - p` for the ordinary result position given incoming
-stack height `h` and pop count `p`. The public layout sizes therefore
-describe the logical listing, not necessarily the allocated physical bank.
+Record projections track demand per operation result. Two reads in one batch
+can therefore select different record layouts or leave one unknown source
+untouched. Within an allocation region, indexing a freshly built list can
+refer directly to the selected input definition. This removes assignments
+for unobserved tags, names and payloads, but not calls or other observable work.
+
+`Merge_Equal` has two inputs: a new value and an earlier candidate. It writes
+the candidate on equality, otherwise the new value. `Build_List_Or_Reuse`
+accepts a literal prefix, `TakeCount` item slots and one final candidate slot.
+It compares kind, length, prefix and items before constructing a result. Both
+opcodes can write back into a source slot. They are supported by the runtime
+and persistence layer but are not emitted by default. The
+[experiment](../explore/elm-test-ir/value-merge.md) supplies the emission patch.
+
+Branches, errors, traces and `pine-ir 2` use the same compact program counters.
+The first request for `StackFrameInstructions.Instructions` disassembles the
+executable, not a second program. `LogicalCount` preserves the cost represented
+by each dispatch, including removed transfers and grouped literals. `SlotCount`
+sizes the single reference bank; `LogicalSlotCount` is a diagnostic estimate
+of uncoalesced storage, not a second allocation.
 
 `IndexedInstruction` is the physical representation. Its immediate and side
 table index are interpreted by opcode, not by the persistence format. Update
-`InstructionOperands.Encode`, the corresponding dispatch handler, the value
-lowering and the logical `GetStackEffect` together when adding an opcode.
-Wide inputs are contiguous or gathered via a negative `Last` encoding.
+`InstructionOperands.Encode` and `Decode`, the dispatch handler, the value
+lowering and `GetArity` together when adding an opcode. `Input0`, `Input1`
+and `Destination` are absolute frame indices, independent of the PC.
+For wide gathers a negative `Input1` encodes the complemented side-table
+offset of the second and following inputs. The three-input slice stores its
+third index inline. Ordered `Copy_Slots` schedules can read a scratch slot
+written by an earlier pair; do not execute their pairs in parallel.
 Only specialize a representation with a proof valid on every incoming path;
 otherwise retain the generic operation. For example, the single-use list
 tree rule preserves evaluation order, never exposes a partial list, and
@@ -197,12 +211,15 @@ Label visits remain included in the aggregate expression count.
 work or synthetic continuations. `SlotCopyCount` counts explicit moves and
 cycle saves, not argument initialization or call results. `FrameCount` counts
 ordinary frames including replacements. `FrameSlotCount`, `LogicalFrameSlotCount`
-and `ArgumentSlotCount` are cumulative physical, listing and input slots,
-not peak live state. `PhysicalListBuildCount` counts VM list construction
-opcodes; `ReifiedListBuildCount` counts the subset replacing fixed list trees.
+and `ArgumentSlotCount` are cumulative physical, uncoalesced and input slots,
+not peak live state. `PhysicalListBuildCount` counts actual VM list builds;
+`ReifiedListBuildCount` counts the subset replacing fixed list trees.
+`MergeCheckCount` and `MergeReuseCount` count merge operations and replacements
+of distinct references. `ListReuseCheckCount` and `ListReuseCount` count
+checked builders and avoided constructions. A reuse hit still counts as a
+logical build and its items, but not as a physical construction.
 These fields are present in standard text and JSON without a profiler.
-Instruction and evaluation-event tracing uses the inspection layout, so its
-physical counts describe that execution, not an unobserved optimized replay.
+Instruction and evaluation-event tracing observes the optimized program directly.
 
 Only application reporting needs full counter snapshots at each frame entry.
 Ordinary frames keep the instruction and stack-frame counts used by the
@@ -316,7 +333,7 @@ Most of the lists used to package eval inputs and outputs are short-lived becaus
 And since every list creation adds significant runtime overhead, avoiding them is an important lever for improving runtime efficiency.
 
 Known recursive callees use `Invoke_StackFrame_Const` with an interface derived
-from the expression under its environment constraint. Fixed function-group
+from the prepared expression, even without an environment constraint. Fixed function-group
 references and other eliminated inputs are not runtime parameters. The call
 retains the selected constraint and a shared, lazily compiled target, so
 recursive back-edges do not require expression lookup or specialization scans.
@@ -334,7 +351,11 @@ a new specialized generic wrapper for each dynamically generated code value.
 Argument forwarding projects through constructed nested lists rather than
 building an environment envelope first. Computations containing `Eval` are
 evaluated before projection and shared through locals, including unused
-arguments that can fail. Common-subexpression analysis also spans the projected
+arguments that can fail. If a known call supplies one of those arguments,
+its return slots are bound once in source order. Each subsequent parameter
+reads the path it actually needs. A saturated single-environment template can
+select this direct-call path; an escaping partial application is still code.
+Common-subexpression analysis also spans the projected
 arguments so pure producers are not duplicated. The same interface selection
 applies to template invocations with statically known function-group components.
 
@@ -348,11 +369,21 @@ persistence rather than using incomplete input data.
 
 Known calls also carry a `ReturnValueLayout` inferred from the prepared expression
 and constraint, including across recursive calls. Varying components occupy
-independent return slots in the existing stack; fixed list structure, record
+independent return slots in the existing frame; fixed list structure, record
 field names, and invariant tags do not occupy slots. Nested alternatives flatten
 their payloads, and inactive payload slots are neither read nor serialized.
-Bounded inference conservatively retains canonical values when a shape cannot
-be established.
+Repeated alternatives with the same distinguishing field and arity widen
+the varying payload rather than losing the outer shape. A two-field and a
+three-field alternative can thus share a discriminator and reserve a guarded
+third-field slot. No source language or tag names enter the proof. Constant
+list arms are deconstructed at compile time. Closed recursive call regions
+also infer their return contracts rather than mandating one canonical value.
+
+The default proof budget of 32,768 work units covers the whole inference,
+including joins, comparisons and recipe expansion. Fixed-point inference
+also bounds depth, iterations, callees, alternatives and the number of return
+slots (256). When a proof is incomplete the usual single-value interface
+remains valid. See the [choice pipeline measurements](../explore/elm-test-ir/choice-spreading.md).
 
 The compiler projects direct consumers from those slots and constructs the
 canonical tree only where it escapes. Finite alternatives use compact keys;
@@ -368,7 +399,11 @@ takes the specified jump without producing a value. CFG simplification composes
 these maps with projections and comparisons.
 
 `InvocationResult` is a borrowed component view: retain it only while the frame
-storage is valid, or copy/materialize it. Representation-aware persistent cache
+storage is valid, or copy/materialize it. If the target and source layouts
+differ, project paths and translate discriminators directly, without creating
+the common parent. Buffered, concurrent and generational caches own snapshots
+of active components, not the entire frame bank. Policy and statistics
+decorators forward the same contract. Representation-aware persistent cache
 entries use a versioned layout identity and encode only active components;
 reloading feeds compiled callers without constructing canonical envelopes.
 Compilation and invocation compare structural contracts without recursively

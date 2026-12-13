@@ -10,7 +10,7 @@ namespace Pine.Core.Tests.Testing;
 public static class StringAssertions
 {
     private static readonly StringDiffOptions s_snapshotOptions =
-        new(MaxLines: 25, MaxHunks: 3);
+        new(MaxLines: 29, MaxHunks: 3);
 
     [CustomAssertion]
     public static void ShouldBeWithDiff(

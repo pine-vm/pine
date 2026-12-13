@@ -608,7 +608,7 @@ public class PineCSharpCompilerTests
                 compilation.Complexity.HasLoops.Should().BeTrue();
 
             var expected =
-                CreateVM(frame: new(StaticFunctionInterface.Generic, graph.LowerToStackInstructions()))
+                CreateVM(frame: graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical))
                 .EvaluateExpressionOnCustomStack(
                     Expression.EnvironmentInstance,
                     environment,
@@ -962,7 +962,7 @@ public class PineCSharpCompilerTests
             value.Should().Be(NumberValue(expected));
 
             value.Should().Be(
-                CreateVM(frame: new(StaticFunctionInterface.Generic, graph.LowerToStackInstructions()))
+                CreateVM(frame: graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical))
                 .EvaluateExpressionOnCustomStack(
                     Expression.EnvironmentInstance,
                     environment,
@@ -1311,7 +1311,7 @@ public class PineCSharpCompilerTests
                 parameters,
                 ReturnValueLayout.Canonical,
                 () => graph,
-                new(() => new(parameters, graph.LowerToStackInstructions())));
+                new(() => graph.LowerToFrame(parameters, null, ReturnValueLayout.Canonical)));
 
         var function = new PineCSharpCompiler.Function(identity, prepared, new(identity, null, null, 0));
 
@@ -1803,7 +1803,12 @@ public class PineCSharpCompilerTests
 
     private static PineValue EvaluateGraph(
         PineControlFlowGraph graph, PineValue environment, StaticFunctionInterface? parameters = null) =>
-        CreateVM(frame: new(parameters ?? StaticFunctionInterface.Generic, graph.LowerToStackInstructions()))
+        CreateVM(
+            frame:
+            graph.LowerToFrame(
+                parameters ?? StaticFunctionInterface.Generic,
+                null,
+                ReturnValueLayout.Canonical))
         .EvaluateExpressionOnCustomStack(Expression.EnvironmentInstance, environment, VM.EvaluationConfig.Unbounded)
         .Extract(error => throw new Exception(error.ToString())).ReturnValue.Evaluate();
 

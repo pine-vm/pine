@@ -107,6 +107,21 @@ public sealed class InvocationCachePolicy : IEquatable<InvocationCachePolicy>
         public bool TryAdd(EvalCacheEntryKey key, PineValue value) =>
             policy.Expressions.Contains(key.ExprValue) && cache.TryAdd(key, value);
 
+        public bool TryGetResult(EvalCacheEntryKey key, ReturnValueLayout layout, out InvocationResult result)
+        {
+            if (policy.Expressions.Contains(key.ExprValue))
+                return cache.TryGetResult(key, layout, out result);
+
+            result = default;
+            return false;
+        }
+
+        public bool TryAddResult(EvalCacheEntryKey key, in InvocationResult result) =>
+            policy.Expressions.Contains(key.ExprValue) && cache.TryAddResult(key, result);
+
+        void IInvocationCacheAccess.MergeResults(Dictionary<EvalCacheEntryKey, CachedInvocationResult> entries) =>
+            cache.MergeResults(entries.Where(entry => policy.Expressions.Contains(entry.Key.ExprValue)).ToDictionary());
+
         public void Merge(IReadOnlyDictionary<EvalCacheEntryKey, PineValue> entries) =>
             cache.Merge(
                 entries.Where(entry => policy.Expressions.Contains(entry.Key.ExprValue))

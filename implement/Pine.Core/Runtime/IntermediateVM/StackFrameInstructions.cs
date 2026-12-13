@@ -2,6 +2,7 @@ using Pine.Core.CodeAnalysis;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace Pine.Core.Runtime.IntermediateVM;
 
@@ -10,51 +11,30 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// </summary>
 public record StackFrameInstructions
 {
-    /// <summary>The parameter layout exposed as locals when the frame starts.</summary>
-    public StaticFunctionInterface Parameters { get; init; }
+    /// <summary>Arguments occupy the first slots at entry.</summary>
+    public StaticFunctionInterface Parameters { get; }
 
-    private readonly IReadOnlyList<StackInstruction> _instructions = [];
+    private IReadOnlyList<StackInstruction>? _listing;
 
-    private readonly int _localsCount;
+    /// <summary>On-demand disassembly, one entry per executable opcode, with identical offsets.</summary>
+    public IReadOnlyList<StackInstruction> Instructions =>
+        Volatile.Read(ref _listing) ?? LazyInitializer.EnsureInitialized(ref _listing, Disassemble);
 
-    private readonly int[]? _logicalOffsets;
+    private IReadOnlyList<StackInstruction> Disassemble() =>
+        Array.AsReadOnly(Array.ConvertAll(Code, Operands.Decode));
 
-    private StackFrameInstructions? _inspection;
+    internal IndexedInstruction[] Code { get; }
 
-    /// <summary>The logical instructions used for persistence, diagnostics and work counts.</summary>
-    public IReadOnlyList<StackInstruction> Instructions
-    {
-        get => _instructions;
-        init
-        {
-            _instructions = value;
-            LocalsCount = ComputeLocalsCount(value, Parameters);
-        }
-    }
+    internal InstructionOperands Operands { get; }
 
-    internal IndexedInstruction[] Code { get; private init; } = [];
+    /// <summary>Number of reference slots allocated by this program.</summary>
+    public int SlotCount { get; }
 
-    internal InstructionOperands Operands { get; private init; } = null!;
+    /// <summary>Number of slots for block-spanning bindings and arguments.</summary>
+    public int LocalSlotCount { get; }
 
-    internal int SlotCount { get; private init; }
-
-    internal int LocalSlotCount { get; private init; }
-
-    internal int LogicalOffset(int pc) =>
-        _logicalOffsets is null
-        ?
-        pc
-        :
-        pc == _logicalOffsets.Length ? Instructions.Count : _logicalOffsets[pc];
-
-    internal StackFrameInstructions ForInspection() =>
-        _logicalOffsets is null
-        ?
-        this
-        :
-        System.Threading.LazyInitializer.EnsureInitialized(
-            ref _inspection,
-            () => new StackFrameInstructions(Parameters, Instructions, TrackEnvConstraint, ReturnLayout));
+    /// <summary>Uncoalesced storage cost used only by work counters.</summary>
+    public int LogicalSlotCount { get; }
 
     /// <summary>Optional environment constraint associated with this instruction variant.</summary>
     public PineValueClass? TrackEnvConstraint { get; init; }
@@ -66,279 +46,68 @@ public record StackFrameInstructions
     internal bool CanForwardReturn(int instructionPointer, ReturnValueLayout invocationLayout) =>
         instructionPointer + 1 < Code.Length &&
         Code[instructionPointer + 1].Kind is StackInstructionKind.Return &&
-        LogicalOffset(instructionPointer + 1) == LogicalOffset(instructionPointer) + 1 &&
+        Code[instructionPointer + 1].LogicalCount == 1 &&
+        (invocationLayout.SlotCount == 0 || Code[instructionPointer + 1].Input0 == Code[instructionPointer].Destination) &&
         ReturnLayout.Equals(invocationLayout);
 
     internal StackFrameInstructions(
         StaticFunctionInterface parameters,
-        IReadOnlyList<StackInstruction> instructions,
         PineValueClass? constraint,
         ReturnValueLayout returns,
-        int localsCount,
-        int maxStackUsage,
+        int logicalSlotCount,
         int localSlotCount,
         int slotCount,
         IndexedInstruction[] code,
-        InstructionOperands operands,
-        int[] logicalOffsets)
+        InstructionOperands operands)
     {
         Parameters = parameters;
-        _instructions = instructions;
         TrackEnvConstraint = constraint;
         ReturnLayout = returns;
-        _localsCount = localsCount;
-        MaxStackUsage = maxStackUsage;
+        LogicalSlotCount = logicalSlotCount;
         LocalSlotCount = localSlotCount;
         SlotCount = slotCount;
         Code = code;
         Operands = operands;
-        _logicalOffsets = logicalOffsets;
     }
 
-    /// <summary>Constructs a frame and computes its resource requirements.</summary>
+    /// <summary>Assembles a program with explicit operands. No stack heights are inferred.</summary>
     public StackFrameInstructions(
         StaticFunctionInterface parameters,
         IReadOnlyList<StackInstruction> instructions,
+        int slotCount,
+        int localSlotCount,
+        int logicalSlotCount,
         PineValueClass? trackEnvConstraint = null,
         ReturnValueLayout? returnLayout = null)
+        : this(parameters, trackEnvConstraint, returnLayout ?? ReturnValueLayout.Canonical, logicalSlotCount,
+            localSlotCount, slotCount, new IndexedInstruction[instructions.Count], new())
     {
-        Parameters = parameters;
-        Instructions = instructions;
-        TrackEnvConstraint = trackEnvConstraint;
-        ReturnLayout = returnLayout ?? ReturnValueLayout.Canonical;
-    }
+        if (localSlotCount < parameters.ParamsPaths.Count || slotCount < localSlotCount || logicalSlotCount < 0)
+            throw new FormatException("Invalid frame slot counts.");
 
-    internal StackFrameInstructions(
-        StaticFunctionInterface parameters,
-        IReadOnlyList<StackInstruction> instructions,
-        PineValueClass? trackEnvConstraint,
-        int localsCount,
-        int maxStackUsage)
-        : this(parameters, instructions, trackEnvConstraint)
-    {
-        if (localsCount < LocalsCount || maxStackUsage < MaxStackUsage)
-            throw new InvalidOperationException("Serialized frame is smaller than its instruction layout.");
-
-        if (localsCount != LocalsCount)
-            LocalsCount = localsCount;
-
-        MaxStackUsage = maxStackUsage;
-    }
-
-    /// <summary>Deconstructs a frame into its parameter layout, instructions, and constraint.</summary>
-    public void Deconstruct(
-        out StaticFunctionInterface parameters,
-        out IReadOnlyList<StackInstruction> instructions,
-        out PineValueClass? trackEnvConstraint)
-    {
-        parameters = Parameters;
-        instructions = Instructions;
-        trackEnvConstraint = TrackEnvConstraint;
-    }
-
-    /// <summary>
-    /// Total number of locals required to execute this frame, including parameter locals.
-    /// </summary>
-    public int LocalsCount
-    {
-        get => _localsCount;
-        init
+        for (var pc = 0; pc < instructions.Count; ++pc)
         {
-            _localsCount = value;
-            LocalSlotCount = value;
-            _logicalOffsets = null;
-            _inspection = null;
-            Code = new IndexedInstruction[Instructions.Count];
-            Operands = new();
-            MaxStackUsage = Layout(Instructions, value, this);
-        }
-    }
+            var instruction = instructions[pc];
+            Code[pc] = Operands.Assemble(instruction, slotCount, ReturnLayout.SlotCount);
 
-    /// <summary>
-    /// Maximum evaluation-stack depth required by these instructions.
-    /// </summary>
-    public int MaxStackUsage
-    {
-        get;
-        init
-        {
-            field = value;
-            SlotCount = checked(LocalsCount + value);
-        }
-    }
+            if (instruction.JumpOffset is { } offset)
+                CheckTarget(pc, offset);
 
-    /// <summary>
-    /// Computes the maximum stack depth required by a sequence of instructions.
-    /// </summary>
-    /// <param name="instructions">The instructions to analyze.</param>
-    public static int ComputeMaxStackUsage(
-        IReadOnlyList<StackInstruction> instructions) =>
-        Layout(instructions, 0, null);
-
-    private static int Layout(
-        IReadOnlyList<StackInstruction> instructions,
-        int locals,
-        StackFrameInstructions? frame)
-    {
-        if (instructions.Count == 0)
-            return 0;
-
-        IEnumerable<(int Index, int? PushCount)> GetSuccessors(
-            int instructionIndex)
-        {
-            var inst = instructions[instructionIndex];
-
-            switch (inst.Kind)
+            if (instruction.SwitchJumpTable is { } table)
             {
-                case StackInstructionKind.Return:
-                    yield break;
-
-                case StackInstructionKind.Jump_Const:
-
-                    yield return (
-                        instructionIndex +
-                        (inst.JumpOffset ?? throw new InvalidOperationException(
-                            $"Jump without offset at {instructionIndex}.")), null);
-
-                    break;
-
-                case StackInstructionKind.Jump_If_Equal_Const:
-                case StackInstructionKind.Jump_If_Length_Equal_Const:
-
-                    // fall-through
-                    yield return (instructionIndex + 1, null);
-
-                    yield return (
-                        instructionIndex +
-                        (inst.JumpOffset ?? throw new InvalidOperationException(
-                            $"Jump without offset at {instructionIndex}.")), null);
-
-                    break;
-
-                case StackInstructionKind.Select_Value_Const:
-                    if (inst.Literal is not null || inst.ValueMap is not { Count: 0 })
-                        yield return (instructionIndex + 1, 1);
-
-                    if (inst.JumpOffset is { } fallbackOffset)
-                        yield return (instructionIndex + fallbackOffset, 0);
-
-                    break;
-
-                case StackInstructionKind.Switch_Jump_If_Equal_Const:
-                case StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const:
-
-                    yield return (instructionIndex + 1, null);
-
-                    foreach (var switchCase in StackInstruction.EnumerateSwitchCases(inst))
-                    {
-                        yield return (instructionIndex + switchCase.Value, null);
-                    }
-
-                    break;
-
-                default:
-
-                    // ordinary instruction
-                    yield return (instructionIndex + 1, null);
-                    break;
+                foreach (var jump in table.Values)
+                    CheckTarget(pc, jump);
             }
+
+            foreach (var item in instruction.SliceSwitchCases.AsSpan())
+                CheckTarget(pc, item.JumpOffset);
         }
 
-        var stackEffects =
-            instructions.Select(StackInstruction.GetStackEffect).ToArray();
-
-        var stackDepthIn = new int?[instructions.Count]; // stack height *before* executing i
-
-        var worklist = new Stack<int>();
-
-        stackDepthIn[0] = 0;
-        worklist.Push(0);
-
-        var maxDepth = 0;
-
-        while (worklist.Count > 0)
+        void CheckTarget(int pc, int offset)
         {
-            var instructionIndex = worklist.Pop();
-
-            var stackEffect =
-                stackEffects[instructionIndex];
-
-            var inDepth =
-                stackDepthIn[instructionIndex]!.Value;
-
-            if (stackEffect.PopCount < 0 || stackEffect.PushCount < 0)
-                throw new InvalidOperationException($"Negative operand count at instruction {instructionIndex}.");
-
-            var delta =
-                -stackEffect.PopCount + stackEffect.PushCount;
-
-            var outDepth = checked(inDepth + delta);
-
-            if (inDepth < stackEffect.PopCount ||
-                instructions[instructionIndex] is { Kind: StackInstructionKind.Local_Set } set &&
-                set.LocalIndices.Length > inDepth)
-            {
-                throw new InvalidOperationException($"Stack under-flow at instruction {instructionIndex}.");
-            }
-
-            if (frame is not null)
-            {
-                var top = checked(locals + inDepth);
-                var instruction = instructions[instructionIndex];
-                var last = top - 1;
-                var previous = top - 2;
-
-                var (immediate, data) = frame.Operands.Encode(instruction, last);
-
-                frame.Code[instructionIndex] =
-                    new(
-                        instruction.Kind,
-                        top - stackEffect.PopCount,
-                        last,
-                        previous,
-                        1,
-                        immediate,
-                        data);
-            }
-
-            if (instructions[instructionIndex] is { Kind: StackInstructionKind.Local_Set_Sparse } transfer)
-            {
-                foreach (var write in transfer.SparseLocalWrites)
-                {
-                    if (write.Depth >= inDepth)
-                    {
-                        throw new InvalidOperationException(
-                            $"Sparse local write beyond stack depth at {instructionIndex}.");
-                    }
-                }
-            }
-
-            maxDepth = Math.Max(maxDepth, outDepth);
-
-            foreach (var (successorIndex, pushCount) in GetSuccessors(instructionIndex))
-            {
-                if (successorIndex >= instructions.Count)
-                    continue;
-
-                var successorDepth =
-                    pushCount is { } pushes ? inDepth - stackEffect.PopCount + pushes : outDepth;
-
-                if (stackDepthIn[successorIndex] is null)
-                {
-                    stackDepthIn[successorIndex] = successorDepth;
-                    worklist.Push(successorIndex);
-                }
-                else if (stackDepthIn[successorIndex] != successorDepth)
-                {
-                    // Byte-code would be ill-formed; surface a clear error.
-                    throw new InvalidOperationException(
-                        $"Inconsistent stack depth at {successorIndex} " +
-                        $"({stackDepthIn[successorIndex]} vs {successorDepth}).");
-                }
-            }
+            if ((uint)unchecked(pc + offset) >= (uint)Code.Length)
+                throw new FormatException($"Jump from {pc} by {offset} outside frame.");
         }
-
-        return maxDepth;
     }
 
     /// <summary>
@@ -360,20 +129,7 @@ public record StackFrameInstructions
 
     internal static int IncludeLocals(int count, StackInstruction instruction, int index)
     {
-        if (instruction.Kind is StackInstructionKind.Local_Set_Sparse)
-        {
-            if (instruction.SparseLocalWrites.IsDefaultOrEmpty || instruction.PopCount is not >= 0)
-                throw new InvalidOperationException($"Invalid sparse local transfer at {index}.");
-
-            foreach (var write in instruction.SparseLocalWrites)
-            {
-                if (write.LocalIndex < 0 || write.Depth < 0)
-                    throw new InvalidOperationException($"Invalid sparse local write at {index}.");
-
-                count = Math.Max(count, checked(write.LocalIndex + 1));
-            }
-        }
-        else if (instruction.Kind is StackInstructionKind.Local_Get or
+        if (instruction.Kind is StackInstructionKind.Local_Get or
             StackInstructionKind.Local_Get_Skip_Head_Const or
             StackInstructionKind.Local_Set or
             StackInstructionKind.Local_Set_Literal or
@@ -403,8 +159,12 @@ public record StackFrameInstructions
         if (other is not { } notNull)
             return false;
 
-        if (!other.Parameters.Equals(Parameters))
+        if (!other.Parameters.Equals(Parameters) || other.SlotCount != SlotCount ||
+            other.LocalSlotCount != LocalSlotCount || other.LogicalSlotCount != LogicalSlotCount ||
+            !other.ReturnLayout.Equals(ReturnLayout) || !Equals(other.TrackEnvConstraint, TrackEnvConstraint))
+        {
             return false;
+        }
 
         return
             Instructions.Count == notNull.Instructions.Count &&
@@ -417,6 +177,11 @@ public record StackFrameInstructions
         var hashCode = new HashCode();
 
         hashCode.Add(Parameters);
+        hashCode.Add(SlotCount);
+        hashCode.Add(LocalSlotCount);
+        hashCode.Add(LogicalSlotCount);
+        hashCode.Add(ReturnLayout);
+        hashCode.Add(TrackEnvConstraint);
 
         foreach (var item in Instructions)
         {

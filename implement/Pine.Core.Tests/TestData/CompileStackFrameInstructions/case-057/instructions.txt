@@ -1,2 +1,2 @@
-Local_Get ([ 0, 0 ])
-Return (2)
+s2, s1 <- Copy_Slots s0, s0
+Return (2) s1, s2

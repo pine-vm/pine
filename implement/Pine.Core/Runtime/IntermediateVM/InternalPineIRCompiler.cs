@@ -242,6 +242,14 @@ internal class InternalPineIRCompiler
         if (expression is Expression.Switch dispatch)
             return CompileSwitch(dispatch, context, prior, parseCache, layout);
 
+        if (expression is Expression.Literal literal &&
+            layout.Recipe is ReturnValueLayout.Node.List or ReturnValueLayout.Node.Variant)
+        {
+            var components = new Core.Internal.PineValueInProcess?[layout.SlotCount];
+            layout.Deconstruct(Core.Internal.PineValueInProcess.Create(literal.Value), components);
+            return prior.AppendInstructions(components.Select(item => StackInstruction.Push_Literal(item!.Evaluate())));
+        }
+
         if (expression is Expression.List list &&
             TryCompileReturningList(list, context, prior, parseCache, layout) is { } directProducer)
         {
@@ -270,8 +278,11 @@ internal class InternalPineIRCompiler
                             index => StackInstruction.Local_Get(binding.FirstLocal + index)));
             }
 
-            compiled =
-                compiled with { Fragment = compiled.Fragment.Append(binding.Layout.Reconstruct(binding.FirstLocal)) };
+            return
+                compiled with
+                {
+                    Fragment = compiled.Fragment.Append(layout.Deconstruct(binding.FirstLocal, binding.Layout))
+                };
         }
 
         var local = compiled.NextLocal(context.StackFrameParameters.ParamsPaths.Count);
@@ -765,16 +776,8 @@ internal class InternalPineIRCompiler
 
                 if (!bound.ReturnValues.ContainsKey(call))
                 {
-                    if (!context.EnableDirectInvocation || call.Encoded.EvalCount > 0 ||
-                        TryEvalIndependent(call.Encoded, parseCache) is not { } encoded ||
-                        context.SkipDirectInvocation?.Invoke(encoded) is true ||
-                        ExpressionTemplatePlan.TryParseTemplate(encoded, parseCache) is not null ||
-                        parseCache.ParseInternalExpression(encoded).IsOkOrNull() is not { } target ||
-                        context.ResolveStaticInvocation?.Invoke(target, encoded, call.Environment) is not { } direct ||
-                        ReferenceEquals(direct.ReturnLayout, ReturnValueLayout.Canonical))
-                    {
+                    if (!CanBindComponents(call, context, parseCache))
                         continue;
-                    }
 
                     bound =
                         CompileEval(
@@ -1598,7 +1601,7 @@ internal class InternalPineIRCompiler
                 ExpressionTemplatePlan.TryParseTemplate(
                     encodedValue,
                     parseCache) is { } templatePlan &&
-                (!context.RequireStaticClosure || templatePlan.EnvironmentCount > 1))
+                (!context.RequireStaticClosure && !bindReturnOnly || templatePlan.EnvironmentCount > 1))
             {
                 return
                     prior
@@ -1806,6 +1809,18 @@ internal class InternalPineIRCompiler
         return result;
     }
 
+    private static bool CanBindComponents(
+        Expression.Eval call,
+        CompilationContext context,
+        PineVMParseCache parseCache) =>
+        context.EnableDirectInvocation && call.Encoded.EvalCount == 0 &&
+        TryEvalIndependent(call.Encoded, parseCache) is { } encoded &&
+        context.SkipDirectInvocation?.Invoke(encoded) is not true &&
+        ExpressionTemplatePlan.TryParseTemplate(encoded, parseCache) is not { EnvironmentCount: > 1 } &&
+        parseCache.ParseInternalExpression(encoded).IsOkOrNull() is { } target &&
+        context.ResolveStaticInvocation?.Invoke(target, encoded, call.Environment) is { } direct &&
+        !ReferenceEquals(direct.ReturnLayout, ReturnValueLayout.Canonical);
+
     private static NodeCompilationResult PrepareArgumentEvaluations(
         Expression environment,
         CompilationContext context,
@@ -1823,6 +1838,14 @@ internal class InternalPineIRCompiler
                 result = PrepareArgumentEvaluations(item, context, result, parseCache);
 
             return result;
+        }
+
+        // Evaluate argument calls in source order, but leave their results
+        // spread. BuildArgument selects paths; only whole-value uses reconstruct.
+        if (environment is Expression.Eval call && !prior.LocalsSet.ContainsKey(call) &&
+            (prior.ReturnValues.ContainsKey(call) || CanBindComponents(call, context, parseCache)))
+        {
+            return CompileEval(call, context with { BindReturnOnly = true, IsTailPosition = false }, prior, parseCache);
         }
 
         var (compiled, _) =

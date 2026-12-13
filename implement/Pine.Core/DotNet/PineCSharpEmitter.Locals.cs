@@ -110,7 +110,7 @@ internal sealed partial class PineCSharpEmitter
 
                         case PineControlFlowTerminator.TailInvoke tail:
                             instruction = tail.InvokeInstruction;
-                            var popCount = StackInstruction.GetStackEffect(instruction).PopCount;
+                            var popCount = StackInstruction.GetArity(instruction).InputCount;
                             inputs = CollectionsMarshal.AsSpan(stack)[^popCount..];
                             break;
 
@@ -138,7 +138,7 @@ internal sealed partial class PineCSharpEmitter
                     foreach (var input in call.Inputs)
                         plan.ObservePine(V(input));
 
-                    var resultCount = StackInstruction.GetStackEffect(call.Instruction).PushCount;
+                    var resultCount = StackInstruction.GetArity(call.Instruction).OutputCount;
 
                     for (var index = call.Arguments.Length - resultCount; index < call.Arguments.Length; index++)
                         plan.Seed(V(call.Arguments[index]), Kind.Pine);

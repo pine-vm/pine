@@ -1,20 +1,17 @@
-Local_Get ([ 0 ])
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3)
-Push_Literal (Blob [2] (int 17))
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3) s0
+s1 <- Load_Literal (Blob [2] (int 17))
 Jump_Const (4)
-Push_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
-Report_Malformed_Branch (Blob [2] (int 41))
-Push_Literal (List [0] (0 | hash 0xdda26649))
-Select_Value_Const (1, fallback Blob [2] (int 17))
+s1 <- Load_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
+Report_Malformed_Branch (Blob [2] (int 41)) s1
+s1 <- Load_Literal (List [0] (0 | hash 0xdda26649))
+s1 <- Select_Value_Const (1, fallback Blob [2] (int 17)) s1
   map List [1] (3 | hash 0x049408c8)
-Local_Get ([ 0 ])
-Head_Generic
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3)
-Push_Literal (Blob [2] (int 19))
-Jump_Const (4)
-Local_Get ([ 0 ])
-Report_Malformed_Branch (Blob [2] (int 43))
-Push_Literal (List [0] (0 | hash 0xdda26649))
-Select_Value_Const (1, fallback Blob [2] (int 19))
+s2 <- Head_Generic s0
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3) s2
+s2 <- Load_Literal (Blob [2] (int 19))
+Jump_Const (3)
+Report_Malformed_Branch (Blob [2] (int 43)) s0
+s2 <- Load_Literal (List [0] (0 | hash 0xdda26649))
+s2 <- Select_Value_Const (1, fallback Blob [2] (int 19)) s2
   map List [1] (3 | hash 0x049408c8)
-Return (2)
+Return (2) s1, s2

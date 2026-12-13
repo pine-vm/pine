@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Invoke_StackFrame_Const (hash 0xcb2c8951, 1)
-Return
+s1 <- Invoke_StackFrame_Const (hash 0xcb2c8951, 1) s0
+Return (1) s1

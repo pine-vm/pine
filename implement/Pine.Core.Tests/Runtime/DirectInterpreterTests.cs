@@ -54,6 +54,10 @@ public class DirectInterpreterTests
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

@@ -532,6 +532,10 @@ public class ParserFastTests
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -573,6 +577,10 @@ public class ParserFastTests
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -614,6 +622,10 @@ public class ParserFastTests
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -649,14 +661,18 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 2
             InstructionCount: 122
-            PhysicalDispatchCount: 92
+            PhysicalDispatchCount: 90
             SlotCopyCount: 8
             FrameCount: 1
             FrameSlotCount: 13
-            LogicalFrameSlotCount: 24
+            LogicalFrameSlotCount: 23
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -690,14 +706,18 @@ public class ParserFastTests
             BuildListItemCount: 0
             LoopIterationCount: 2
             InstructionCount: 94
-            PhysicalDispatchCount: 72
+            PhysicalDispatchCount: 70
             SlotCopyCount: 8
             FrameCount: 1
             FrameSlotCount: 11
-            LogicalFrameSlotCount: 24
+            LogicalFrameSlotCount: 23
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -731,14 +751,18 @@ public class ParserFastTests
             BuildListItemCount: 3
             LoopIterationCount: 1
             InstructionCount: 135
-            PhysicalDispatchCount: 94
-            SlotCopyCount: 16
+            PhysicalDispatchCount: 89
+            SlotCopyCount: 15
             FrameCount: 2
             FrameSlotCount: 31
-            LogicalFrameSlotCount: 63
+            LogicalFrameSlotCount: 61
             ArgumentSlotCount: 1
             PhysicalListBuildCount: 1
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 1
             DeferredTemplateValueMaterializationCount: 0
@@ -797,15 +821,19 @@ public class ParserFastTests
             BuildListCount: 2
             BuildListItemCount: 10
             LoopIterationCount: 12
-            InstructionCount: 582
-            PhysicalDispatchCount: 413
+            InstructionCount: 577
+            PhysicalDispatchCount: 405
             SlotCopyCount: 7
             FrameCount: 4
-            FrameSlotCount: 36
-            LogicalFrameSlotCount: 49
+            FrameSlotCount: 37
+            LogicalFrameSlotCount: 50
             ArgumentSlotCount: 15
             PhysicalListBuildCount: 2
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -827,7 +855,7 @@ public class ParserFastTests
             BuildListItemCount: 10
             LoopIterationCount: 25
             InstructionCount: 1_115
-            PhysicalDispatchCount: 790
+            PhysicalDispatchCount: 783
             SlotCopyCount: 7
             FrameCount: 4
             FrameSlotCount: 36
@@ -835,6 +863,10 @@ public class ParserFastTests
             ArgumentSlotCount: 15
             PhysicalListBuildCount: 2
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

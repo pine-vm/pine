@@ -48,7 +48,7 @@ public class SequentialIREfficiencyTests
                 functionRecord.InnerFunction,
                 parseCache);
 
-        renderedFrame.Should().Contain("Local_Set ([ 3, 2, 1 ]), Pop(3)");
+        renderedFrame.Should().Contain("s1 <- Eval_Binary s6, s7\n18: s8, s3, s2 <- Copy_Slots s3, s2, s8");
     }
 
     [Fact]
@@ -91,16 +91,13 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x8820d122-no-constraint (8):
-            0: Local_Get ([ 0 ])
-            1: Take_Const (2)
-            2: Jump_If_Equal_Const (List [2] (2 | hash 0xd072f1c4), 3, 5)
-            3: Local_Get ([ 0 ])
-            4: Return
-            jumps_arriving_from 1 (2)
-            5: Local_Get ([ 0 ])
-            6: Skip_Const (2)
-            7: Return
+            expr-0x8820d122-no-constraint (5):
+            0: s1 <- Take_Const (2) s0
+            1: Jump_If_Equal_Const (List [2] (2 | hash 0xd072f1c4), 2, 3) s1
+            2: Return (1) s0
+            jumps_arriving_from 1 (1)
+            3: s1 <- Skip_Const (2) s0
+            4: Return (1) s1
             """);
     }
 
@@ -173,60 +170,47 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x43aa790e-no-constraint (41):
-             0: Local_Get ([ 0 ])
-             1: Int_Greater_Than_Or_Equal_Const (0)
-             2: Local_Get ([ 0 ])
-             3: Int_Less_Than_Or_Equal_Const (13)
-             4: Logical_And_Binary
-             5: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 20, 25)
-             6: Local_Get_Skip_Head_Const ([ 1 ], 2)
-             7: Local_Set ([ 2 ])
-             8: Local_Get ([ 0 ])
-             9: Int_Mul_Const (4)
-            10: Local_Get ([ 2 ])
-            11: Build_List_With_Prefix (1, 1)
+            expr-0x43aa790e-no-constraint (28):
+             0: s4 <- Int_Greater_Than_Or_Equal_Const (0) s0
+             1: s5 <- Int_Less_Than_Or_Equal_Const (13) s0
+             2: s4 <- Logical_And_Binary s4, s5
+             3: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 12, 15) s4
+             4: s4 <- Int_Mul_Const (4) s0
+             5: s5 <- Build_List_With_Prefix (1, 1) s1
               Blob [24] (0x0000004c000000690000007400000072000000610000006c | UTF32 "Litral")
-            12: Push_Literal (List [1] (1 | hash 0xcb2c8951))
-            13: Build_List_With_Prefix (2, 2)
+             6: s6 <- Load_Literal (List [1] (1 | hash 0xcb2c8951))
+             7: s5 <- Build_List_With_Prefix (2, 2) s5, s6
               Blob [16] (0x0000004c000000690000007300000074 | UTF32 "List")
               List [2] (2 | hash 0x476058cb)
-            14: Build_List_With_Prefix (2, 1)
+             8: s5 <- Build_List_With_Prefix (2, 1) s5
               Blob [16] (0x0000004500000076000000610000006c | UTF32 "Eval")
               List [2] (79 | hash 0x28d30c5c)
-            15: Local_Set ([ 3 ])
-            16: Eval_Binary
-            17: Local_Set ([ 4 ])
-            18: Push_Literal (Blob [2] (0x0434 | int 52))
-            19: Local_Get ([ 3 ])
-            20: Eval_Binary
-            21: Local_Get ([ 4 ])
-            22: Int_Sub_Binary
-            23: Slice_Skip_Var_Take_Var
-            24: Jump_Const (10, 34)
-            jumps_arriving_from 1 (5)
-            25: Local_Get_Skip_Head_Const ([ 1 ], 2)
-            26: Local_Get ([ 0 ])
-            27: Int_Mul_Const (4)
-            28: Local_Get ([ 0 ])
-            29: Int_Mul_Const (-1)
-            30: Build_List_With_Prefix (1, 1)
+             9: s4 <- Eval_Binary s4, s5
+            10: s6 <- Load_Literal (Blob [2] (0x0434 | int 52))
+            11: s5 <- Eval_Binary s6, s5
+            12: s5 <- Int_Sub_Binary s5, s4
+            13: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
+            14: Jump_Const (7, 21)
+            jumps_arriving_from 1 (3)
+            15: s4 <- Int_Mul_Const (4) s0
+            16: s5 <- Int_Mul_Const (-1) s0
+            17: s5 <- Build_List_With_Prefix (1, 1) s5
               Blob [2] (0x040d | int 13)
-            31: Int_Add_Generic
-            32: Int_Mul_Const (4)
-            33: Slice_Skip_Var_Take_Var
-            jumps_arriving_from 1 (24)
-            34: Switch_Jump_If_Equal_Const (2)
-              case Blob [16] (0x000000610000006c0000006600000061 | UTF32 "alfa"): jump (3, 37)
-              case Blob [16] (0x00000062000000650000007400000061 | UTF32 "beta"): jump (5, 39)
-            35: Push_Literal (Blob [2] (0x044f | int 79))
-            36: Return
-            jumps_arriving_from 1 (34)
-            37: Push_Literal (Blob [2] (0x0447 | int 71))
-            38: Return
-            jumps_arriving_from 1 (34)
-            39: Push_Literal (Blob [2] (0x0449 | int 73))
-            40: Return
+            18: s5 <- Int_Add_Generic s5
+            19: s5 <- Int_Mul_Const (4) s5
+            20: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
+            jumps_arriving_from 1 (14)
+            21: Switch_Jump_If_Equal_Const (2) s4
+              case Blob [16] (0x000000610000006c0000006600000061 | UTF32 "alfa"): jump (3, 24)
+              case Blob [16] (0x00000062000000650000007400000061 | UTF32 "beta"): jump (5, 26)
+            22: s4 <- Load_Literal (Blob [2] (0x044f | int 79))
+            23: Return (1) s4
+            jumps_arriving_from 1 (21)
+            24: s4 <- Load_Literal (Blob [2] (0x0447 | int 71))
+            25: Return (1) s4
+            jumps_arriving_from 1 (21)
+            26: s4 <- Load_Literal (Blob [2] (0x0449 | int 73))
+            27: Return (1) s4
             """);
     }
 
@@ -289,18 +273,16 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x658be8d6-no-constraint (8):
-            0: Local_Get_Skip_Head_Const ([ 0 ], 2)
-            1: Take_Const (4)
-            2: Switch_Jump_If_Equal_Const (2)
-              case Blob [4] (0x00000041 | UTF32 "A"): jump (4, 6)
-              case Blob [4] (0x00000042 | UTF32 "B"): jump (4, 6)
-            3: Local_Get_Skip_Head_Const ([ 0 ], 2)
-            4: Take_Const (4)
-            5: Return
-            jumps_arriving_from 1 (2)
-            6: Push_Literal (Blob [12] (0x000000790000006500000073 | UTF32 "yes"))
-            7: Return
+            expr-0x658be8d6-no-constraint (6):
+            0: s1 <- Take_Const (4) s0
+            1: Switch_Jump_If_Equal_Const (2) s1
+              case Blob [4] (0x00000041 | UTF32 "A"): jump (3, 4)
+              case Blob [4] (0x00000042 | UTF32 "B"): jump (3, 4)
+            2: s1 <- Take_Const (4) s0
+            3: Return (1) s1
+            jumps_arriving_from 1 (1)
+            4: s1 <- Load_Literal (Blob [12] (0x000000790000006500000073 | UTF32 "yes"))
+            5: Return (1) s1
             """);
     }
 
@@ -372,30 +354,26 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x2386c060-no-constraint (19):
-             0: Local_Get ([ 1 ])
-             1: Push_Literal (Blob [2] (0x0400 | int 0))
-             2: Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6))
-             3: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 6)
-             4: Push_Literal (Blob [1] (0x02 | hash 0xf0989139))
-             5: Return
-            jumps_arriving_from 1 (3)
-             6: Local_Get_Skip_Head_Const ([ 0 ], 2)
-             7: Local_Get ([ 1 ])
-             8: Int_Mul_Const (4)
-             9: Local_Get ([ 1 ])
-            10: Int_Mul_Const (0)
-            11: Int_Add_Const (1)
-            12: Int_Mul_Const (4)
-            13: Slice_Skip_Var_Take_Var
-            14: Switch_Jump_If_Equal_Const (2)
-              case Blob [4] (0x00000041 | UTF32 "A"): jump (3, 17)
-              case Blob [4] (0x00000042 | UTF32 "B"): jump (3, 17)
-            15: Push_Literal (Blob [1] (0x02 | hash 0xf0989139))
-            16: Return
-            jumps_arriving_from 1 (14)
-            17: Push_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
-            18: Return
+            expr-0x2386c060-no-constraint (15):
+             0: s2 <- Load_Literal (Blob [2] (0x0400 | int 0))
+             1: s2 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6)) s0, s2
+             2: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 5) s2
+             3: s2 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+             4: Return (1) s2
+            jumps_arriving_from 1 (2)
+             5: s2 <- Int_Mul_Const (4) s0
+             6: s3 <- Int_Mul_Const (0) s0
+             7: s3 <- Int_Add_Const (1) s3
+             8: s3 <- Int_Mul_Const (4) s3
+             9: s2 <- Slice_Skip_Var_Take_Var s1, s2, s3
+            10: Switch_Jump_If_Equal_Const (2) s2
+              case Blob [4] (0x00000041 | UTF32 "A"): jump (3, 13)
+              case Blob [4] (0x00000042 | UTF32 "B"): jump (3, 13)
+            11: s2 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+            12: Return (1) s2
+            jumps_arriving_from 1 (10)
+            13: s2 <- Load_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
+            14: Return (1) s2
             """);
     }
 
@@ -434,13 +412,11 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x0dbec914-no-constraint (6):
-            0: Local_Get ([ 2, 1 ])
-            1: Int_Mul_Const (4)
-            2: Local_Get ([ 0 ])
-            3: Int_Mul_Const (4)
-            4: Slice_Skip_Var_Take_Var
-            5: Return
+            expr-0x0dbec914-no-constraint (4):
+            0: s3 <- Int_Mul_Const (4) s1
+            1: s4 <- Int_Mul_Const (4) s0
+            2: s3 <- Slice_Skip_Var_Take_Var s2, s3, s4
+            3: Return (1) s3
             """);
     }
 
@@ -479,11 +455,10 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x8f52db35-no-constraint (4):
-            0: Local_Get ([ 1, 0 ])
-            1: Int_Mul_Const (4)
-            2: Slice_Skip_Var_Take_Const (12)
-            3: Return
+            expr-0x8f52db35-no-constraint (3):
+            0: s2 <- Int_Mul_Const (4) s0
+            1: s2 <- Slice_Skip_Var_Take_Const (12) s1, s2
+            2: Return (1) s2
             """);
     }
 

@@ -458,7 +458,7 @@ public class ExpressionTemplateRuntimeTests
         var alternateProvider = Expression.LitralInst(PineValue.EmptyList);
 
         var generic =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(13)),
@@ -468,7 +468,7 @@ public class ExpressionTemplateRuntimeTests
                 ]);
 
         var alternateInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(17)),
@@ -666,10 +666,10 @@ public class ExpressionTemplateRuntimeTests
                 ]);
 
         var parameters = StaticFunctionInterface.FromPathsSorted([[2, 1]]);
-        var generic = new StackFrameInstructions(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);
+        var generic = TestFrame.Create(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);
 
         var specialized =
-            new StackFrameInstructions(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);
+            TestFrame.Create(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);
 
         var compilation =
             new ExpressionCompilation(
@@ -710,12 +710,12 @@ public class ExpressionTemplateRuntimeTests
                 ]);
 
         var generic =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [StackInstruction.Push_Literal(PineValue.EmptyList), StackInstruction.Return]);
 
         var specialized =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
 
@@ -1048,7 +1048,7 @@ public class ExpressionTemplateRuntimeTests
         var provider = Expression.LitralInst(PineValue.EmptyBlob);
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [new StackInstruction(StackInstructionKind.Push_Literal, Literal: partial), StackInstruction.Return]);
 
@@ -1361,6 +1361,10 @@ public class ExpressionTemplateRuntimeTests
             ArgumentSlotCount: 24
             PhysicalListBuildCount: 25
             ReifiedListBuildCount: 26
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 6
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 8

@@ -1,3 +1,2 @@
-Local_Get ([ 0, 1 ])
-Int_Less_Than_Or_Equal_Binary
-Return
+s2 <- Int_Less_Than_Or_Equal_Binary s0, s1
+Return (1) s2

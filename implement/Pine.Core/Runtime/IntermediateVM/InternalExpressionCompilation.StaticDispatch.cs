@@ -28,7 +28,8 @@ internal static partial class InternalExpressionCompilation
 
     internal sealed record StaticCodePaths(
         IReadOnlyList<IReadOnlyList<int>> Direct,
-        IReadOnlyList<IReadOnlyList<int>> Construction);
+        IReadOnlyList<IReadOnlyList<int>> Construction,
+        StaticFunctionInterface Parameters);
 
     internal sealed class StaticDispatchCache
     {
@@ -66,8 +67,7 @@ internal static partial class InternalExpressionCompilation
         bool requireStaticClosure = false,
         FunctionBlockOptimization.Policy? functionBlockPolicy = null,
         int inlineCallRegionBudget = 0,
-        Func<Expression, PineValueClass, StaticFunction?>? trySpecializedCallRegion = null,
-        bool useCanonicalReturns = false)
+        Func<Expression, PineValueClass, StaticFunction?>? trySpecializedCallRegion = null)
     {
         private readonly ConcurrentDictionary<
             (Expression, PineValueClass?), Lazy<StaticFunction>>
@@ -169,11 +169,10 @@ internal static partial class InternalExpressionCompilation
 
             var prepared = PrepareBody(expression, constraint);
 
-            var parameters =
-                StaticFunctionInterface.FromExpression(constraint is null ? expression : prepared);
+            var parameters = StaticFunctionInterface.FromExpression(prepared);
 
             var returns =
-                expression.ContainsMalformed || useCanonicalReturns || !enableDirectInvocation ||
+                expression.ContainsMalformed || !enableDirectInvocation ||
                 ExpressionTemplatePlan.TryParseTemplate(
                     ExpressionValueEncoding.EncodeExpressionAsValue(prepared),
                     parseCache) is { EnvironmentCount: > 1 }
@@ -314,8 +313,6 @@ internal static partial class InternalExpressionCompilation
             Expression? callerEnvironment = null,
             PineValueClass? callerConstraint = null)
         {
-            var knownItems = new SortedDictionary<IReadOnlyList<int>, PineValue>(IntPathComparer.Instance);
-
             var candidates =
                 expression == rootExpression
                 ?
@@ -323,11 +320,31 @@ internal static partial class InternalExpressionCompilation
                 :
                 compilationEnvClasses?.GetValueOrDefault(expression) ?? [];
 
-            foreach (var candidate in candidates.OrderDescending(PineValueClassSpecificityComparer.Instance))
+            var forwardClosures = inlineCallRegionBudget > 0 && callerEnvironment is not null;
+
+            if (!forwardClosures && candidates.Count == 0 && expression.EvalCount == 0)
+                return null;
+
+            var codePaths = _codePaths.GetOrAdd(expression, AnalyzeStaticCodePaths);
+
+            if (!forwardClosures && candidates.Count == 0 && codePaths.Direct.Count == 0 &&
+                (!requireStaticClosure || codePaths.Construction.Count == 0))
             {
-                if (candidate.ParsedItems.All(
-                    item => knownValue(item.Key) is { } value && value.Equals(item.Value)))
+                return null;
+            }
+
+            var knownItems = new SortedDictionary<IReadOnlyList<int>, PineValue>(IntPathComparer.Instance);
+
+            if (candidates.Count > 0)
+            {
+                foreach (var candidate in candidates.OrderDescending(PineValueClassSpecificityComparer.Instance))
                 {
+                    if (!candidate.ParsedItems.All(
+                        item => knownValue(item.Key) is { } value && value.Equals(item.Value)))
+                    {
+                        continue;
+                    }
+
                     foreach (var item in candidate.ParsedItems)
                         knownItems[item.Key] = item.Value;
 
@@ -335,14 +352,9 @@ internal static partial class InternalExpressionCompilation
                 }
             }
 
-            var codePaths =
-                _codePaths.GetOrAdd(
-                    expression,
-                    AnalyzeStaticCodePaths);
-
             if (!requireStaticClosure)
             {
-                foreach (var path in StaticFunctionInterface.FromExpression(expression).ParamsPaths)
+                foreach (var path in codePaths.Parameters.ParamsPaths)
                 {
                     if (path.Count > 0 &&
                         codePaths.Direct.Any(
@@ -377,11 +389,11 @@ internal static partial class InternalExpressionCompilation
                 }
             }
 
-            if (inlineCallRegionBudget > 0 && callerEnvironment is not null)
+            if (forwardClosures)
             {
                 // A function can forward a closure without evaluating it. Keeping only paths it
                 // evaluates locally loses facts needed on the far side of the forwarding call.
-                foreach (var path in StaticFunctionInterface.FromExpression(expression).ParamsPaths)
+                foreach (var path in codePaths.Parameters.ParamsPaths)
                 {
                     if (knownValue(path) is { } value && ContainsCode(value))
                     {
@@ -391,7 +403,7 @@ internal static partial class InternalExpressionCompilation
 
                     if (callerConstraint is null ||
                         ExpressionAnalysis.TryParseExprAsPathInEnv(
-                            InternalPineIRCompiler.BuildArgument(path, callerEnvironment)) is not { } source)
+                            InternalPineIRCompiler.BuildArgument(path, callerEnvironment!)) is not { } source)
                     {
                         continue;
                     }
@@ -415,6 +427,11 @@ internal static partial class InternalExpressionCompilation
 
         private StaticCodePaths AnalyzeStaticCodePaths(Expression root)
         {
+            var parameters = StaticFunctionInterface.FromExpression(root);
+
+            if (root.EvalCount == 0)
+                return new([], [], parameters);
+
             var paths =
                 new Dictionary<Expression, (HashSet<IReadOnlyList<int>> Direct, HashSet<IReadOnlyList<int>> Construction)>();
 
@@ -502,7 +519,8 @@ internal static partial class InternalExpressionCompilation
             return
                 new(
                     [.. paths[root].Direct.Order(IntPathComparer.Instance)],
-                    [.. paths[root].Construction.Order(IntPathComparer.Instance)]);
+                    [.. paths[root].Construction.Order(IntPathComparer.Instance)],
+                    parameters);
         }
 
         private PineValue? KnownValue(

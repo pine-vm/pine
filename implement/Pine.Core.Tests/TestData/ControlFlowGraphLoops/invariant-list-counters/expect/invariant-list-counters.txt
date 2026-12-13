@@ -12,6 +12,10 @@ LogicalFrameSlotCount: 5
 ArgumentSlotCount: 2
 PhysicalListBuildCount: 21
 ReifiedListBuildCount: 0
+MergeCheckCount: 0
+MergeReuseCount: 0
+ListReuseCheckCount: 0
+ListReuseCount: 0
 DeferredTemplateValueAllocationCount: 0
 TemplateDirectInvocationCount: 0
 DeferredTemplateValueMaterializationCount: 0
@@ -38,6 +42,10 @@ LogicalFrameSlotCount: 5
 ArgumentSlotCount: 2
 PhysicalListBuildCount: 1
 ReifiedListBuildCount: 0
+MergeCheckCount: 0
+MergeReuseCount: 0
+ListReuseCheckCount: 0
+ListReuseCount: 0
 DeferredTemplateValueAllocationCount: 0
 TemplateDirectInvocationCount: 0
 DeferredTemplateValueMaterializationCount: 0

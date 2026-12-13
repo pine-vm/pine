@@ -147,10 +147,13 @@ public sealed class ReturnValueLayout : IEquatable<ReturnValueLayout>
     /// <inheritdoc/>
     public override int GetHashCode() => Encoding.GetHashCode();
 
-    internal PineControlFlowFragment Deconstruct(int sourceLocal)
+    internal PineControlFlowFragment Deconstruct(int sourceLocal, ReturnValueLayout? sourceLayout = null)
     {
         PineControlFlowFragment Project(ImmutableArray<int> path)
         {
+            if (sourceLayout is not null)
+                return sourceLayout.Reconstruct(sourceLocal, path);
+
             var result = PineControlFlowFragment.Empty.AppendOperation(StackInstruction.Local_Get(sourceLocal));
 
             foreach (var index in path)
@@ -163,7 +166,7 @@ public sealed class ReturnValueLayout : IEquatable<ReturnValueLayout>
 
         foreach (var slot in Slots)
         {
-            var projection = ProjectSlot(slot, sourceLocal, pathOffset: 0);
+            var projection = EncodeSlot(slot, Project(slot.Path));
 
             for (var index = slot.Guards.Length - 1; index >= 0; index--)
             {
@@ -372,19 +375,56 @@ public sealed class ReturnValueLayout : IEquatable<ReturnValueLayout>
         }
     }
 
-    internal void Deconstruct(PineValueInProcess value, Span<PineValueInProcess?> destination)
+    internal PineValueInProcess Project(ReadOnlySpan<PineValueInProcess?> slots, ReadOnlySpan<int> path)
+    {
+        var node = Recipe;
+
+        while (!path.IsEmpty)
+        {
+            switch (node)
+            {
+                case Node.List list:
+                    if ((uint)path[0] >= (uint)list.Items.Length)
+                        return PineValueInProcess.EmptyList;
+
+                    node = list.Items[path[0]];
+                    path = path[1..];
+                    break;
+
+                case Node.Variant variant:
+                    node = variant.Cases[Slots[variant.Index].KeyIndex(slots[variant.Index]!)];
+                    break;
+
+                case Node.Fixed:
+                case Node.Component:
+                    return
+                        PineValueInProcess.ValueInProcessFromPathOrNull(Build(node, slots), path)
+                        ?? PineValueInProcess.EmptyList;
+
+                default:
+                    throw new NotImplementedException("Project does not handle node: " + node.GetType().Name);
+            }
+        }
+
+        return Build(node, slots);
+    }
+
+    internal void Deconstruct(PineValueInProcess value, Span<PineValueInProcess?> destination) =>
+        Deconstruct(new InvocationResult(value), destination);
+
+    internal void Deconstruct(in InvocationResult value, Span<PineValueInProcess?> destination)
     {
         for (var index = 0; index < Slots.Length; index++)
         {
             var slot = Slots[index];
 
-            if (slot.Guards.Any(guard => !Project(value, guard.Path).Evaluate().Equals(guard.Value)))
+            if (!value.IsActive(slot))
             {
                 destination[index] = PineValueInProcess.EmptyList;
                 continue;
             }
 
-            var item = Project(value, slot.Path);
+            var item = value.Project(slot.Path.AsSpan());
 
             if (slot.IsMapped)
             {
@@ -402,9 +442,6 @@ public sealed class ReturnValueLayout : IEquatable<ReturnValueLayout>
     }
 
     internal static PineValue Tag(int index) => IntegerEncoding.EncodeSignedInteger(index);
-
-    private static PineValueInProcess Project(PineValueInProcess value, ImmutableArray<int> path) =>
-        PineValueInProcess.ValueInProcessFromPathOrNull(value, path.AsSpan()) ?? PineValueInProcess.EmptyList;
 
     private static PineValue EncodeNode(Node node) =>
         node switch

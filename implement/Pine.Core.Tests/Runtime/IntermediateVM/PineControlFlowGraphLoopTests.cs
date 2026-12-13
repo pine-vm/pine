@@ -546,7 +546,7 @@ public class PineControlFlowGraphLoopTests
                 expressionCompilationOverrides:
                 new Dictionary<Core.Runtime.InternalExpression.Expression, ExpressionCompilation>
                 {
-                    [retained] = new(new StackFrameInstructions(parameters, graph.LowerToStackInstructions()), [])
+                    [retained] = new(TestFrame.Create(parameters, graph.LowerToStackInstructions()), [])
                 });
 
         return
@@ -568,7 +568,7 @@ public class PineControlFlowGraphLoopTests
                 parameters,
                 ReturnValueLayout.Canonical,
                 () => graph,
-                new(() => new StackFrameInstructions(parameters, graph.LowerToStackInstructions())));
+                new(() => TestFrame.Create(parameters, graph.LowerToStackInstructions())));
 
         var function = new PineCSharpCompiler.Function(identity, prepared, new(identity, null, null, 0));
         var compilation = new PineCSharpEmitter([function], [function], new(EnableCancellation: false)).Emit();

@@ -437,8 +437,8 @@ public class CompileExpressionTests
 
         var instructionDetails = StackInstruction.GetDetails(switchInstruction);
 
-        instructionDetails.PopCount.Should().Be(2);
-        instructionDetails.PushCount.Should().Be(0);
+        instructionDetails.InputCount.Should().Be(2);
+        instructionDetails.OutputCount.Should().Be(0);
         instructionDetails.Display().DetailLines.Should().HaveCount(singleCase ? 1 : 2);
 
         var pineVM =

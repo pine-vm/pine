@@ -36,7 +36,7 @@ public sealed partial record PineControlFlowGraph
             throw new ArgumentException("Callee cannot be spliced into this invocation.", nameof(callee));
         }
 
-        var baseStack = call.Arguments[..^StackInstruction.GetStackEffect(call.Instruction).PushCount];
+        var baseStack = call.Arguments[..^StackInstruction.GetArity(call.Instruction).OutputCount];
         var baseDepth = baseStack.Length;
 
         var nextValue = MaximumVirtualValueId() + 1;
@@ -88,7 +88,7 @@ public sealed partial record PineControlFlowGraph
 
                     foreach (var operation in block.Operations)
                     {
-                        var popCount = StackInstruction.GetStackEffect(operation.Instruction).PopCount;
+                        var popCount = StackInstruction.GetArity(operation.Instruction).InputCount;
                         stack.RemoveRange(stack.Count - popCount, popCount);
                         stack.AddRange(operation.Results);
                     }

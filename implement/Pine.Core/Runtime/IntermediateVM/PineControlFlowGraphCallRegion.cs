@@ -163,7 +163,7 @@ public sealed partial record PineControlFlowGraph
                     return null;
             }
 
-            if (function.Graph.CountStackInstructionsUpTo(instructionBudget) is not { } size)
+            if (function.Graph.CountLogicalWorkUpTo(instructionBudget) is not { } size)
                 return null;
 
             var cost =
@@ -237,7 +237,7 @@ public sealed partial record PineControlFlowGraph
 
                             foreach (var operation in block.Operations)
                             {
-                                var count = StackInstruction.GetStackEffect(operation.Instruction).PopCount;
+                                var count = StackInstruction.GetArity(operation.Instruction).InputCount;
                                 values.RemoveRange(values.Count - count, count);
                                 values.AddRange(operation.Results);
                             }

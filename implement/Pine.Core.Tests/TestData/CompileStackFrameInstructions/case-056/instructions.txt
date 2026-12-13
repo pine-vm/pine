@@ -1,6 +1,3 @@
-Local_Get ([ 0 ])
-Push_Literal (Blob [2] (int 1))
-Push_Literal (Blob [2] (int 2))
-Push_Literal (Blob [2] (int 3))
-Append_List_Items (3)
-Return
+s1, s2, s3 <- Load_Literals (List [3] (3 | hash 0x7ee4326d))
+s1 <- Append_List_Items (3) s0, s1, s2, s3
+Return (1) s1

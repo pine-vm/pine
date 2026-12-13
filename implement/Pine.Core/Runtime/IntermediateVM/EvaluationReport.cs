@@ -31,8 +31,12 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// <param name="FrameSlotCount">Total physical slots allocated for those frames, not peak live storage.</param>
 /// <param name="LogicalFrameSlotCount">Slots required by the equivalent logical instruction listings.</param>
 /// <param name="ArgumentSlotCount">Frame slots initialized from input arguments.</param>
-/// <param name="PhysicalListBuildCount">List construction opcodes entered, excluding direct evaluation.</param>
+/// <param name="PhysicalListBuildCount">Actual VM list constructions, excluding reuse hits and direct evaluation.</param>
 /// <param name="ReifiedListBuildCount">Physical list builds replacing a fixed-length concatenation tree.</param>
+/// <param name="MergeCheckCount">Explicit comparisons of existing values for reuse.</param>
+/// <param name="MergeReuseCount">Distinct references replaced by equal candidates.</param>
+/// <param name="ListReuseCheckCount">Candidate checks before list construction.</param>
+/// <param name="ListReuseCount">List constructions avoided by reusing an equal candidate.</param>
 public readonly record struct EvalWorkCounters(
     [property: JsonPropertyOrder(0)] long InvocationCount,
     [property: JsonPropertyOrder(3)] long BuildListCount,
@@ -58,7 +62,11 @@ public readonly record struct EvalWorkCounters(
     [property: JsonPropertyOrder(22)] long LogicalFrameSlotCount = 0,
     [property: JsonPropertyOrder(23)] long ArgumentSlotCount = 0,
     [property: JsonPropertyOrder(24)] long PhysicalListBuildCount = 0,
-    [property: JsonPropertyOrder(25)] long ReifiedListBuildCount = 0)
+    [property: JsonPropertyOrder(25)] long ReifiedListBuildCount = 0,
+    [property: JsonPropertyOrder(26)] long MergeCheckCount = 0,
+    [property: JsonPropertyOrder(27)] long MergeReuseCount = 0,
+    [property: JsonPropertyOrder(28)] long ListReuseCheckCount = 0,
+    [property: JsonPropertyOrder(29)] long ListReuseCount = 0)
 {
     /// <summary>
     /// Returns the element-wise sum of two <see cref="EvalWorkCounters"/> instances.
@@ -91,7 +99,11 @@ public readonly record struct EvalWorkCounters(
             LogicalFrameSlotCount: a.LogicalFrameSlotCount + b.LogicalFrameSlotCount,
             ArgumentSlotCount: a.ArgumentSlotCount + b.ArgumentSlotCount,
             PhysicalListBuildCount: a.PhysicalListBuildCount + b.PhysicalListBuildCount,
-            ReifiedListBuildCount: a.ReifiedListBuildCount + b.ReifiedListBuildCount);
+            ReifiedListBuildCount: a.ReifiedListBuildCount + b.ReifiedListBuildCount,
+            MergeCheckCount: a.MergeCheckCount + b.MergeCheckCount,
+            MergeReuseCount: a.MergeReuseCount + b.MergeReuseCount,
+            ListReuseCheckCount: a.ListReuseCheckCount + b.ListReuseCheckCount,
+            ListReuseCount: a.ListReuseCount + b.ListReuseCount);
 
     /// <summary>Returns counter deltas between two snapshots of the same evaluation.</summary>
     public static EvalWorkCounters Subtract(EvalWorkCounters a, EvalWorkCounters b) =>
@@ -122,7 +134,11 @@ public readonly record struct EvalWorkCounters(
             LogicalFrameSlotCount: a.LogicalFrameSlotCount - b.LogicalFrameSlotCount,
             ArgumentSlotCount: a.ArgumentSlotCount - b.ArgumentSlotCount,
             PhysicalListBuildCount: a.PhysicalListBuildCount - b.PhysicalListBuildCount,
-            ReifiedListBuildCount: a.ReifiedListBuildCount - b.ReifiedListBuildCount);
+            ReifiedListBuildCount: a.ReifiedListBuildCount - b.ReifiedListBuildCount,
+            MergeCheckCount: a.MergeCheckCount - b.MergeCheckCount,
+            MergeReuseCount: a.MergeReuseCount - b.MergeReuseCount,
+            ListReuseCheckCount: a.ListReuseCheckCount - b.ListReuseCheckCount,
+            ListReuseCount: a.ListReuseCount - b.ListReuseCount);
 
     /// <summary>Sums the counters in a sequence; an empty sequence has zero counters.</summary>
     public static EvalWorkCounters Aggregate(IEnumerable<EvalWorkCounters> counters)
@@ -190,11 +206,23 @@ public record EvaluationReport(
     /// <summary>Slots initialized from frame arguments.</summary>
     public long ArgumentSlotCount => Counters.ArgumentSlotCount;
 
-    /// <summary>Physical list construction opcodes entered.</summary>
+    /// <summary>Actual VM list constructions, excluding reuse hits.</summary>
     public long PhysicalListBuildCount => Counters.PhysicalListBuildCount;
 
     /// <summary>Fixed-length list trees constructed in one operation.</summary>
     public long ReifiedListBuildCount => Counters.ReifiedListBuildCount;
+
+    /// <summary>Explicit comparisons of existing values for reuse.</summary>
+    public long MergeCheckCount => Counters.MergeCheckCount;
+
+    /// <summary>Distinct references replaced by equal candidates.</summary>
+    public long MergeReuseCount => Counters.MergeReuseCount;
+
+    /// <summary>Candidate checks before list construction.</summary>
+    public long ListReuseCheckCount => Counters.ListReuseCheckCount;
+
+    /// <summary>List constructions avoided by reusing an equal candidate.</summary>
+    public long ListReuseCount => Counters.ListReuseCount;
 
     /// <summary>
     /// The total number of runtime invocations performed.

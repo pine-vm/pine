@@ -60,7 +60,7 @@ public class ExpressionCompiledCallbackTests
                 {
                     [retainedChild] =
                     new(
-                        new StackFrameInstructions(
+                        TestFrame.Create(
                             StaticFunctionInterface.Generic,
                             [
                             StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(number)),
@@ -281,7 +281,7 @@ public class ExpressionCompiledCallbackTests
             {
                 [retainedRoot] =
                 new(
-                    new StackFrameInstructions(
+                    TestFrame.Create(
                         StaticFunctionInterface.Generic,
                         [
                         StackInstruction.Local_Get(0),

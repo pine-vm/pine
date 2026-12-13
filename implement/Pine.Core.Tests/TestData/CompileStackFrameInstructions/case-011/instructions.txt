@@ -1,12 +1,9 @@
-Local_Get ([ 0 ])
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 9)
-Local_Get ([ 0 ])
-Head_Generic
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 4)
-Local_Get ([ 0, 0 ])
-Eval_Binary
-Return
-Push_Literal (Blob [2] (int 21))
-Return
-Push_Literal (Blob [2] (int 23))
-Return
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 7) s0
+s1 <- Head_Generic s0
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3) s1
+s1 <- Eval_Binary s0, s0
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 21))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 23))
+Return (1) s1

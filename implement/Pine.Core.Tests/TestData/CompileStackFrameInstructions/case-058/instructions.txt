@@ -1,6 +1,5 @@
-Local_Get ([ 0 ])
-Jump_If_Equal_Const (Blob [2] (int 13), 3)
-Push_Literal (Blob [2] (int 17))
-Return
-Push_Literal (Blob [2] (int 21))
-Return
+Jump_If_Equal_Const (Blob [2] (int 13), 3) s0
+s1 <- Load_Literal (Blob [2] (int 17))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 21))
+Return (1) s1

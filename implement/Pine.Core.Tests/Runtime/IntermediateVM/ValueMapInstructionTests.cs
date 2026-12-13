@@ -60,8 +60,8 @@ public class ValueMapInstructionTests
             Map(count).Add(PineValue.List([PineValue.EmptyBlob]), PineValue.Blob([255]));
 
         var instructions = Instructions(map, jumpFallback);
-        var frame = new StackFrameInstructions(StaticFunctionInterface.Generic, instructions);
-        frame.MaxStackUsage.Should().Be(2);
+        var frame = TestFrame.Create(StaticFunctionInterface.Generic, instructions);
+        frame.SlotCount.Should().Be(3);
 
         var rendered =
             StackInstructionTraceRenderer.RenderStackFrameInstructions(
@@ -73,8 +73,8 @@ public class ValueMapInstructionTests
                 rendered.Text,
                 hash => rendered.ObservedValues[hash]);
 
-        restored.Instructions.Should().Equal(instructions);
-        restored.MaxStackUsage.Should().Be(frame.MaxStackUsage);
+        restored.Instructions.Should().Equal(frame.Instructions);
+        restored.SlotCount.Should().Be(frame.SlotCount);
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(
             restored,
@@ -88,7 +88,8 @@ public class ValueMapInstructionTests
                     [PineValue.EmptyBlob, map.GetValueOrDefault(key, PineValue.EmptyList)]);
 
             Evaluate(instructions, key).Should().Be(expected);
-            Evaluate(restored.Instructions, key).Should().Be(expected);
+            var expression = Expression.ListInst([Expression.EnvironmentInstance]);
+            CreateVm(expression, restored).EvaluateExpression(expression, key).IsOkOrNull().Should().Be(expected);
         }
 
         if (jumpFallback)
@@ -195,15 +196,17 @@ public class ValueMapInstructionTests
         {
             var lowered = current.LowerToStackInstructions();
             lowered.Count(instruction => instruction.Kind is StackInstructionKind.Select_Value_Const).Should().Be(1);
-            StackFrameInstructions.ComputeMaxStackUsage(lowered).Should().Be(2);
+            TestFrame.ComputeMaxStackUsage(lowered).Should().Be(2);
+
+            var frame = current.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
             var rendered =
-                StackInstructionTraceRenderer.RenderInstructions(
-                    lowered,
+                StackInstructionTraceRenderer.RenderStackFrameInstructions(
+                    frame,
                     StackInstructionTraceRenderer.RenderingOptions.Persistence);
 
             var restored =
-                StackInstructionTextFormat.ParseInstructions(
+                StackInstructionTextFormat.ParseStackFrameInstructions(
                     rendered.Text,
                     hash => rendered.ObservedValues[hash]);
 
@@ -211,7 +214,8 @@ public class ValueMapInstructionTests
             {
                 var expected = PineValue.List([PineValue.EmptyBlob, map.GetValueOrDefault(key, PineValue.EmptyList)]);
                 Evaluate(lowered, key).Should().Be(expected);
-                Evaluate(restored, key).Should().Be(expected);
+                var expression = Expression.ListInst([Expression.EnvironmentInstance]);
+                CreateVm(expression, restored).EvaluateExpression(expression, key).IsOkOrNull().Should().Be(expected);
             }
         }
     }
@@ -220,11 +224,11 @@ public class ValueMapInstructionTests
     public void Value_map_jump_edges_track_their_distinct_stack_depths()
     {
         Action underflow =
-            () => StackFrameInstructions.ComputeMaxStackUsage(
+            () => TestFrame.ComputeMaxStackUsage(
                 [StackInstruction.Select_Value_Const(Map(0), PineValue.EmptyList), StackInstruction.Return]);
 
         Action inconsistent =
-            () => StackFrameInstructions.ComputeMaxStackUsage(
+            () => TestFrame.ComputeMaxStackUsage(
                 [
                 StackInstruction.Push_Literal(PineValue.EmptyList),
                 StackInstruction.Select_Value_Const(Map(1), jumpOffset: 1),
@@ -243,7 +247,7 @@ public class ValueMapInstructionTests
             StackInstruction.Return
             ];
 
-        StackFrameInstructions.ComputeMaxStackUsage(emptyMap).Should().Be(1);
+        TestFrame.ComputeMaxStackUsage(emptyMap).Should().Be(1);
         Evaluate(emptyMap, Integer(0)).Should().Be(PineValue.EmptyList);
     }
 
@@ -292,7 +296,7 @@ public class ValueMapInstructionTests
         var layout = new ReturnValueLayout(new ReturnValueLayout.Node.Fixed(Integer(42)), []);
 
         var target =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Local_Get(0),
@@ -318,7 +322,7 @@ public class ValueMapInstructionTests
         invocation.SetLinkedStackFrameInstructions(target);
 
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Local_Get(0),
@@ -681,7 +685,7 @@ public class ValueMapInstructionTests
 
         var lowered = graph.FoldKnownLiteralValues(1).LowerToStackInstructions();
         lowered.Should().NotContain(instruction => instruction.Kind == StackInstructionKind.Select_Value_Const);
-        StackFrameInstructions.ComputeMaxStackUsage(lowered).Should().Be(1);
+        TestFrame.ComputeMaxStackUsage(lowered).Should().Be(1);
         AssertEquivalentMaps(graph, lowered);
     }
 
@@ -767,6 +771,11 @@ public class ValueMapInstructionTests
     private static Core.Runtime.IntermediateVM.PineVM CreateVm(
         Expression expression,
         IReadOnlyList<StackInstruction> instructions) =>
+        CreateVm(expression, TestFrame.Create(StaticFunctionInterface.Generic, instructions));
+
+    private static Core.Runtime.IntermediateVM.PineVM CreateVm(
+        Expression expression,
+        StackFrameInstructions frame) =>
         Core.Runtime.IntermediateVM.PineVM.CreateCustom(
             evalCache: null,
             evaluationConfigDefault: null,
@@ -787,7 +796,7 @@ public class ValueMapInstructionTests
             {
                 [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(expression)] =
                 new(
-                    new StackFrameInstructions(StaticFunctionInterface.Generic, instructions),
+                    frame,
                     Specialized: [])
             });
 }

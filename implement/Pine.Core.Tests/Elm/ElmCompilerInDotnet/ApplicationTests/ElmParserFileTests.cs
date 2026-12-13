@@ -245,19 +245,23 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 125
-            BuildListCount: 280
-            BuildListItemCount: 1_690
-            LoopIterationCount: 349
-            InstructionCount: 6_966
-            PhysicalDispatchCount: 4_836
-            SlotCopyCount: 948
-            FrameCount: 126
-            FrameSlotCount: 4_537
-            LogicalFrameSlotCount: 5_779
-            ArgumentSlotCount: 554
-            PhysicalListBuildCount: 280
+            InvocationCount: 113
+            BuildListCount: 286
+            BuildListItemCount: 1_420
+            LoopIterationCount: 342
+            InstructionCount: 6_431
+            PhysicalDispatchCount: 4_309
+            SlotCopyCount: 1_312
+            FrameCount: 114
+            FrameSlotCount: 3_778
+            LogicalFrameSlotCount: 5_492
+            ArgumentSlotCount: 527
+            PhysicalListBuildCount: 286
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -284,19 +288,23 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 178
-            BuildListCount: 381
-            BuildListItemCount: 2_308
-            LoopIterationCount: 408
-            InstructionCount: 9_218
-            PhysicalDispatchCount: 6_318
-            SlotCopyCount: 1_326
-            FrameCount: 179
-            FrameSlotCount: 6_340
-            LogicalFrameSlotCount: 8_105
-            ArgumentSlotCount: 766
-            PhysicalListBuildCount: 381
+            InvocationCount: 152
+            BuildListCount: 374
+            BuildListItemCount: 1_839
+            LoopIterationCount: 380
+            InstructionCount: 8_047
+            PhysicalDispatchCount: 5_274
+            SlotCopyCount: 1_699
+            FrameCount: 153
+            FrameSlotCount: 4_696
+            LogicalFrameSlotCount: 6_836
+            ArgumentSlotCount: 677
+            PhysicalListBuildCount: 374
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0

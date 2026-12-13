@@ -1,5 +1,4 @@
-Local_Get ([ 0 ])
-Switch_Jump_If_Equal_Const (10)
+Switch_Jump_If_Equal_Const (10) s0
   case Blob [2] (int 0): jump 3
   case Blob [2] (int 1): jump 5
   case Blob [2] (int 2): jump 7
@@ -10,25 +9,25 @@ Switch_Jump_If_Equal_Const (10)
   case Blob [2] (int 7): jump 17
   case Blob [2] (int 8): jump 19
   case Blob [2] (int 9): jump 21
-Push_Literal (Blob [2] (int -1))
-Return
-Push_Literal (Blob [2] (int 1))
-Return
-Push_Literal (Blob [2] (int 11))
-Return
-Push_Literal (Blob [2] (int 21))
-Return
-Push_Literal (Blob [2] (int 31))
-Return
-Push_Literal (Blob [2] (int 41))
-Return
-Push_Literal (Blob [2] (int 51))
-Return
-Push_Literal (Blob [2] (int 61))
-Return
-Push_Literal (Blob [2] (int 71))
-Return
-Push_Literal (Blob [2] (int 81))
-Return
-Push_Literal (Blob [2] (int 91))
-Return
+s1 <- Load_Literal (Blob [2] (int -1))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 1))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 11))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 21))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 31))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 41))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 51))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 61))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 71))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 81))
+Return (1) s1
+s1 <- Load_Literal (Blob [2] (int 91))
+Return (1) s1

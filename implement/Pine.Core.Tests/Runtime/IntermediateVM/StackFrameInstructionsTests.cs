@@ -12,7 +12,7 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 public class StackFrameInstructionsTests
 {
     [Fact]
-    public void Stack_effect_queries_for_all_instruction_kinds_do_not_allocate()
+    public void Arity_queries_for_all_instruction_kinds_do_not_allocate()
     {
         var instructions =
             Enum.GetValues<StackInstructionKind>()
@@ -27,8 +27,8 @@ public class StackFrameInstructionsTests
 
             foreach (var instruction in items)
             {
-                var effect = StackInstruction.GetStackEffect(instruction);
-                total += effect.PopCount + effect.PushCount;
+                var effect = StackInstruction.GetArity(instruction);
+                total += effect.InputCount + effect.OutputCount;
             }
 
             return total;
@@ -55,7 +55,7 @@ public class StackFrameInstructionsTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(3)]
-    public void Direct_call_stack_effects_use_return_slots_without_linking(int returnCount)
+    public void Direct_call_operands_use_return_slots_without_linking(int returnCount)
     {
         var layout =
             new ReturnValueLayout(
@@ -71,7 +71,7 @@ public class StackFrameInstructionsTests
                 ReturnLayout = layout,
                 StaticInstructions =
                 new(
-                    () => throw new InvalidOperationException("Stack effects must not link targets."))
+                    () => throw new InvalidOperationException("Arity queries must not link targets."))
             };
 
         var instruction =
@@ -82,10 +82,10 @@ public class StackFrameInstructionsTests
 
         var returned = StackInstruction.Return with { TakeCount = returnCount };
 
-        StackInstruction.GetStackEffect(instruction).Should().Be(new StackInstruction.StackEffect(1, returnCount));
-        StackInstruction.GetStackEffect(returned).Should().Be(new StackInstruction.StackEffect(returnCount, 0));
+        StackInstruction.GetArity(instruction).Should().Be(new StackInstruction.OperandArity(1, returnCount));
+        StackInstruction.GetArity(returned).Should().Be(new StackInstruction.OperandArity(returnCount, 0));
 
-        StackFrameInstructions.ComputeMaxStackUsage(
+        TestFrame.ComputeMaxStackUsage(
             [StackInstruction.Push_Literal(PineValue.EmptyList), instruction, returned])
             .Should().Be(Math.Max(1, returnCount));
     }
@@ -94,7 +94,7 @@ public class StackFrameInstructionsTests
     public void Equality_returns_true_for_identical_instructions()
     {
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -105,7 +105,7 @@ public class StackFrameInstructionsTests
                 ]);
 
         var other =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -123,7 +123,7 @@ public class StackFrameInstructionsTests
     public void Equality_returns_false_when_instructions_differ()
     {
         var a =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -132,7 +132,7 @@ public class StackFrameInstructionsTests
                 ]);
 
         var b =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -148,7 +148,7 @@ public class StackFrameInstructionsTests
     public void Equality_returns_false_when_parameters_differ()
     {
         var a =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -157,7 +157,7 @@ public class StackFrameInstructionsTests
                 ]);
 
         var b =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0], [1]]),
                 instructions:
                 [
@@ -172,7 +172,7 @@ public class StackFrameInstructionsTests
     public void Equality_works_with_minimal_instructions()
     {
         var a =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -181,7 +181,7 @@ public class StackFrameInstructionsTests
                 ]);
 
         var b =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [

@@ -18,7 +18,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// </summary>
 public static class StackInstructionTextFormat
 {
-    private const string Version = "pine-ir 1";
+    private const string Version = "pine-ir 2";
 
     /// <summary>
     /// Parses an instruction sequence (or the root sequence of a frame document).
@@ -132,8 +132,9 @@ public static class StackInstructionTextFormat
                     {
                         "Parameters: " +
                         Value(StackInstructionMetadataEncoding.EncodePaths(current.Parameters.ParamsPaths)),
-                        "LocalsCount: " + Number(current.LocalsCount),
-                        "MaxStackUsage: " + Number(current.MaxStackUsage)
+                        "Slots: " + Number(current.SlotCount),
+                        "Bindings: " + Number(current.LocalSlotCount),
+                        "LogicalSlots: " + Number(current.LogicalSlotCount)
                     };
 
                 if (current.TrackEnvConstraint is { } constraint)
@@ -170,6 +171,12 @@ public static class StackInstructionTextFormat
             if (!Enum.IsDefined(instruction.Kind))
                 throw new NotImplementedException("Fields does not handle instruction kind: " + instruction.Kind);
 
+            if (StackInstruction.IsCompilerOperation(instruction.Kind) || !instruction.LocalIndices.IsDefault ||
+                instruction.PopCount is not null)
+            {
+                throw new ArgumentException("Cannot persist compiler fragments.", nameof(instruction));
+            }
+
             var fields = new List<string>();
             var details = new List<string>();
 
@@ -179,32 +186,41 @@ public static class StackInstructionTextFormat
                     fields.Add(name + ": " + Number(present));
             }
 
+            void Indices(string name, ImmutableArray<int> indices)
+            {
+                if (!indices.IsEmpty)
+                {
+                    fields.Add(
+                        name + ": " +
+                        (indices.Length <= 32
+                        ?
+                        "[" + string.Join(",", indices.Select(slot => Number(slot))) + "]"
+                        :
+                        Value(StackInstructionMetadataEncoding.EncodePath(indices))));
+                }
+            }
+
+            if (instruction.Slots is { } slots)
+            {
+                Indices("In", slots.Inputs);
+                Indices("Out", slots.Outputs);
+
+                if (slots.Inputs.IsEmpty && slots.Outputs.IsEmpty && slots.Work == 1)
+                    fields.Add("In: []");
+
+                if (slots.Work != 1)
+                    IntField("Work", slots.Work);
+
+                if (slots.Builds != 0)
+                    IntField("Builds", slots.Builds);
+            }
+
             if (instruction.Literal is { } literal)
                 fields.Add("Literal: " + Value(literal.Evaluate()));
 
             if (instruction.IntegerLiteral is { } integer)
                 fields.Add("IntegerLiteral: " + Integer(integer));
 
-            if (instruction.LocalIndices is { IsDefault: false } localIndices)
-            {
-                fields.Add(
-                    "LocalIndices: " +
-                    (localIndices.Length <= 32
-                    ?
-                    "[ " + string.Join(", ", localIndices.Select(index => Number(index))) + " ]"
-                    :
-                    Value(StackInstructionMetadataEncoding.EncodePath(localIndices))));
-            }
-
-            if (!instruction.SparseLocalWrites.IsDefault)
-            {
-                var operands =
-                    instruction.SparseLocalWrites.SelectMany(write => new[] { write.LocalIndex, write.Depth });
-
-                fields.Add("SparseLocalWrites: " + Value(StackInstructionMetadataEncoding.EncodePath(operands)));
-            }
-
-            IntField("PopCount", instruction.PopCount);
             IntField("SkipCount", instruction.SkipCount);
             IntField("TakeCount", instruction.TakeCount);
             IntField("ShiftCount", instruction.ShiftCount);
@@ -359,8 +375,9 @@ public static class StackInstructionTextFormat
                         StaticFunctionInterface.FromPathsSorted(
                             StackInstructionMetadataEncoding.DecodePaths(Value(Required(fields, "Parameters"))));
 
-                    var locals = Int(Required(fields, "LocalsCount"));
-                    var stack = Int(Required(fields, "MaxStackUsage"));
+                    var slotCount = Int(Required(fields, "Slots"));
+                    var bindings = Int(Required(fields, "Bindings"));
+                    var logicalSlots = Int(Required(fields, "LogicalSlots"));
 
                     var constraint =
                         fields.Remove("TrackEnvConstraint", out var encodedConstraint)
@@ -380,13 +397,17 @@ public static class StackInstructionTextFormat
 
                     NoFields(fields);
                     ++_line;
-                    var instructions = Instructions();
+                    var instructions = Instructions(frame: true);
 
                     var frame =
-                        new StackFrameInstructions(parameters, instructions, constraint, locals, stack)
-                        {
-                            ReturnLayout = returnLayout
-                        };
+                        new StackFrameInstructions(
+                            parameters,
+                            instructions,
+                            slotCount,
+                            bindings,
+                            logicalSlots,
+                            constraint,
+                            returnLayout);
 
                     if (id < 0 || !_frames.TryAdd(id, frame))
                         throw Error("Invalid or duplicate frame identifier.");
@@ -417,7 +438,7 @@ public static class StackInstructionTextFormat
             return (sequence, root);
         }
 
-        private IReadOnlyList<StackInstruction> Instructions()
+        private IReadOnlyList<StackInstruction> Instructions(bool frame = false)
         {
             var instructions = new List<StackInstruction>();
 
@@ -441,7 +462,7 @@ public static class StackInstructionTextFormat
                 var name = opening < 0 ? text : text[..opening];
 
                 if (!Enum.TryParse<StackInstructionKind>(name, out var kind) || !Enum.IsDefined(kind) ||
-                    name != kind.ToString())
+                    name != kind.ToString() || StackInstruction.IsCompilerOperation(kind))
                 {
                     throw Error("Unknown instruction kind '" + name + "'.");
                 }
@@ -452,6 +473,29 @@ public static class StackInstructionTextFormat
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     :
                     ReadFields(text[(opening + 1)..]);
+
+                ImmutableArray<int> Slots(string key) =>
+                    !fields.Remove(key, out var indices)
+                    ?
+                    []
+                    :
+                    indices.StartsWith('[')
+                    ?
+                    ParseIndices(indices)
+                    :
+                    [.. StackInstructionMetadataEncoding.DecodePath(Value(indices))];
+
+                var addressing =
+                    frame || fields.ContainsKey("In") || fields.ContainsKey("Out") ||
+                    fields.ContainsKey("Work") || fields.ContainsKey("Builds")
+                    ?
+                    new StackInstruction.Addressing(
+                        Slots("In"),
+                        Slots("Out"),
+                        OptionalInt(fields, "Work") ?? 1,
+                        OptionalInt(fields, "Builds") ?? 0)
+                    :
+                    null;
 
                 var literal = OptionalValue(fields, "Literal");
 
@@ -474,36 +518,6 @@ public static class StackInstructionTextFormat
                     :
                     (BigInteger?)null;
 
-                var locals =
-                    fields.Remove("LocalIndices", out var localText)
-                    ?
-                    localText.StartsWith('[')
-                    ?
-                    ParseIndices(localText)
-                    :
-                    [.. StackInstructionMetadataEncoding.DecodePath(Value(localText))]
-                    :
-                    default;
-
-                var sparseWriteValue = OptionalValue(fields, "SparseLocalWrites");
-                ImmutableArray<StackInstruction.LocalStackWrite> sparseWrites = default;
-
-                if (sparseWriteValue is not null)
-                {
-                    var operands = StackInstructionMetadataEncoding.DecodePath(sparseWriteValue).ToArray();
-
-                    if (operands.Length % 2 != 0)
-                        throw Error("SparseLocalWrites requires pairs of local indices and stack depths.");
-
-                    var writes = ImmutableArray.CreateBuilder<StackInstruction.LocalStackWrite>(operands.Length / 2);
-
-                    for (var index = 0; index < operands.Length; index += 2)
-                        writes.Add(new(operands[index], operands[index + 1]));
-
-                    sparseWrites = writes.MoveToImmutable();
-                }
-
-                var pop = OptionalInt(fields, "PopCount");
                 var skip = OptionalInt(fields, "SkipCount");
                 var take = OptionalInt(fields, "TakeCount");
                 var shift = OptionalInt(fields, "ShiftCount");
@@ -608,8 +622,6 @@ public static class StackInstructionTextFormat
                         kind,
                         Literal: literal is null ? null : PineValueInProcess.CreateFullyRepresented(literal),
                         IntegerLiteral: integer,
-                        LocalIndices: locals,
-                        PopCount: pop,
                         SkipCount: skip,
                         TakeCount: take,
                         ShiftCount: shift,
@@ -619,7 +631,7 @@ public static class StackInstructionTextFormat
                         SliceSwitchCases: slices?.ToImmutable() ?? default,
                         ValueMap: valueMap)
                     {
-                        SparseLocalWrites = sparseWrites,
+                        Slots = addressing,
                         TemplatePlan =
                         planValue is null ? null : StackInstructionMetadataEncoding.DecodePlan(planValue),
                         TemplateProducer = producer
@@ -695,7 +707,7 @@ public static class StackInstructionTextFormat
         private ImmutableArray<int> ParseIndices(string text)
         {
             if (!text.EndsWith(']'))
-                throw Error("Expected local index list.");
+                throw Error("Expected slot index list.");
 
             var contents = text[1..^1].Trim();
             return contents.Length is 0 ? [] : [.. contents.Split(',').Select(Int)];

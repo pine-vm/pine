@@ -33,7 +33,7 @@ public sealed class ConcurrentInvocationCache : IInvocationCacheAccess
 {
     private readonly Lock _lock = new();
 
-    private readonly Dictionary<EvalCacheEntryKey, PineValue> _entries = [];
+    private readonly Dictionary<EvalCacheEntryKey, CachedInvocationResult> _entries = [];
 
     private readonly ConcurrentDictionary<PineValue, byte> _expressionsWithEntries = [];
 
@@ -65,19 +65,37 @@ public sealed class ConcurrentInvocationCache : IInvocationCacheAccess
         EvalCacheEntryKey key,
         out PineValue value)
     {
+        var hit = TryRead(key, out var cached);
+        value = hit ? cached.Materialize() : null!;
+        return hit;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetResult(EvalCacheEntryKey key, ReturnValueLayout layout, out InvocationResult result)
+    {
+        var hit = TryRead(key, out var cached);
+        result = hit ? cached.AsResult() : default;
+        return hit;
+    }
+
+    private bool TryRead(EvalCacheEntryKey key, out CachedInvocationResult value)
+    {
         // Hash outside the lock. Only insertion publishes the full argument snapshot.
         _ = key.StackFrameInput.GetHashCode();
 
         lock (_lock)
         {
-            return _entries.TryGetValue(key, out value!);
+            return _entries.TryGetValue(key, out value);
         }
     }
 
     /// <inheritdoc/>
-    public bool TryAdd(
-        EvalCacheEntryKey key,
-        PineValue value)
+    public bool TryAdd(EvalCacheEntryKey key, PineValue value) => Publish(key, new(value));
+
+    /// <inheritdoc/>
+    public bool TryAddResult(EvalCacheEntryKey key, in InvocationResult result) => Publish(key, result.Snapshot());
+
+    private bool Publish(EvalCacheEntryKey key, CachedInvocationResult value)
     {
         key.StackFrameInput.Materialize();
 
@@ -100,6 +118,18 @@ public sealed class ConcurrentInvocationCache : IInvocationCacheAccess
         foreach (var entry in entries)
             entry.Key.StackFrameInput.Materialize();
 
+        lock (_lock)
+        {
+            foreach (var entry in entries)
+            {
+                if (_entries.TryAdd(entry.Key, new(entry.Value)))
+                    PublishExpression(entry.Key.ExprValue);
+            }
+        }
+    }
+
+    void IInvocationCacheAccess.MergeResults(Dictionary<EvalCacheEntryKey, CachedInvocationResult> entries)
+    {
         lock (_lock)
         {
             foreach (var entry in entries)
@@ -127,9 +157,9 @@ public sealed class BufferedInvocationCacheAccess : IInvocationCacheAccess
 
     private readonly IInvocationCacheAccess _sharedCache;
 
-    private readonly InvocationCache _localEntries = [];
+    private readonly Dictionary<EvalCacheEntryKey, CachedInvocationResult> _localEntries = [];
 
-    private readonly InvocationCacheAccessFromDictionary _localCache;
+    private readonly HashSet<PineValue> _localExpressions = [];
 
     private readonly int _maxEntryCount;
 
@@ -149,7 +179,6 @@ public sealed class BufferedInvocationCacheAccess : IInvocationCacheAccess
 
         _sharedCache = sharedCache;
         _maxEntryCount = maxEntryCount;
-        _localCache = new InvocationCacheAccessFromDictionary(_localEntries);
     }
 
     /// <summary>
@@ -160,7 +189,7 @@ public sealed class BufferedInvocationCacheAccess : IInvocationCacheAccess
     /// <inheritdoc/>
     public bool MayContainExpression(PineValue expressionValue)
     {
-        if (_localCache.MayContainExpression(expressionValue))
+        if (_localExpressions.Contains(expressionValue))
             return true;
 
         if (_sharedCache.ExpressionMembershipVersion is not { } version)
@@ -203,19 +232,36 @@ public sealed class BufferedInvocationCacheAccess : IInvocationCacheAccess
     {
         _ = key.StackFrameInput.GetHashCode();
 
-        return
-            _localCache.TryGet(key, out value) ||
-            _sharedCache.TryGet(key, out value);
+        if (!_localEntries.TryGetValue(key, out var cached))
+            return _sharedCache.TryGet(key, out value);
+
+        value = cached.Materialize();
+        return true;
     }
 
     /// <inheritdoc/>
-    public bool TryAdd(
-        EvalCacheEntryKey key,
-        PineValue value)
+    public bool TryGetResult(EvalCacheEntryKey key, ReturnValueLayout layout, out InvocationResult result)
+    {
+        if (!_localEntries.TryGetValue(key, out var cached))
+            return _sharedCache.TryGetResult(key, layout, out result);
+
+        result = cached.AsResult();
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool TryAdd(EvalCacheEntryKey key, PineValue value) =>
+        _localEntries.Count < _maxEntryCount && Buffer(key, new(value));
+
+    /// <inheritdoc/>
+    public bool TryAddResult(EvalCacheEntryKey key, in InvocationResult result) =>
+        _localEntries.Count < _maxEntryCount && Buffer(key, result.Snapshot());
+
+    private bool Buffer(EvalCacheEntryKey key, CachedInvocationResult value)
     {
         key.StackFrameInput.Materialize();
-
-        return _localEntries.Count < _maxEntryCount && _localCache.TryAdd(key, value);
+        _localExpressions.Add(key.ExprValue);
+        return _localEntries.TryAdd(key, value);
     }
 
     /// <summary>
@@ -227,12 +273,12 @@ public sealed class BufferedInvocationCacheAccess : IInvocationCacheAccess
         try
         {
             if (_localEntries.Count > 0)
-                _sharedCache.Merge(_localEntries);
+                _sharedCache.MergeResults(_localEntries);
         }
         finally
         {
             _localEntries.Clear();
-            _localCache.RefreshExpressionIndex();
+            _localExpressions.Clear();
             _negativeExpressions = null;
             _lastNegativeExpression = null;
         }
@@ -417,6 +463,12 @@ public sealed class PersistentInvocationCacheAccess : IInvocationCacheAccess
         if (BuildPersistentFileName(key) is not { } name)
             return _memoryCache?.TryAddResult(key, result) ?? false;
 
+        PersistComponents(name, result);
+        return true;
+    }
+
+    private void PersistComponents(string name, InvocationResult result)
+    {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         var borrowed = result;
@@ -465,7 +517,22 @@ public sealed class PersistentInvocationCacheAccess : IInvocationCacheAccess
 
         Write(result.Layout.Recipe);
         _fileStore.SetFileContent([name + "_return1_" + result.Layout.Hash], stream.ToArray());
-        return true;
+    }
+
+    void IInvocationCacheAccess.MergeResults(Dictionary<EvalCacheEntryKey, CachedInvocationResult> entries)
+    {
+        _memoryCache?.MergeResults(entries);
+
+        foreach (var (key, value) in entries)
+        {
+            var result = value.AsResult();
+
+            if (ReferenceEquals(result.Layout, ReturnValueLayout.Canonical))
+                Persist(key, value.Materialize());
+
+            else if (BuildPersistentFileName(key) is { } name)
+                PersistComponents(name, result);
+        }
     }
 
     /// <inheritdoc/>
@@ -561,6 +628,10 @@ public sealed class PersistentInvocationCacheAccess : IInvocationCacheAccess
 /// </summary>
 public interface IInvocationCacheAccess
 {
+    // Buffers own these snapshots and have already materialized the keys.
+    internal void MergeResults(Dictionary<EvalCacheEntryKey, CachedInvocationResult> entries) =>
+        Merge(entries.ToDictionary(pair => pair.Key, pair => pair.Value.Materialize()));
+
     /// <summary>Reads a result using the selected return layout when supported.</summary>
     bool TryGetResult(EvalCacheEntryKey key, ReturnValueLayout layout, out InvocationResult result)
     {

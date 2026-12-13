@@ -108,7 +108,7 @@ public class EvaluationInstrumentationTests
             {
                 [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(root)] =
                 new(
-                    new StackFrameInstructions(
+                    TestFrame.Create(
                         StaticFunctionInterface.Generic,
                         [
                         StackInstruction.Local_Get(0),
@@ -120,7 +120,7 @@ public class EvaluationInstrumentationTests
                     []),
                 [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(child)] =
                 new(
-                    new StackFrameInstructions(
+                    TestFrame.Create(
                         StaticFunctionInterface.Generic,
                         [
                         StackInstruction.Push_Literal(PineValue.EmptyList),

@@ -42,8 +42,8 @@ public class StackInstructionTraceRendererTests
                 },
                 observeValue: _ => observed++);
 
-        details.PopCount.Should().Be(2);
-        details.PushCount.Should().Be(1);
+        details.InputCount.Should().Be(2);
+        details.OutputCount.Should().Be(1);
         formatted.Should().Be(0);
         observed.Should().Be(0);
 
@@ -206,12 +206,12 @@ public class StackInstructionTraceRendererTests
             };
 
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [StackInstruction.Push_Literal(StringEncoding.ValueFromString("text")), StackInstruction.Return]);
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, [representation])
-            .Should().Be("0: Push_Literal (Blob [16] (custom representation))\n1: Return");
+            .Should().Be("0: s0 <- Load_Literal (Blob [16] (custom representation))\n1: Return s0");
     }
 
     [Fact]
@@ -230,12 +230,12 @@ public class StackInstructionTraceRendererTests
         var combined = new StackInstructionTraceRenderer.BlobRepresentation(custom + builtIn.Render);
 
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [StackInstruction.Push_Literal(StringEncoding.ValueFromString("text")), StackInstruction.Return]);
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, [combined])
-            .Should().Be("0: Push_Literal (Blob [16] (UTF32 \"text\"))\n1: Return");
+            .Should().Be("0: s0 <- Load_Literal (Blob [16] (UTF32 \"text\"))\n1: Return s0");
 
         calls.Should().Be(1);
     }
@@ -267,13 +267,13 @@ public class StackInstructionTraceRendererTests
                 .Where(text => !string.IsNullOrWhiteSpace(text));
 
             var frame =
-                new StackFrameInstructions(
+                TestFrame.Create(
                     StaticFunctionInterface.ZeroParameters,
                     [StackInstruction.Push_Literal(blob), StackInstruction.Return]);
 
             StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, representations)
                 .Should().Be(
-                $"0: Push_Literal (Blob [{blob.Bytes.Length}] ({string.Join(" | ", expected)}))\n1: Return");
+                $"0: s0 <- Load_Literal (Blob [{blob.Bytes.Length}] ({string.Join(" | ", expected)}))\n1: Return s0");
         }
     }
 
@@ -300,10 +300,9 @@ public class StackInstructionTraceRendererTests
         foreach (var (instruction, expected) in examples)
             instruction.ToString().Should().Be(expected);
 
-        StackInstructionTraceRenderer.RenderStackFrameInstructions(
-            new StackFrameInstructions(
-                parameters: StaticFunctionInterface.FromPathsSorted([]),
-                instructions: [.. examples.Select(example => example.Instruction)]))
+        StackInstructionTraceRenderer.RenderInstructions(
+            [.. examples.Select(example => example.Instruction)],
+            new()).Text
             .Should().Be(
             string.Join(
                 "\n",
@@ -321,7 +320,7 @@ public class StackInstructionTraceRendererTests
                 invocationInterface: StaticFunctionInterface.FromPathsSorted([]));
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions: [instruction, StackInstruction.Return]))
             .Should().Contain("Invoke_StackFrame_Const (hash 0xcb2c8951, 0)");
@@ -351,7 +350,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 8,
                     StackFrameDepth: 1,
                     InstructionPointer: 4,
-                    EvaluationStackDepth: 0,
+                    FrameSlotCount: 0,
                     Instruction:
                     StackInstruction.Build_List_With_Prefix(
                         PineValue.List([StringEncoding.ValueFromString("Literal")]),
@@ -362,7 +361,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 12,
                     StackFrameDepth: 2,
                     InstructionPointer: 0,
-                    EvaluationStackDepth: 0,
+                    FrameSlotCount: 0,
                     Instruction: StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(3)),
                     Identity: ExpressionIdentity.FromCanonical(Expression.EnvironmentInstance),
                     LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob))
@@ -396,37 +395,47 @@ public class StackInstructionTraceRendererTests
 
         var frameInstructions =
             new StackFrameInstructions(
-                parameters: StaticFunctionInterface.FromPathsSorted([]),
+                parameters: StaticFunctionInterface.ZeroParameters,
+                slotCount: 2,
+                localSlotCount: 0,
+                logicalSlotCount: 2,
                 instructions:
                 [
-                StackInstruction.Jump_Unconditional(6),
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(7)),
-                StackInstruction.Jump_If_Equal(4, IntegerEncoding.EncodeSignedInteger(7)),
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(1)),
+                StackInstruction.Jump_Unconditional(6) with { Slots = new([], []) },
+                Load(1, 7),
+                StackInstruction.Jump_If_Equal(4, IntegerEncoding.EncodeSignedInteger(7)) with { Slots = new([1], []) },
+                Load(0, 1),
                 new StackInstruction(
                     StackInstructionKind.Switch_Jump_If_Equal_Const,
-                    SwitchJumpTable: switchJumpTable),
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(0)),
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(1)),
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(2)),
-                StackInstruction.Return,
+                    SwitchJumpTable: switchJumpTable){ Slots = new([0], []) },
+                Load(0, 0),
+                Load(0, 1),
+                Load(1, 2),
+                StackInstruction.Return with { Slots = new([1], []) }
                 ]);
+
+        static StackInstruction Load(int slot, int value) =>
+            StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(value)) with
+            {
+                Kind = StackInstructionKind.Load_Literal,
+                Slots = new([], [slot])
+            };
 
         StackInstructionTraceRenderer.RenderStackFrameInstructions(frameInstructions).Should().Be(
             """
             0: Jump_Const (6, 6)
-            1: Push_Literal (Blob [2] (0x0407 | int 7))
-            2: Jump_If_Equal_Const (Blob [2] (0x0407 | int 7), 4, 6)
-            3: Push_Literal (Blob [2] (0x0401 | int 1))
-            4: Switch_Jump_If_Equal_Const (2)
+            1: s1 <- Load_Literal (Blob [2] (0x0407 | int 7))
+            2: Jump_If_Equal_Const (Blob [2] (0x0407 | int 7), 4, 6) s1
+            3: s0 <- Load_Literal (Blob [2] (0x0401 | int 1))
+            4: Switch_Jump_If_Equal_Const (2) s0
               case Blob [2] (0x0401 | int 1): jump (2, 6)
               case Blob [2] (0x0402 | int 2): jump (3, 7)
-            5: Push_Literal (Blob [2] (0x0400 | int 0))
+            5: s0 <- Load_Literal (Blob [2] (0x0400 | int 0))
             jumps_arriving_from 3 (0, 2, 4)
-            6: Push_Literal (Blob [2] (0x0401 | int 1))
+            6: s0 <- Load_Literal (Blob [2] (0x0401 | int 1))
             jumps_arriving_from 1 (4)
-            7: Push_Literal (Blob [2] (0x0402 | int 2))
-            8: Return
+            7: s1 <- Load_Literal (Blob [2] (0x0402 | int 2))
+            8: Return s1
             """);
     }
 
@@ -443,7 +452,7 @@ public class StackInstructionTraceRendererTests
             Convert.ToHexStringLower(PineValueHashTree.ComputeHash(listValue).Span)[..8];
 
         var frameInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -458,11 +467,11 @@ public class StackInstructionTraceRendererTests
             .Should()
             .Be(
             $"""
-            0: Push_Literal (Blob [1] (0xff | hash 0x{expectedBlobHash}))
-            1: Push_Literal (List [1] (1 | hash 0x{expectedListHash}))
-            2: Push_Literal (Blob [16] (0x00000074000000650000007800000074 | UTF32 "text"))
-            3: Push_Literal (Blob [2] (0x0403 | int 3))
-            4: Return
+            0: s0 <- Load_Literal (Blob [1] (0xff | hash 0x{expectedBlobHash}))
+            1: s1 <- Load_Literal (List [1] (1 | hash 0x{expectedListHash}))
+            2: s2 <- Load_Literal (Blob [16] (0x00000074000000650000007800000074 | UTF32 "text"))
+            3: s3 <- Load_Literal (Blob [2] (0x0403 | int 3))
+            4: Return s3
             """);
     }
 
@@ -476,7 +485,7 @@ public class StackInstructionTraceRendererTests
             Convert.ToHexStringLower(PineValueHashTree.ComputeHash(expressionValue).Span)[..8];
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions: [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
 
@@ -504,7 +513,7 @@ public class StackInstructionTraceRendererTests
         var otherChild = Expression.LitralInst(PineValue.Blob([1]));
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions: [StackInstruction.Push_Literal(PineValue.EmptyBlob), StackInstruction.Return]);
 
@@ -513,7 +522,7 @@ public class StackInstructionTraceRendererTests
                 InstructionIndex: index,
                 StackFrameDepth: depth,
                 InstructionPointer: 0,
-                EvaluationStackDepth: 0,
+                FrameSlotCount: 0,
                 Instruction: instructions.Instructions[0],
                 Identity: ExpressionIdentity.FromCanonical(expression),
                 LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob),
@@ -533,23 +542,23 @@ public class StackInstructionTraceRendererTests
             $"""
 
             entering frame (no-frame -> {rootId}) - depth 1
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             entering frame ({rootId} -> {childId}) - depth 2
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             returning frame ({childId} -> {rootId}) - depth 1
 
             entering frame ({rootId} -> {childId}) - depth 2
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             returning frame ({childId} -> {rootId}) - depth 1
 
             entering frame ({rootId} -> {otherId}) - depth 2
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             returning frame ({otherId} -> {rootId}) - depth 1
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
             """);
 
         StackInstructionTraceRenderer.RenderInstructionTrace(
@@ -560,13 +569,13 @@ public class StackInstructionTraceRendererTests
             ])
             .Should().Be(
             $"""
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             entering frame (unknown-frame -> {childId}) - depth 2
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             returning frame ({childId} -> unknown-frame) - depth 1
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
             """);
 
         StackInstructionTraceRenderer.RenderInstructionTrace(
@@ -579,13 +588,13 @@ public class StackInstructionTraceRendererTests
             $"""
 
             entering frame (no-frame -> {rootId}) - depth 1
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             returning frame ({rootId} -> no-frame) - depth 0
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
 
             entering frame (unknown-frame -> {otherId}) - depth 2
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
             """);
 
         StackInstructionTraceRenderer.RenderInstructionTraceWithDefaultBlobRepresentations(
@@ -608,13 +617,13 @@ public class StackInstructionTraceRendererTests
             $"""
             enter no-frame -> {rootId}
             at depth 1, frame 0, instruction 0
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
             enter {rootId} -> {childId}
             at depth 2, frame 1, instruction 1
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
             return {childId} -> {rootId}
             at depth 1, frame 1 -> 0
-            ip=0 Push_Literal (Blob [0])
+            ip=0 s0 <- Load_Literal (Blob [0])
             """);
     }
 
@@ -628,7 +637,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 1,
                     StackFrameDepth: 1,
                     InstructionPointer: 0,
-                    EvaluationStackDepth: 0,
+                    FrameSlotCount: 0,
                     Instruction: StackInstruction.Push_Literal(PineValue.Blob([0, 1, 2, 3])),
                     Identity: ExpressionIdentity.FromCanonical(Expression.EnvironmentInstance),
                     LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob))
@@ -661,7 +670,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 1,
                     StackFrameDepth: 1,
                     InstructionPointer: 0,
-                    EvaluationStackDepth: 0,
+                    FrameSlotCount: 0,
                     Instruction: StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(3)),
                     Identity: ExpressionIdentity.FromCanonical(Expression.EnvironmentInstance),
                     LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob))
@@ -686,7 +695,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 1,
                     StackFrameDepth: 1,
                     InstructionPointer: 0,
-                    EvaluationStackDepth: 0,
+                    FrameSlotCount: 0,
                     Instruction: StackInstruction.Push_Literal(StringEncoding.ValueFromString("Literal")),
                     Identity: ExpressionIdentity.FromCanonical(Expression.EnvironmentInstance),
                     LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob))
@@ -707,7 +716,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 8,
                     StackFrameDepth: 1,
                     InstructionPointer: 1,
-                    EvaluationStackDepth: 0,
+                    FrameSlotCount: 0,
                     Instruction: StackInstruction.Push_Literal(StringEncoding.ValueFromString("Literal")),
                     Identity: ExpressionIdentity.FromCanonical(Expression.EnvironmentInstance),
                     LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob))
@@ -729,7 +738,7 @@ public class StackInstructionTraceRendererTests
     public void RenderInstructionTrace_renders_invoke_stack_frame_const_description()
     {
         var linkedInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([[0]]),
                 instructions:
                 [
@@ -752,7 +761,7 @@ public class StackInstructionTraceRendererTests
                     InstructionIndex: 2,
                     StackFrameDepth: 1,
                     InstructionPointer: 1,
-                    EvaluationStackDepth: 1,
+                    FrameSlotCount: 1,
                     Instruction: invokeInstruction,
                     Identity: ExpressionIdentity.FromCanonical(Expression.EnvironmentInstance),
                     LoadFrameInput: () => StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyBlob))

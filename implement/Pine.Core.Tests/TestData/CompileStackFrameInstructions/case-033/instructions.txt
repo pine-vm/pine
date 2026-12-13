@@ -1,6 +1,4 @@
-Local_Get ([ 0 ])
-Int_Greater_Than_Or_Equal_Const (23)
-Local_Get ([ 0 ])
-Int_Less_Than_Or_Equal_Const (27)
-Logical_And_Binary
-Return
+s1 <- Int_Greater_Than_Or_Equal_Const (23) s0
+s2 <- Int_Less_Than_Or_Equal_Const (27) s0
+s1 <- Logical_And_Binary s1, s2
+Return (1) s1

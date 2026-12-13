@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Equal_Binary_Const (Blob [2] (int 17))
-Return
+s1 <- Equal_Binary_Const (Blob [2] (int 17)) s0
+Return (1) s1

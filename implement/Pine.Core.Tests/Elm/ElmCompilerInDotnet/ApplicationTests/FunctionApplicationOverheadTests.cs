@@ -338,6 +338,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 2
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -387,6 +391,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 4
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 1
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -434,6 +442,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 3
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0
@@ -479,7 +491,7 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 6
             LoopIterationCount: 0
             InstructionCount: 55
-            PhysicalDispatchCount: 38
+            PhysicalDispatchCount: 37
             SlotCopyCount: 0
             FrameCount: 8
             FrameSlotCount: 30
@@ -487,6 +499,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 13
             PhysicalListBuildCount: 2
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -525,7 +541,7 @@ public class FunctionApplicationOverheadTests
     /// the overhead structure visible and guiding optimization.
     /// </para>
     /// </summary>
-    [Fact(Skip = "TODO: Reimplement optimizations in Elm compiler or Pine compilation")]
+    [Fact]
     public void List_map_triple_with_function_parameter()
     {
         var enteredFrames = new List<EnteredStackFrame>();
@@ -581,7 +597,7 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 15
             LoopIterationCount: 0
             InstructionCount: 203
-            PhysicalDispatchCount: 150
+            PhysicalDispatchCount: 149
             SlotCopyCount: 0
             FrameCount: 14
             FrameSlotCount: 66
@@ -589,6 +605,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 37
             PhysicalListBuildCount: 5
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 0
@@ -615,8 +635,8 @@ public class FunctionApplicationOverheadTests
 
         var uniqueFrameCount = uniqueFrameInstructions.Count;
 
-        totalFrameCount.Should().Be(8, "total entered frame count");
-        uniqueFrameCount.Should().Be(2, "unique frame instruction count");
+        totalFrameCount.Should().Be(14, "total entered frame count");
+        uniqueFrameCount.Should().Be(4, "unique frame instruction count");
 
         // Snapshot assertions for the first five entered frames.
         enteredFrames.Should().HaveCountGreaterThanOrEqualTo(5);
@@ -633,10 +653,9 @@ public class FunctionApplicationOverheadTests
 
         frame0.Should().Be(
             """
-            0: Push_Literal (List [20] (20))
-            1: Push_Literal (List [3] (562))
-            2: Eval_Binary
-            3: Return
+            0: s0 <- Load_Literal (List [20] (20 | hash 0x922706ef))
+            1: s0 <- Eval_Const (List [3] (716 | hash 0xe53f48eb)) s0
+            2: Return (1) s0
             """);
 
         var frame1 =
@@ -647,44 +666,36 @@ public class FunctionApplicationOverheadTests
 
         frame1.Should().Be(
             """
-             0: Local_Get ([ 1 ])
-             1: Skip_Const (1)
-             2: Local_Set ([ 2 ])
-             3: Skip_Const (1)
-             4: Local_Set ([ 3 ])
-             5: Length
-             6: Jump_If_Equal_Const (Blob [2] (0x0400 | int 0) , 5)
-             7: Local_Get ([ 2 ])
-             8: Length_Equal_Const (0)
-             9: Equal_Binary_Const (Blob [1] (0x02))
-            10: Jump_Const (2)
-            11: Push_Literal (Blob [1] (0x02))
-            12: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            13: Push_Literal (Blob [1] (0x02))
-            14: Jump_Const (4)
-            15: Local_Get ([ 1 ])
-            16: Length_Equal_Const (0)
-            17: Equal_Binary_Const (Blob [1] (0x02))
-            18: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            19: Push_Literal (List [0] (0))
-            20: Return
-            21: Local_Get ([ 1 ])
-            22: Head_Generic
-            23: Local_Get ([ 1 ])
-            24: Skip_Head_Const (1)
-            25: Int_Add_Binary
-            26: Local_Get ([ 2 ])
-            27: Skip_Head_Const (1)
-            28: Int_Add_Binary
-            29: Local_Get ([ 0 ])
-            30: Local_Get ([ 3 ])
-            31: Skip_Const (1)
-            32: Build_List (2)
-            33: Local_Get ([ 0 ])
-            34: Head_Generic
-            35: Eval_Binary
-            36: Prepend_List_Items (1)
-            37: Return
+             0: s1 <- Skip_Const (2) s0
+             1: Jump_If_Length_Equal_Const (0, 5, 6) s1
+             2: s1 <- Skip_Const (1) s0
+             3: s1 <- Length_Equal_Const (0) s1
+             4: s1 <- Equal_Binary_Const (Blob [1] (0x02 | hash 0xf0989139)) s1
+             5: Jump_Const (2, 7)
+            jumps_arriving_from 1 (1)
+             6: s1 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+            jumps_arriving_from 1 (5)
+             7: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 10) s1
+             8: s1 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+             9: Jump_Const (3, 12)
+            jumps_arriving_from 1 (7)
+            10: s1 <- Length_Equal_Const (0) s0
+            11: s1 <- Equal_Binary_Const (Blob [1] (0x02 | hash 0xf0989139)) s1
+            jumps_arriving_from 1 (9)
+            12: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 15) s1
+            13: s1 <- Load_Literal (List [0] (0 | hash 0xdda26649))
+            14: Return (1) s1
+            jumps_arriving_from 1 (12)
+            15: s1 <- Skip_Head_Const (2) s0
+            16: s2 <- Skip_Head_Const (1) s0
+            17: s3 <- Head_Generic s0
+            18: s4 <- Load_Literal (List [5] (161 | hash 0xfa346599))
+            19: s1 <- Eval_Multi (3) s1, s2, s3, s4
+            20: s2, s3 <- Load_Literals (List [2] (423 | hash 0xcb3cad1f))
+            21: s4 <- Skip_Const (3) s0
+            22: s2 <- Invoke_StackFrame_Const (hash 0x7ba3de0c, 3) s2, s3, s4
+            23: s1 <- Prepend_List_Items (1) s1, s2
+            24: Return (1) s1
             """);
 
         var frame2 =
@@ -695,140 +706,62 @@ public class FunctionApplicationOverheadTests
 
         frame2.Should().Be(
             """
-             0: Local_Get ([ 1 ])
-             1: Skip_Const (1)
-             2: Local_Set ([ 2 ])
-             3: Skip_Const (1)
-             4: Local_Set ([ 3 ])
-             5: Length
-             6: Jump_If_Equal_Const (Blob [2] (0x0400 | int 0) , 5)
-             7: Local_Get ([ 2 ])
-             8: Length_Equal_Const (0)
-             9: Equal_Binary_Const (Blob [1] (0x02))
-            10: Jump_Const (2)
-            11: Push_Literal (Blob [1] (0x02))
-            12: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            13: Push_Literal (Blob [1] (0x02))
-            14: Jump_Const (4)
-            15: Local_Get ([ 1 ])
-            16: Length_Equal_Const (0)
-            17: Equal_Binary_Const (Blob [1] (0x02))
-            18: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            19: Push_Literal (List [0] (0))
-            20: Return
-            21: Local_Get ([ 1 ])
-            22: Head_Generic
-            23: Local_Get ([ 1 ])
-            24: Skip_Head_Const (1)
-            25: Int_Add_Binary
-            26: Local_Get ([ 2 ])
-            27: Skip_Head_Const (1)
-            28: Int_Add_Binary
-            29: Local_Get ([ 0 ])
-            30: Local_Get ([ 3 ])
-            31: Skip_Const (1)
-            32: Build_List (2)
-            33: Local_Get ([ 0 ])
-            34: Head_Generic
-            35: Eval_Binary
-            36: Prepend_List_Items (1)
-            37: Return
+            0: s3 <- Int_Add_Binary s0, s1
+            1: s3 <- Int_Add_Binary s3, s2
+            2: Return (1) s3
             """);
 
         var frame3 =
             StackInstructionTraceRenderer.RenderStackFrameInstructions(
                 enteredFrames[3].Instructions);
 
-        enteredFrames[3].StackFrameDepth.Should().Be(3);
+        enteredFrames[3].StackFrameDepth.Should().Be(2);
 
         frame3.Should().Be(
             """
-             0: Local_Get ([ 1 ])
-             1: Skip_Const (1)
-             2: Local_Set ([ 2 ])
-             3: Skip_Const (1)
-             4: Local_Set ([ 3 ])
-             5: Length
-             6: Jump_If_Equal_Const (Blob [2] (0x0400 | int 0) , 5)
-             7: Local_Get ([ 2 ])
-             8: Length_Equal_Const (0)
-             9: Equal_Binary_Const (Blob [1] (0x02))
-            10: Jump_Const (2)
-            11: Push_Literal (Blob [1] (0x02))
-            12: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            13: Push_Literal (Blob [1] (0x02))
-            14: Jump_Const (4)
-            15: Local_Get ([ 1 ])
-            16: Length_Equal_Const (0)
-            17: Equal_Binary_Const (Blob [1] (0x02))
-            18: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            19: Push_Literal (List [0] (0))
-            20: Return
-            21: Local_Get ([ 1 ])
-            22: Head_Generic
-            23: Local_Get ([ 1 ])
-            24: Skip_Head_Const (1)
-            25: Int_Add_Binary
-            26: Local_Get ([ 2 ])
-            27: Skip_Head_Const (1)
-            28: Int_Add_Binary
-            29: Local_Get ([ 0 ])
-            30: Local_Get ([ 3 ])
-            31: Skip_Const (1)
-            32: Build_List (2)
-            33: Local_Get ([ 0 ])
-            34: Head_Generic
-            35: Eval_Binary
-            36: Prepend_List_Items (1)
-            37: Return
+             0: s3 <- Skip_Const (2) s2
+             1: Jump_If_Length_Equal_Const (0, 5, 6) s3
+             2: s3 <- Skip_Const (1) s2
+             3: s3 <- Length_Equal_Const (0) s3
+             4: s3 <- Equal_Binary_Const (Blob [1] (0x02 | hash 0xf0989139)) s3
+             5: Jump_Const (2, 7)
+            jumps_arriving_from 1 (1)
+             6: s3 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+            jumps_arriving_from 1 (5)
+             7: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 10) s3
+             8: s3 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+             9: Jump_Const (3, 12)
+            jumps_arriving_from 1 (7)
+            10: s3 <- Length_Equal_Const (0) s2
+            11: s3 <- Equal_Binary_Const (Blob [1] (0x02 | hash 0xf0989139)) s3
+            jumps_arriving_from 1 (9)
+            12: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 15) s3
+            13: s3 <- Load_Literal (List [0] (0 | hash 0xdda26649))
+            14: Return (1) s3
+            jumps_arriving_from 1 (12)
+            15: s3 <- Skip_Head_Const (2) s2
+            16: s4 <- Skip_Head_Const (1) s2
+            17: s5 <- Head_Generic s2
+            18: s3 <- Eval_Multi (3) s3, s4, s5, s1
+            19: s4 <- Skip_Const (3) s2
+            20: s4 <- Build_List (3) s0, s1, s4
+            21: s5 <- Head_Generic s0
+            22: s4 <- Eval_Binary s4, s5
+            23: s3 <- Prepend_List_Items (1) s3, s4
+            24: Return (1) s3
             """);
 
         var frame4 =
             StackInstructionTraceRenderer.RenderStackFrameInstructions(
                 enteredFrames[4].Instructions);
 
-        enteredFrames[4].StackFrameDepth.Should().Be(4);
+        enteredFrames[4].StackFrameDepth.Should().Be(3);
 
         frame4.Should().Be(
             """
-             0: Local_Get ([ 1 ])
-             1: Skip_Const (1)
-             2: Local_Set ([ 2 ])
-             3: Skip_Const (1)
-             4: Local_Set ([ 3 ])
-             5: Length
-             6: Jump_If_Equal_Const (Blob [2] (0x0400 | int 0) , 5)
-             7: Local_Get ([ 2 ])
-             8: Length_Equal_Const (0)
-             9: Equal_Binary_Const (Blob [1] (0x02))
-            10: Jump_Const (2)
-            11: Push_Literal (Blob [1] (0x02))
-            12: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            13: Push_Literal (Blob [1] (0x02))
-            14: Jump_Const (4)
-            15: Local_Get ([ 1 ])
-            16: Length_Equal_Const (0)
-            17: Equal_Binary_Const (Blob [1] (0x02))
-            18: Jump_If_Equal_Const (Blob [1] (0x04) , 3)
-            19: Push_Literal (List [0] (0))
-            20: Return
-            21: Local_Get ([ 1 ])
-            22: Head_Generic
-            23: Local_Get ([ 1 ])
-            24: Skip_Head_Const (1)
-            25: Int_Add_Binary
-            26: Local_Get ([ 2 ])
-            27: Skip_Head_Const (1)
-            28: Int_Add_Binary
-            29: Local_Get ([ 0 ])
-            30: Local_Get ([ 3 ])
-            31: Skip_Const (1)
-            32: Build_List (2)
-            33: Local_Get ([ 0 ])
-            34: Head_Generic
-            35: Eval_Binary
-            36: Prepend_List_Items (1)
-            37: Return
+            0: s3 <- Int_Add_Binary s0, s1
+            1: s3 <- Int_Add_Binary s3, s2
+            2: Return (1) s3
             """);
     }
 
@@ -865,6 +798,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 3
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
@@ -907,14 +844,18 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 0
             LoopIterationCount: 0
             InstructionCount: 13
-            PhysicalDispatchCount: 9
-            SlotCopyCount: 1
+            PhysicalDispatchCount: 8
+            SlotCopyCount: 0
             FrameCount: 4
             FrameSlotCount: 10
             LogicalFrameSlotCount: 12
             ArgumentSlotCount: 5
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0
@@ -967,22 +908,26 @@ public class FunctionApplicationOverheadTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 41
-            BuildListCount: 18
-            BuildListItemCount: 54
+            BuildListCount: 20
+            BuildListItemCount: 60
             LoopIterationCount: 0
-            InstructionCount: 346
-            PhysicalDispatchCount: 228
+            InstructionCount: 358
+            PhysicalDispatchCount: 234
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 167
-            LogicalFrameSlotCount: 187
+            FrameSlotCount: 168
+            LogicalFrameSlotCount: 192
             ArgumentSlotCount: 81
-            PhysicalListBuildCount: 18
+            PhysicalListBuildCount: 20
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 21
+            TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 21
+            TemplateConsolidatedEvalCount: 20
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1030,7 +975,7 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 8
             LoopIterationCount: 0
             InstructionCount: 54
-            PhysicalDispatchCount: 39
+            PhysicalDispatchCount: 37
             SlotCopyCount: 0
             FrameCount: 7
             FrameSlotCount: 29
@@ -1038,6 +983,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 12
             PhysicalListBuildCount: 2
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1091,23 +1040,27 @@ public class FunctionApplicationOverheadTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 39
-            BuildListCount: 18
-            BuildListItemCount: 72
+            InvocationCount: 41
+            BuildListCount: 20
+            BuildListItemCount: 80
             LoopIterationCount: 0
-            InstructionCount: 338
-            PhysicalDispatchCount: 230
+            InstructionCount: 352
+            PhysicalDispatchCount: 234
             SlotCopyCount: 0
-            FrameCount: 40
-            FrameSlotCount: 177
-            LogicalFrameSlotCount: 223
-            ArgumentSlotCount: 93
-            PhysicalListBuildCount: 18
+            FrameCount: 42
+            FrameSlotCount: 189
+            LogicalFrameSlotCount: 233
+            ArgumentSlotCount: 101
+            PhysicalListBuildCount: 20
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 21
+            TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 21
+            TemplateConsolidatedEvalCount: 20
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1150,7 +1103,7 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 6
             LoopIterationCount: 0
             InstructionCount: 55
-            PhysicalDispatchCount: 40
+            PhysicalDispatchCount: 39
             SlotCopyCount: 0
             FrameCount: 8
             FrameSlotCount: 30
@@ -1158,6 +1111,10 @@ public class FunctionApplicationOverheadTests
             ArgumentSlotCount: 13
             PhysicalListBuildCount: 2
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
@@ -1208,22 +1165,26 @@ public class FunctionApplicationOverheadTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 41
-            BuildListCount: 18
-            BuildListItemCount: 54
+            BuildListCount: 20
+            BuildListItemCount: 60
             LoopIterationCount: 0
-            InstructionCount: 346
-            PhysicalDispatchCount: 246
+            InstructionCount: 358
+            PhysicalDispatchCount: 252
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 167
-            LogicalFrameSlotCount: 187
+            FrameSlotCount: 168
+            LogicalFrameSlotCount: 192
             ArgumentSlotCount: 81
-            PhysicalListBuildCount: 18
+            PhysicalListBuildCount: 20
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 21
+            TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 21
+            TemplateConsolidatedEvalCount: 20
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0

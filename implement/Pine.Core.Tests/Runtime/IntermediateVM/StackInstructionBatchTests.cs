@@ -57,7 +57,7 @@ public class StackInstructionBatchTests
         var third = IntegerEncoding.EncodeSignedInteger(33);
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -101,7 +101,7 @@ public class StackInstructionBatchTests
                     [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(rootExpression)] =
                     new ExpressionCompilation(
                         Generic:
-                        new StackFrameInstructions(
+                        TestFrame.Create(
                             parameters: StaticFunctionInterface.Generic,
                             instructions:
                             [
@@ -145,7 +145,7 @@ public class StackInstructionBatchTests
         {
             Action createFrame =
                 () => _ =
-                    new StackFrameInstructions(
+                    TestFrame.Create(
                         StaticFunctionInterface.Generic,
                         [new StackInstruction(kind, LocalIndices: []), StackInstruction.Return]);
 
@@ -159,7 +159,7 @@ public class StackInstructionBatchTests
     public void A_join_can_enter_the_consumer_without_executing_its_forwarded_load(bool branch, int expected)
     {
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [
                     StackInstruction.Local_Set_Literal(0, IntegerEncoding.EncodeSignedInteger(3)),
@@ -182,7 +182,7 @@ public class StackInstructionBatchTests
     public void An_indexed_operation_reads_both_locals_before_overwriting_one()
     {
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [
                     StackInstruction.Local_Set_Literal(1, IntegerEncoding.EncodeSignedInteger(5)),
@@ -203,7 +203,7 @@ public class StackInstructionBatchTests
         PineValue multiplied)
     {
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -249,7 +249,7 @@ public class StackInstructionBatchTests
                     [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(rootExpression)] =
                     new ExpressionCompilation(
                         Generic:
-                        new StackFrameInstructions(
+                        TestFrame.Create(
                             parameters: StaticFunctionInterface.Generic,
                             instructions:
                             [

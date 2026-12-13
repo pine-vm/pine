@@ -30,7 +30,7 @@ public class ElmTestInstrumentationTests
         var expression = Expression.EnvironmentInstance;
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Push_Literal(PineValue.EmptyList),
@@ -97,7 +97,7 @@ public class ElmTestInstrumentationTests
                 Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(11)));
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(11)),
@@ -280,7 +280,7 @@ public class ElmTestInstrumentationTests
         var expression = Expression.EnvironmentInstance;
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Local_Set_Literal(1, PineKernelValues.FalseValue),
@@ -312,14 +312,14 @@ public class ElmTestInstrumentationTests
             new(instructions, []),
         };
 
-    private sealed record UnhashableFrameInstructions() : StackFrameInstructions(
+    private sealed record UnhashableFrameInstructions() : StackFrameInstructions(TestFrame.Create(
         StaticFunctionInterface.Generic,
         [
         StackInstruction.Push_Literal(PineValue.EmptyList),
         StackInstruction.Pop,
         StackInstruction.Jump_Unconditional(-2),
         ],
-        null)
+        null))
     {
         public override int GetHashCode() =>
             throw new InvalidOperationException("Profiling must not structurally hash compiled bodies at loop boundaries.");
@@ -331,7 +331,7 @@ public class ElmTestInstrumentationTests
         var expression = Expression.EnvironmentInstance;
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(42)),

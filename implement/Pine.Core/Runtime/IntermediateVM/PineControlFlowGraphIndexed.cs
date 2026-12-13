@@ -1,7 +1,10 @@
 using Pine.Core.CodeAnalysis;
+using Pine.Core.Internal;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
+using System.Numerics;
 
 using Kind = Pine.Core.Runtime.IntermediateVM.StackInstructionKind;
 using Move = Pine.Core.Runtime.IntermediateVM.InstructionOperands.Move;
@@ -11,19 +14,19 @@ namespace Pine.Core.Runtime.IntermediateVM;
 public sealed partial record PineControlFlowGraph
 {
     /// <summary>
-    /// The logical listing supplies source positions and branch metadata. Only the value
-    /// graph decides where results live; no operand stack survives into execution.
+    /// Assign slots directly from the graph. Branches name block IDs until
+    /// instruction selection, move scheduling and literal fusion are complete.
     /// </summary>
-    internal StackFrameInstructions LowerToFrame(
+    public StackFrameInstructions LowerToFrame(
         StaticFunctionInterface parameters,
         PineValueClass? constraint,
         ReturnValueLayout returns)
     {
-        var offsets = new int[Blocks.Length + 1];
-        var logical = LowerToStackInstructions(offsets);
-        var locals = StackFrameInstructions.ComputeLocalsCount(logical, parameters);
-        var live = AnalyzeLocalLiveness(null);
+        Validate();
+        var predecessors = BuildPredecessors();
+        var live = AnalyzeLocalLiveness(null, predecessors: predecessors);
         var parameterCount = parameters.ParamsPaths.Count;
+        var locals = parameterCount;
         var homes = new Dictionary<int, int>();
 
         for (var i = 0; i < parameterCount; ++i)
@@ -33,10 +36,12 @@ public sealed partial record PineControlFlowGraph
         {
             foreach (var operation in block.Operations)
             {
+                locals = StackFrameInstructions.IncludeLocals(locals, operation.Instruction, block.Id.Value);
+
                 foreach (var local in ReadLocals(operation.Instruction))
                 {
                     if (live.LiveIn[Entry.Value].Contains(local) && local >= parameterCount)
-                        return new(parameters, logical, constraint, returns);
+                        throw new InvalidOperationException("Uninitialized local at frame entry: " + local);
 
                     if (live.LiveIn[block.Id.Value].Contains(local))
                         homes.TryAdd(local, homes.Count);
@@ -44,50 +49,106 @@ public sealed partial record PineControlFlowGraph
             }
         }
 
-        var program = new ValueProgram(homes.Count, logical);
+        var program = new ValueProgram(homes.Count, Blocks.Length);
         var maxDepth = 0;
 
-        foreach (var block in Blocks)
+        for (var index = 0; index < Blocks.Length; ++index)
         {
-            var start = offsets[block.Id.Value];
-            var end = offsets[block.Id.Value + 1];
+            var first = index;
+            var block = Blocks[index];
             var values = new ValueBlock(block, homes);
-            var operations = block.Operations.AsSpan();
+            var pc = 0;
+            BigInteger? length;
 
-            if (FusedLengthComparison(block) is not null)
-                operations = operations[..^1];
-
-            var pc = start;
-
-            for (var index = 0; index < operations.Length;)
+            while (true)
             {
-                var next = FusedOperationEnd(operations, index, out _, out _);
+                var operations = block.Operations.AsSpan();
+                length = FusedLengthComparison(block);
 
-                for (; index < next; ++index)
-                    values.Append(operations[index], pc);
+                if (length is not null)
+                    operations = operations[..^1];
 
-                ++pc;
+                for (var op = 0; op < operations.Length;)
+                {
+                    var next = LogicalOperationEnd(operations, op);
+
+                    for (; op < next; ++op)
+                        values.Append(operations[op], pc);
+
+                    ++pc;
+                }
+
+                // With no other entrance, the continuation can use the caller's
+                // live definitions directly, including across a cached return.
+                if (block.Terminator is not PineControlFlowTerminator.Invoke call ||
+                    call.Continuation.Value != index + 1 || predecessors[call.Continuation].Count != 1 ||
+                    StackInstruction.GetArity(call.Instruction).OutputCount != 1)
+                {
+                    break;
+                }
+
+                block = Blocks[++index];
+                values.ContinueAfterCall(call, block, pc++);
             }
 
-            var terminator = pc == end ? null : logical[pc];
+            var terminator = LowerTerminator(block, length);
             var exit = values.Finish(block.Terminator, terminator, live.LiveOut[block.Id.Value]);
             maxDepth = Math.Max(maxDepth, values.MaxDepth);
-            program.Emit(values, exit, start, pc, end);
+            program.Emit(first, values, exit, terminator, pc, block.Terminator is PineControlFlowTerminator.TailInvoke);
         }
 
         return
             new StackFrameInstructions(
                 parameters,
-                logical,
                 constraint,
                 returns,
-                locals,
-                maxDepth,
+                checked(locals + maxDepth),
                 homes.Count,
                 program.SlotCount,
                 program.Link(),
-                program.Operands,
-                [.. program.Positions]);
+                program.Operands);
+    }
+
+    private static StackInstruction? LowerTerminator(PineBasicBlock block, BigInteger? length)
+    {
+        if (RequiredFallthroughTarget(block.Terminator) is { } next && next.Value != block.Id.Value + 1)
+            throw new InvalidOperationException($"Invalid fall-through from block {block.Id.Value}.");
+
+        return block.Terminator switch
+        {
+            PineControlFlowTerminator.Return returned =>
+            StackInstruction.Return with { TakeCount = returned.ValueCount },
+
+            PineControlFlowTerminator.Jump jump =>
+            jump.IsFallThrough ? null : StackInstruction.Jump_Unconditional(jump.Target.Value),
+
+            PineControlFlowTerminator.ConditionalJump conditional =>
+            length is { } size
+            ?
+            StackInstruction.Jump_If_Length_Equal(conditional.Branch.Value, size)
+            :
+            StackInstruction.Jump_If_Equal(conditional.Branch.Value, conditional.Literal),
+
+            PineControlFlowTerminator.Switch choice =>
+            choice.Kind == PineSwitchKind.SliceSkipVarEqual
+            ?
+            StackInstruction.Switch_Jump_If_Slice_Skip_Var_Equal_Const(
+                [.. choice.Cases.Select(item => new SliceSwitchCase(item.Literal, item.Target.Value))],
+                choice.SkipCountMultiplier)
+            :
+            new(
+                Kind.Switch_Jump_If_Equal_Const,
+                SwitchJumpTable: choice.Cases.ToImmutableDictionary(item => item.Literal, item => item.Target.Value)),
+
+            PineControlFlowTerminator.ValueMap map =>
+            StackInstruction.Select_Value_Const(map.Map, jumpOffset: map.Fallback.Value),
+
+            PineControlFlowTerminator.Invoke invoke => invoke.Instruction,
+            PineControlFlowTerminator.TailInvoke tail => tail.InvokeInstruction,
+
+            _ =>
+            throw new NotImplementedException("LowerTerminator does not handle: " + block.Terminator.GetType().Name)
+        };
     }
 
     private sealed class Definition(int slot, int position, StackInstruction? producer, Definition[] inputs)
@@ -164,12 +225,54 @@ public sealed partial record PineControlFlowGraph
             MaxDepth = Math.Max(MaxDepth, Depth);
         }
 
+        public void ContinueAfterCall(PineControlFlowTerminator.Invoke call, PineBasicBlock continuation, int pc)
+        {
+            var inputs = new Definition[call.Inputs.Length];
+
+            for (var i = 0; i < inputs.Length; ++i)
+            {
+                inputs[i] = _values[call.Inputs[i]];
+                ++inputs[i].Uses;
+            }
+
+            var result = new Definition(-1, pc, call.Instruction, inputs);
+            Definitions.Add(result);
+            _stack.Clear();
+
+            foreach (var argument in call.Arguments.AsSpan()[..^1])
+                _stack.Add(_values[argument]);
+
+            _stack.Add(result);
+            MaxDepth = Math.Max(MaxDepth, Depth);
+            _values.Clear();
+
+            for (var i = 0; i < Depth; ++i)
+                _values.Add(continuation.Parameters[i], _stack[i]);
+        }
+
         public void Append(PineControlFlowOperation operation, int pc)
         {
             var instruction = operation.Instruction;
 
             Definition Define(StackInstruction op, Definition[] inputs)
             {
+                // Keep a projection as a use of the original component, even
+                // across a call. Unused names, tags and enclosing builds then
+                // have no live user and need neither a slot nor an assignment.
+                if (op.Kind is Kind.Head_Generic or Kind.Skip_Head_Const &&
+                    inputs[0].Producer is { Kind: Kind.Build_List or Kind.Build_List_With_Prefix } builder)
+                {
+                    var index = Math.Max(0, op.SkipCount ?? 0);
+                    var prefix = builder.Literal?.ListItemsOrNull();
+                    var offset = index - (prefix?.Count ?? 0);
+
+                    if ((uint)offset < (uint)inputs[0].Inputs.Length)
+                        return inputs[0].Inputs[offset];
+
+                    var literal = offset < 0 ? prefix![index] : PineValueInProcess.EmptyList;
+                    return Define(new(Kind.Push_Literal, Literal: literal), []);
+                }
+
                 var value = new Definition(-1, pc, op, inputs);
 
                 foreach (var input in inputs)
@@ -260,9 +363,9 @@ public sealed partial record PineControlFlowGraph
 
         public ValueExit Finish(PineControlFlowTerminator control, StackInstruction? terminator, LocalSet liveOut)
         {
-            var effect = terminator is null ? default : StackInstruction.GetStackEffect(terminator);
-            var baseDepth = Depth - effect.PopCount;
-            var inputs = new Definition[effect.PopCount];
+            var effect = terminator is null ? default : StackInstruction.GetArity(terminator);
+            var baseDepth = Depth - effect.InputCount;
+            var inputs = new Definition[effect.InputCount];
             _stack.CopyTo(baseDepth, inputs, 0, inputs.Length);
             var arguments = new Dictionary<int, Definition>();
 
@@ -315,7 +418,7 @@ public sealed partial record PineControlFlowGraph
                     input.LastUse = Math.Max(input.LastUse, index);
             }
 
-            MaxDepth = Math.Max(MaxDepth, baseDepth + effect.PushCount);
+            MaxDepth = Math.Max(MaxDepth, baseDepth + effect.OutputCount);
             return new(inputs, arguments, _homes.Count + baseDepth);
         }
 
@@ -359,25 +462,29 @@ public sealed partial record PineControlFlowGraph
         }
     }
 
-    private sealed class ValueProgram(int locals, ImmutableArray<StackInstruction> logical)
+    private sealed class ValueProgram(int locals, int blockCount)
     {
         private readonly List<IndexedInstruction> _code = [];
 
-        private readonly int[] _targets = new int[logical.Length + 1];
+        private readonly int[] _targets = new int[blockCount];
 
         private readonly List<Move> _pending = [];
 
         private readonly HashSet<int> _occupied = [];
 
-        public readonly List<int> Positions = [];
-
         public readonly InstructionOperands Operands = new();
 
         public int SlotCount { get; private set; }
 
-        public void Emit(ValueBlock block, ValueExit exit, int start, int terminal, int end)
+        public void Emit(
+            int blockId,
+            ValueBlock block,
+            ValueExit exit,
+            StackInstruction? instruction,
+            int terminal,
+            bool tail)
         {
-            _targets[start] = _code.Count;
+            var start = _targets[blockId] = _code.Count;
             _occupied.Clear();
             var next = locals;
             var blockSize = locals;
@@ -390,7 +497,7 @@ public sealed partial record PineControlFlowGraph
                 blockSize = Math.Max(blockSize, parameter.Slot + 1);
             }
 
-            var accounted = start;
+            var accounted = 0;
 
             for (var index = 0; index < block.Definitions.Count; ++index)
             {
@@ -426,19 +533,21 @@ public sealed partial record PineControlFlowGraph
 
                 blockSize = Math.Max(blockSize, node.Slot + 1);
 
-                EmitOperation(
-                    node.Producer!,
-                    node.Inputs,
-                    node.Slot,
-                    node.Position,
-                    node.Position + 1 - accounted,
-                    node.Builds);
+                var weight = node.Position + 1 - accounted;
+                // Never fold across a block entry: it can be a jump destination.
+                if (node.Producer!.Kind == Kind.Push_Literal && weight > 0 &&
+                    _code.Count > start && _code[^1].Kind is Kind.Load_Literal or Kind.Load_Literals)
+                {
+                    _code[^1] = Operands.ExtendRun(_code[^1], node.Slot, node.Producer.Literal!, weight);
+                }
+                else
+                    EmitOperation(node.Producer, node.Inputs, node.Slot, weight, node.Builds);
 
                 accounted = node.Position + 1;
             }
 
-            var instruction = terminal == end ? null : logical[terminal];
             var inputs = exit.Inputs;
+            var returnStart = inputs.Length == 0 ? 0 : inputs[0].Slot;
 
             foreach (var (target, value) in exit.Arguments)
             {
@@ -451,8 +560,10 @@ public sealed partial record PineControlFlowGraph
             blockSize = Math.Max(blockSize, exit.ResultStart);
             var scratch = blockSize;
 
-            if (instruction?.Kind == Kind.Return && inputs.Length > 1)
+            if (instruction?.Kind == Kind.Return && !IsContiguous(inputs))
             {
+                returnStart = locals;
+
                 for (var i = 0; i < inputs.Length; i++)
                 {
                     var target = locals + i;
@@ -476,13 +587,29 @@ public sealed partial record PineControlFlowGraph
                 }
             }
 
-            if (_pending.Count != 0)
+            if (_pending.Count == 1)
+            {
+                var move = _pending[0];
+                _pending.Clear();
+                _code.Add(new(Kind.Copy_Slot, move.Destination, move.Source, -1, terminal - accounted, null, 0));
+                accounted = terminal;
+            }
+            else if (_pending.Count != 0)
             {
                 var moves = ScheduleMoves(_pending, scratch, out var required);
                 _pending.Clear();
                 blockSize = Math.Max(blockSize, required);
-                Positions.Add(Math.Max(start, terminal - 1));
-                _code.Add(new(Kind.Local_Set_Sparse, 0, 0, 0, terminal - accounted, null, Operands.AddMoves(moves)));
+
+                _code.Add(
+                    new(
+                        Kind.Copy_Slots,
+                        -1,
+                        -1,
+                        -1,
+                        terminal - accounted,
+                        moves.Length,
+                        Operands.AddMoves(moves)));
+
                 accounted = terminal;
             }
 
@@ -490,103 +617,126 @@ public sealed partial record PineControlFlowGraph
 
             if (instruction is null)
             {
-                if (accounted != end)
+                if (accounted != terminal)
                 {
-                    if (_code.Count == _targets[start])
-                    {
-                        Positions.Add(start);
-                        _code.Add(new(Kind.Pop, locals, locals - 1, 0, end - accounted, null, 0));
-                    }
+                    if (_code.Count == start)
+                        _code.Add(new(Kind.Account_Work, -1, -1, -1, terminal - accounted, null, 0));
+
                     else
-                        _code[^1] = _code[^1] with { LogicalCount = _code[^1].LogicalCount + end - accounted };
+                        _code[^1] = _code[^1] with { LogicalCount = _code[^1].LogicalCount + terminal - accounted };
                 }
 
                 return;
             }
 
-            var resultCount = StackInstruction.GetStackEffect(instruction).PushCount;
+            var resultCount = StackInstruction.GetArity(instruction).OutputCount;
             SlotCount = Math.Max(SlotCount, exit.ResultStart + resultCount);
             // A backward jump must remain negative even if every operation in
             // the loop was a copy. Quotas and iteration callbacks rely on this.
-            if (_targets[start] == _code.Count && terminal > start &&
-                (instruction.JumpOffset < 0 ||
-                instruction.Kind is Kind.Switch_Jump_If_Equal_Const or
-                    Kind.Switch_Jump_If_Slice_Skip_Var_Equal_Const))
+            if (start == _code.Count && terminal > 0 && HasBackEdge(instruction, blockId))
             {
-                Positions.Add(start);
-                _code.Add(new(Kind.Pop, locals, locals - 1, 0, terminal - accounted, null, 0));
+                _code.Add(new(Kind.Account_Work, -1, -1, -1, terminal - accounted, null, 0));
                 accounted = terminal;
             }
 
             if (instruction.Kind == Kind.Return)
             {
-                var first = inputs.Length == 1 ? inputs[0].Slot : locals;
-                Positions.Add(terminal);
-                _code.Add(new(Kind.Return, first, first + inputs.Length - 1, 0, terminal + 1 - accounted, null, 0));
+                _code.Add(
+                    new(
+                        Kind.Return,
+                        -1,
+                        returnStart,
+                        returnStart + 1,
+                        terminal + 1 - accounted,
+                        inputs.Length,
+                        0));
             }
             else
-                EmitOperation(instruction, inputs, exit.ResultStart, terminal, terminal + 1 - accounted);
+                EmitOperation(instruction, inputs, exit.ResultStart, terminal + 1 - accounted);
 
-            if (terminal + 1 < end)
+            if (tail)
             {
-                Positions.Add(terminal + 1);
-                _code.Add(new(Kind.Return, exit.ResultStart, exit.ResultStart + resultCount - 1, 0, 1, null, 0));
+                _code.Add(new(Kind.Return, -1, exit.ResultStart, exit.ResultStart + 1, 1, resultCount, 0));
             }
+        }
+
+        private static bool IsContiguous(Definition[] inputs)
+        {
+            for (var i = 1; i < inputs.Length; ++i)
+            {
+                if (inputs[i].Slot != inputs[0].Slot + i)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool HasBackEdge(StackInstruction instruction, int blockId)
+        {
+            if (instruction.SwitchJumpTable is { } table)
+            {
+                foreach (var target in table.Values)
+                {
+                    if (target <= blockId)
+                        return true;
+                }
+            }
+
+            foreach (var item in instruction.SliceSwitchCases.AsSpan())
+            {
+                if (item.JumpOffset <= blockId)
+                    return true;
+            }
+
+            return instruction.JumpOffset <= blockId;
         }
 
         private void EmitOperation(
             StackInstruction instruction,
             Definition[] inputs,
             int destination,
-            int pc,
             int count,
             int builds = 0)
         {
-            var last = inputs.Length == 0 ? -1 : inputs[^1].Slot;
-            var previous = inputs.Length < 2 ? -1 : inputs[^2].Slot;
-            var (immediate, data) = Operands.Encode(instruction, last);
+            var input0 = inputs.Length == 0 ? -1 : inputs[0].Slot;
+            var input1 = inputs.Length < 2 ? -1 : inputs[1].Slot;
+            var (immediate, data) = Operands.Encode(instruction);
 
             if (instruction.Kind == Kind.Build_List)
                 data = builds;
 
             if (instruction.Kind == Kind.Slice_Skip_Var_Take_Var)
-                immediate = inputs[0].Slot;
+                immediate = inputs[2].Slot;
 
-            else if (inputs.Length > 2 ||
-                instruction.Kind is Kind.Build_List_With_Prefix or
-                Kind.Invoke_StackFrame_Const or Kind.Eval_Multi)
+            else if (inputs.Length > 2)
             {
-                for (var i = 0; i < inputs.Length; i++)
+                for (var i = 2; i < inputs.Length; i++)
                 {
-                    if (inputs[i].Slot == last - (inputs.Length - 1 - i))
+                    if (inputs[i].Slot == input1 + i - 1)
                         continue;
 
-                    last = Operands.Gather(Array.ConvertAll(inputs, value => value.Slot));
+                    input1 = Operands.Gather(Array.ConvertAll(inputs, value => value.Slot));
                     break;
                 }
             }
 
-            Positions.Add(pc);
-            _code.Add(new(instruction.Kind, destination, last, previous, count, immediate, data));
+            var kind = instruction.Kind == Kind.Push_Literal ? Kind.Load_Literal : instruction.Kind;
+            _code.Add(new(kind, destination, input0, input1, count, immediate, data));
         }
 
         public IndexedInstruction[] Link()
         {
-            _targets[logical.Length] = _code.Count;
-
             for (var pc = 0; pc < _code.Count; pc++)
             {
                 var operation = _code[pc];
-                var position = Positions[pc];
-                int Offset(int delta) => _targets[position + delta] - pc;
 
                 if (operation.Kind is Kind.Jump_Const or Kind.Jump_If_Equal_Const or
                     Kind.Jump_If_Length_Equal_Const or Kind.Select_Value_Const && operation.Immediate is { } jump)
                 {
-                    _code[pc] = operation with { Immediate = Offset(jump) };
+                    _code[pc] = operation with { Immediate = _targets[jump] - pc };
                 }
                 else if (operation.Kind is Kind.Switch_Jump_If_Equal_Const or Kind.Switch_Jump_If_Slice_Skip_Var_Equal_Const)
-                    Operands.RelocateSwitch(operation, Offset);
+                    Operands.RelocateSwitch(operation, _targets, pc);
             }
 
             return [.. _code];
@@ -596,9 +746,6 @@ public sealed partial record PineControlFlowGraph
     private static ImmutableArray<Move> ScheduleMoves(List<Move> pending, int scratch, out int required)
     {
         required = scratch;
-
-        if (pending.Count == 1)
-            return [pending[0]];
 
         var moves = ImmutableArray.CreateBuilder<Move>(pending.Count);
         var readers = new Dictionary<int, int>();

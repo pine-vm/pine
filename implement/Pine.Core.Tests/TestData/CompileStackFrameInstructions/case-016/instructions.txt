@@ -1,20 +1,14 @@
-Local_Get ([ 0, 0 ])
-Int_Mul_Binary
-Local_Get ([ 0 ])
-Int_Mul_Binary
-Local_Set ([ 1 ])
-Local_Get ([ 1 ])
-Build_List (2)
-Local_Get ([ 0 ])
-Build_List_With_Prefix (1, 1)
+s2 <- Int_Mul_Binary s0, s0
+s1 <- Int_Mul_Binary s2, s0
+s2 <- Build_List (2) s1, s1
+s3 <- Build_List_With_Prefix (1, 1) s0
   Blob [2] (int 1)
-Equal_Binary
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 7)
-Local_Get ([ 1 ])
-Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3)
-Push_Literal (Blob [2] (int 27))
-Return
-Push_Literal (Blob [2] (int 23))
-Return
-Push_Literal (Blob [2] (int 13))
-Return
+s2 <- Equal_Binary s2, s3
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 6) s2
+Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3) s1
+s2 <- Load_Literal (Blob [2] (int 27))
+Return (1) s2
+s2 <- Load_Literal (Blob [2] (int 23))
+Return (1) s2
+s2 <- Load_Literal (Blob [2] (int 13))
+Return (1) s2

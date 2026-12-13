@@ -31,7 +31,7 @@ public class TailLoopIterationCallbackTests
         var targetExpression = Expression.EnvironmentInstance;
 
         var loopingInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -72,7 +72,7 @@ public class TailLoopIterationCallbackTests
                     [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(rootExpression)] =
                     new ExpressionCompilation(
                         Generic:
-                        new StackFrameInstructions(
+                        TestFrame.Create(
                             parameters: StaticFunctionInterface.Generic,
                             instructions:
                             [

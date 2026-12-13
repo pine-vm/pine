@@ -39,7 +39,7 @@ public readonly record struct PineSwitchCase(
 /// Ends a basic block and names all possible successor blocks explicitly.
 /// <para>
 /// Terminators do not contain instruction offsets. Offsets are only assigned when lowering the graph
-/// to sequential stack instructions in <see cref="PineControlFlowGraph.LowerToStackInstructions()"/>.
+/// to addressed instructions in <see cref="PineControlFlowGraph.LowerToFrame"/>.
 /// </para>
 /// </summary>
 public abstract record PineControlFlowTerminator
@@ -138,10 +138,10 @@ public sealed record PineBasicBlock(
 
 /// <summary>
 /// Validated control-flow representation used between recursive expression compilation and
-/// physical stack-instruction layout.
+/// physical slot allocation.
 /// <para>
 /// Block IDs equal the index of the block in <see cref="Blocks"/>, which is also the layout order used
-/// when lowering to stack instructions.
+/// when lowering to executable instructions.
 /// </para>
 /// </summary>
 public sealed partial record PineControlFlowGraph(
@@ -370,11 +370,11 @@ public sealed partial record PineControlFlowGraph(
             StackInstruction instruction,
             BlockUnderConstruction current)
         {
-            var effect = StackInstruction.GetStackEffect(instruction);
-            var inputs = Pop(current, effect.PopCount);
-            var results = ImmutableArray.CreateBuilder<PineVirtualValueId>(effect.PushCount);
+            var effect = StackInstruction.GetArity(instruction);
+            var inputs = Pop(current, effect.InputCount);
+            var results = ImmutableArray.CreateBuilder<PineVirtualValueId>(effect.OutputCount);
 
-            for (var resultIndex = 0; resultIndex < effect.PushCount; resultIndex++)
+            for (var resultIndex = 0; resultIndex < effect.OutputCount; resultIndex++)
             {
                 var result = NewValue();
                 current.Stack.Add(result);
@@ -694,12 +694,6 @@ public sealed partial record PineControlFlowGraph(
 
             foreach (var operation in block.Operations)
             {
-                if (operation.Instruction.Kind is StackInstructionKind.Local_Set_Sparse)
-                {
-                    throw new InvalidOperationException(
-                        "Sparse local transfers are only used in lowered VM instructions.");
-                }
-
                 foreach (var input in operation.Inputs)
                 {
                     if (!valuesInScope.Contains(input))
@@ -1105,9 +1099,9 @@ public sealed partial record PineControlFlowGraph(
                 terminator.GetType().Name)
         };
 
-    // Count the instructions lowering would emit for an already validated graph.
+    // Count logical work for budgeting, independent of physical slot allocation.
     // A null result means the count exceeded the budget; the remaining blocks need not be scanned.
-    internal int? CountStackInstructionsUpTo(int budget)
+    internal int? CountLogicalWorkUpTo(int budget)
     {
         var count = 0;
 
@@ -1136,7 +1130,7 @@ public sealed partial record PineControlFlowGraph(
                     return null;
                 }
 
-                index = FusedOperationEnd(operations, index, out _, out _);
+                index = LogicalOperationEnd(operations, index);
                 count++;
             }
         }
@@ -1144,7 +1138,7 @@ public sealed partial record PineControlFlowGraph(
         return count;
     }
 
-    private static BigInteger? FusedLengthComparison(PineBasicBlock block)
+    internal static BigInteger? FusedLengthComparison(PineBasicBlock block)
     {
         if (block.Terminator is not PineControlFlowTerminator.ConditionalJump conditional ||
             block.Operations is not { Length: > 0 } operations ||
@@ -1173,16 +1167,12 @@ public sealed partial record PineControlFlowGraph(
     }
 
     // Find one fused instruction's input range without constructing its operands.
-    private static int FusedOperationEnd(
+    internal static int LogicalOperationEnd(
         ReadOnlySpan<PineControlFlowOperation> operations,
-        int start,
-        out int? popCount,
-        out bool sparseTransfer)
+        int start)
     {
         var first = operations[start].Instruction;
         var next = start + 1;
-        popCount = first.PopCount;
-        sparseTransfer = false;
 
         switch (first.Kind)
         {
@@ -1216,285 +1206,16 @@ public sealed partial record PineControlFlowGraph(
                 break;
 
             case StackInstructionKind.Pop or StackInstructionKind.Local_Set:
-                var localCount = first.Kind is StackInstructionKind.Local_Set ? first.LocalIndices.Length : 0;
-                var consumed = popCount ?? 0;
-
-                while (next < operations.Length)
+                while (next < operations.Length &&
+                    operations[next].Instruction.Kind is StackInstructionKind.Pop or StackInstructionKind.Local_Set)
                 {
-                    var instruction = operations[next].Instruction;
-
-                    if (instruction.Kind is StackInstructionKind.Local_Set)
-                    {
-                        // The next store sees the stack after the preceding pops. It can
-                        // extend a dense transfer only when it starts at the next depth.
-                        sparseTransfer |= first.Kind is StackInstructionKind.Pop || consumed != localCount;
-                        localCount += instruction.LocalIndices.Length;
-                    }
-                    else if (instruction.Kind is not StackInstructionKind.Pop)
-                    {
-                        break;
-                    }
-
-                    consumed = checked(consumed + (instruction.PopCount ?? 0));
-                    next++;
+                    ++next;
                 }
-
-                if (next != start + 1)
-                    popCount = consumed;
 
                 break;
         }
 
         return next;
-    }
-
-    private static StackInstruction EmitFusedOperation(
-        ReadOnlySpan<PineControlFlowOperation> operations,
-        int? popCount,
-        bool sparseTransfer)
-    {
-        var first = operations[0].Instruction;
-
-        if (sparseTransfer)
-        {
-            var writes = ImmutableArray.CreateBuilder<StackInstruction.LocalStackWrite>();
-            var consumed = 0;
-
-            foreach (var operation in operations)
-            {
-                var instruction = operation.Instruction;
-
-                if (instruction.Kind is StackInstructionKind.Local_Set)
-                {
-                    for (var depth = 0; depth < instruction.LocalIndices.Length; depth++)
-                        writes.Add(new(instruction.LocalIndices[depth], checked(consumed + depth)));
-                }
-
-                consumed += instruction.PopCount ?? 0;
-            }
-
-            return StackInstruction.Local_Set_Sparse(writes.ToImmutable(), popCount!.Value);
-        }
-
-        if (first.Kind is StackInstructionKind.Local_Get && first.LocalIndices.IsDefaultOrEmpty)
-        {
-            throw new InvalidOperationException("Local get without indices.");
-        }
-
-        ImmutableArray<int>.Builder? indices = null;
-
-        foreach (var operation in operations[1..])
-        {
-            var instruction = operation.Instruction;
-
-            if (instruction.Kind is StackInstructionKind.Pop)
-            {
-                continue;
-            }
-
-            if (instruction.Kind is StackInstructionKind.Local_Get && instruction.LocalIndices.IsDefaultOrEmpty)
-            {
-                throw new InvalidOperationException("Local get without indices.");
-            }
-
-            indices ??= first.LocalIndices.ToBuilder();
-            indices.AddRange(instruction.LocalIndices);
-        }
-
-        return first.Kind switch
-        {
-            StackInstructionKind.Local_Get =>
-            StackInstruction.Local_Get(indices?.ToImmutable() ?? first.LocalIndices),
-
-            StackInstructionKind.Local_Set when indices is not null =>
-            StackInstruction.Local_Set(indices.ToImmutable(), popCount ?? 0),
-
-            StackInstructionKind.Local_Set when popCount != first.PopCount =>
-            first with { PopCount = popCount },
-
-            StackInstructionKind.Pop when popCount != first.PopCount =>
-            StackInstruction.PopMultiple(popCount!.Value),
-
-            _ when indices is not null =>
-            first with { LocalIndices = indices.ToImmutable() },
-
-            _ =>
-            first
-        };
-    }
-
-    /// <summary>
-    /// Assigns physical instruction offsets after the graph has been validated.
-    /// This is the only place where sequential stack instructions are created from the graph.
-    /// </summary>
-    public ImmutableArray<StackInstruction> LowerToStackInstructions() =>
-        LowerToStackInstructions(new int[Blocks.Length + 1]);
-
-    private ImmutableArray<StackInstruction> LowerToStackInstructions(int[] offsets)
-    {
-        Validate();
-
-        var loweredOperationsByBlock =
-            new Dictionary<PineBlockId, (ImmutableArray<StackInstruction> Operations, BigInteger? FusedLength)>();
-
-        var loweredOperations = ImmutableArray.CreateBuilder<StackInstruction>();
-        var instructionCount = 0;
-
-        foreach (var block in Blocks)
-        {
-            var fusedLength = FusedLengthComparison(block);
-            var operations = block.Operations.AsSpan();
-
-            if (fusedLength is not null)
-            {
-                operations = operations[..^1];
-            }
-
-            for (var index = 0; index < operations.Length;)
-            {
-                var next = FusedOperationEnd(operations, index, out var popCount, out var sparseTransfer);
-                loweredOperations.Add(EmitFusedOperation(operations[index..next], popCount, sparseTransfer));
-                index = next;
-            }
-
-            loweredOperationsByBlock.Add(block.Id, (loweredOperations.ToImmutable(), fusedLength));
-            offsets[block.Id.Value] = instructionCount;
-
-            instructionCount += loweredOperations.Count + TerminatorInstructionCount(block.Terminator);
-            loweredOperations.Clear();
-        }
-
-        offsets[^1] = instructionCount;
-        var result = ImmutableArray.CreateBuilder<StackInstruction>(instructionCount);
-
-        foreach (var block in Blocks)
-        {
-            var (operations, fusedLength) = loweredOperationsByBlock[block.Id];
-
-            foreach (var operation in operations)
-            {
-                result.Add(operation);
-            }
-
-            switch (block.Terminator)
-            {
-                case PineControlFlowTerminator.Return returned:
-                    result.Add(
-                        returned.ValueCount == 1
-                        ?
-                        StackInstruction.Return
-                        :
-                        StackInstruction.Return with { TakeCount = returned.ValueCount });
-
-                    break;
-
-                case PineControlFlowTerminator.Jump jump:
-                    if (!jump.IsFallThrough)
-                    {
-                        result.Add(
-                            StackInstruction.Jump_Unconditional(
-                                offsets[jump.Target.Value] - result.Count));
-                    }
-                    else if (jump.Target.Value != block.Id.Value + 1)
-                    {
-                        throw new InvalidOperationException(
-                            $"Implicit edge from block {block.Id.Value} is not a fall-through edge.");
-                    }
-
-                    break;
-
-                case PineControlFlowTerminator.ConditionalJump conditional:
-                    result.Add(
-                        fusedLength is { } length
-                        ?
-                        StackInstruction.Jump_If_Length_Equal(
-                            offset: offsets[conditional.Branch.Value] - result.Count,
-                            length: length)
-                        :
-                        StackInstruction.Jump_If_Equal(
-                            offset: offsets[conditional.Branch.Value] - result.Count,
-                            literal: conditional.Literal));
-
-                    if (conditional.FallThrough.Value != block.Id.Value + 1)
-                    {
-                        throw new InvalidOperationException(
-                            $"Conditional fall-through from block {block.Id.Value} is not laid out next.");
-                    }
-
-                    break;
-
-                case PineControlFlowTerminator.Switch switchTerminator:
-                    if (switchTerminator.Kind is PineSwitchKind.SliceSkipVarEqual)
-                    {
-                        result.Add(
-                            StackInstruction.Switch_Jump_If_Slice_Skip_Var_Equal_Const(
-                                [
-                                .. switchTerminator.Cases.Select(
-                                    switchCase =>
-                                    new SliceSwitchCase(
-                                        switchCase.Literal,
-                                        offsets[switchCase.Target.Value] - result.Count))
-                                ],
-                                skipCountMultiplier: switchTerminator.SkipCountMultiplier));
-                    }
-                    else
-                    {
-                        result.Add(
-                            new StackInstruction(
-                                StackInstructionKind.Switch_Jump_If_Equal_Const,
-                                SwitchJumpTable:
-                                switchTerminator.Cases
-                                .ToImmutableDictionary(
-                                    switchCase => switchCase.Literal,
-                                    switchCase => offsets[switchCase.Target.Value] - result.Count)));
-                    }
-
-                    if (switchTerminator.FallThrough.Value != block.Id.Value + 1)
-                    {
-                        throw new InvalidOperationException(
-                            $"Switch fall-through from block {block.Id.Value} is not laid out next.");
-                    }
-
-                    break;
-
-                case PineControlFlowTerminator.ValueMap valueMap:
-                    result.Add(
-                        StackInstruction.Select_Value_Const(
-                            valueMap.Map,
-                            jumpOffset: offsets[valueMap.Fallback.Value] - result.Count));
-
-                    if (valueMap.FallThrough.Value != block.Id.Value + 1)
-                    {
-                        throw new InvalidOperationException(
-                            $"Value map fall-through from block {block.Id.Value} is not laid out next.");
-                    }
-
-                    break;
-
-                case PineControlFlowTerminator.Invoke invoke:
-                    result.Add(invoke.Instruction);
-
-                    if (invoke.Continuation.Value != block.Id.Value + 1)
-                    {
-                        throw new InvalidOperationException(
-                            $"Invoke continuation from block {block.Id.Value} is not laid out next.");
-                    }
-
-                    break;
-
-                case PineControlFlowTerminator.TailInvoke tailInvoke:
-                    result.Add(tailInvoke.InvokeInstruction);
-                    result.Add(StackInstruction.Return);
-                    break;
-
-                default:
-                    throw new NotImplementedException(
-                        "LowerToStackInstructions does not handle terminator variant: " +
-                        block.Terminator.GetType().Name);
-            }
-        }
-
-        return result.MoveToImmutable();
     }
 
     internal static SuccessorEnumerable Successors(PineControlFlowTerminator terminator) => new(terminator);
@@ -1631,7 +1352,7 @@ public sealed partial record PineControlFlowGraph(
         return result;
     }
 
-    private static int TerminatorInstructionCount(PineControlFlowTerminator terminator) =>
+    internal static int TerminatorInstructionCount(PineControlFlowTerminator terminator) =>
         terminator switch
         {
             PineControlFlowTerminator.Return => 1,

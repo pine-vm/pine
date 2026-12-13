@@ -25,17 +25,20 @@ an empty sequence. Passing `new RenderingOptions()` selects compact inspection o
 `HashHexLength` configures inspection reference lengths. Persistence always uses 64 hex digits.
 The existing string-returning rendering overloads remain available.
 
-The versioned `pine-ir 1` format retains indexed instruction listings, blob lengths and bounded
+The `pine-ir 2` format replaces version 1; regenerate older caches. It retains addressed instruction listings, blob lengths and bounded
 content summaries, list sizes, switch cases, absolute jump destinations, and incoming-jump
 annotations. Persistence uses named operands to distinguish every optional instruction field.
-Omitted fields retain their null/default state; empty collections and zero counts are explicit.
+`In` and `Out` list frame-relative indices in source and destination order.
+`Work` (default 1) and `Builds` (default 0) preserve accounting across fusion.
+Compiler-only fragments such as `Local_Get` or `Push_Literal` are not persistable.
 Values fall back to canonical SHA256 references, and expressions reference their canonically
 encoded values. Even simple blob literals carry full references in persistence mode, preserving
-noncanonical encodings exactly. Large integer operands, local-index lists, list prefixes,
+noncanonical encodings exactly. Large integer operands, slot-index lists, list prefixes,
 switch tables, and incoming-jump annotations use value references instead of unbounded inline text.
 
 Frame sections preserve parameter paths, environment constraints (including null versus empty),
-resource limits, and shared or cyclic links. Invocation metadata preserves both the expression
+allocated `Slots`, entry and cross-block `Bindings`, diagnostic `LogicalSlots`,
+and shared or cyclic links. Invocation metadata preserves both the expression
 and its original encoded value. Referenced metadata values encode parameter paths as lists of
 integer lists, constraints as lists of `[path, value]` pairs, and complete template plans as
 lists with a postordered recipe-node table. Recipe references preserve DAG sharing without
@@ -44,7 +47,8 @@ expanding shared subtrees. These encodings are part of the text format's version
 The loader requests concrete referenced values through its delegate and verifies their hashes.
 Redundant inspection summaries and absolute destinations are ignored. Invalid syntax, missing
 or mismatched values, and malformed metadata raise `FormatException`; storage-delegate failures
-propagate unchanged. Parsing restores fields without validating executable stack behavior.
+propagate unchanged. Full frame loading checks operand counts, slot bounds, jump targets and
+contiguous return ranges. Bare sequences do not carry a frame contract.
 These APIs perform no file I/O and do not yet enable a persisted compilation cache in PineVM.
 
 ## SSH

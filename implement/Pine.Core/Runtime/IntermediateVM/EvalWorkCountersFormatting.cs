@@ -71,6 +71,10 @@ public static class EvalWorkCountersFormatting
         yield return "ArgumentSlotCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ArgumentSlotCount);
         yield return "PhysicalListBuildCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.PhysicalListBuildCount);
         yield return "ReifiedListBuildCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ReifiedListBuildCount);
+        yield return "MergeCheckCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.MergeCheckCount);
+        yield return "MergeReuseCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.MergeReuseCount);
+        yield return "ListReuseCheckCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ListReuseCheckCount);
+        yield return "ListReuseCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ListReuseCount);
         yield return "DeferredTemplateValueAllocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DeferredTemplateValueAllocationCount);
         yield return "TemplateDirectInvocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.TemplateDirectInvocationCount);
         yield return "DeferredTemplateValueMaterializationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DeferredTemplateValueMaterializationCount);

@@ -41,26 +41,11 @@ public record StackFrame
     /// <summary>Frame arguments, absent for synthetic continuations.</summary>
     public StackFrameInput? InputValues { get; init; }
 
-    private sealed record ExternalStorage(Memory<PineValueInProcess?> Stack, Memory<PineValueInProcess> Locals);
-
-    // Only callers of the public constructor can supply disjoint regions.
-    private readonly ExternalStorage? _external;
-
-    /// <summary>Compatibility view of temporary slots.</summary>
-    public Memory<PineValueInProcess?> StackValues
-    {
-        get => _external?.Stack ?? new Memory<PineValueInProcess?>(Slots)[(Instructions?.LocalSlotCount ?? 0)..];
-        init => _external = new(value, LocalsValues);
-    }
-
     /// <summary>Local variable storage.</summary>
-    public Memory<PineValueInProcess> LocalsValues
-    {
-        get => _external?.Locals ?? Slots.AsMemory(0, Instructions?.LocalSlotCount ?? 0);
-        init => _external = new(StackValues, value);
-    }
+    public Memory<PineValueInProcess> LocalsValues => Slots.AsMemory(0, Instructions?.LocalSlotCount ?? 0);
 
-    internal PineValueInProcess[] Slots { get; } = [];
+    /// <summary>All arguments, block bindings and temporary values.</summary>
+    public PineValueInProcess[] Slots { get; }
 
     internal PineValueInProcess Read(int index) =>
         Slots[index] ?? throw new InvalidOperationException($"Uninitialized frame slot {index}.");
@@ -92,8 +77,7 @@ public record StackFrame
         Expression expression,
         StackFrameInstructions instructions,
         StackFrameInput inputValues,
-        Memory<PineValueInProcess?> stackValues,
-        Memory<PineValueInProcess> localsValues,
+        PineValueInProcess[] slots,
         StackFrameProfilingBaseline profilingBaseline,
         ApplyStepwise? specialization)
     {
@@ -101,7 +85,7 @@ public record StackFrame
         _canonicalExpression = expression;
         Instructions = instructions;
         InputValues = inputValues;
-        _external = new(stackValues, localsValues);
+        Slots = slots;
         ProfilingBaseline = profilingBaseline;
         Specialization = specialization;
     }
@@ -125,36 +109,15 @@ public record StackFrame
         Specialization = specialization;
     }
 
-    /// <summary>Deconstructs the public canonical frame contract.</summary>
-    public void Deconstruct(
-        out PineValue? expressionValue,
-        out Expression expression,
-        out StackFrameInstructions? instructions,
-        out StackFrameInput? inputValues,
-        out Memory<PineValueInProcess?> stackValues,
-        out Memory<PineValueInProcess> localsValues,
-        out StackFrameProfilingBaseline profilingBaseline,
-        out ApplyStepwise? specialization)
-    {
-        expressionValue = ExpressionValue;
-        expression = Expression;
-        instructions = Instructions;
-        inputValues = InputValues;
-        stackValues = StackValues;
-        localsValues = LocalsValues;
-        profilingBaseline = ProfilingBaseline;
-        specialization = Specialization;
-    }
-
     /// <inheritdoc/>
     public virtual bool Equals(StackFrame? other) =>
         other is not null && EqualityContract == other.EqualityContract &&
         Equals(Expression, other.Expression) && Equals(ExpressionValue, other.ExpressionValue) &&
         Equals(Instructions, other.Instructions) && Equals(InputValues, other.InputValues) &&
-        StackValues.Equals(other.StackValues) && LocalsValues.Equals(other.LocalsValues) &&
+        ReferenceEquals(Slots, other.Slots) &&
         ProfilingBaseline.Equals(other.ProfilingBaseline) && Equals(Specialization, other.Specialization) &&
         FrameIndex == other.FrameIndex && InstructionPointer == other.InstructionPointer &&
-        StackPointer == other.StackPointer && LoopIterationCount == other.LoopIterationCount &&
+        LoopIterationCount == other.LoopIterationCount &&
         InstructionCount == other.InstructionCount;
 
     /// <inheritdoc/>
@@ -166,13 +129,11 @@ public record StackFrame
         hash.Add(ExpressionValue);
         hash.Add(Instructions);
         hash.Add(InputValues);
-        hash.Add(StackValues);
-        hash.Add(LocalsValues);
+        hash.Add(Slots);
         hash.Add(ProfilingBaseline);
         hash.Add(Specialization);
         hash.Add(FrameIndex);
         hash.Add(InstructionPointer);
-        hash.Add(StackPointer);
         hash.Add(LoopIterationCount);
         hash.Add(InstructionCount);
         return hash.ToHashCode();
@@ -189,11 +150,6 @@ public record StackFrame
     public int InstructionPointer { get; set; } = 0;
 
     /// <summary>
-    /// The index of the next free slot on the evaluation stack, also representing the current stack depth.
-    /// </summary>
-    public int StackPointer { get; set; } = 0;
-
-    /// <summary>
     /// The number of backward jumps (loop iterations) executed in this frame.
     /// </summary>
     public long LoopIterationCount { get; set; } = 0;
@@ -202,143 +158,6 @@ public record StackFrame
     /// The total number of instructions executed in this frame.
     /// </summary>
     public long InstructionCount { get; set; } = 0;
-
-    /// <summary>
-    /// Handles the return value from a child stack frame.
-    /// If this frame uses a stepwise <see cref="Specialization"/>, the return value is forwarded to
-    /// the specialization's continuation callback; otherwise, it is pushed onto the evaluation stack.
-    /// </summary>
-    public void ReturnFromChildFrame(PineValueInProcess frameReturnValue)
-    {
-        if (Specialization is not null)
-        {
-            Specialization.ReturningFromChildFrame(frameReturnValue);
-            return;
-        }
-
-        PushInstructionResult(frameReturnValue);
-    }
-
-    /// <summary>
-    /// Pushes a value onto the evaluation stack and advances the instruction pointer to the next instruction.
-    /// </summary>
-    public void PushInstructionResult(PineValueInProcess value)
-    {
-        if (value is null)
-        {
-            throw new InvalidOperationException(
-                "PushInstructionResult called with null value");
-        }
-
-        if (StackPointer < 0)
-            throw new InvalidOperationException("PushInstructionResult called with negative stack pointer");
-
-        if (StackPointer >= StackValues.Length)
-        {
-            throw new InvalidOperationException(
-                $"Stack overflow: Attempting to push value onto stack at position {StackPointer}, " +
-                $"but stack size is only {StackValues.Length}");
-        }
-
-        StackValues.Span[StackPointer] = value;
-        StackPointer++;
-        ++InstructionPointer;
-    }
-
-    /// <summary>
-    /// Stores a value in the local variable slot at the given index.
-    /// </summary>
-    public void LocalSet(int localIndex, PineValueInProcess value)
-    {
-        if (value is null)
-        {
-            throw new InvalidOperationException(
-                "LocalSet called with null value");
-        }
-
-        LocalsValues.Span[localIndex] = value;
-    }
-
-    /// <summary>
-    /// Retrieves the value from the local variable slot at the given index.
-    /// </summary>
-    public PineValueInProcess LocalGet(int localIndex)
-    {
-        var value = LocalsValues.Span[localIndex];
-
-        if (value is null)
-        {
-            throw new InvalidOperationException(
-                "LocalGet called with null value");
-        }
-
-        return value;
-    }
-
-    /// <summary>
-    /// Pops and returns the topmost value from the evaluation stack,
-    /// clearing the slot and decrementing the stack pointer.
-    /// </summary>
-    public PineValueInProcess PopTopmostFromStack()
-    {
-        if (StackPointer <= 0)
-            throw new InvalidOperationException("ConsumeSingleFromStack called with empty stack");
-
-        --StackPointer;
-
-        var itemValue =
-            StackValues.Span[StackPointer]
-            ??
-            throw new InvalidOperationException("Invalid program code: null reference on pop from stack");
-
-        StackValues.Span[StackPointer] = null;
-
-        return itemValue;
-    }
-
-    /// <summary>
-    /// Returns the topmost value from the evaluation stack without removing it.
-    /// </summary>
-    public PineValueInProcess PeekTopmostFromStack()
-    {
-        if (StackPointer <= 0)
-            throw new InvalidOperationException("PeekTopmostFromStack called with empty stack");
-
-        var itemValue =
-            StackValues.Span[StackPointer - 1]
-            ??
-            throw new InvalidOperationException("Invalid program code: null reference on pop from stack");
-
-        return itemValue;
-    }
-
-    /// <summary>
-    /// Returns a value at the given depth from the top of the evaluation stack without removing it.
-    /// </summary>
-    public PineValueInProcess PeekFromStack(int depth)
-    {
-        var stackIndex = StackPointer - depth - 1;
-
-        if (stackIndex < 0)
-            throw new InvalidOperationException("PeekFromStack called beyond stack depth");
-
-        return
-            StackValues.Span[stackIndex]
-            ??
-            throw new InvalidOperationException("Invalid program code: null reference on peek from stack");
-    }
-
-    /// <summary>
-    /// Drops the given number of values from the top of the evaluation stack.
-    /// </summary>
-    public void PopFromStack(int count)
-    {
-        if (count < 0 || count > StackPointer)
-            throw new InvalidOperationException("PopFromStack called with invalid count");
-
-        StackValues.Span.Slice(StackPointer - count, count).Clear();
-        StackPointer -= count;
-    }
 }
 
 /// <summary>

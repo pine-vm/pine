@@ -35,7 +35,7 @@ public class LoopIterationCountLimitTests
         // The unconditional backward jump at index 2 increments the loop iteration counter
         // on every iteration; there is no path out of this frame.
         var loopingInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -80,7 +80,7 @@ public class LoopIterationCountLimitTests
         var targetExpression = Expression.EnvironmentInstance;
 
         var loopingInstructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 parameters: StaticFunctionInterface.FromPathsSorted([]),
                 instructions:
                 [
@@ -130,7 +130,7 @@ public class LoopIterationCountLimitTests
                 [rootExpression] =
                 new ExpressionCompilation(
                     Generic:
-                    new StackFrameInstructions(
+                    TestFrame.Create(
                         parameters: StaticFunctionInterface.Generic,
                         instructions:
                         [

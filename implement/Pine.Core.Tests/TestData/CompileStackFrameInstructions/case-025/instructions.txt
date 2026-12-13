@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Int_Mul_Const (17)
-Return
+s1 <- Int_Mul_Const (17) s0
+Return (1) s1

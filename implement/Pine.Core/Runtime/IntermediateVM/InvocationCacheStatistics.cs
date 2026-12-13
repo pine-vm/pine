@@ -179,6 +179,23 @@ public sealed class InvocationCacheStatistics
             return result;
         }
 
+        public bool TryGetResult(EvalCacheEntryKey key, ReturnValueLayout layout, out InvocationResult result)
+        {
+            var hit = cache.TryGetResult(key, layout, out result);
+            statistics.Record(key.ExprValue, new(0, 0, 1, hit ? 1 : 0, 0, 0));
+            return hit;
+        }
+
+        public bool TryAddResult(EvalCacheEntryKey key, in InvocationResult result)
+        {
+            var added = cache.TryAddResult(key, result);
+            statistics.Record(key.ExprValue, new(0, 0, 0, 0, 1, added ? 1 : 0));
+            return added;
+        }
+
+        void IInvocationCacheAccess.MergeResults(Dictionary<EvalCacheEntryKey, CachedInvocationResult> entries) =>
+            cache.MergeResults(entries);
+
         public void Merge(IReadOnlyDictionary<EvalCacheEntryKey, PineValue> entries) =>
             cache.Merge(entries);
     }

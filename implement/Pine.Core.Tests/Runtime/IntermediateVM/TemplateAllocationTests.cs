@@ -54,7 +54,7 @@ public class TemplateAllocationTests
             firstCompilation with
             {
                 Generic =
-                new StackFrameInstructions(
+                TestFrame.Create(
                     StaticFunctionInterface.FromPathsSorted([[1]]),
                     [StackInstruction.Local_Get(0), StackInstruction.Return])
             };
@@ -101,7 +101,7 @@ public class TemplateAllocationTests
 
         var compilation =
             new ExpressionCompilation(
-                new StackFrameInstructions(
+                TestFrame.Create(
                     parameters,
                     [
                     StackInstruction.Push_Literal(PineValue.EmptyList),
@@ -240,7 +240,7 @@ public class TemplateAllocationTests
         var input = StackFrameInput.FromArguments(parameters, new[] { original });
 
         var instructions =
-            new StackFrameInstructions(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);
+            TestFrame.Create(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);
 
         var method = typeof(VM).GetMethod("BuildInternalStackFrame", BindingFlags.Static | BindingFlags.NonPublic)!;
 
@@ -252,22 +252,17 @@ public class TemplateAllocationTests
         MemoryMarshal.TryGetArray((ReadOnlyMemory<PineValueInProcess>)frame.LocalsValues, out var locals)
             .Should().BeTrue();
 
-        MemoryMarshal.TryGetArray((ReadOnlyMemory<PineValueInProcess?>)frame.StackValues, out var stack)
-            .Should().BeTrue();
-
-        ((object?)locals.Array).Should().BeSameAs(stack.Array);
-        (locals.Offset + locals.Count).Should().BeLessThanOrEqualTo(stack.Offset);
-        frame.LocalSet(0, PineValueInProcess.EmptyBlob);
-        frame.PushInstructionResult(PineValueInProcess.EmptyList);
+        locals.Array.Should().BeSameAs(frame.Slots);
+        frame.Slots[0] = PineValueInProcess.EmptyBlob;
+        frame.WriteResult(1, PineValueInProcess.EmptyList);
         input.Arguments[0].Should().BeSameAs(original);
-        frame.LocalGet(0).Should().BeSameAs(PineValueInProcess.EmptyBlob);
-        frame.PopTopmostFromStack().Should().BeSameAs(PineValueInProcess.EmptyList);
-        frame.LocalGet(0).Should().BeSameAs(PineValueInProcess.EmptyBlob);
+        frame.Read(1).Should().BeSameAs(PineValueInProcess.EmptyList);
+        frame.Read(0).Should().BeSameAs(PineValueInProcess.EmptyBlob);
         input.EvaluatedArguments[0].Should().Be(original.Evaluate());
     }
 
     private static ExpressionCompilation Compilation(StaticFunctionInterface parameters) =>
-        new(new StackFrameInstructions(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]), []);
+        new(TestFrame.Create(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]), []);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference recipe, WeakReference prepared) PrepareUnreferencedRecipe(

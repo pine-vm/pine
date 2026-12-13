@@ -46,7 +46,7 @@ public sealed class GenerationalInvocationCache(InvocationCacheGenerationOptions
 {
     private sealed class Generation
     {
-        internal readonly Dictionary<EvalCacheEntryKey, PineValue> Entries = [];
+        internal readonly Dictionary<EvalCacheEntryKey, CachedInvocationResult> Entries = [];
 
         internal readonly HashSet<PineValue> Expressions = [];
     }
@@ -97,13 +97,28 @@ public sealed class GenerationalInvocationCache(InvocationCacheGenerationOptions
     /// <inheritdoc/>
     public bool TryGet(EvalCacheEntryKey key, out PineValue value)
     {
+        var hit = TryRead(key, out var cached);
+        value = hit ? cached.Materialize() : null!;
+        return hit;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetResult(EvalCacheEntryKey key, ReturnValueLayout layout, out InvocationResult result)
+    {
+        var hit = TryRead(key, out var cached);
+        result = hit ? cached.AsResult() : default;
+        return hit;
+    }
+
+    private bool TryRead(EvalCacheEntryKey key, out CachedInvocationResult value)
+    {
         key.StackFrameInput.Materialize();
 
         lock (_lock)
         {
             foreach (var generation in _generations)
             {
-                if (!generation.Entries.TryGetValue(key, out value!))
+                if (!generation.Entries.TryGetValue(key, out value))
                     continue;
 
                 ++_hits;
@@ -112,13 +127,18 @@ public sealed class GenerationalInvocationCache(InvocationCacheGenerationOptions
             }
 
             ++_misses;
-            value = null!;
+            value = default;
             return false;
         }
     }
 
     /// <inheritdoc/>
-    public bool TryAdd(EvalCacheEntryKey key, PineValue value)
+    public bool TryAdd(EvalCacheEntryKey key, PineValue value) => Publish(key, new(value));
+
+    /// <inheritdoc/>
+    public bool TryAddResult(EvalCacheEntryKey key, in InvocationResult result) => Publish(key, result.Snapshot());
+
+    private bool Publish(EvalCacheEntryKey key, CachedInvocationResult value)
     {
         key.StackFrameInput.Materialize();
 
@@ -134,6 +154,15 @@ public sealed class GenerationalInvocationCache(InvocationCacheGenerationOptions
         foreach (var entry in entries)
             entry.Key.StackFrameInput.Materialize();
 
+        lock (_lock)
+        {
+            foreach (var entry in entries)
+                TryAddLocked(entry.Key, new(entry.Value));
+        }
+    }
+
+    void IInvocationCacheAccess.MergeResults(Dictionary<EvalCacheEntryKey, CachedInvocationResult> entries)
+    {
         lock (_lock)
         {
             foreach (var entry in entries)
@@ -241,7 +270,7 @@ public sealed class GenerationalInvocationCache(InvocationCacheGenerationOptions
         }
     }
 
-    private void Promote(EvalCacheEntryKey key, PineValue value, Generation source)
+    private void Promote(EvalCacheEntryKey key, CachedInvocationResult value, Generation source)
     {
         var newest = _generations[0];
 
@@ -254,7 +283,7 @@ public sealed class GenerationalInvocationCache(InvocationCacheGenerationOptions
         ++_promotions;
     }
 
-    private bool TryAddLocked(EvalCacheEntryKey key, PineValue value)
+    private bool TryAddLocked(EvalCacheEntryKey key, CachedInvocationResult value)
     {
         foreach (var generation in _generations)
         {

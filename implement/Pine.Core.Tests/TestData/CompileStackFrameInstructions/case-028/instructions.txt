@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Length_Equal_Const (11)
-Return
+s1 <- Length_Equal_Const (11) s0
+Return (1) s1

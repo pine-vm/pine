@@ -92,11 +92,11 @@ public sealed partial record PineControlFlowGraph
                 case PineControlFlowTerminator.Invoke invoke:
                     Require(invoke.Inputs);
                     // Calls still execute and their result arity is fixed by the calling convention.
-                    Require(invoke.Arguments[^StackInstruction.GetStackEffect(invoke.Instruction).PushCount..]);
+                    Require(invoke.Arguments[^StackInstruction.GetArity(invoke.Instruction).OutputCount..]);
                     break;
 
                 case PineControlFlowTerminator.TailInvoke tail:
-                    RequireTop(StackInstruction.GetStackEffect(tail.InvokeInstruction).PopCount);
+                    RequireTop(StackInstruction.GetArity(tail.InvokeInstruction).InputCount);
                     break;
 
                 case PineControlFlowTerminator.ValueMap map:

@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Blob_Trim_Leading_Zeros
-Return
+s1 <- Blob_Trim_Leading_Zeros s0
+Return (1) s1

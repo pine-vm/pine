@@ -58,6 +58,10 @@ public class EvaluationCancellationTests
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
+            MergeCheckCount: 0
+            MergeReuseCount: 0
+            ListReuseCheckCount: 0
+            ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
@@ -174,7 +178,7 @@ public class EvaluationCancellationTests
             var targetExpression = Expression.EnvironmentInstance;
 
             var targetInstructions =
-                new StackFrameInstructions(
+                TestFrame.Create(
                     parameters: StaticFunctionInterface.FromPathsSorted([]),
                     instructions: instructions,
                     trackEnvConstraint: null);
@@ -192,7 +196,7 @@ public class EvaluationCancellationTests
                     [rootExpression] =
                     new ExpressionCompilation(
                         Generic:
-                        new StackFrameInstructions(
+                        TestFrame.Create(
                             parameters: StaticFunctionInterface.Generic,
                             instructions:
                             [

@@ -1,6 +1,4 @@
-Local_Get ([ 0 ])
-Skip_Const (13)
-Concat_Generic
-Local_Set ([ 1 ])
-Local_Get ([ 1 ])
-Return (2)
+s1 <- Skip_Const (13) s0
+s1 <- Concat_Generic s1
+s2 <- Copy_Slot s1
+Return (2) s1, s2

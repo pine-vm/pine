@@ -186,6 +186,48 @@ public class InvocationCacheTests
     }
 
     [Fact]
+    public void Buffered_components_survive_frame_reuse_without_constructing_the_outer_list()
+    {
+        var key = BuildKey(1);
+
+        var layout =
+            new ReturnValueLayout(
+                new ReturnValueLayout.Node.List(
+                    [
+                        new ReturnValueLayout.Node.Fixed(PineValue.EmptyBlob),
+                        new ReturnValueLayout.Node.Component(0, [])
+                    ]),
+                [new([1], [], [])]);
+
+        var original = PineValue.Blob([42]);
+
+        foreach (var shared in new IInvocationCacheAccess[] { new ConcurrentInvocationCache(), new GenerationalInvocationCache() })
+        {
+            var worker = new BufferedInvocationCacheAccess(shared);
+            var observed = new InvocationCacheStatistics().Observe(worker);
+            var slots = new[] { PineValueInProcess.Create(original) };
+            using var profile = new PineVMWorkProfile(referenceCapacity: 0);
+
+            using (profile.Enter())
+            {
+                observed.TryAddResult(key, new InvocationResult(layout, slots)).Should().BeTrue();
+                slots[0] = PineValueInProcess.EmptyList;
+                observed.TryGetResult(key, layout, out var buffered).Should().BeTrue();
+                buffered.Layout.Should().Be(layout);
+                buffered.Component(0).Evaluate().Should().Be(original);
+                worker.MergeIntoShared();
+                shared.TryGetResult(key, layout, out var loaded).Should().BeTrue();
+                loaded.Layout.Should().Be(layout);
+                loaded.Component(0).Evaluate().Should().Be(original);
+            }
+
+            profile[PineVMWorkProfile.Metric.CreateListCalls].Should().Be(0);
+            shared.TryGet(key, out var canonical).Should().BeTrue();
+            canonical.Should().Be(PineValue.List([PineValue.EmptyBlob, original]));
+        }
+    }
+
+    [Fact]
     public void Buffered_cache_keeps_writes_local_until_merge()
     {
         var shared = new ConcurrentInvocationCache();

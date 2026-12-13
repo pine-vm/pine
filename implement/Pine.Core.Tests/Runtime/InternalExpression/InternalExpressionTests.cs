@@ -289,12 +289,12 @@ public class InternalExpressionTests
         var retained = ExpressionConversion.FromCanonical(source);
 
         var instructions =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [StackInstruction.Push_Literal(PineValue.EmptyList), StackInstruction.Return]);
 
         var input = StackFrameInput.GenericFromEnvironmentValue(PineValue.EmptyList);
-        var slots = new PineValueInProcess[instructions.LocalsCount + instructions.MaxStackUsage];
+        var slots = new PineValueInProcess[instructions.SlotCount];
 
         var frame =
             new StackFrame(
@@ -318,8 +318,7 @@ public class InternalExpressionTests
                 source,
                 instructions,
                 input,
-                new Memory<PineValueInProcess?>(slots)[instructions.LocalsCount..],
-                slots.AsMemory(0, instructions.LocalsCount),
+                slots,
                 default,
                 null));
     }
@@ -615,7 +614,7 @@ public class InternalExpressionTests
 
             var compilation =
                 new ExpressionCompilation(
-                    new StackFrameInstructions(StaticFunctionInterface.Generic, graph.LowerToStackInstructions(), null),
+                    TestFrame.Create(StaticFunctionInterface.Generic, graph.LowerToStackInstructions(), null),
                     []);
 
             var vm =

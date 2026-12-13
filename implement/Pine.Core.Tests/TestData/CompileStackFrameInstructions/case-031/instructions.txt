@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Int_Greater_Than_Or_Equal_Const (17)
-Return
+s1 <- Int_Greater_Than_Or_Equal_Const (17) s0
+Return (1) s1

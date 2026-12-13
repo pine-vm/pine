@@ -335,7 +335,7 @@ public class ReturnInterfaceTests
             frame.Instructions.Should().NotContain(
                 instruction => instruction.Kind == StackInstructionKind.Select_Value_Const);
 
-            frame.Instructions.Where(instruction => instruction.Kind == StackInstructionKind.Push_Literal)
+            frame.Instructions.Where(instruction => instruction.Kind == StackInstructionKind.Load_Literal)
                 .Select(instruction => instruction.Literal!.Evaluate()).Should().Contain(first).And.Contain(second);
         }
 
@@ -558,6 +558,86 @@ public class ReturnInterfaceTests
             report.ReturnValue.Evaluate().Should().Be(expectedValue);
             report.Counters.BuildListCount.Should().Be(builders);
         }
+    }
+
+    [Fact]
+    public void Adapting_a_specialized_result_to_a_wider_consumer_does_not_construct_the_envelope()
+    {
+        var first = StringEncoding.ValueFromString("first");
+        var second = StringEncoding.ValueFromString("second");
+
+        var producer =
+            new ReturnValueLayout(
+                new ReturnValueLayout.Node.List(
+                    [new ReturnValueLayout.Node.Fixed(second), new ReturnValueLayout.Node.Component(0, [])]),
+                [new([1], [], [])]);
+
+        var consumer =
+            new ReturnValueLayout(
+                new ReturnValueLayout.Node.List(
+                    [
+                    new ReturnValueLayout.Node.Component(0, [first, second]),
+                    new ReturnValueLayout.Node.Component(1, [])
+                    ]),
+                [new([0], [first, second], []), new([1], [], [])]);
+
+        var payload = PineValueInProcess.Create(Number(42));
+        var incoming = new InvocationResult(producer, new[] { payload });
+        var outgoing = new PineValueInProcess?[2];
+        using var profile = new PineVMWorkProfile(referenceCapacity: 0);
+
+        using (profile.Enter())
+            incoming.CopyTo(consumer, outgoing);
+
+        outgoing[0]!.Evaluate().Should().Be(consumer.Slots[0].Keys[1]);
+        outgoing[1].Should().BeSameAs(payload);
+        profile[PineVMWorkProfile.Metric.CreateListCalls].Should().Be(0);
+        profile[PineVMWorkProfile.Metric.ListValueConstructorAllocations].Should().Be(0);
+    }
+
+    [Fact]
+    public void Saturated_template_forwards_components_to_a_separate_projection_consumer()
+    {
+        var producer = Expression.ListInst([Text("envelope"), Path(0), Path(1)]);
+
+        var wrapper =
+            new Expression.Eval(
+                Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(producer)),
+                Expression.ListInst([Expression.EnvironmentInstance, Literal(5)]));
+
+        var consumer = Add(Path(1), Path(2));
+
+        var root =
+            new Expression.Eval(
+                Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(consumer)),
+                Call(wrapper));
+
+        var frames = new List<EnteredStackFrame>();
+        using var profile = new PineVMWorkProfile(referenceCapacity: 0);
+        var vm = CreateVM(workProfile: profile);
+
+        EvaluationReport Run() =>
+            vm.EvaluateExpressionOnCustomStack(
+                root,
+                Number(37),
+                VM.EvaluationConfig.Default,
+                reportEnteredStackFrame: (in frame) => frames.Add(frame))
+            .Extract(error => throw new Exception(error.ToString()));
+
+        Run();
+        frames.Clear();
+        var wrappers = profile[PineVMWorkProfile.Metric.CreateListCalls];
+        var lists = profile[PineVMWorkProfile.Metric.ListValueConstructorAllocations];
+        var report = Run();
+        report.ReturnValue.Evaluate().Should().Be(Number(42));
+        report.BuildListCount.Should().Be(0);
+
+        frames.Single(frame => frame.FrameExpression.Equals(consumer)).Instructions.Parameters
+            .Should().Be(StaticFunctionInterface.FromPathsSorted([[1], [2]]));
+
+        frames.Should().Contain(frame => frame.Instructions.ReturnLayout.SlotCount == 2);
+        profile[PineVMWorkProfile.Metric.CreateListCalls].Should().Be(wrappers);
+        profile[PineVMWorkProfile.Metric.ListValueConstructorAllocations].Should().Be(lists);
     }
 
     [Fact]
@@ -907,6 +987,57 @@ public class ReturnInterfaceTests
     }
 
     [Fact]
+    public void Repeated_calls_share_preparation_but_revisit_the_inferred_components()
+    {
+        var producer = Expression.ListInst([Text("header"), Path(0)]);
+        var root = Expression.ListInst([Call(producer), Call(producer)]);
+        var preparations = 0;
+
+        var layout =
+            ReturnShapeInference.Infer(
+                Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(root),
+                new PineVMParseCache(),
+                (body, _, _) =>
+                {
+                    ++preparations;
+                    return body;
+                });
+
+        preparations.Should().Be(1);
+        layout.Slots.Should().HaveCount(2);
+        layout.Slots[0].Path.Should().Equal(0, 1);
+        layout.Slots[1].Path.Should().Equal(1, 1);
+    }
+
+    [Fact]
+    public void Return_shape_work_bound_covers_shared_literal_expansion()
+    {
+        PineValue left = Number(3);
+        PineValue right = Number(4);
+
+        for (var i = 0; i < 12; ++i)
+        {
+            left = PineValue.List([PineValue.EmptyBlob, left, left]);
+            right = PineValue.List([PineValue.EmptyBlob, right, right]);
+        }
+
+        var producer =
+            Expression.ConditionalInst(
+                Expression.EnvironmentInstance,
+                Expression.LitralInst(left),
+                Expression.LitralInst(right));
+
+        var inferred =
+            ReturnShapeInference.Infer(
+                Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(producer),
+                new PineVMParseCache(),
+                (_, _, _) => null,
+                workLimit: 128);
+
+        inferred.Should().BeSameAs(ReturnValueLayout.Canonical);
+    }
+
+    [Fact]
     public void Return_contract_identity_does_not_rehash_large_fixed_program_values()
     {
         var programValue = PineValue.Blob(new byte[1024 * 1024]);
@@ -955,7 +1086,8 @@ public class ReturnInterfaceTests
         List<ExecutedStackInstruction>? trace = null,
         IInvocationCacheAccess? cache = null,
         IReadOnlyDictionary<Expression, IReadOnlyList<PineValueClass>>? constraints = null,
-        bool disableDirect = false) =>
+        bool disableDirect = false,
+        PineVMWorkProfile? workProfile = null) =>
         VM.CreateCustom(
             evalCache: null,
             evaluationConfigDefault: null,
@@ -976,5 +1108,6 @@ public class ReturnInterfaceTests
             reportExecutedStackInstruction: trace is null ? null : (in item) => trace.Add(item),
             invocationCache: cache,
             invocationCacheConfiguration: new(0, 0, 0, 0),
-            disableDirectInvocation: disableDirect);
+            disableDirectInvocation: disableDirect,
+            workProfile: workProfile);
 }

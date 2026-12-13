@@ -43,7 +43,7 @@ public class PineVMInstructionTraceTests
         void ObserveFrame(in EnteredStackFrame item) => loader = item.LoadFrameInput;
 
         StackFrameInstructions Instructions(int pairs) =>
-            new(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                     .. Enumerable.Range(0, pairs)
@@ -196,14 +196,10 @@ public class PineVMInstructionTraceTests
         trace[0].StackFrameDepth.Should().Be(1);
         trace[0].InstructionPointer.Should().Be(0);
 
-        trace[0].Instruction.Should().Be(
-            StackInstruction.Build_List_With_Prefix(
-                PineValue.List(
-                    [
-                    IntegerEncoding.EncodeSignedInteger(3),
-                    IntegerEncoding.EncodeSignedInteger(4)
-                    ]),
-                0));
+        trace[0].Instruction.Kind.Should().Be(StackInstructionKind.Build_List_With_Prefix);
+        trace[0].Instruction.TakeCount.Should().Be(0);
+        trace[0].Instruction.Slots!.Inputs.Should().BeEmpty();
+        trace[0].Instruction.Slots!.Outputs.Should().ContainSingle();
 
         var literalItems =
             trace[0].Instruction.Literal
@@ -263,9 +259,9 @@ public class PineVMInstructionTraceTests
         result.IsOkOrNull().Should().Be(
             PineValue.List([prefixItemOne, prefixItemTwo, environment, suffixLiteral]));
 
-        trace.Select(item => item.Instruction).Should().Equal(
-            StackInstruction.Local_Get(0),
-            StackInstruction.Return);
+        trace.Should().ContainSingle();
+        trace[0].Instruction.Kind.Should().Be(StackInstructionKind.Return);
+        trace[0].Instruction.Slots!.Inputs.Should().Equal(0);
     }
 
     [Fact]
@@ -308,22 +304,24 @@ public class PineVMInstructionTraceTests
 
         result.IsOkOrNull().Should().Be(nestedEnvironment);
 
-        trace
-            .Where(item => item.FrameExpression.Equals(expression))
-            .Select(item => item.Instruction)
-            .Should().Equal(
-            StackInstruction.Push_Literal(nestedEnvironment),
-            StackInstruction.Invoke_StackFrame_Const(
-                Expression.EnvironmentInstance,
-                ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance),
-                StaticFunctionInterface.Generic));
+        var root =
+            trace.Where(item => item.FrameExpression.Equals(expression)).Select(item => item.Instruction).ToArray();
+
+        root.Select(op => op.Kind).Should().Equal(
+            StackInstructionKind.Load_Literal,
+            StackInstructionKind.Invoke_StackFrame_Const);
+
+        root[0].Literal!.Evaluate().Should().Be(nestedEnvironment);
+        root[1].Slots!.Inputs.Should().Equal(root[0].Slots!.Outputs);
+        root[1].OptimizedInvocation!.Expression.Should().Be(Expression.EnvironmentInstance);
 
         var nestedFrameTrace =
             trace.First(item => item.FrameExpression.Equals(Expression.EnvironmentInstance));
 
         nestedFrameTrace.FrameExpression.Should().Be(Expression.EnvironmentInstance);
         nestedFrameTrace.LoadFrameInput().EvaluatedArguments.Should().Equal([nestedEnvironment]);
-        nestedFrameTrace.Instruction.Should().Be(StackInstruction.Local_Get(0));
+        nestedFrameTrace.Instruction.Kind.Should().Be(StackInstructionKind.Return);
+        nestedFrameTrace.Instruction.Slots!.Inputs.Should().Equal(0);
 
         var retainedInput = nestedFrameTrace.LoadFrameInput();
         var differentEnvironment = IntegerEncoding.EncodeSignedInteger(99);

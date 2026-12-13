@@ -1,3 +1,2 @@
-Local_Get ([ 0, 1 ])
-Not_Equal_Binary
-Return
+s2 <- Not_Equal_Binary s0, s1
+Return (1) s2

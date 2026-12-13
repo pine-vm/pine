@@ -30,13 +30,15 @@ public class StaticEvaluationClosureTests
                 StaticFunctionInterface.Generic,
                 cache);
 
-        var instructions = graph.LowerToStackInstructions();
+        var instructions =
+            graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical).Instructions;
+
         instructions.Should().NotContain(instruction => PineControlFlowGraph.IsInvocation(instruction.Kind));
 
         instructions.Single(instruction => instruction.Kind == StackInstructionKind.Report_Malformed_Branch)
             .Literal!.Evaluate().Should().Be(invalid);
 
-        instructions.Single(instruction => instruction.Kind == StackInstructionKind.Push_Literal)
+        instructions.Single(instruction => instruction.Kind == StackInstructionKind.Load_Literal)
             .Literal!.Evaluate().Should().Be(PineValue.EmptyList);
 
         var rendered =
@@ -68,7 +70,7 @@ public class StaticEvaluationClosureTests
                 null,
                 StaticFunctionInterface.Generic,
                 new PineVMParseCache())
-            .LowerToStackInstructions();
+            .LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical).Instructions;
 
         var rendered =
             StackInstructionTraceRenderer.RenderInstructions(

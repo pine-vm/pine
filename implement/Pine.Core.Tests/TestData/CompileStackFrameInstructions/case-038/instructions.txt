@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Bit_Shift_Left_Const (13)
-Return
+s1 <- Bit_Shift_Left_Const (13) s0
+Return (1) s1

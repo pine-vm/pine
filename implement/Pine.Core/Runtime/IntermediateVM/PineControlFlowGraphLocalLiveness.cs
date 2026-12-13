@@ -21,7 +21,10 @@ public sealed partial record PineControlFlowGraph
 
     private sealed record LocalLiveness(LocalSet[] LiveIn, LocalSet[] LiveOut);
 
-    private LocalLiveness AnalyzeLocalLiveness(OptimizationContext? context, System.Action<long>? spend = null)
+    private LocalLiveness AnalyzeLocalLiveness(
+        OptimizationContext? context,
+        System.Action<long>? spend = null,
+        Dictionary<PineBlockId, List<PineBlockId>>? predecessors = null)
     {
         var uses = new LocalSet[Blocks.Length];
         var definitions = new LocalSet[Blocks.Length];
@@ -63,7 +66,7 @@ public sealed partial record PineControlFlowGraph
             liveIn[block.Id.Value] = readBeforeWrite.Clone();
         }
 
-        var predecessors = context?.GetPredecessors(this) ?? BuildPredecessors();
+        predecessors ??= context?.GetPredecessors(this) ?? BuildPredecessors();
         var pending = new Queue<PineBlockId>(Blocks.Select(block => block.Id));
         var queued = new bool[Blocks.Length];
         System.Array.Fill(queued, true);

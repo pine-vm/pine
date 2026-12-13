@@ -1,3 +1,2 @@
-Local_Get ([ 0 ])
-Is_Blob_Value
-Return
+s1 <- Is_Blob_Value s0
+Return (1) s1

@@ -1,4 +1,3 @@
-Local_Get ([ 0 ])
-Push_Literal (Blob [2] (int 0))
-Slice_Skip_Var_Equal_Const (Blob [1] (0x02 | hash 0xf0989139))
-Return
+s1 <- Load_Literal (Blob [2] (int 0))
+s1 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x02 | hash 0xf0989139)) s0, s1
+Return (1) s1

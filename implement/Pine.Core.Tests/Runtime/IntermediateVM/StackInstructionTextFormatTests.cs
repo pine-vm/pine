@@ -55,8 +55,6 @@ public partial class StackInstructionTextFormatTests
                 kind,
                 Literal: PineValueInProcess.CreateFullyRepresented(literal),
                 IntegerLiteral: -(BigInteger.One << 400),
-                LocalIndices: [3, 0, 3, int.MaxValue],
-                PopCount: 0,
                 SkipCount: int.MinValue,
                 TakeCount: int.MaxValue,
                 ShiftCount: -32,
@@ -72,10 +70,17 @@ public partial class StackInstructionTextFormatTests
                 .Add(PineValue.EmptyBlob, -1),
                 SliceSwitchCases: [new(literal, 3), new(PineValue.EmptyList, -1)])
             {
-                SparseLocalWrites = [new(4, 2), new(4, 0), new(17, 3)],
+                Slots = new([3, 0, 3, int.MaxValue], [4, 2, 17], Work: 0, Builds: 2),
                 TemplatePlan = PlanWithEveryRecipeVariant(),
                 TemplateProducer = true
             };
+
+        if (StackInstruction.IsCompilerOperation(kind))
+        {
+            var persist = () => Render([instruction]);
+            persist.Should().Throw<ArgumentException>();
+            return;
+        }
 
         var rendered = Render([instruction]);
         var parsed = StackInstructionTextFormat.ParseInstructions(rendered.Text, hash => rendered.ObservedValues[hash]);
@@ -89,7 +94,7 @@ public partial class StackInstructionTextFormatTests
     [MemberData(nameof(Values))]
     public void Persistence_restores_exact_value_encodings_with_bounded_summaries(PineValue value)
     {
-        var rendered = Render([StackInstruction.Push_Literal(value)]);
+        var rendered = Render([Load(value)]);
         var parsed = StackInstructionTextFormat.ParseInstructions(rendered.Text, hash => rendered.ObservedValues[hash]);
 
         parsed[0].Literal!.Evaluate().Should().Be(value);
@@ -102,16 +107,16 @@ public partial class StackInstructionTextFormatTests
     public void Persistence_uses_the_shared_readable_listing_and_full_references()
     {
         var value = IntegerEncoding.EncodeSignedInteger(3);
-        var rendered = Render([StackInstruction.Push_Literal(value), StackInstruction.Jump_If_Equal(0, value)]);
+        var rendered = Render([Load(value), StackInstruction.Jump_If_Equal(0, value) with { Slots = new([0], []) }]);
 
         rendered.Text.Should().Be(
             $"""
-            pine-ir 1
+            pine-ir 2
 
             sequence
-            0: Push_Literal (Literal: Blob [2] (0x0403 | int 3 | hash 0x{Hash(value)}))
+            0: Load_Literal (Out: [0], Literal: Blob [2] (0x0403 | int 3 | hash 0x{Hash(value)}))
             jumps_arriving_from 1 (1)
-            1: Jump_If_Equal_Const (Literal: Blob [2] (0x0403 | int 3 | hash 0x{Hash(value)}), JumpOffset: 0 (to 1))
+            1: Jump_If_Equal_Const (In: [0], Literal: Blob [2] (0x0403 | int 3 | hash 0x{Hash(value)}), JumpOffset: 0 (to 1))
             """);
 
         var calls = new List<string>();
@@ -135,11 +140,10 @@ public partial class StackInstructionTextFormatTests
                 StackInstruction.Return,
                 new(
                     StackInstructionKind.Return,
-                    LocalIndices: [],
                     SliceSwitchCases: [],
                     SwitchJumpTable: []),
-                new(StackInstructionKind.Local_Set, LocalIndices: [0]),
-                StackInstruction.Local_Set([0], popCount: 0),
+                new(StackInstructionKind.Jump_Const, JumpOffset: 0) { Slots = new([], []) },
+                new(StackInstructionKind.Return, TakeCount: 0) { Slots = new([], [], Work: 0) },
                 StackInstruction.Int_Mul_Const_Add_Binary(-1),
                 new(StackInstructionKind.Return) { TemplateProducer = true }
             ];
@@ -242,6 +246,155 @@ public partial class StackInstructionTextFormatTests
     }
 
     [Fact]
+    public void Merge_reuses_the_existing_instance_only_for_equal_values()
+    {
+        var value = PineValue.List([PineValue.Blob([23]), PineValue.EmptyBlob]);
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.Generic,
+                [
+                    Load(value) with { Slots = new([], [1]) },
+                    new(StackInstructionKind.Merge_Equal) { Slots = new([1, 0], [1]) },
+                    StackInstruction.Return with { Slots = new([1], []) }
+                ],
+                2,
+                1,
+                2);
+
+        var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
+
+        var parsed =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        var equal = ExecuteReport(Expression.EnvironmentInstance, parsed, value);
+        equal.ReturnValue.Should().BeSameAs(equal.Input.Arguments[0]);
+        equal.MergeCheckCount.Should().Be(1);
+        equal.MergeReuseCount.Should().Be(1);
+
+        var different = ExecuteReport(Expression.EnvironmentInstance, parsed, PineValue.EmptyList);
+        different.ReturnValue.Should().BeSameAs(parsed.Instructions[0].Literal);
+        different.MergeReuseCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void List_reuse_compares_before_building_and_preserves_gather_order_on_a_miss(bool prefixed)
+    {
+        var first = PineValue.Blob([1]);
+        var second = PineValue.Blob([2]);
+        var expected = PineValue.List([first, second]);
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.Generic,
+                [
+                    Load(first) with { Slots = new([], [3]) },
+                    Load(second) with { Slots = new([], [2]) },
+                    new(
+                        StackInstructionKind.Build_List_Or_Reuse,
+                        Literal: prefixed ? PineValueInProcess.CreateFullyRepresented(PineValue.List([first])) : null,
+                        TakeCount: prefixed ? 1 : 2)
+                    {
+                        Slots = new(prefixed ? [2, 0] : [3, 2, 0], [0])
+                    },
+                    StackInstruction.Return with { Slots = new([0], []) }
+                ],
+                4,
+                1,
+                4);
+
+        var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
+
+        var parsed =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        var hit = ExecuteReport(Expression.EnvironmentInstance, parsed, expected);
+        hit.ReturnValue.Should().BeSameAs(hit.Input.Arguments[0]);
+        hit.ListReuseCheckCount.Should().Be(1);
+        hit.ListReuseCount.Should().Be(1);
+        hit.PhysicalListBuildCount.Should().Be(0);
+        hit.BuildListCount.Should().Be(1);
+        hit.BuildListItemCount.Should().Be(2);
+
+        foreach (var other in new PineValue[]
+        {
+            PineValue.List([second, second]), PineValue.List([first, first]),
+            PineValue.List([first]), PineValue.Blob([1, 2])
+        })
+        {
+            var miss = ExecuteReport(Expression.EnvironmentInstance, parsed, other);
+            miss.ListReuseCount.Should().Be(0);
+            miss.PhysicalListBuildCount.Should().Be(1);
+            miss.ReturnValue.Evaluate().Should().Be(expected);
+        }
+    }
+
+    [Fact]
+    public void Slot_program_preserves_gathers_repeated_literals_and_source_reuse()
+    {
+        var first = PineValue.Blob([22]);
+        var second = PineValue.Blob([33]);
+        var environment = PineValue.Blob([44]);
+
+        var instructions =
+            new StackFrameInstructions(
+                StaticFunctionInterface.Generic,
+                [
+                    new(
+                        StackInstructionKind.Load_Literals,
+                        Literal: PineValueInProcess.Create(PineValue.List([first, second, first])),
+                        TakeCount: 3)
+                    {
+                        Slots = new([], [5, 2, 4])
+                    },
+                    StackInstruction.Build_List(5) with { Slots = new([2, 5, 0, 4, 2], [2]) },
+                    StackInstruction.Return with { Slots = new([2], []) }
+                ],
+                slotCount: 6,
+                localSlotCount: 1,
+                logicalSlotCount: 6);
+
+        var document = StackInstructionTraceRenderer.RenderStackFrameInstructions(instructions, s_persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                document.Text,
+                hash => document.ObservedValues[hash]);
+
+        restored.Instructions.Should().Equal(instructions.Instructions);
+
+        Execute(Expression.EnvironmentInstance, restored, environment).Should().Be(
+            PineValue.List([second, first, environment, first, second]));
+    }
+
+    [Theory]
+    [InlineData("Return (In: [-1])")]
+    [InlineData("Return (In: [2])")]
+    [InlineData("Return (In: [0,1])")]
+    [InlineData("Local_Get (LocalIndices: [0])")]
+    [InlineData("Load_Literal (Out: [1])")]
+    [InlineData("Invoke_StackFrame_Const (Out: [0], TakeCount: 0)")]
+    [InlineData("Jump_Const (JumpOffset: -1)")]
+    [InlineData("Jump_Const (JumpOffset: 1)")]
+    [InlineData("Int_Add_Binary (In: [0], Out: [1])")]
+    public void Invalid_executable_operands_are_rejected_at_load_time(string operation)
+    {
+        var parameters = PineValue.EmptyList;
+
+        var text =
+            $"pine-ir 2\nframe 0 (Parameters: hash 0x{Hash(parameters)}, Slots: 2, Bindings: 0, LogicalSlots: 2)\n0: {operation}";
+
+        var parse = () => StackInstructionTextFormat.ParseStackFrameInstructions(text, _ => parameters);
+        parse.Should().Throw<FormatException>();
+    }
+
+    [Fact]
     public void Persistence_restores_frame_metadata_and_recursive_shared_link_graphs()
     {
         var rootCall =
@@ -251,21 +404,17 @@ public partial class StackInstructionTextFormatTests
             StackInstruction.Invoke_StackFrame_Const(Expression.EnvironmentInstance, StaticFunctionInterface.Generic);
 
         var root =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.FromPathsSorted([[0, 1], [1]]),
                 [StackInstruction.Local_Get(0), rootCall, rootCall, StackInstruction.Return],
                 PineValueClass.Create(
                     [
                         new KeyValuePair<IReadOnlyList<int>, PineValue>([0, 0], PineValue.EmptyBlob),
                         new KeyValuePair<IReadOnlyList<int>, PineValue>([1], PineValue.List([PineValue.Blob([255])]))
-                    ]))
-            {
-                LocalsCount = 99,
-                MaxStackUsage = 123
-            };
+                    ]));
 
         var child =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [StackInstruction.Local_Get(0), childCall, StackInstruction.Return],
                 PineValueClass.Empty);
@@ -284,8 +433,8 @@ public partial class StackInstructionTextFormatTests
 
         parsed.Parameters.Should().Be(root.Parameters);
         parsed.TrackEnvConstraint.Should().Be(root.TrackEnvConstraint);
-        parsed.LocalsCount.Should().Be(99);
-        parsed.MaxStackUsage.Should().Be(123);
+        parsed.SlotCount.Should().Be(root.SlotCount);
+        parsed.LocalSlotCount.Should().Be(root.LocalSlotCount);
         restoredChild.TrackEnvConstraint.Should().Be(PineValueClass.Empty);
         parsed.Instructions[2].LinkedStackFrameInstructions.Should().BeSameAs(restoredChild);
         restoredChild.Instructions[1].LinkedStackFrameInstructions.Should().BeSameAs(parsed);
@@ -302,7 +451,7 @@ public partial class StackInstructionTextFormatTests
         var empty = Render([]);
         StackInstructionTextFormat.ParseInstructions(empty.Text, _ => null).Should().BeEmpty();
 
-        var frame = new StackFrameInstructions(StaticFunctionInterface.ZeroParameters, [], null, 0, 0);
+        var frame = TestFrame.Create(StaticFunctionInterface.ZeroParameters, []);
         var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
 
         var parsed =
@@ -312,7 +461,7 @@ public partial class StackInstructionTextFormatTests
 
         parsed.Instructions.Should().BeEmpty();
         parsed.TrackEnvConstraint.Should().BeNull();
-        parsed.MaxStackUsage.Should().Be(0);
+        parsed.SlotCount.Should().Be(0);
 
         var call =
             StackInstruction.Invoke_StackFrame_Const(
@@ -335,7 +484,7 @@ public partial class StackInstructionTextFormatTests
     public void Persistence_distinguishes_structurally_equal_linked_frames()
     {
         var child =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Local_Get(0),
@@ -511,7 +660,7 @@ public partial class StackInstructionTextFormatTests
         foreach (var fields in mutations)
         {
             var value = PineValue.List(fields);
-            var text = $"pine-ir 1\nsequence\n0: Eval_Const (TemplatePlan: hash 0x{Hash(value)})";
+            var text = $"pine-ir 2\nsequence\n0: Eval_Const (TemplatePlan: hash 0x{Hash(value)})";
             var parse = () => StackInstructionTextFormat.ParseInstructions(text, _ => value);
             parse.Should().Throw<FormatException>();
         }
@@ -579,7 +728,7 @@ public partial class StackInstructionTextFormatTests
         var expression = Expression.EnvironmentInstance;
 
         var child =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [StackInstruction.Local_Get(0), StackInstruction.Int_Add_Const(1), StackInstruction.Return]);
 
@@ -589,7 +738,7 @@ public partial class StackInstructionTextFormatTests
         second.SetLinkedStackFrameInstructions(child);
 
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [StackInstruction.Local_Get(0), first, second, StackInstruction.Return]);
 
@@ -609,7 +758,7 @@ public partial class StackInstructionTextFormatTests
     {
         StackInstruction[] instructions =
             [
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(3)),
+                Load(IntegerEncoding.EncodeSignedInteger(3)),
                 StackInstruction.Jump_If_Equal(-1, IntegerEncoding.EncodeSignedInteger(3))
             ];
 
@@ -635,7 +784,7 @@ public partial class StackInstructionTextFormatTests
     [Fact]
     public void Persistence_reports_missing_corrupt_and_malformed_references()
     {
-        var rendered = Render([StackInstruction.Push_Literal(PineValue.Blob([255]))]);
+        var rendered = Render([Load(PineValue.Blob([255]))]);
         var missing = () => StackInstructionTextFormat.ParseInstructions(rendered.Text, _ => null);
         missing.Should().Throw<FormatException>().WithMessage("*Missing value*");
         var corrupt = () => StackInstructionTextFormat.ParseInstructions(rendered.Text, _ => PineValue.EmptyBlob);
@@ -660,25 +809,25 @@ public partial class StackInstructionTextFormatTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("pine-ir 2\nsequence")]
-    [InlineData("pine-ir 1")]
-    [InlineData("pine-ir 1\nsequence\nsequence")]
-    [InlineData("pine-ir 1\nsequence\n1: Return")]
-    [InlineData("pine-ir 1\nsequence\n0: NotAnInstruction")]
-    [InlineData("pine-ir 1\nsequence\n0: 0")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (Unknown: 1)")]
-    [InlineData("pine-ir 1\nsequence\n0: Pop (PopCount: 1, PopCount: 2)")]
-    [InlineData("pine-ir 1\nsequence\n0: Pop (PopCount: 2147483648)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (TemplateProducer: false)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (LinkedFrame: 0)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (LocalIndices: [1, 2)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (Literal: Blob [2] (int 1))")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (IntegerLiteral: nonsense)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (LocalIndices: [1, x])")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (SwitchJumpTable: 1)\ncase : jump (1, 2)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (SliceSwitchCases: 1)\nslice case : jump (1, 2)")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (SwitchJumpTable: 1)\ncase missing jump")]
-    [InlineData("pine-ir 1\nsequence\n0: Return (SliceSwitchCases: 1)\nslice case missing jump")]
+    [InlineData("pine-ir 1\nsequence")]
+    [InlineData("pine-ir 2")]
+    [InlineData("pine-ir 2\nsequence\nsequence")]
+    [InlineData("pine-ir 2\nsequence\n1: Return")]
+    [InlineData("pine-ir 2\nsequence\n0: NotAnInstruction")]
+    [InlineData("pine-ir 2\nsequence\n0: 0")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (Unknown: 1)")]
+    [InlineData("pine-ir 2\nsequence\n0: Pop (PopCount: 1, PopCount: 2)")]
+    [InlineData("pine-ir 2\nsequence\n0: Pop (PopCount: 2147483648)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (TemplateProducer: false)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (LinkedFrame: 0)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (LocalIndices: [1, 2)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (Literal: Blob [2] (int 1))")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (IntegerLiteral: nonsense)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (LocalIndices: [1, x])")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (SwitchJumpTable: 1)\ncase : jump (1, 2)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (SliceSwitchCases: 1)\nslice case : jump (1, 2)")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (SwitchJumpTable: 1)\ncase missing jump")]
+    [InlineData("pine-ir 2\nsequence\n0: Return (SliceSwitchCases: 1)\nslice case missing jump")]
     public void Persistence_rejects_malformed_documents(string text)
     {
         var parse = () => StackInstructionTextFormat.ParseInstructions(text, _ => null);
@@ -688,7 +837,7 @@ public partial class StackInstructionTextFormatTests
     [Theory]
     [InlineData("InvocationExpression")]
     [InlineData("InvocationInterface")]
-    [InlineData("LocalIndices")]
+    [InlineData("In")]
     [InlineData("TemplatePlan")]
     public void Persistence_rejects_invalid_referenced_metadata(string field)
     {
@@ -701,7 +850,7 @@ public partial class StackInstructionTextFormatTests
             :
             "";
 
-        var text = $"pine-ir 1\nsequence\n0: Return ({field}: hash 0x{Hash(invalid)}{extra})";
+        var text = $"pine-ir 2\nsequence\n0: Return ({field}: hash 0x{Hash(invalid)}{extra})";
         var parse = () => StackInstructionTextFormat.ParseInstructions(text, _ => invalid);
         parse.Should().Throw<FormatException>();
     }
@@ -714,7 +863,7 @@ public partial class StackInstructionTextFormatTests
         var parameters = PineValue.EmptyList;
 
         var text =
-            $"pine-ir 1\nframe 0 (Parameters: hash 0x{Hash(parameters)}, LocalsCount: 0, MaxStackUsage: 0, TrackEnvConstraint: hash 0x{Hash(duplicateConstraint)})";
+            $"pine-ir 2\nframe 0 (Parameters: hash 0x{Hash(parameters)}, Slots: 0, Bindings: 0, LogicalSlots: 0, TrackEnvConstraint: hash 0x{Hash(duplicateConstraint)})";
 
         var parse =
             () => StackInstructionTextFormat.ParseStackFrameInstructions(
@@ -730,7 +879,7 @@ public partial class StackInstructionTextFormatTests
             PineValue.List([PineValue.Blob([4, 0, 1])])
         })
         {
-            var invalidPath = $"pine-ir 1\nsequence\n0: Local_Get (LocalIndices: hash 0x{Hash(invalid)})";
+            var invalidPath = $"pine-ir 2\nsequence\n0: Return (In: hash 0x{Hash(invalid)})";
             var load = () => StackInstructionTextFormat.ParseInstructions(invalidPath, _ => invalid);
             load.Should().Throw<FormatException>();
         }
@@ -740,7 +889,7 @@ public partial class StackInstructionTextFormatTests
     public void Persistence_rejects_undefined_links_duplicate_frames_and_cases()
     {
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                 StackInstruction.Local_Get(0),
@@ -800,7 +949,7 @@ public partial class StackInstructionTextFormatTests
                 ]);
 
         var field = slice ? "SliceSwitchCases" : "SwitchJumpTable";
-        var text = $"pine-ir 1\nsequence\n0: Return ({field}: List [2] (hash 0x{Hash(cases)}))";
+        var text = $"pine-ir 2\nsequence\n0: Return ({field}: List [2] (hash 0x{Hash(cases)}))";
         var parse = () => StackInstructionTextFormat.ParseInstructions(text, _ => cases);
 
         if (slice)
@@ -823,9 +972,9 @@ public partial class StackInstructionTextFormatTests
 
         StackInstruction[] instructions =
             [
-                StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(huge)),
+                Load(IntegerEncoding.EncodeSignedInteger(huge)),
                 StackInstruction.Int_Add_Const(huge),
-                StackInstruction.Local_Get(manyLocals),
+                StackInstruction.Build_List(manyLocals.Length) with { Slots = new(manyLocals, [1]) },
                 StackInstruction.Build_List_With_Prefix(prefix, 1),
                 StackInstruction.Invoke_StackFrame_Const(expression, StaticFunctionInterface.ZeroParameters)
             ];
@@ -872,7 +1021,7 @@ public partial class StackInstructionTextFormatTests
         var text = StringEncoding.ValueFromString("abcdef");
 
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.ZeroParameters,
                 [StackInstruction.Push_Literal(text), StackInstruction.Return]);
 
@@ -900,7 +1049,7 @@ public partial class StackInstructionTextFormatTests
         try
         {
             var instructions =
-                new[] { StackInstruction.Int_Add_Const(-123), StackInstruction.Push_Literal(PineValue.Blob([255])) };
+                new[] { StackInstruction.Int_Add_Const(-123), Load(PineValue.Blob([255])) };
 
             var expected = Render(instructions);
             var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
@@ -939,7 +1088,7 @@ public partial class StackInstructionTextFormatTests
     public void Inspection_options_preserve_the_existing_listing_format()
     {
         var frame =
-            new StackFrameInstructions(
+            TestFrame.Create(
                 StaticFunctionInterface.Generic,
                 [
                     StackInstruction.Local_Get(0),
@@ -980,7 +1129,13 @@ public partial class StackInstructionTextFormatTests
         IReadOnlyList<StackInstruction> instructions) =>
         StackInstructionTraceRenderer.RenderInstructions(instructions, s_persistence);
 
-    private static PineValue Execute(Expression expression, StackFrameInstructions frame, PineValue environment)
+    private static PineValue Execute(Expression expression, StackFrameInstructions frame, PineValue environment) =>
+        ExecuteReport(expression, frame, environment).ReturnValue.Evaluate();
+
+    private static EvaluationReport ExecuteReport(
+        Expression expression,
+        StackFrameInstructions frame,
+        PineValue environment)
     {
         var trace = new List<ExecutedStackInstruction>();
 
@@ -1019,7 +1174,7 @@ public partial class StackInstructionTextFormatTests
             .Extract(error => throw new InvalidOperationException("Failed eval: " + error));
 
         trace.Should().Contain(item => ReferenceEquals(item.Instruction, frame.Instructions[0]));
-        return result.ReturnValue.Evaluate();
+        return result;
     }
 
     private static string Hash(PineValue value) =>
@@ -1038,6 +1193,9 @@ public partial class StackInstructionTextFormatTests
             hash.Should().Be(Hash(value));
     }
 
+    private static StackInstruction Load(PineValue value) =>
+        new(StackInstructionKind.Load_Literal, Literal: PineValueInProcess.Create(value)) { Slots = new([], [0]) };
+
     private static void AssertInstruction(StackInstruction expected, StackInstruction actual)
     {
         actual.Kind.Should().Be(expected.Kind);
@@ -1047,16 +1205,7 @@ public partial class StackInstructionTextFormatTests
         actual.TakeCount.Should().Be(expected.TakeCount);
         actual.JumpOffset.Should().Be(expected.JumpOffset);
         actual.ShiftCount.Should().Be(expected.ShiftCount);
-        actual.PopCount.Should().Be(expected.PopCount);
-        actual.LocalIndices.IsDefault.Should().Be(expected.LocalIndices.IsDefault);
-
-        if (!expected.LocalIndices.IsDefault)
-            actual.LocalIndices.Should().Equal(expected.LocalIndices);
-
-        actual.SparseLocalWrites.IsDefault.Should().Be(expected.SparseLocalWrites.IsDefault);
-
-        if (!expected.SparseLocalWrites.IsDefault)
-            actual.SparseLocalWrites.Should().Equal(expected.SparseLocalWrites);
+        actual.Slots.Should().Be(expected.Slots);
 
         actual.TemplateProducer.Should().Be(expected.TemplateProducer);
         (actual.TemplatePlan is null).Should().Be(expected.TemplatePlan is null);

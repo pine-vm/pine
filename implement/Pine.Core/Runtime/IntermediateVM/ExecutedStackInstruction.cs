@@ -17,7 +17,7 @@ public delegate void ReportExecutedStackInstruction(
 /// <param name="InstructionIndex">Zero-based index in the overall runtime instruction sequence for the evaluation.</param>
 /// <param name="StackFrameDepth">Number of active stack frames when this instruction was about to execute.</param>
 /// <param name="InstructionPointer">Instruction pointer within the current stack frame.</param>
-/// <param name="EvaluationStackDepth">Depth of the current frame's evaluation stack before executing the instruction.</param>
+/// <param name="FrameSlotCount">Size of the executing frame slot bank.</param>
 /// <param name="Instruction">The instruction being executed.</param>
 /// <param name="Identity">Runtime expression identity; canonical views are demand-driven.</param>
 /// <param name="LoadFrameInput">A function to load the input arguments for the entered frame.</param>
@@ -27,7 +27,7 @@ public readonly record struct ExecutedStackInstruction(
     long InstructionIndex,
     int StackFrameDepth,
     int InstructionPointer,
-    int EvaluationStackDepth,
+    int FrameSlotCount,
     StackInstruction Instruction,
     ExpressionIdentity Identity,
     System.Func<StackFrameInput> LoadFrameInput,

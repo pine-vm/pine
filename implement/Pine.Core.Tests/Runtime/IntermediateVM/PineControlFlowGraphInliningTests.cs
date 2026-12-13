@@ -121,7 +121,7 @@ public class PineControlFlowGraphInliningTests
             instruction => instruction.Kind is StackInstructionKind.Local_Set &&
                 instruction.PopCount is > 0).Should().Be(2);
 
-        new StackFrameInstructions(StaticFunctionInterface.Generic, instructions).MaxStackUsage.Should().BeGreaterThan(
+        TestFrame.ComputeMaxStackUsage(instructions).Should().BeGreaterThan(
             1);
     }
 
@@ -262,7 +262,7 @@ public class PineControlFlowGraphInliningTests
 
         var overrideCompilation =
             new ExpressionCompilation(
-                new StackFrameInstructions(
+                TestFrame.Create(
                     StaticFunctionInterface.FromExpression(leaf),
                     [StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(42)), StackInstruction.Return]),
                 Specialized: []);
@@ -346,8 +346,7 @@ public class PineControlFlowGraphInliningTests
         result.LowerToStackInstructions().Should().NotContain(
             instruction => PineControlFlowGraph.IsInvocation(instruction.Kind));
 
-        new StackFrameInstructions(StaticFunctionInterface.ZeroParameters, result.LowerToStackInstructions())
-            .MaxStackUsage.Should().Be(3);
+        TestFrame.ComputeMaxStackUsage(result.LowerToStackInstructions()).Should().Be(3);
     }
 
     [Fact]

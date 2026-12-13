@@ -739,7 +739,7 @@ public class StringDiffTests
         foreach (var actual in snapshots)
         {
             var expected = actual.Replace('7', '6').Replace('0', '1');
-            var message = StringDiff.ReportDifference(actual, expected, new(MaxLines: 25, MaxHunks: 3))!;
+            var message = StringDiff.ReportDifference(actual, expected, new(MaxLines: 29, MaxHunks: 3))!;
             Action compare = () => actual.ShouldBeWithDiff(expected);
             var failure = compare.Should().Throw<Exception>().Which.Message;
 

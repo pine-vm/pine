@@ -1146,7 +1146,7 @@ public sealed partial record PineControlFlowGraph
 
             visitOperation?.Invoke(operation, trace);
 
-            var popCount = StackInstruction.GetStackEffect(instruction).PopCount;
+            var popCount = StackInstruction.GetArity(instruction).InputCount;
             stack.RemoveRange(stack.Count - popCount, popCount);
             stack.AddRange(operation.Results);
         }
