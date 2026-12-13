@@ -28,8 +28,20 @@ public static class PineValueApplication
 
     /// <summary>Recognizes compiled function wrappers, legacy function records, expressions, and data.</summary>
     public static Result<string, Inspection> Inspect(PineValue value, PineVMParseCache? parseCache = null) =>
+        InspectExpressions(value, parseCache).Map(inspection => inspection.Metadata);
+
+    /// <summary>
+    /// Inspects the encoded entry expression and, for recognized functions, the body after unwrapping.
+    /// Either expression can be absent, for example there is no entry expression for a legacy function record.
+    /// </summary>
+    public static Result<string, (Inspection Metadata, Expression? Entry, Expression? Body)> InspectExpressions(
+        PineValue value,
+        PineVMParseCache? parseCache = null) =>
         Parse(value, parseCache ?? new()).Map(
-            callable => new Inspection(callable.Arity, callable.Expression is not null));
+            callable =>
+            (new Inspection(callable.Arity, callable.Expression is not null),
+            callable.Expression,
+            callable.Function?.InnerFunction));
 
     /// <summary>
     /// Applies arguments in order, supporting partial application and functions returning functions.

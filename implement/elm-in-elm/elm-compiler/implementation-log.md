@@ -101,5 +101,28 @@ Those commands would make it easier to isolate a bootstrap or representation
 regression across releases. Inspecting the actual Pine expression and
 reporting per-invocation PineVM work counters as machine-readable CLI output
 would make it possible to triage the shape and scaling regressions without
-building the .NET test harness. The documented inspect command currently
-reports metadata, not the expression body or counters.
+building the .NET test harness. At that point the inspect command only
+reported metadata.
+
+### CLI diagnostics for the next release
+
+`pine value inspect --expression body` prints the compiler-emitted body in
+Pine expression JSON. `--expression entry` instead shows the serialized
+entry wrapper, useful for debugging currying and captured arguments.
+Inspection shares the apply command's callable recognition rather than
+reimplementing wrapper parsing in the CLI.
+
+`pine value apply --report-work - --compact --no-invocation-cache` emits one
+JSON record suitable for comparing `work.total.instructionCount` and other
+counters across input sizes. A report file can be used instead to keep stdout
+empty. The report uses the VM's completed evaluation counters: attributing
+work only to individual nested frames would miss fast paths or double-count
+nested work. Binary outputs continue to use their existing format.
+
+A direct CLI replay after removing the Elm source files measured 2 VM
+instructions for `valueFromString` at 6, 384, and 6,144 Unicode scalars.
+`stringFromValue` reported 133, 7,882, and 125,962 instructions for those
+same inputs. The replay used both compact stdout reports and report files.
+The release smoke check initially compared the result file to a bare integer
+payload. Raw CLI artifacts use the tree binary header and padding; the check
+now compares the full standalone value.

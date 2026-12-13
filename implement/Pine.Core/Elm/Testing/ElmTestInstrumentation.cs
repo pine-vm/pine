@@ -469,11 +469,19 @@ public sealed class ElmTestInstrumentation : IDisposable
         InvocationCacheConfiguration? invocationCacheConfiguration = null) =>
         CreateVm(invocationCache, caches, expressionCompilationOverrides: null, invocationCacheConfiguration);
 
+    /// <summary>Creates a serial VM that reports each successful top-level evaluation, including all its nested work.</summary>
+    public IPineVM CreateVmReportingEvaluations(
+        IInvocationCacheAccess invocationCache,
+        PineVMSharedCaches caches,
+        Action<EvaluationReport> reportEvaluation) =>
+        CreateVm(invocationCache, caches, expressionCompilationOverrides: null, reportEvaluation: reportEvaluation);
+
     internal IPineVM CreateVm(
         IInvocationCacheAccess invocationCache,
         PineVMSharedCaches caches,
         IReadOnlyDictionary<Runtime.InternalExpression.Expression, ExpressionCompilation>? expressionCompilationOverrides,
-        InvocationCacheConfiguration? invocationCacheConfiguration = null)
+        InvocationCacheConfiguration? invocationCacheConfiguration = null,
+        Action<EvaluationReport>? reportEvaluation = null)
     {
         ThrowIfStopped();
 
@@ -483,7 +491,8 @@ public sealed class ElmTestInstrumentation : IDisposable
                 invocationCache,
                 caches,
                 invocationCacheConfiguration,
-                expressionCompilationOverrides);
+                expressionCompilationOverrides,
+                reportEvaluation);
 
         ThrowIfStopped();
         return vm;
@@ -868,6 +877,8 @@ public sealed class ElmTestInstrumentation : IDisposable
 
         private readonly InstrumentedVM _vm;
 
+        private readonly Action<EvaluationReport>? _reportEvaluation;
+
         private readonly Dictionary<long, (Entry Entry, long Instructions, long Loops)> _active = [];
 
         private EvalWorkCountersByOrigin _observed;
@@ -879,9 +890,11 @@ public sealed class ElmTestInstrumentation : IDisposable
             IInvocationCacheAccess cache,
             PineVMSharedCaches caches,
             InvocationCacheConfiguration? invocationCacheConfiguration,
-            IReadOnlyDictionary<Runtime.InternalExpression.Expression, ExpressionCompilation>? expressionCompilationOverrides)
+            IReadOnlyDictionary<Runtime.InternalExpression.Expression, ExpressionCompilation>? expressionCompilationOverrides,
+            Action<EvaluationReport>? reportEvaluation)
         {
             _owner = owner;
+            _reportEvaluation = reportEvaluation;
 
             _vm =
                 InstrumentedVM.CreateCustom(
@@ -1095,7 +1108,14 @@ public sealed class ElmTestInstrumentation : IDisposable
             }
 
             _owner.ThrowIfStopped();
-            return result.Map(report => report.ReturnValue.Evaluate()).MapError(error => error.ToString());
+
+            return
+                result.Map(
+                    report =>
+                    {
+                        _reportEvaluation?.Invoke(report);
+                        return report.ReturnValue.Evaluate();
+                    }).MapError(error => error.ToString());
         }
     }
 }

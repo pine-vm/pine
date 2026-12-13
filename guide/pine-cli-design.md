@@ -27,6 +27,14 @@ Recognized compiled wrappers and legacy function records supply their remaining
 structural arity, accounting for collected arguments. Other encoded Pine
 expressions take one environment argument; non-expression data has arity zero.
 
+Use `--expression entry` to include the encoded wrapper or raw expression,
+or `--expression body` to see the implementation inside a recognized compiled
+wrapper or legacy function record. The selected tree is in the `expression`
+field in Pine expression JSON format. It is not evaluated, and encoded
+expressions inside literals are not recursively disassembled. Requesting an
+expression the value does not contain is an error. Add `--compact` for
+single-line JSON.
+
 `pine  value  apply <file>  --output <file>` requires no source files, Elm parser,
 compiler, or source-derived native accelerators. Repeat `--argument-value <file>`
 once per argument in parameter order. There is no Elm literal parsing,
@@ -36,6 +44,29 @@ apply functions returned by functions. With no arguments a compiled
 zero-parameter declaration is evaluated once, while an ordinary data value or
 an unsupplied parameterized expression is returned unchanged. An attempt to
 apply an argument to non-callable data fails.
+
+For work measurements, `--report-work <path>` writes a versioned JSON report
+after a successful application. Use `--report-work -` for stdout, optionally
+with `--compact` for one JSON line per process. The binary result still goes
+to `--output`, and diagnostics stay on stderr. Report and binary paths must
+be distinct; the report also cannot replace a function or argument file.
+Each file is replaced atomically on its own; a report write error can occur
+after the binary result has been published.
+
+The report includes the argument count, invocation-cache setting,
+aggregate `work.total` counters, the work split by origin, and one entry per
+top-level VM evaluation in call order. Each entry identifies the evaluated
+expression by its canonical hash and includes work from its nested calls.
+Work excludes loading, inspection, and output serialization; the report
+lists cached metadata derivations separately from evaluation totals. An
+application that does not run the VM has zero counters and no evaluations.
+Use `--no-invocation-cache` to prevent reuse of nested invocation results
+when comparing input sizes.
+
+```powershell
+pine value inspect .\build\canonicalize.pine --expression body
+pine value apply .\build\canonicalize.pine --argument-value .\request.pine --output .\result.pine --report-work - --compact --no-invocation-cache
+```
 
 When the inspect path or an `--argument-value` path is a directory, the command
 loads its files and converts the tree using the standard encoding.

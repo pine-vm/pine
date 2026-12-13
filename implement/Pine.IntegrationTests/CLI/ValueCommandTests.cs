@@ -5,6 +5,7 @@ using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
+using Pine.Core.Json;
 using Pine.Core.PineLanguage;
 using System;
 using System.CommandLine;
@@ -315,6 +316,28 @@ public sealed class ValueCommandTests : IDisposable
         inspect.Exit.Should().Be(0, inspect.Error);
         using var json = JsonDocument.Parse(inspect.Output);
         json.RootElement.GetProperty("arity").GetInt32().Should().Be(1);
+        json.RootElement.TryGetProperty("expression", out _).Should().BeFalse();
+
+        var inspectBody = await RunProcess("value", "inspect", compiled, "--expression", "body", "--compact");
+        inspectBody.Exit.Should().Be(0, inspectBody.Error);
+        inspectBody.Output.TrimEnd().Should().NotContain("\n");
+        using var body = JsonDocument.Parse(inspectBody.Output);
+        body.RootElement.GetProperty("expressionKind").GetString().Should().Be("body");
+
+        var bodyExpression =
+            EncodePineExpressionAsJson.SingleFromJsonString(body.RootElement.GetProperty("expression").GetRawText());
+
+        var inspectEntry = await RunProcess("value", "inspect", compiled, "--expression", "entry");
+        inspectEntry.Exit.Should().Be(0, inspectEntry.Error);
+        using var entry = JsonDocument.Parse(inspectEntry.Output);
+
+        var entryExpression =
+            EncodePineExpressionAsJson.SingleFromJsonString(entry.RootElement.GetProperty("expression").GetRawText());
+
+        entryExpression.Should().BeOfType<Expression.Eval>().Which.Encoded
+            .Should().BeOfType<Expression.Litral>().Which.Value
+            .Should().Be(ExpressionEncoding.EncodeExpressionAsValue(bodyExpression));
+
         var argument = WriteValue("input.pine", PineValue.Blob([0, 1, 255]));
         var output = PathFor("output.pine");
 
@@ -331,7 +354,106 @@ public sealed class ValueCommandTests : IDisposable
         apply.Exit.Should().Be(0, apply.Error);
         apply.Output.Should().BeEmpty();
         ValueCommand.Read(output).Should().Be(ValueCommand.Read(argument));
+
+        var reported =
+            await RunProcess(
+                "value",
+                "apply",
+                compiled,
+                "--argument-value",
+                argument,
+                "--output",
+                output,
+                "--report-work",
+                "-",
+                "--compact",
+                "--no-invocation-cache");
+
+        reported.Exit.Should().Be(0, reported.Error);
+        reported.Output.TrimEnd().Should().NotContain("\n");
+        using var report = JsonDocument.Parse(reported.Output);
+        report.RootElement.GetProperty("invocationCacheEnabled").GetBoolean().Should().BeFalse();
+        report.RootElement.GetProperty("argumentCount").GetInt32().Should().Be(1);
+        var evaluation = report.RootElement.GetProperty("evaluations").EnumerateArray().Should().ContainSingle().Which;
+
+        var expectedHash =
+            Convert.ToHexStringLower(
+                PineValueHashTree.ComputeHash(ExpressionEncoding.EncodeExpressionAsValue(bodyExpression)).Span);
+
+        evaluation.GetProperty("expressionHash").GetString().Should().Be(expectedHash);
+        WorkInstructions(report.RootElement).Should().Be(WorkInstructions(evaluation)).And.BeGreaterThan(0);
+        ValueCommand.Read(output).Should().Be(ValueCommand.Read(argument));
     }
+
+    [Fact]
+    public void Value_commands_report_each_top_level_evaluation_and_sum_their_work()
+    {
+        var identity = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+
+        var returnsIdentity =
+            WriteValue("function.pine", ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(identity)));
+
+        var first = WriteValue("first.pine", PineValue.EmptyList);
+        var second = WriteValue("second.pine", PineValue.Blob([17]));
+        var output = PathFor("output.pine");
+        var reportFile = PathFor("reports/work.json");
+
+        var result =
+            Invoke(
+                "value",
+                "apply",
+                returnsIdentity,
+                "--argument-value",
+                first,
+                "--argument-value",
+                second,
+                "--output",
+                output,
+                "--report-work",
+                reportFile);
+
+        result.Exit.Should().Be(0, result.Error);
+        result.Output.Should().BeEmpty();
+        using var report = JsonDocument.Parse(File.ReadAllText(reportFile));
+        var root = report.RootElement;
+        root.GetProperty("schemaVersion").GetInt32().Should().Be(1);
+        root.GetProperty("invocationCacheEnabled").GetBoolean().Should().BeTrue();
+        var evaluations = root.GetProperty("evaluations").EnumerateArray().ToArray();
+        evaluations.Should().HaveCount(2);
+        WorkInstructions(root).Should().Be(evaluations.Sum(WorkInstructions)).And.BeGreaterThan(0);
+        ValueCommand.Read(output).Should().Be(ValueCommand.Read(second));
+    }
+
+    [Fact]
+    public void Value_commands_reject_unavailable_expression_and_report_paths_without_overwriting_values()
+    {
+        var data = WriteValue("data.pine", PineValue.Blob([42]));
+        var output = WriteValue("output.pine", PineValue.EmptyBlob);
+
+        var inspect = Invoke("value", "inspect", data, "--expression", "body");
+        inspect.Exit.Should().NotBe(0);
+        inspect.Output.Should().BeEmpty();
+        inspect.Error.Should().Contain("no compiled function body");
+
+        foreach (var badPath in new[] { data, output, _directory })
+        {
+            var applied = Invoke("value", "apply", data, "--output", output, "--report-work", badPath);
+            applied.Exit.Should().NotBe(0);
+            applied.Error.Should().Contain("--report-work");
+        }
+
+        ValueCommand.Read(data).Should().Be(PineValue.Blob([42]));
+        ValueCommand.Read(output).Should().Be(PineValue.EmptyBlob);
+
+        var reportFile = PathFor("work.json");
+        Invoke("value", "apply", data, "--output", output, "--report-work", reportFile).Exit.Should().Be(0);
+        using var report = JsonDocument.Parse(File.ReadAllText(reportFile));
+        report.RootElement.GetProperty("evaluations").GetArrayLength().Should().Be(0);
+        WorkInstructions(report.RootElement).Should().Be(0);
+    }
+
+    private static long WorkInstructions(JsonElement report) =>
+        report.GetProperty("work").GetProperty("total").GetProperty("instructionCount").GetInt64();
 
     private async Task<(int Exit, string Output, string Error)> RunProcess(params string[] arguments)
     {
@@ -564,13 +686,25 @@ public sealed class ValueCommandTests : IDisposable
         ElmCompileCommand.Execute(source + "/loop", compiled, error).Should().Be(0, error.ToString());
         var argument = WriteValue("argument.pine", IntegerEncoding.EncodeSignedInteger(1));
         var output = PathFor("output.pine");
+        var report = PathFor("work.json");
         File.WriteAllText(output, "unchanged");
+        File.WriteAllText(report, "unchanged");
 
-        ValueCommand.Apply(compiled, [argument], output, error, TimeSpan.FromSeconds(1)).Should().Be(
+        ValueCommand.Apply(
+            compiled,
+            [
+            argument
+            ],
+            output,
+            error,
+            TimeSpan.FromSeconds(1),
+            workReportPath: report)
+            .Should().Be(
             124,
             error.ToString());
 
         File.ReadAllText(output).Should().Be("unchanged");
+        File.ReadAllText(report).Should().Be("unchanged");
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         ValueCommand.Apply(compiled, [argument], output, error, cancellationToken: cancellation.Token).Should().Be(130);
@@ -590,6 +724,7 @@ public sealed class ValueCommandTests : IDisposable
         apply.Parse(["--output", "result"]).Errors.Should().NotBeEmpty();
         apply.Parse(["function.pine"]).Errors.Should().NotBeEmpty();
         apply.Parse(["function.pine", "--argument-value", "a", "b", "--output", "result"]).Errors.Should().NotBeEmpty();
+        apply.Parse(["function.pine", "--output", "result", "--compact"]).Errors.Should().NotBeEmpty();
 
         apply.Parse(["function.pine", "--argument-value", "a", "--argument-value", "b", "--output", "result"])
             .Errors.Should().BeEmpty();
