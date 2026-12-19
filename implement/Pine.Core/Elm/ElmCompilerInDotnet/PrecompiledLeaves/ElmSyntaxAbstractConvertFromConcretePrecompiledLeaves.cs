@@ -22,6 +22,9 @@ public static class ElmSyntaxAbstractConvertFromConcretePrecompiledLeaves
 
     private const string MergeRecordSettersFunctionName = "mergeRecordSetters";
 
+    internal static DeclQualifiedName SourceDeclaration { get; } =
+        DeclQualifiedName.Create(ModuleName.Split('.'), MergeRecordSettersFunctionName);
+
     /// <summary>Gets the leaf key for merging sorted record setters.</summary>
     public static PineValue MergeRecordSettersLeafKey =>
         s_leafInfo.Value.LeafKey;
@@ -48,7 +51,7 @@ public static class ElmSyntaxAbstractConvertFromConcretePrecompiledLeaves
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 mergedTree,
-                rootDeclarations: [DeclQualifiedName.Create(ModuleName.Split('.'), MergeRecordSettersFunctionName)])
+                rootDeclarations: [SourceDeclaration])
             .Map(result => result.compiledEnvValue)
             .Extract(
                 error => throw new Exception(

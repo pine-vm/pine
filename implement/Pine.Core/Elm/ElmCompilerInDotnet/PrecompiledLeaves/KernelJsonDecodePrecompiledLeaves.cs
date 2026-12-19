@@ -17,6 +17,9 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 /// </summary>
 public static class KernelJsonDecodePrecompiledLeaves
 {
+    internal static DeclQualifiedName SourceDeclaration { get; } =
+        DeclQualifiedName.Create(["Json", "Decode"], "parseValue");
+
     /// <summary>
     /// Pine value key for the precompiled <c>Json.Decode.parseValue</c> leaf.
     /// </summary>
@@ -32,7 +35,7 @@ public static class KernelJsonDecodePrecompiledLeaves
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 kernelModulesTree,
-                rootDeclarations: [DeclQualifiedName.Create(["Json", "Decode"], "parseValue")])
+                rootDeclarations: [SourceDeclaration])
             .Map(result => result.compiledEnvValue)
             .Extract(
                 error => throw new Exception(

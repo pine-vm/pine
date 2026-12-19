@@ -18,6 +18,12 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 /// </summary>
 public static class KernelBytesPrecompiledLeaves
 {
+    internal static ImmutableArray<DeclQualifiedName> SourceDeclarations { get; } =
+        [
+        DeclQualifiedName.Create(["Bytes", "Decode"], "decodeBlobAsCharsRec"),
+        DeclQualifiedName.Create(["Bytes", "Encode"], "encodeCharsAsBlobHelp")
+        ];
+
     /// <summary>
     /// Pine value key for the precompiled <c>Bytes.Decode.decodeBlobAsCharsRec</c> leaf.
     /// </summary>
@@ -59,11 +65,7 @@ public static class KernelBytesPrecompiledLeaves
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 kernelModulesTree,
-                rootDeclarations:
-                [
-                    DeclQualifiedName.Create(["Bytes", "Decode"], "decodeBlobAsCharsRec"),
-                    DeclQualifiedName.Create(["Bytes", "Encode"], "encodeCharsAsBlobHelp")
-                ])
+                rootDeclarations: SourceDeclarations)
             .Map(result => result.compiledEnvValue)
             .Extract(
                 error => throw new Exception(

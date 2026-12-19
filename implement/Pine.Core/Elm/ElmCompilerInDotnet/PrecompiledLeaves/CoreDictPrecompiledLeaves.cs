@@ -29,6 +29,11 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 /// </summary>
 public static class CoreDictPrecompiledLeaves
 {
+    private static readonly string[] s_functionNames = ["get", "toList", "size", "keys", "values", "insert"];
+
+    internal static IEnumerable<DeclQualifiedName> SourceDeclarations =>
+        s_functionNames.Select(name => DeclQualifiedName.Create(["Dict"], name));
+
     /// <summary>
     /// Pine value encoding of the inner body of <c>Dict.get</c>'s function record (the
     /// expression that the intermediate VM dispatches to via <c>ParseAndEval</c> at the
@@ -86,12 +91,10 @@ public static class CoreDictPrecompiledLeaves
     {
         var kernelModulesTree = BundledFiles.ElmKernelModulesDefault.Value;
 
-        string[] functionNames = ["get", "toList", "size", "keys", "values", "insert"];
-
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 kernelModulesTree,
-                rootDeclarations: [.. functionNames.Select(name => DeclQualifiedName.Create(["Dict"], name))])
+                rootDeclarations: [.. SourceDeclarations])
             .Map(r => r.compiledEnvValue)
             .Extract(
                 err => throw new Exception(
@@ -111,7 +114,7 @@ public static class CoreDictPrecompiledLeaves
         var parseCache = new PineVMParseCache();
         var infos = new Dictionary<string, (PineValue leafKey, PineValue envFunctionsValue)>();
 
-        foreach (var functionName in functionNames)
+        foreach (var functionName in s_functionNames)
         {
             var record =
                 FunctionRecord.ParseFunctionRecordTagged(

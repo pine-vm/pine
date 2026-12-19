@@ -15,6 +15,12 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 /// </summary>
 public static class LanguageServicePrecompiledLeaves
 {
+    private static readonly string[] s_functionNames =
+        ["removeWrappingFromMultilineComment", "dropWhileEmpty", "sliceRangeFromTextLines"];
+
+    internal static IEnumerable<DeclQualifiedName> SourceDeclarations =>
+        s_functionNames.Select(name => DeclQualifiedName.Create(["LanguageService"], name));
+
     /// <summary>
     /// Pine value key for the precompiled
     /// <c>LanguageService.removeWrappingFromMultilineComment</c> leaf.
@@ -62,15 +68,10 @@ public static class LanguageServicePrecompiledLeaves
             }
         }
 
-        string[] functionNames = ["removeWrappingFromMultilineComment", "dropWhileEmpty", "sliceRangeFromTextLines"];
-
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 mergedTree,
-                rootDeclarations:
-                [
-                    .. functionNames.Select(name => DeclQualifiedName.Create(["LanguageService"], name))
-                ])
+                rootDeclarations: [.. SourceDeclarations])
             .Map(result => result.compiledEnvValue)
             .Extract(
                 error => throw new Exception(
@@ -90,7 +91,7 @@ public static class LanguageServicePrecompiledLeaves
         var parseCache = new PineVMParseCache();
         var infos = new Dictionary<string, (PineValue leafKey, PineValue envFunctionsValue)>();
 
-        foreach (var functionName in functionNames)
+        foreach (var functionName in s_functionNames)
         {
             var record =
                 FunctionRecord.ParseFunctionRecordTagged(

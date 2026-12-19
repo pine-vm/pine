@@ -16,6 +16,15 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 /// </summary>
 public static class CoreStringPrecompiledLeaves
 {
+    private static readonly string[] s_functionNames =
+        [
+        "toListRecursive", "splitHelperOnBlob", "linesHelper", "toFloat", "toInt", "fromInt",
+        "trimLeftCountBytesTrimmed", "trimRightCountBytesRemaining"
+        ];
+
+    internal static IEnumerable<DeclQualifiedName> SourceDeclarations =>
+        s_functionNames.Select(name => DeclQualifiedName.Create(["String"], name));
+
     /// <summary>
     /// Pine value key for the precompiled <c>String.toListRecursive</c> leaf.
     /// </summary>
@@ -73,16 +82,10 @@ public static class CoreStringPrecompiledLeaves
     {
         var kernelModulesTree = BundledFiles.ElmKernelModulesDefault.Value;
 
-        string[] functionNames =
-            [
-                "toListRecursive", "splitHelperOnBlob", "linesHelper", "toFloat", "toInt", "fromInt",
-                "trimLeftCountBytesTrimmed", "trimRightCountBytesRemaining"
-            ];
-
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 kernelModulesTree,
-                rootDeclarations: [.. functionNames.Select(name => DeclQualifiedName.Create(["String"], name))])
+                rootDeclarations: [.. SourceDeclarations])
             .Map(result => result.compiledEnvValue)
             .Extract(
                 error => throw new Exception(
@@ -102,7 +105,7 @@ public static class CoreStringPrecompiledLeaves
         var parseCache = new PineVMParseCache();
         var infos = new Dictionary<string, (PineValue leafKey, PineValue envFunctionsValue)>();
 
-        foreach (var functionName in functionNames)
+        foreach (var functionName in s_functionNames)
         {
             var record =
                 FunctionRecord.ParseFunctionRecordTagged(

@@ -40,6 +40,9 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
             "skipOperatorChars",
         ];
 
+    internal static IEnumerable<DeclQualifiedName> SourceDeclarations =>
+        s_stringParsingFunctionNames.Select(name => DeclQualifiedName.Create(StringParsingModuleName.Split('.'), name));
+
     /// <summary>Gets the leaf key for skipping inline whitespace.</summary>
     public static PineValue SkipInlineWhitespaceLeafKey => LeafKey(StringParsingModuleName, "skipInlineWhitespace");
 
@@ -106,11 +109,7 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 mergedTree,
-                rootDeclarations:
-                [
-                    .. s_stringParsingFunctionNames.Select(
-                        name => DeclQualifiedName.Create(StringParsingModuleName.Split('.'), name))
-                ])
+                rootDeclarations: [.. SourceDeclarations])
             .Map(result => result.compiledEnvValue)
             .Extract(
                 error => throw new Exception(

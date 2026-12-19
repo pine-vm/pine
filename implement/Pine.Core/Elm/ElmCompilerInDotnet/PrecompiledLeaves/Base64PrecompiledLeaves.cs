@@ -32,6 +32,12 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 /// </summary>
 public static class Base64PrecompiledLeaves
 {
+    internal static ImmutableArray<DeclQualifiedName> SourceDeclarations { get; } =
+        [
+        DeclQualifiedName.Create(["Base64", "Encode"], "toBytes"),
+        DeclQualifiedName.Create(["Base64", "Decode"], "fromBytes")
+        ];
+
     /// <summary>
     /// Gets the Pine leaf key for the precompiled inner function used by Base64.Encode.toBytes.
     /// </summary>
@@ -105,11 +111,7 @@ public static class Base64PrecompiledLeaves
         var compiledEnv =
             ElmCompiler.CompileInteractiveEnvironment(
                 treeWithBase64,
-                rootDeclarations:
-                [
-                    DeclQualifiedName.Create(["Base64", "Encode"], "toBytes"),
-                    DeclQualifiedName.Create(["Base64", "Decode"], "fromBytes")
-                ])
+                rootDeclarations: SourceDeclarations)
             .Map(r => r.compiledEnvValue)
             .Extract(
                 err => throw new Exception("Failed compiling Base64 modules to derive leaf info: " + err));
