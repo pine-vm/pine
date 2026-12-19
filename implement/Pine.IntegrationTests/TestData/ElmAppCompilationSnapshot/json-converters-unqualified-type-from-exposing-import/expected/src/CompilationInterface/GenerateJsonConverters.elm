@@ -7,13 +7,10 @@ import CompilationInterface.GenerateJsonConverters.Generated_JsonConverters
 import Dict
 import Set
 import Array
-import Json.Decode
-import Json.Encode
 import Bytes
 import Bytes.Decode
 import Bytes.Encode
 import Common.EffectOnWindow
-import Interface
 
 
 jsonEncodeRequest : Interface.Request -> Json.Encode.Value

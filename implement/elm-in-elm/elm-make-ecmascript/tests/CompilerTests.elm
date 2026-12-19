@@ -484,6 +484,49 @@ tests =
                                         ]
                                         ()
                        )
+        , test "a value with a delayed self-reference uses the memoized cyclic thunk" <|
+            \_ ->
+                let
+                    value =
+                        ( "author/project", "Main", "value" )
+
+                    delay =
+                        ( "author/project", "Main", "delay" )
+
+                    nodes =
+                        Dict.fromList
+                            [ ( value, { text = "", dependencies = [ delay, value ], isKernel = False, eager = True } )
+                            , ( delay, { text = "", dependencies = [], isKernel = False, eager = False } )
+                            ]
+                in
+                moduleScope "module Main exposing (..)\nvalue = delay (\\_ -> value)\ndelay callback = 42"
+                    |> Result.andThen (\context -> CyclicDeclarations.allocate developmentMode context.environment nodes)
+                    |> Result.andThen (\prepared -> Graph.emit prepared value)
+                    |> (\result ->
+                            case result of
+                                Err error ->
+                                    Expect.fail (Debug.toString error)
+
+                                Ok ( _, declarations ) ->
+                                    Expect.all
+                                        [ \_ -> Expect.equal True (String.contains "return $author$project$Main$cyclic$value();" declarations)
+                                        , \_ -> Expect.equal True (String.contains "var $author$project$Main$value = $author$project$Main$cyclic$value();" declarations)
+                                        , \_ -> Expect.equal True (String.contains "return $author$project$Main$value;" declarations)
+                                        ]
+                                        ()
+                       )
+        , test "an eager self-reference is still rejected before JavaScript initialization" <|
+            \_ ->
+                let
+                    value =
+                        ( "author/project", "Main", "value" )
+
+                    nodes =
+                        Dict.singleton value { text = "", dependencies = [ value ], isKernel = False, eager = True }
+                in
+                moduleScope "module Main exposing (..)\nvalue = value"
+                    |> Result.andThen (\context -> CyclicDeclarations.allocate developmentMode context.environment nodes)
+                    |> Expect.equal (Err (Errors.unsupported Location.Project RecursiveValueInitialization))
         , test "pure recursive value components remain rejected before JavaScript initialization" <|
             \_ ->
                 let

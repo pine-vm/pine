@@ -29,7 +29,21 @@ allocate mode environment nodes =
                     )
 
         visit members current =
-            if List.length members <= 1 then
+            let
+                recursive =
+                    case members of
+                        [] ->
+                            False
+
+                        [ global ] ->
+                            Dict.get global current
+                                |> Maybe.map (\node -> node.eager && List.member global node.dependencies)
+                                |> Maybe.withDefault False
+
+                        _ ->
+                            True
+            in
+            if not recursive then
                 Ok current
 
             else
@@ -40,7 +54,7 @@ allocate mode environment nodes =
                     values =
                         List.filter (\global -> Dict.get global current |> Maybe.map .eager |> Maybe.withDefault False) ordered |> Set.fromList
                 in
-                if Set.size values == List.length members then
+                if List.length members > 1 && Set.size values == List.length members then
                     Err (Errors.unsupported Location.Project RecursiveValueInitialization)
 
                 else
@@ -115,7 +129,14 @@ compilationOrder environment members =
                             _ ->
                                 Ok []
                     )
-                |> Result.map (\found -> ( global, List.filter (\target -> List.member target members) found ))
+                |> Result.andThen
+                    (\found ->
+                        if members == [ global ] && List.member global found then
+                            Err (Errors.unsupported Location.Project RecursiveValueInitialization)
+
+                        else
+                            Ok ( global, List.filter (\target -> List.member target members) found )
+                    )
     in
     traverse dependencies members
         |> Result.map (Dict.fromList >> StronglyConnected.dependencyOrder >> List.concat)
