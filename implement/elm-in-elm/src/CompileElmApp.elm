@@ -4747,11 +4747,24 @@ addImportsInElmModuleText imports moduleText =
                             |> List.maximum
                             |> Maybe.withDefault (Elm.Syntax.Node.range parsedModule.moduleDefinition).end.row
 
+                    existingImports : List ( List String, Maybe String )
+                    existingImports =
+                        List.map
+                            (Elm.Syntax.Node.value
+                                >> (\moduleImport ->
+                                        ( Elm.Syntax.Node.value moduleImport.moduleName
+                                        , Maybe.map (Elm.Syntax.Node.value >> String.join ".") moduleImport.moduleAlias
+                                        )
+                                   )
+                            )
+                            parsedModule.imports
+
                     importStatementsLines : List String
                     importStatementsLines =
-                        List.map
-                            importSyntaxTextFromModuleNameAndAlias
-                            imports
+                        imports
+                            |> Common.listUnique
+                            |> List.filter (\candidate -> not (List.member candidate existingImports))
+                            |> List.map importSyntaxTextFromModuleNameAndAlias
                 in
                 (List.take insertionRow moduleTextLines
                     ++ importStatementsLines
