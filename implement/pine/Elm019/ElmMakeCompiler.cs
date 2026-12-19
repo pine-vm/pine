@@ -38,6 +38,13 @@ public static class ElmMakeCompiler
 
     private static readonly ElmMakeCompilationCache s_compilationCache = new();
 
+    private static readonly Lazy<ElmMakeOutputCache> s_outputCache =
+        new(
+            () => new(
+                Filesystem.PineDataCacheDirectory,
+                compilerIdentity:
+                $"{typeof(ElmMakeCompiler).Module.ModuleVersionId:N}/{typeof(PineValue).Module.ModuleVersionId:N}"));
+
     private static readonly Core.Runtime.IntermediateVM.PineVM.EvaluationConfig s_compilationBudget =
         Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Default with
         {
@@ -159,7 +166,7 @@ public static class ElmMakeCompiler
         }
 
         return
-            Compile(
+            s_outputCache.Value.GetOrCompile(
                 appFiles,
                 manifestPath,
                 entryPoint,
@@ -167,7 +174,15 @@ public static class ElmMakeCompiler
                 flavor,
                 packages,
                 cancellationToken,
-                compilationCache: compilationCache);
+                () => Compile(
+                    appFiles,
+                    manifestPath,
+                    entryPoint,
+                    outputType,
+                    flavor,
+                    packages,
+                    cancellationToken,
+                    compilationCache: compilationCache));
     }
 
     public static Result<ElmMakeError, string> Compile(

@@ -286,6 +286,118 @@ public class ElmMakeEcmascriptTests
     }
 
     [Fact]
+    public void ElmMakeEcmascript_output_cache_reuses_only_matching_successful_requests()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var manifest = new[] { "elm.json" };
+            var entry = new[] { "src", "Main.elm" };
+            var app = FileTree.EmptyTree.SetNodeAtPathSorted(entry, FileTree.File("original"u8.ToArray()));
+            var changedApp = app.SetNodeAtPathSorted(entry, FileTree.File("edited"u8.ToArray()));
+            var packageId = new ElmPackageIdentity("elm/core", ElmPackageVersion.Parse("1.0.5"));
+            var packagePath = new[] { "src", "Basics.elm" };
+
+            var packages =
+                new Dictionary<ElmPackageIdentity, FileTree>
+                {
+                    [packageId] =
+                    FileTree.EmptyTree.SetNodeAtPathSorted(packagePath, FileTree.File("original"u8.ToArray())),
+                };
+
+            var changedPackages =
+                new Dictionary<ElmPackageIdentity, FileTree>
+                {
+                    [packageId] =
+                    FileTree.EmptyTree.SetNodeAtPathSorted(packagePath, FileTree.File("edited"u8.ToArray())),
+                };
+
+            var original = new ElmMakeOutputCache(directory.FullName, "compiler-a");
+
+            Get(original, () => "rendered original").IsOkOrNull().Should().Be("rendered original");
+
+            var reopened = new ElmMakeOutputCache(directory.FullName, "compiler-a");
+
+            Get(reopened, () => throw new InvalidOperationException("Identical request should hit disk."))
+                .IsOkOrNull().Should().Be("rendered original");
+
+            Get(reopened, () => "edited source", appFiles: changedApp).IsOkOrNull().Should().Be("edited source");
+
+            Get(reopened, () => "edited package", dependencies: changedPackages).IsOkOrNull().Should().Be(
+                "edited package");
+
+            Get(reopened, () => "debug", flavor: ElmMakeFlavor.Debug).IsOkOrNull().Should().Be("debug");
+            Get(reopened, () => "script", output: ElmMakeOutputType.JavaScript).IsOkOrNull().Should().Be("script");
+            Get(reopened, () => "entry", entryPoint: ["src", "Other.elm"]).IsOkOrNull().Should().Be("entry");
+            Get(reopened, () => "manifest", manifestPath: ["other", "elm.json"]).IsOkOrNull().Should().Be("manifest");
+
+            Get(new ElmMakeOutputCache(directory.FullName, "compiler-b"), () => "new compiler")
+                .IsOkOrNull().Should().Be("new compiler");
+
+            var error = new ElmMakeError.Internal(new(ElmMakeInternalProblemKind.PineVM, "failed"));
+            Get(reopened, () => error, flavor: ElmMakeFlavor.Optimize).IsErrOrNull().Should().Be(error);
+            Get(reopened, () => "recompiled", flavor: ElmMakeFlavor.Optimize).IsOkOrNull().Should().Be("recompiled");
+
+            Result<ElmMakeError, string> Get(
+                ElmMakeOutputCache cache,
+                Func<Result<ElmMakeError, string>> compile,
+                FileTree? appFiles = null,
+                IReadOnlyDictionary<ElmPackageIdentity, FileTree>? dependencies = null,
+                IReadOnlyList<string>? manifestPath = null,
+                IReadOnlyList<string>? entryPoint = null,
+                ElmMakeFlavor flavor = ElmMakeFlavor.Development,
+                ElmMakeOutputType output = ElmMakeOutputType.Html) =>
+                cache.GetOrCompile(
+                    appFiles ?? app,
+                    manifestPath ?? manifest,
+                    entryPoint ?? entry,
+                    output,
+                    flavor,
+                    dependencies ?? packages,
+                    default,
+                    compile);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ElmMakeEcmascript_output_cache_rebuilds_corrupt_entries()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var cache = new ElmMakeOutputCache(directory.FullName, "compiler");
+
+            Get("original").Should().Be("original");
+            var path = directory.GetFiles("*", SearchOption.AllDirectories).Single().FullName;
+            File.WriteAllBytes(path, [1, 2, 3]);
+
+            Get("repaired").Should().Be("repaired");
+            Get("unexpected rebuild").Should().Be("repaired");
+
+            string? Get(string output) =>
+                cache.GetOrCompile(
+                    FileTree.EmptyTree,
+                    ["elm.json"],
+                    ["src", "Main.elm"],
+                    ElmMakeOutputType.Html,
+                    ElmMakeFlavor.Development,
+                    new Dictionary<ElmPackageIdentity, FileTree>(),
+                    default,
+                    () => output).IsOkOrNull();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ElmMakeEcmascript_actual_output_changes_when_source_changes()
     {
         var original = StaticHtmlTextEmptyScenario;

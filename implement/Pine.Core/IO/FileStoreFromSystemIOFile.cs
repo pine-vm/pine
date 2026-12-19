@@ -12,9 +12,11 @@ namespace Pine.Core.IO;
 /// </summary>
 /// <param name="directoryPath">Root directory where this file store operates. All paths are relative to this root.</param>
 /// <param name="retryOptions">Configuration for retrying transient I/O failures (e.g., sharing violations).</param>
+/// <param name="atomicReplace">Publish complete contents on replacement instead of writing in place.</param>
 public class FileStoreFromSystemIOFile(
     string directoryPath,
-    FileStoreFromSystemIOFile.FileStoreRetryOptions retryOptions) : IFileStore
+    FileStoreFromSystemIOFile.FileStoreRetryOptions retryOptions,
+    bool atomicReplace) : IFileStore
 {
     /// <summary>
     /// Absolute or relative root directory for this file store instance.
@@ -36,7 +38,16 @@ public class FileStoreFromSystemIOFile(
     /// Initializes a new instance operating under <paramref name="directoryPath"/> with retries disabled.
     /// </summary>
     /// <param name="directoryPath">Root directory where this file store operates. All paths are relative to this root.</param>
-    public FileStoreFromSystemIOFile(string directoryPath) : this(directoryPath, FileStoreRetryOptions.NoRetry)
+    public FileStoreFromSystemIOFile(string directoryPath)
+        : this(directoryPath, FileStoreRetryOptions.NoRetry)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance with the supplied retry settings and in-place writes.
+    /// </summary>
+    public FileStoreFromSystemIOFile(string directoryPath, FileStoreRetryOptions retryOptions)
+        : this(directoryPath, retryOptions, atomicReplace: false)
     {
     }
 
@@ -96,6 +107,12 @@ public class FileStoreFromSystemIOFile(
         ExecuteWithRetry(
             () =>
             {
+                if (atomicReplace)
+                {
+                    AtomicFile.WriteAllBytes(filePath, fileContent);
+                    return true;
+                }
+
                 using var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write);
 
                 fileStream.Write(fileContent.Span);
