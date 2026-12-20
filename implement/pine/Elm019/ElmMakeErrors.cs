@@ -1,17 +1,31 @@
 using Pine.Core.Elm;
+using Pine.Core.Json;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace Pine.Elm019;
 
+[JsonConverter(typeof(JsonConverterForChoiceType))]
 public abstract record ElmMakeFile
 {
     public sealed record Application(ImmutableArray<string> Path) : ElmMakeFile;
 
     public sealed record Package(ElmPackageIdentity Identity, ImmutableArray<string> Path) : ElmMakeFile;
+
+    internal string FormatPath() =>
+        this switch
+        {
+            Application application => string.Join("/", application.Path),
+            Package package => "package:" + package.Identity + "/" + string.Join("/", package.Path),
+
+            _ =>
+            throw new NotImplementedException(
+                nameof(FormatPath) + " does not handle file variant: " + GetType().Name),
+        };
 }
 
 public sealed record ElmMakePosition
@@ -49,6 +63,7 @@ public sealed record ElmMakeRegion
     }
 }
 
+[JsonConverter(typeof(JsonConverterForChoiceType))]
 public abstract record ElmMakeLocation
 {
     public sealed record Project : ElmMakeLocation;
@@ -121,6 +136,7 @@ public enum ElmMakeInternalProblemKind
 
 public sealed record ElmMakeInternalProblem(ElmMakeInternalProblemKind Kind, string Context);
 
+[JsonConverter(typeof(JsonConverterForChoiceType))]
 public abstract record ElmMakeError
 {
     public sealed record Diagnostics(ElmMakeProblems Problems) : ElmMakeError;

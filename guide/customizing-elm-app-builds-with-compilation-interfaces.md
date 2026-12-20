@@ -154,6 +154,8 @@ In the example above, the tree structure of the declaration type has two leaves:
 
 Since the compilation flags differ between the two paths, Pine builds a separate output for each set of flags.
 
+If a nested build fails, Pine reports the requesting declaration in `CompilationInterface.ElmMake` and the requested entry point. The nested compiler diagnostics retain their own locations, including package names and versions for errors in dependencies.
+
 For web-service builds, Pine caches successful `ElmMake` output on disk across invocations. It resolves packages before checking the cache and rebuilds when the compiler, source or resolved package contents, entry point, output type, or build flags change. Debug and non-debug outputs are cached separately. The `elm-make-ecmascript/output-v1` subdirectory of Pine's data cache can be deleted to force a rebuild.
 
 Backend apps often use the output from `elm  make` send the frontend to web browsers with HTTP responses. We can also see this in the [example app](https://github.com/pine-vm/pine/blob/3a5c9d0052ab344984bafa5094d2debc3ad1ecb7/implement/example-apps/docker-image-default-app/src/Backend/Main.elm#L46-L62) mentioned earlier:

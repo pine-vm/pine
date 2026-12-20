@@ -14,7 +14,9 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -127,9 +129,30 @@ public static class ElmMakeCompiler
                 (name, version) =>
                 {
                     var identity = new ElmPackageIdentity(name, ElmPackageVersion.Parse(version));
-                    var files = ElmPackageSource.LoadElmPackageAsync(name, version).GetAwaiter().GetResult();
-                    packages[identity] = FileTree.FromSetOfFilesWithStringPath(files);
-                    return files;
+
+                    try
+                    {
+                        var files =
+                            ElmPackageSource.LoadElmPackageAsync(
+                                name,
+                                version,
+                                ElmPackageSource.LocalCacheDirectoriesDefault,
+                                cancellationToken: cancellationToken)
+                            .GetAwaiter().GetResult();
+
+                        packages[identity] = FileTree.FromSetOfFilesWithStringPath(files);
+                        return files;
+                    }
+                    catch (Exception exception) when (
+                        exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or
+                            OperationCanceledException { InnerException: TimeoutException })
+                    {
+                        throw new ElmPackageProviderException(
+                            ElmResolutionFailureKind.ProviderFailure,
+                            "source-loader:" + identity,
+                            $"Failed to load {identity}: {exception.Message}",
+                            exception);
+                    }
                 });
 
         var resolution =

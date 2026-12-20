@@ -239,30 +239,38 @@ namespace ElmTime
                                         error: CompilationError.AsCompilationError(error.Error))).ToImmutableList();
                         }
 
-                        Result<string, ReadOnlyMemory<byte>> ElmMake(
-                            IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> elmCodeFiles,
-                            IImmutableList<string> pathToFileWithElmEntryPoint,
-                            bool makeJavascript,
-                            bool enableDebug,
-                            bool enableOptimize)
+                        Result<ElmMakeError, ReadOnlyMemory<byte>> BuildElmMakeDependency(
+                            CompilerSerialInterface.ElmMakeRequestStructure request)
                         {
-                            if (enableDebug && enableOptimize)
-                                return "Elm make cannot combine --debug and --optimize.";
+                            if (request.EnableDebug && request.EnableOptimize)
+                            {
+                                return
+                                    new ElmMakeError.Internal(
+                                        new(
+                                            ElmMakeInternalProblemKind.InvalidRequest,
+                                            "Elm make cannot combine --debug and --optimize."));
+                            }
+
+                            var elmCodeFiles =
+                                request.Files.ToImmutableDictionary(
+                                    entry => entry.Path,
+                                    entry => (ReadOnlyMemory<byte>)Convert.FromBase64String(entry.Content.AsBase64),
+                                    keyComparer: EnumerableExtensions.EqualityComparer<IReadOnlyList<string>>());
 
                             return
-                                Pine.Elm019.ElmMakeCompiler.CompileWithPackagesAsync(
+                                ElmMakeCompiler.CompileWithPackagesAsync(
                                     FileTree.FromSetOfFilesWithStringPath(elmCodeFiles),
-                                    pathToFileWithElmEntryPoint,
-                                    makeJavascript
+                                    request.EntryPointFilePath,
+                                    request.OutputType.ElmMakeOutputTypeJs is not null
                                     ?
                                     Pine.Elm019.ElmMakeOutputType.JavaScript
                                     :
                                     Pine.Elm019.ElmMakeOutputType.Html,
-                                    enableDebug
+                                    request.EnableDebug
                                     ?
                                     Pine.Elm019.ElmMakeFlavor.Debug
                                     :
-                                    enableOptimize
+                                    request.EnableOptimize
                                     ?
                                     Pine.Elm019.ElmMakeFlavor.Optimize
                                     :
@@ -270,26 +278,6 @@ namespace ElmTime
                                     compilationCache: elmMakeCompilationCache,
                                     workingDirectoryRelative: workingDirectoryRelative)
                                 .GetAwaiter().GetResult()
-                                .MapError(
-                                    error => "Failed running Elm-based ElmMake: " +
-                                        (error switch
-                                        {
-                                            ElmMakeError.Diagnostics diagnostics =>
-                                            string.Join(
-                                                "\n",
-                                                diagnostics.Problems.Select(
-                                                    problem =>
-                                                    problem.Kind.Code + ": " + string.Join(", ", problem.Kind.Names) +
-                                                    (problem.Kind.Details is { } details ? "\n" + details : ""))),
-
-                                            ElmMakeError.Unsupported unsupported => unsupported.ToString(),
-                                            ElmMakeError.Internal failure => failure.ToString(),
-
-                                            _ =>
-                                            throw new NotImplementedException(
-                                                nameof(AsCompletelyLoweredElmApp) + " does not handle error variant: " +
-                                                error.GetType().Name),
-                                        }))
                                 .Map(text => (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(text));
                         }
 
@@ -312,38 +300,23 @@ namespace ElmTime
 
                                     if (elmMakeRequest is not null)
                                     {
-                                        Result<string, ReadOnlyMemory<byte>> buildResultValue()
-                                        {
-                                            try
-                                            {
-                                                var elmMakeRequestFiles =
-                                                    elmMakeRequest.Files
-                                                    .ToImmutableDictionary(
-                                                        entry => [.. entry.Path],
-                                                        entry =>
-                                                        (ReadOnlyMemory<byte>)Convert.FromBase64String(entry.Content.AsBase64),
-                                                        keyComparer:
-                                                        EnumerableExtensions.EqualityComparer<IReadOnlyList<string>>());
-
-                                                return
-                                                    ElmMake(
-                                                        elmCodeFiles: elmMakeRequestFiles,
-                                                        pathToFileWithElmEntryPoint:
-                                                        elmMakeRequest.EntryPointFilePath.ToImmutableList(),
-                                                        makeJavascript:
-                                                        elmMakeRequest.OutputType.ElmMakeOutputTypeJs is not null,
-                                                        enableDebug: elmMakeRequest.EnableDebug,
-                                                        enableOptimize: elmMakeRequest.EnableOptimize);
-                                            }
-                                            catch (Exception e)
-                                            {
-                                                return "Failed with runtime exception: " + e;
-                                            }
-                                        }
+                                        var result =
+                                            BuildElmMakeDependency(elmMakeRequest)
+                                            .MapError(
+                                                cause =>
+                                                new LocatedCompilationError(
+                                                    error.error.Location,
+                                                    new CompilationError(
+                                                        DependencyError:
+                                                        new(
+                                                            [.. workingDirectoryRelative],
+                                                            [.. elmMakeRequest.EntryPointFilePath],
+                                                            cause))));
 
                                         return
-                                            ((key: dependencyKey, result: buildResultValue()),
-                                            completeDependencyReport(
+                                            (key: dependencyKey,
+                                            result,
+                                            report: completeDependencyReport(
                                                 new CompilationIterationDependencyReport(
                                                     DependencyKeySummary: "ElmMake")));
                                     }
@@ -357,41 +330,28 @@ namespace ElmTime
                         currentIterationReport =
                             currentIterationReport with
                             {
-                                DependenciesReports = [.. newDependencies.Select(depAndReport => depAndReport.Item2)],
+                                DependenciesReports = [.. newDependencies.Select(dependency => dependency.report)],
                                 TotalTimeSpentMilli = (int)totalStopwatch.ElapsedMilliseconds
                             };
 
                         var newDependenciesWithError =
-                            newDependencies.Where(dep => !dep.Item1.result.IsOk()).ToImmutableList();
+                            newDependencies
+                            .Select(dependency => dependency.result.IsErrOrNull())
+                            .OfType<LocatedCompilationError>()
+                            .ToImmutableList();
 
-                        /*
-                         * TODO: Instead of returning here, probably forward the result back into the compiler for packaging, for example adding location info.
-                         * This implies expansion of the dependencies API to model the error cases.
-                         * */
                         if (0 < newDependenciesWithError.Count)
-                        {
-                            return
-                                (CompilationResult)
-                                newDependenciesWithError.Select(
-                                    dep => new LocatedCompilationError(
-                                        location: null,
-                                        error:
-                                        new CompilationError(
-                                            DependencyError:
-                                            dep.Item2.Report.DependencyKeySummary + " " +
-                                            dep.Item1.result.Unpack(
-                                                fromErr: error => error,
-                                                fromOk: _ => throw new NotImplementedException()))))
-                                .ToImmutableList();
-                        }
+                            return (CompilationResult)newDependenciesWithError;
 
                         var newStackFrame =
                             new StackFrame(
                                 DiscoveredDependencies:
                                 newDependencies.Select(
-                                    depAndReport =>
-                                    (depAndReport.Item1.key,
-                                    depAndReport.Item1.result.Extract(error => throw new Exception(error)))).ToImmutableList(),
+                                    dependency =>
+                                    (dependency.key,
+                                    dependency.result.Extract(
+                                        error => throw new InvalidOperationException(DescribeCompilationError(error)))))
+                                .ToImmutableList(),
                                 IterationReport: currentIterationReport);
 
                         return
@@ -760,9 +720,33 @@ namespace ElmTime
                     })
                 .ToImmutableList();
 
-            var locationInModuleTextValue = asElmRecord["locationInModuleText"];
+            if (asElmRecord["locationInModuleText"] is not ElmValue.ElmRecord range)
+                throw new InvalidOperationException("Expected a source range in the lowering error location.");
 
-            return new CompilerSerialInterface.LocationInSourceFiles(FilePath: filePath);
+            static (int Row, int Column) ReadPosition(ElmValue? value)
+            {
+                if (value is not ElmValue.ElmRecord position ||
+                    position["row"] is not ElmValue.ElmInteger row ||
+                    position["column"] is not ElmValue.ElmInteger column)
+                {
+                    throw new InvalidOperationException("Expected a row and column in the lowering error location.");
+                }
+
+                return (checked((int)row.Value), checked((int)column.Value));
+            }
+
+            var start = ReadPosition(range["start"]);
+            var end = ReadPosition(range["end"]);
+
+            return
+                new CompilerSerialInterface.LocationInSourceFiles(
+                    FilePath: filePath,
+                    Region:
+                    start == (0, 0) && end == (0, 0)
+                    ?
+                    null
+                    :
+                    new(new(start.Row, start.Column), new(end.Row, end.Column)));
         }
 
         private static CompilerSerialInterface.CompilationError ParseCompilationError(
@@ -1365,13 +1349,18 @@ namespace ElmTime
                 errorsText;
         }
 
-        public static string DescribeCompilationError(LocatedCompilationError locatedCompilationError) =>
-            (locatedCompilationError.location is not { } location
-            ?
-            "without location information"
-            :
-            "in file " + string.Join('/', location.FilePath)) + ": " +
-            DescribeCompilationError(locatedCompilationError.error);
+        public static string DescribeCompilationError(LocatedCompilationError locatedCompilationError)
+        {
+            var (location, error) = locatedCompilationError;
+
+            var source =
+                location is null ? "without location information" : "in file " + string.Join('/', location.FilePath);
+
+            if (error.DependencyError is not null && location?.Region is { } region)
+                source += ":" + DescribeRegion(region);
+
+            return source + ": " + DescribeCompilationError(error);
+        }
 
         private static string DescribeCompilationError(
             CompilerSerialInterface.LocatedCompilationError locatedCompilationError) =>
@@ -1384,7 +1373,7 @@ namespace ElmTime
                 return otherError;
 
             if (compilationError.DependencyError is { } dependencyError)
-                return "Dependency Error: " + dependencyError;
+                return DescribeElmMakeDependencyFailure(dependencyError);
 
             throw new Exception(
                 "Unexpected shape of value " +
@@ -1396,6 +1385,68 @@ namespace ElmTime
                         WriteIndented = true
                     }));
         }
+
+        private static string DescribeElmMakeDependencyFailure(ElmMakeDependencyFailure failure)
+        {
+            var workingDirectory =
+                failure.WorkingDirectoryRelative.IsEmpty
+                ?
+                ""
+                :
+                " (relative to '" + string.Join('/', failure.WorkingDirectoryRelative) + "')";
+
+            var cause =
+                failure.Cause switch
+                {
+                    ElmMakeError.Diagnostics diagnostics =>
+                    string.Join("\n", diagnostics.Problems.Select(DescribeElmMakeProblem)),
+
+                    ElmMakeError.Unsupported unsupported =>
+                    DescribeElmMakeLocation(unsupported.Problem.Location) + ": Unsupported feature: " +
+                    unsupported.Problem.Feature +
+                    (unsupported.Problem.Name is { } name ? " (" + name + ")" : "") +
+                    (unsupported.Problem.Arity is { } arity ? " (arity " + arity + ")" : ""),
+
+                    ElmMakeError.Internal failureDetails =>
+                    "Internal ElmMake error (" + failureDetails.Problem.Kind + "): " + failureDetails.Problem.Context,
+
+                    _ =>
+                    throw new NotImplementedException(
+                        nameof(DescribeElmMakeDependencyFailure) + " does not handle error variant: " +
+                        failure.Cause.GetType().Name),
+                };
+
+            return
+                "Dependency Error: ElmMake failed for '" + string.Join('/', failure.EntryPointFilePath) + "'" +
+                workingDirectory + ":\n" + cause;
+        }
+
+        private static string DescribeElmMakeProblem(ElmMakeProblem problem)
+        {
+            var kind = problem.Kind;
+
+            return
+                DescribeElmMakeLocation(problem.Location) + ": " + kind.Code +
+                (kind.Names.IsEmpty ? "" : ": " + string.Join(", ", kind.Names)) +
+                (kind.ExpectedArity is { } expected ? " (expected " + expected + ", got " + kind.ActualArity + ")" : "") +
+                (kind.Details is { } details ? "\n" + details : "");
+        }
+
+        private static string DescribeElmMakeLocation(ElmMakeLocation location) =>
+            location switch
+            {
+                ElmMakeLocation.Project => "project",
+                ElmMakeLocation.File file => file.FileId.FormatPath(),
+                ElmMakeLocation.Source source => source.FileId.FormatPath() + ":" + DescribeRegion(source.Region),
+
+                _ =>
+                throw new NotImplementedException(
+                    nameof(DescribeElmMakeLocation) + " does not handle location variant: " + location.GetType().Name),
+            };
+
+        private static string DescribeRegion(ElmMakeRegion region) =>
+            FormattableString.Invariant(
+                $"{region.Start.Line}:{region.Start.Column}-{region.End.Line}:{region.End.Column}");
 
         private static string DescribeCompilationError(CompilerSerialInterface.CompilationError compilationError)
         {
@@ -1435,12 +1486,34 @@ namespace ElmTime
             100 + (compilationError.location?.FilePath.Sum(e => e.Length) ?? 0) +
             EstimateCacheItemSizeInMemory(compilationError.error);
 
-        private static long EstimateCacheItemSizeInMemory(CompilationError compilationError) =>
-            compilationError.DependencyError is { } dependencyError
-            ?
-            dependencyError.Length * 2
-            :
-            0;
+        private static long EstimateCacheItemSizeInMemory(CompilationError compilationError)
+        {
+            if (compilationError.DependencyError is not { } dependencyError)
+                return (compilationError.OtherError?.Length ?? 0) * 2L;
+
+            var contextSize =
+                dependencyError.WorkingDirectoryRelative.Sum(part => part.Length) +
+                dependencyError.EntryPointFilePath.Sum(part => part.Length);
+
+            var causeSize =
+                dependencyError.Cause switch
+                {
+                    ElmMakeError.Diagnostics diagnostics =>
+                    diagnostics.Problems.Sum(
+                        problem => 100L + problem.Kind.Names.Sum(name => name.Length) +
+                            (problem.Kind.Details?.Length ?? 0)),
+
+                    ElmMakeError.Unsupported unsupported => 100L + (unsupported.Problem.Name?.Length ?? 0),
+                    ElmMakeError.Internal failure => (long)failure.Problem.Context.Length,
+
+                    _ =>
+                    throw new NotImplementedException(
+                        nameof(EstimateCacheItemSizeInMemory) + " does not handle error variant: " +
+                        dependencyError.Cause.GetType().Name),
+                };
+
+            return (contextSize + causeSize) * 2;
+        }
 
         public record CompilationIterationReport(
             CompilationIterationCompilationReport Compilation,
@@ -1455,24 +1528,24 @@ namespace ElmTime
 
         public record TimedReport<T>(T Report, int TotalTimeSpentMilli);
 
+        /// <summary>The request path is relative to <see cref="WorkingDirectoryRelative"/> in the supplied source tree.</summary>
+        public sealed record ElmMakeDependencyFailure(
+            ImmutableArray<string> WorkingDirectoryRelative,
+            ImmutableArray<string> EntryPointFilePath,
+            ElmMakeError Cause);
+
         public record CompilationError(
-            string? DependencyError = null,
+            ElmMakeDependencyFailure? DependencyError = null,
             string? OtherError = null)
         {
             public static CompilationError AsCompilationError(
-                CompilerSerialInterface.CompilationError compilationError)
-            {
-                var missingDependencyError = compilationError.MissingDependencyError?.FirstOrDefault();
-
-                if (missingDependencyError is { } dependencyError)
-                {
-                    return
-                        new CompilationError(
-                            DependencyError: "Missing dependency: " + DescribeCompilationError(compilationError));
-                }
-
-                return new CompilationError(OtherError: compilationError.OtherCompilationError?.FirstOrDefault());
-            }
+                CompilerSerialInterface.CompilationError compilationError) =>
+                new(
+                    OtherError:
+                    compilationError.OtherCompilationError?.Single() ??
+                    throw new InvalidOperationException(
+                        "Expected a non-dependency lowering error: " +
+                        DescribeCompilationError(compilationError)));
         }
 
         public record LocatedCompilationError(
@@ -1501,7 +1574,8 @@ namespace ElmTime
             CompilationError Error);
 
         public record LocationInSourceFiles(
-            IReadOnlyList<string> FilePath);
+            IReadOnlyList<string> FilePath,
+            ElmMakeRegion? Region = null);
 
         public record DependencyKey(
             IReadOnlyList<ElmMakeRequestStructure> ElmMakeDependency,

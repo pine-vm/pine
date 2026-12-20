@@ -29,8 +29,8 @@ public static partial class ElmMakeErrorSnapshots
             problem.Location switch
             {
                 ElmMakeLocation.Project => ((string?)null, (ElmMakeRegion?)null),
-                ElmMakeLocation.File location => (FilePath(location.FileId), null),
-                ElmMakeLocation.Source location => (FilePath(location.FileId), location.Region),
+                ElmMakeLocation.File location => (location.FileId.FormatPath(), null),
+                ElmMakeLocation.Source location => (location.FileId.FormatPath(), location.Region),
 
                 _ =>
                 throw new NotImplementedException(
@@ -69,17 +69,6 @@ public static partial class ElmMakeErrorSnapshots
 
         return new(file, region, title);
     }
-
-    private static string FilePath(ElmMakeFile file) =>
-        file switch
-        {
-            ElmMakeFile.Application application => string.Join("/", application.Path),
-            ElmMakeFile.Package package => "package:" + package.Identity + "/" + string.Join("/", package.Path),
-
-            _ =>
-            throw new NotImplementedException(
-                nameof(FilePath) + " does not handle file variant: " + file.GetType().Name),
-        };
 
     private static readonly JsonSerializerOptions s_reportOptions =
         new(ElmMakeReportConverter.SerializerOptions)

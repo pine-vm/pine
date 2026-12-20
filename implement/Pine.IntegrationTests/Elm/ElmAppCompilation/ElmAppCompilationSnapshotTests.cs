@@ -4,13 +4,16 @@ using Pine.Core;
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm.Elm019;
 using Pine.Core.Files;
+using Pine.Core.Functional;
 using Pine.Core.IO;
 using Pine.Core.Testing;
+using Pine.Elm019;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 
 namespace Pine.IntegrationTests.Elm.ElmAppCompilation;
@@ -21,6 +24,121 @@ public class ElmAppCompilationSnapshotTests
     [InlineData(false)]
     [InlineData(true)]
     public void ElmAppCompilation_ElmMake_preserves_working_directory_with_sibling_sources(bool frontendOutsideProject)
+    {
+        var result =
+            LowerAppWithElmMakeDependency(
+                frontendOutsideProject,
+                """
+                module Frontend exposing (main)
+                import Html
+                import Shared
+                main = Html.text Shared.text
+                """);
+
+        var compiled =
+            result.Extract(
+                errors => throw new Exception(ElmTime.ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
+
+        var compiledFiles =
+            FileTreeExtensions.ToFlatDictionaryWithPathComparer(
+                compiled.Result.CompiledFiles.Select(file => (file.Key, file.Value)));
+
+        var generated =
+            compiledFiles[
+                ["apps", "teacher", "src", "CompilationInterface", "ElmMake", "Generated_ElmMake.elm"]];
+
+        Encoding.UTF8.GetString(generated.Span).Should().Contain("nested project with sibling sources");
+    }
+
+    [Fact]
+    public void ElmAppCompilation_ElmMake_reports_request_site_and_preserves_nested_diagnostics()
+    {
+        var result =
+            LowerAppWithElmMakeDependency(
+                frontendOutsideProject: true,
+                """
+                module Frontend exposing (main)
+                import Html
+                main = Html.text missing
+                unused = alsoMissing
+                """);
+
+        var error = result.IsErrOrNull().Should().ContainSingle().Which;
+        error.location!.FilePath.Should().Equal("apps", "teacher", "src", "CompilationInterface", "ElmMake.elm");
+        error.location.Region!.Start.Should().Be(new ElmMakePosition(2, 1));
+
+        var dependency = error.error.DependencyError!;
+        dependency.WorkingDirectoryRelative.Should().Equal("apps", "teacher");
+        dependency.EntryPointFilePath.Should().Equal("..", "..", "shared", "Frontend.elm");
+
+        var problems = dependency.Cause.Should().BeOfType<ElmMakeError.Diagnostics>().Subject.Problems;
+        problems.Should().HaveCount(2).And.OnlyContain(problem => problem.Kind.Code == ElmMakeProblemCode.UnknownValue);
+
+        var problem = problems.Single(problem => problem.Kind.Names.Contains("missing"));
+        var location = problem.Location.Should().BeOfType<ElmMakeLocation.Source>().Subject;
+
+        location.FileId.Should().BeOfType<ElmMakeFile.Application>().Which.Path.Should().Equal(
+            "shared",
+            "Frontend.elm");
+
+        location.Region.Should().Be(new ElmMakeRegion(new(3, 18), new(3, 25)));
+
+        ElmTime.ElmAppCompilation.DescribeCompilationError(error).Should()
+            .Contain("apps/teacher/src/CompilationInterface/ElmMake.elm:2:1-")
+            .And.Contain("ElmMake failed for '../../shared/Frontend.elm' (relative to 'apps/teacher')")
+            .And.Contain("shared/Frontend.elm:3:18-3:25: UnknownValue: missing")
+            .And.Contain("UnknownValue: alsoMissing");
+
+        using var report = JsonDocument.Parse(JsonSerializer.Serialize(error));
+
+        var serializedProblems =
+            report.RootElement.GetProperty("error").GetProperty("DependencyError").GetProperty("Cause")
+            .GetProperty("Diagnostics")[0];
+
+        serializedProblems.GetArrayLength().Should().Be(2);
+
+        serializedProblems[0].GetProperty("Location").GetProperty("Source")[0]
+            .GetProperty("Application")[0][1].GetString().Should().Be("Frontend.elm");
+    }
+
+    [Fact]
+    public void ElmAppCompilation_ElmMake_formats_and_serializes_unsupported_package_locations()
+    {
+        var error =
+            new ElmTime.ElmAppCompilation.LocatedCompilationError(
+                new(["src", "CompilationInterface", "ElmMake.elm"]),
+                new(
+                    DependencyError:
+                    new(
+                        [],
+                        ["src", "Frontend.elm"],
+                        new ElmMakeError.Unsupported(
+                            new(
+                                new ElmMakeLocation.Source(
+                                    new ElmMakeFile.Package(new("example/parser", new(1, 2, 3)), ["src", "Parser.elm"]),
+                                    new(new(12, 4), new(13, 6))),
+                                ElmMakeCapability.RecursiveValueInitialization)))));
+
+        ElmTime.ElmAppCompilation.DescribeCompilationError(error).Should()
+            .Contain(
+            "package:example/parser@1.2.3/src/Parser.elm:12:4-13:6: Unsupported feature: RecursiveValueInitialization");
+
+        using var report = JsonDocument.Parse(JsonSerializer.Serialize(error));
+
+        var package =
+            report.RootElement.GetProperty("error").GetProperty("DependencyError").GetProperty("Cause")
+            .GetProperty("Unsupported")[0].GetProperty("Location").GetProperty("Source")[0].GetProperty("Package");
+
+        package[0].GetProperty("Name").GetString().Should().Be("example/parser");
+        package[0].GetProperty("Version").GetProperty("Patch").GetInt32().Should().Be(3);
+        package[1][1].GetString().Should().Be("Parser.elm");
+    }
+
+    private static Result<
+        IReadOnlyList<ElmTime.ElmAppCompilation.LocatedCompilationError>,
+        ElmTime.ElmAppCompilation.CompilationSuccess> LowerAppWithElmMakeDependency(
+        bool frontendOutsideProject,
+        string frontendSource)
     {
         var files =
             new (IReadOnlyList<string> path, string content)[]
@@ -55,12 +173,7 @@ public class ElmAppCompilationSnapshotTests
                     { javascript = { utf8 = "The compiler replaces this declaration." } }
                 """),
                 (frontendOutsideProject ? ["shared", "Frontend.elm"] : ["apps", "teacher", "src", "Frontend.elm"],
-                """
-                module Frontend exposing (main)
-                import Html
-                import Shared
-                main = Html.text Shared.text
-                """),
+                frontendSource),
                 (["shared", "Shared.elm"],
                 """
                 module Shared exposing (text)
@@ -72,25 +185,11 @@ public class ElmAppCompilationSnapshotTests
             FileTreeExtensions.ToFlatDictionaryWithPathComparer(
                 files.Select(file => (file.path, (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.content))));
 
-        var result =
+        return
             ElmTime.ElmAppCompilation.AsCompletelyLoweredElmApp(
                 sourceFiles,
                 workingDirectoryRelative: ["apps", "teacher"],
                 new ElmAppInterfaceConfig(["apps", "teacher", "src", "Build.elm"]));
-
-        var compiled =
-            result.Extract(
-                errors => throw new Exception(ElmTime.ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
-
-        var compiledFiles =
-            FileTreeExtensions.ToFlatDictionaryWithPathComparer(
-                compiled.Result.CompiledFiles.Select(file => (file.Key, file.Value)));
-
-        var generated =
-            compiledFiles[
-                ["apps", "teacher", "src", "CompilationInterface", "ElmMake", "Generated_ElmMake.elm"]];
-
-        Encoding.UTF8.GetString(generated.Span).Should().Contain("nested project with sibling sources");
     }
 
     /*
