@@ -515,6 +515,24 @@ public static class BuiltinOperatorLowering
         RewriteContext context,
         TypeInference.InferredType? expectedType)
     {
+        if (context.Configuration.LowerBuiltinOperators &&
+            TryGetAppendOperands(application) is not null)
+        {
+            var operands = CollectAppendOperands(application);
+
+            var stringType =
+                expectedType as TypeInference.InferredType.StringType ??
+                operands.Select(operand => InferExpressionType(operand, context))
+                .OfType<TypeInference.InferredType.StringType>().FirstOrDefault();
+
+            if (stringType is not null)
+            {
+                return
+                    BuildStringAppendApplication(
+                        operands.Select(operand => RewriteExpression(operand, context, stringType)));
+            }
+        }
+
         var functionExpectedType =
             expectedType ?? new TypeInference.InferredType.UnknownType();
 
@@ -657,6 +675,13 @@ public static class BuiltinOperatorLowering
                     return merged;
                 }
 
+                if (right is AbstractSyntax.Expression.IfBlock conditional &&
+                    conditional.ElseBlock.Equals(BuildBasicsBoolReference(value: false)) &&
+                    TryMergeChainedIntIsSortedAsc(left, conditional.Condition, constantBoundsOnly: true) is { } mergedCondition)
+                {
+                    return conditional with { Condition = mergedCondition };
+                }
+
                 // Lower `a && b` to `if a then b else False`. This expresses the
                 // short-circuiting semantics of `&&` directly in terms of the
                 // primitive conditional expression and gives downstream stages a
@@ -742,7 +767,7 @@ public static class BuiltinOperatorLowering
             if (leftType is TypeInference.InferredType.StringType ||
                 rightType is TypeInference.InferredType.StringType)
             {
-                return BuildStringAppendApplication(left, right);
+                return BuildStringAppendApplication([left, right]);
             }
 
             if (leftType is TypeInference.InferredType.ListType ||
@@ -1433,16 +1458,51 @@ public static class BuiltinOperatorLowering
             AbstractSyntax.Expression.Identifier.Create(["Pine_builtin"], builtinName),
             [new AbstractSyntax.Expression.ListExpr([left, right])]);
 
+    private static IReadOnlyList<AbstractSyntax.Expression>? TryGetAppendOperands(
+        AbstractSyntax.Expression expression)
+    {
+        if (expression is AbstractSyntax.Expression.Application { Arguments.Count: 2 } application &&
+            TryMapBuiltinOperator(application.Function) is LoweredOperator.Append)
+        {
+            return application.Arguments;
+        }
+
+        return
+            expression is AbstractSyntax.Expression.OperatorApplication { Operator: "Basics.append" } operation
+            ?
+            [operation.Left, operation.Right]
+            :
+            null;
+    }
+
+    private static IReadOnlyList<AbstractSyntax.Expression> CollectAppendOperands(AbstractSyntax.Expression expression)
+    {
+        var operands = new List<AbstractSyntax.Expression>();
+        Collect(expression);
+        return operands;
+
+        void Collect(AbstractSyntax.Expression operand)
+        {
+            if (TryGetAppendOperands(operand) is { } pair)
+            {
+                Collect(pair[0]);
+                Collect(pair[1]);
+            }
+            else
+            {
+                operands.Add(operand);
+            }
+        }
+    }
+
     private static AbstractSyntax.Expression BuildStringAppendApplication(
-        AbstractSyntax.Expression left,
-        AbstractSyntax.Expression right) =>
+        IEnumerable<AbstractSyntax.Expression> operands) =>
         new AbstractSyntax.Expression.Application(
             AbstractSyntax.Expression.Identifier.Create(["String"], "String"),
             [
-            BuildBuiltinApplication(
+            BuildBuiltinUnaryApplication(
                 "concat",
-                BuildStringContentAccess(left),
-                BuildStringContentAccess(right)),
+                new AbstractSyntax.Expression.ListExpr([.. operands.Select(BuildStringContentAccess)])),
             ]);
 
     private static AbstractSyntax.Expression BuildStringContentAccess(
@@ -1605,7 +1665,8 @@ public static class BuiltinOperatorLowering
     /// </summary>
     private static AbstractSyntax.Expression? TryMergeChainedIntIsSortedAsc(
         AbstractSyntax.Expression leftExpr,
-        AbstractSyntax.Expression rightExpr)
+        AbstractSyntax.Expression rightExpr,
+        bool constantBoundsOnly = false)
     {
         if (TryExtractIntIsSortedAscOperands(leftExpr) is not { } leftOperands ||
             TryExtractIntIsSortedAscOperands(rightExpr) is not { } rightOperands)
@@ -1614,6 +1675,14 @@ public static class BuiltinOperatorLowering
         }
 
         if (leftOperands.Count is 0 || rightOperands.Count is 0)
+        {
+            return null;
+        }
+
+        if (constantBoundsOnly &&
+            (leftOperands.Count != 2 || rightOperands.Count != 2 ||
+            TryGetIntegerLiteralValue(leftOperands[0]) is null ||
+            TryGetIntegerLiteralValue(rightOperands[1]) is null))
         {
             return null;
         }

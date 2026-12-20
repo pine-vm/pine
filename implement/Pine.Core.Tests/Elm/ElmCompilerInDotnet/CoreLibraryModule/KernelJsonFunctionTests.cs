@@ -1,7 +1,9 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm;
+using Pine.Core.Elm.ElmCompilerInDotnet;
 using Pine.Core.Elm.ElmInElm;
+using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
@@ -499,6 +501,104 @@ public partial class KernelJsonFunctionTests
         s_env.Value.Modules
         .First(m => m.moduleName is "JsonTest")
         .moduleContent.FunctionDeclarations[name];
+
+    private static readonly Lazy<ElmInteractiveEnvironment.ParsedInteractiveEnvironment> s_encodeOptimizationEnv =
+        new(
+            () =>
+            {
+                var compiled =
+                    ElmCompiler.CompileInteractiveEnvironment(
+                        BundledFiles.ElmKernelModulesDefault.Value,
+                        [
+                        DeclQualifiedName.Create(["Json", "Encode"], "objectKeyIndex"),
+                        DeclQualifiedName.Create(["Json", "Encode"], "encodeIndentedItems")
+                        ])
+                    .Extract(error => throw new InvalidOperationException(error));
+
+                return
+                    ElmInteractiveEnvironment.ParseInteractiveEnvironment(compiled.compiledEnvValue)
+                    .Extract(error => throw new InvalidOperationException(error));
+            });
+
+    private static PineValue GetEncodeFunction(string name) =>
+        s_encodeOptimizationEnv.Value.Modules.Single(module => module.moduleName is "Json.Encode")
+        .moduleContent.FunctionDeclarations[name];
+
+    [Fact]
+    public void Json_Encode_object_key_bounds_use_one_VM_instruction()
+    {
+        var function = GetEncodeFunction("objectKeyIndex");
+
+        var body =
+            FunctionRecord.ParseFunctionRecordTagged(function, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error)).InnerFunction;
+
+        Expression.EnumerateSelfAndDescendants(body)
+            .OfType<Expression.Builtin>()
+            .Where(
+            builtin =>
+            builtin.Function == "int_is_sorted_asc" && builtin.Input is Expression.List { Items.Count: 3 })
+            .Should().ContainSingle();
+
+        var frames = new List<StackFrameInstructions>();
+
+        var (value, _) =
+            CoreLibraryTestHelper.ApplyGenericWithProfiling(
+                function,
+                [String("4294967294")],
+                _profilingVm,
+                (in EnteredStackFrame frame) => frames.Add(frame.Instructions));
+
+        value.Should().Be(JustOf(Integer(4294967294)));
+
+        frames.SelectMany(frame => frame.Instructions)
+            .Where(instruction => instruction.Kind == StackInstructionKind.Int_In_Range_Const)
+            .Should().ContainSingle().Which.IntegerRange.Should().Be(
+            new StackInstruction.InclusiveIntegerBounds(0, 4294967294));
+
+        ApplyUnary(function, String("0")).Should().Be(JustOf(Integer(0)));
+        ApplyUnary(function, String("-1")).Should().Be(s_nothing);
+        ApplyUnary(function, String("4294967295")).Should().Be(s_nothing);
+        ApplyUnary(function, String("01")).Should().Be(s_nothing);
+    }
+
+    [Fact]
+    public void Json_Encode_indented_items_wrap_one_seven_operand_concat()
+    {
+        var function = GetEncodeFunction("encodeIndentedItems");
+
+        var body =
+            FunctionRecord.ParseFunctionRecordTagged(function, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error)).InnerFunction;
+
+        var taggedString =
+            Expression.EnumerateSelfAndDescendants(body).OfType<Expression.List>()
+            .Where(
+                list => list.Items is
+                [_, Expression.Litral tag, Expression.Builtin { Function: "concat", Input: Expression.List { Items.Count: 7 } }] &&
+                    tag.Value == ElmValue.ElmStringTypeTagNameAsValue)
+            .Should().ContainSingle().Which;
+
+        var operands = (Expression.List)((Expression.Builtin)taggedString.Items[2]).Input;
+
+        foreach (var index in new[] { 0, 2, 3, 5, 6 })
+        {
+            var head = operands.Items[index].Should().BeOfType<Expression.Builtin>().Which;
+            head.Function.Should().Be("head");
+
+            var skip = head.Input.Should().BeOfType<Expression.Builtin>().Which;
+            skip.Function.Should().Be("skip");
+
+            ((Expression.List)skip.Input).Items[0].Should().Be(
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(2)));
+        }
+
+        CoreLibraryTestHelper.ApplyGeneric(
+            function,
+            [Integer(2), Integer(1), String("["), String("]"), ElmList(String("1"), String("2"))],
+            s_vm)
+            .Should().Be(String("[\n   1,\n   2\n ]"));
+    }
 
     private readonly Core.Runtime.IntermediateVM.PineVM _profilingVm =
         ElmCompilerTestHelper.PineVMForProfiling(_ => { });
@@ -1427,12 +1527,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 41
             BuildListItemCount: 119
             LoopIterationCount: 8
-            InstructionCount: 1_431
-            PhysicalDispatchCount: 933
-            SlotCopyCount: 152
+            InstructionCount: 1_413
+            PhysicalDispatchCount: 915
+            SlotCopyCount: 146
             FrameCount: 37
-            FrameSlotCount: 653
-            LogicalFrameSlotCount: 990
+            FrameSlotCount: 647
+            LogicalFrameSlotCount: 968
             ArgumentSlotCount: 98
             PhysicalListBuildCount: 39
             ReifiedListBuildCount: 0
@@ -1474,12 +1574,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 21
             BuildListItemCount: 60
             LoopIterationCount: 10
-            InstructionCount: 1_032
-            PhysicalDispatchCount: 680
-            SlotCopyCount: 104
+            InstructionCount: 1_020
+            PhysicalDispatchCount: 668
+            SlotCopyCount: 100
             FrameCount: 20
-            FrameSlotCount: 411
-            LogicalFrameSlotCount: 622
+            FrameSlotCount: 407
+            LogicalFrameSlotCount: 607
             ArgumentSlotCount: 51
             PhysicalListBuildCount: 21
             ReifiedListBuildCount: 0
@@ -1556,12 +1656,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 14
-            InstructionCount: 1_274
-            PhysicalDispatchCount: 835
-            SlotCopyCount: 114
+            InstructionCount: 1_266
+            PhysicalDispatchCount: 825
+            SlotCopyCount: 110
             FrameCount: 25
-            FrameSlotCount: 471
-            LogicalFrameSlotCount: 746
+            FrameSlotCount: 466
+            LogicalFrameSlotCount: 731
             ArgumentSlotCount: 61
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1604,12 +1704,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 81
             BuildListItemCount: 224
             LoopIterationCount: 22
-            InstructionCount: 2_422
-            PhysicalDispatchCount: 1_598
-            SlotCopyCount: 223
+            InstructionCount: 2_404
+            PhysicalDispatchCount: 1_574
+            SlotCopyCount: 213
             FrameCount: 62
-            FrameSlotCount: 985
-            LogicalFrameSlotCount: 1_504
+            FrameSlotCount: 972
+            LogicalFrameSlotCount: 1_468
             ArgumentSlotCount: 152
             PhysicalListBuildCount: 81
             ReifiedListBuildCount: 0
@@ -1652,12 +1752,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 6
-            InstructionCount: 1_139
-            PhysicalDispatchCount: 763
-            SlotCopyCount: 138
+            InstructionCount: 1_121
+            PhysicalDispatchCount: 745
+            SlotCopyCount: 132
             FrameCount: 24
-            FrameSlotCount: 503
-            LogicalFrameSlotCount: 779
+            FrameSlotCount: 498
+            LogicalFrameSlotCount: 757
             ArgumentSlotCount: 61
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1698,12 +1798,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 6
-            InstructionCount: 1_140
-            PhysicalDispatchCount: 764
-            SlotCopyCount: 138
+            InstructionCount: 1_122
+            PhysicalDispatchCount: 746
+            SlotCopyCount: 132
             FrameCount: 24
-            FrameSlotCount: 509
-            LogicalFrameSlotCount: 787
+            FrameSlotCount: 504
+            LogicalFrameSlotCount: 765
             ArgumentSlotCount: 61
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1786,12 +1886,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 108
             BuildListItemCount: 332
             LoopIterationCount: 14
-            InstructionCount: 2_246
-            PhysicalDispatchCount: 1_447
-            SlotCopyCount: 169
+            InstructionCount: 2_230
+            PhysicalDispatchCount: 1_433
+            SlotCopyCount: 165
             FrameCount: 67
-            FrameSlotCount: 1_336
-            LogicalFrameSlotCount: 2_057
+            FrameSlotCount: 1_333
+            LogicalFrameSlotCount: 2_042
             ArgumentSlotCount: 160
             PhysicalListBuildCount: 96
             ReifiedListBuildCount: 0
@@ -1831,12 +1931,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 57
             BuildListItemCount: 173
             LoopIterationCount: 9
-            InstructionCount: 1_451
-            PhysicalDispatchCount: 941
-            SlotCopyCount: 132
+            InstructionCount: 1_435
+            PhysicalDispatchCount: 927
+            SlotCopyCount: 128
             FrameCount: 41
-            FrameSlotCount: 832
-            LogicalFrameSlotCount: 1_296
+            FrameSlotCount: 829
+            LogicalFrameSlotCount: 1_281
             ArgumentSlotCount: 103
             PhysicalListBuildCount: 51
             ReifiedListBuildCount: 0
@@ -1904,12 +2004,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 38
             BuildListItemCount: 110
             LoopIterationCount: 0
-            InstructionCount: 824
-            PhysicalDispatchCount: 589
-            SlotCopyCount: 111
+            InstructionCount: 796
+            PhysicalDispatchCount: 557
+            SlotCopyCount: 99
             FrameCount: 31
-            FrameSlotCount: 646
-            LogicalFrameSlotCount: 1_095
+            FrameSlotCount: 633
+            LogicalFrameSlotCount: 1_052
             ArgumentSlotCount: 90
             PhysicalListBuildCount: 34
             ReifiedListBuildCount: 0
@@ -1974,12 +2074,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 31
             BuildListItemCount: 91
             LoopIterationCount: 8
-            InstructionCount: 1_428
-            PhysicalDispatchCount: 938
-            SlotCopyCount: 133
+            InstructionCount: 1_360
+            PhysicalDispatchCount: 888
+            SlotCopyCount: 129
             FrameCount: 30
-            FrameSlotCount: 813
-            LogicalFrameSlotCount: 1_299
+            FrameSlotCount: 811
+            LogicalFrameSlotCount: 1_285
             ArgumentSlotCount: 78
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0

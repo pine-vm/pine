@@ -1000,7 +1000,7 @@ public class ElmLanguageServiceTests
             PhysicalDispatchCount: 16_013
             SlotCopyCount: 3_672
             FrameCount: 532
-            FrameSlotCount: 13_340
+            FrameSlotCount: 13_330
             LogicalFrameSlotCount: 19_077
             ArgumentSlotCount: 2_498
             PhysicalListBuildCount: 1_174
@@ -1563,7 +1563,7 @@ public class ElmLanguageServiceTests
             PhysicalDispatchCount: 47_535
             SlotCopyCount: 11_967
             FrameCount: 1_486
-            FrameSlotCount: 34_663
+            FrameSlotCount: 34_639
             LogicalFrameSlotCount: 50_847
             ArgumentSlotCount: 6_552
             PhysicalListBuildCount: 3_568
@@ -1719,7 +1719,7 @@ public class ElmLanguageServiceTests
             PhysicalDispatchCount: 47_835
             SlotCopyCount: 11_989
             FrameCount: 1_500
-            FrameSlotCount: 34_954
+            FrameSlotCount: 34_930
             LogicalFrameSlotCount: 51_219
             ArgumentSlotCount: 6_642
             PhysicalListBuildCount: 3_588
@@ -1938,7 +1938,7 @@ public class ElmLanguageServiceTests
             PhysicalDispatchCount: 110_736
             SlotCopyCount: 23_057
             FrameCount: 2_947
-            FrameSlotCount: 62_296
+            FrameSlotCount: 62_266
             LogicalFrameSlotCount: 91_660
             ArgumentSlotCount: 13_374
             PhysicalListBuildCount: 7_243

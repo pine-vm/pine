@@ -224,6 +224,12 @@ public static class StackInstructionTextFormat
             if (instruction.IntegerLiteral is { } integer)
                 fields.Add("IntegerLiteral: " + Integer(integer));
 
+            if (instruction.IntegerRange is { } range)
+            {
+                fields.Add("LowerBound: " + Integer(range.Lower));
+                fields.Add("UpperBound: " + Integer(range.Upper));
+            }
+
             IntField("SkipCount", instruction.SkipCount);
             IntField("TakeCount", instruction.TakeCount);
             IntField("ShiftCount", instruction.ShiftCount);
@@ -505,24 +511,12 @@ public static class StackInstructionTextFormat
                 var literal = OptionalValue(fields, "Literal");
                 var literalItemIndices = Slots("LiteralItemIndices");
 
-                var integer =
-                    fields.Remove("IntegerLiteral", out var integerText)
-                    ?
-                    integerText.StartsWith("Blob ", StringComparison.Ordinal)
-                    ?
-                    StackInstructionMetadataEncoding.DecodeInteger(Value(integerText))
-                    :
-                    BigInteger.TryParse(
-                        integerText,
-                        NumberStyles.AllowLeadingSign,
-                        CultureInfo.InvariantCulture,
-                        out var parsedInteger)
-                    ?
-                    parsedInteger
-                    :
-                    throw Error("Invalid integer literal.")
-                    :
-                    (BigInteger?)null;
+                var integer = OptionalInteger(fields, "IntegerLiteral");
+                var lowerBound = OptionalInteger(fields, "LowerBound");
+                var upperBound = OptionalInteger(fields, "UpperBound");
+
+                if (lowerBound.HasValue != upperBound.HasValue)
+                    throw Error("Both integer range bounds are required.");
 
                 var skip = OptionalInt(fields, "SkipCount");
                 var take = OptionalInt(fields, "TakeCount");
@@ -639,6 +633,8 @@ public static class StackInstructionTextFormat
                     {
                         Slots = addressing,
                         LiteralItemIndices = literalItemIndices,
+                        IntegerRange =
+                        lowerBound is { } lower && upperBound is { } upper ? new(lower, upper) : null,
                         TemplatePlan =
                         planValue is null ? null : StackInstructionMetadataEncoding.DecodePlan(planValue),
                         TemplateProducer = producer
@@ -650,6 +646,20 @@ public static class StackInstructionTextFormat
 
         private PineValue? OptionalValue(Dictionary<string, string> fields, string name) =>
             fields.Remove(name, out var text) ? Value(text) : null;
+
+        private BigInteger? OptionalInteger(Dictionary<string, string> fields, string name) =>
+            fields.Remove(name, out var text) ? ParseInteger(text) : null;
+
+        private BigInteger ParseInteger(string text) =>
+            text.StartsWith("Blob ", StringComparison.Ordinal)
+            ?
+            StackInstructionMetadataEncoding.DecodeInteger(Value(text))
+            :
+            BigInteger.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer)
+            ?
+            integer
+            :
+            throw Error("Invalid integer literal.");
 
         private ImmutableDictionary<PineValue, int>.Builder ParseJumpTable(string text)
         {

@@ -253,7 +253,7 @@ public class ElmParserFileTests
             PhysicalDispatchCount: 4_172
             SlotCopyCount: 1_312
             FrameCount: 114
-            FrameSlotCount: 3_561
+            FrameSlotCount: 3_553
             LogicalFrameSlotCount: 5_492
             ArgumentSlotCount: 527
             PhysicalListBuildCount: 286
@@ -296,7 +296,7 @@ public class ElmParserFileTests
             PhysicalDispatchCount: 5_106
             SlotCopyCount: 1_699
             FrameCount: 153
-            FrameSlotCount: 4_412
+            FrameSlotCount: 4_402
             LogicalFrameSlotCount: 6_836
             ArgumentSlotCount: 677
             PhysicalListBuildCount: 374

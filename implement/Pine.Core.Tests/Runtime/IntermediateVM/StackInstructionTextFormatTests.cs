@@ -71,6 +71,7 @@ public partial class StackInstructionTextFormatTests
                 SliceSwitchCases: [new(literal, 3), new(PineValue.EmptyList, -1)])
             {
                 Slots = new([3, 0, 3, int.MaxValue], [4, 2, 17], Work: 0, Builds: 2),
+                IntegerRange = new(-(BigInteger.One << 380), BigInteger.One << 350),
                 TemplatePlan = PlanWithEveryRecipeVariant(),
                 TemplateProducer = true
             };
@@ -823,6 +824,7 @@ public partial class StackInstructionTextFormatTests
     [InlineData("pine-ir 2\nsequence\n0: Return (LocalIndices: [1, 2)")]
     [InlineData("pine-ir 2\nsequence\n0: Return (Literal: Blob [2] (int 1))")]
     [InlineData("pine-ir 2\nsequence\n0: Return (IntegerLiteral: nonsense)")]
+    [InlineData("pine-ir 2\nsequence\n0: Int_In_Range_Const (LowerBound: 0)")]
     [InlineData("pine-ir 2\nsequence\n0: Return (LocalIndices: [1, x])")]
     [InlineData("pine-ir 2\nsequence\n0: Return (SwitchJumpTable: 1)\ncase : jump (1, 2)")]
     [InlineData("pine-ir 2\nsequence\n0: Return (SliceSwitchCases: 1)\nslice case : jump (1, 2)")]
@@ -1201,6 +1203,7 @@ public partial class StackInstructionTextFormatTests
         actual.Kind.Should().Be(expected.Kind);
         actual.Literal?.Evaluate().Should().Be(expected.Literal?.Evaluate());
         actual.IntegerLiteral.Should().Be(expected.IntegerLiteral);
+        actual.IntegerRange.Should().Be(expected.IntegerRange);
         actual.SkipCount.Should().Be(expected.SkipCount);
         actual.TakeCount.Should().Be(expected.TakeCount);
         actual.JumpOffset.Should().Be(expected.JumpOffset);

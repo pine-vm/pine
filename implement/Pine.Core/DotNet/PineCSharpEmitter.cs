@@ -1915,6 +1915,13 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Is_List_Value => Boolean(Pine(inputs[0]) + ".IsList()"),
             StackInstructionKind.Is_Blob_Value => Boolean(Pine(inputs[0]) + ".IsBlob()"),
 
+            StackInstructionKind.Int_In_Range_Const or StackInstructionKind.Int_Unsigned_In_Range_Const when instruction.IntegerRange is { } range =>
+            IntegerRangeComparison(
+                Input(0),
+                range,
+                result,
+                unsigned: instruction.Kind == StackInstructionKind.Int_Unsigned_In_Range_Const),
+
             StackInstructionKind.Logical_And_Binary =>
             Boolean("(" + Truth(inputs[0]) + ") && (" + Truth(inputs[1]) + ")"),
 
@@ -2071,6 +2078,7 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Int_Less_Than_Binary or StackInstructionKind.Int_Less_Than_Or_Equal_Binary or
             StackInstructionKind.Int_Less_Than_Const or StackInstructionKind.Int_Less_Than_Or_Equal_Const or
             StackInstructionKind.Int_Greater_Than_Or_Equal_Const or
+            StackInstructionKind.Int_In_Range_Const or StackInstructionKind.Int_Unsigned_In_Range_Const or
             StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const or
             StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const or
             StackInstructionKind.Int_Add_Binary or StackInstructionKind.Int_Add_Const or

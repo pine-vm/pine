@@ -121,6 +121,8 @@ internal sealed class InstructionOperands
 
     private List<BigInteger?>? _integers;
 
+    private List<StackInstruction.InclusiveIntegerBounds>? _integerRanges;
+
     internal readonly record struct Move(int Source, int Destination);
 
     private List<ImmutableArray<Move>>? _moves;
@@ -158,6 +160,8 @@ internal sealed class InstructionOperands
     internal PineValueInProcess? Literal(int index) => _literals![index];
 
     internal BigInteger? Integer(int index) => _integers![index];
+
+    internal StackInstruction.InclusiveIntegerBounds IntegerRange(int index) => _integerRanges![index];
 
     internal ImmutableArray<Move> Moves(int index) => _moves![index];
 
@@ -236,6 +240,13 @@ internal sealed class InstructionOperands
 
             VmOpcode.Jump_If_Length_Equal_Const =>
             (instruction.JumpOffset, Add(ref _integers, instruction.IntegerLiteral)),
+
+            VmOpcode.Int_In_Range_Const or VmOpcode.Int_Unsigned_In_Range_Const =>
+            (null,
+            Add(
+                ref _integerRanges,
+                instruction.IntegerRange ??
+                throw new FormatException($"Missing bounds for {opcode}."))),
 
             VmOpcode.Load_Literal or VmOpcode.Equal_Binary_Const or
             VmOpcode.Not_Equal_Binary_Const or VmOpcode.Bit_And_Const or
@@ -588,6 +599,11 @@ internal sealed class InstructionOperands
             case VmOpcode.Int_Unsigned_Less_Than_Or_Equal_Const:
             case VmOpcode.Int_Unsigned_Greater_Than_Or_Equal_Const:
                 descriptor = new(kind, IntegerLiteral: Integer(data));
+                break;
+
+            case VmOpcode.Int_In_Range_Const:
+            case VmOpcode.Int_Unsigned_In_Range_Const:
+                descriptor = new(kind) { IntegerRange = IntegerRange(data) };
                 break;
 
             case VmOpcode.Skip_Const:

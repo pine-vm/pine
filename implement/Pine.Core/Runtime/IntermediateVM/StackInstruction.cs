@@ -504,6 +504,12 @@ public enum StackInstructionKind
 
     /// <summary>Build a list in item order from a mixture of literal values and input slots.</summary>
     Build_List_With_Literals,
+
+    /// <summary>Test a signed integer against two inclusive constant bounds.</summary>
+    Int_In_Range_Const,
+
+    /// <summary>Test an unsigned integer against two inclusive constant bounds.</summary>
+    Int_Unsigned_In_Range_Const,
 }
 
 /// <summary>
@@ -712,6 +718,12 @@ public record StackInstruction(
     /// </summary>
     public ImmutableArray<int> LiteralItemIndices { get; init; }
 
+    /// <summary>Two constant bounds of a closed integer interval.</summary>
+    public sealed record InclusiveIntegerBounds(BigInteger Lower, BigInteger Upper);
+
+    /// <summary>Inclusive bounds for a signed or unsigned constant range check.</summary>
+    public InclusiveIntegerBounds? IntegerRange { get; init; }
+
     internal const int MaxInlineSwitchCases = 32;
 
     internal ExpressionTemplatePlan? TemplatePlan { get; init; }
@@ -744,6 +756,7 @@ public record StackInstruction(
             Kind != other.Kind ||
             Slots != other.Slots ||
             IntegerLiteral != other.IntegerLiteral ||
+            IntegerRange != other.IntegerRange ||
             !LocalIndices.AsSpan().SequenceEqual(other.LocalIndices.AsSpan()) ||
             !LiteralItemIndices.AsSpan().SequenceEqual(other.LiteralItemIndices.AsSpan()) ||
             PopCount != other.PopCount ||
@@ -779,6 +792,9 @@ public record StackInstruction(
         hashCode.Add(Literal?.Evaluate());
         hashCode.Add(IntegerLiteral);
         hashCode.Add(PopCount);
+
+        if (IntegerRange is not null)
+            hashCode.Add(IntegerRange);
 
         if (!LocalIndices.IsDefault)
         {
@@ -1715,10 +1731,9 @@ public record StackInstruction(
     private static string? RenderIntegerLiteral(
         BigInteger? integer,
         Func<PineValue, string> literalDisplayString) =>
-        integer is not { } value
-        ?
-        null
-        :
+        integer is { } value ? RenderIntegerLiteral(value, literalDisplayString) : null;
+
+    private static string RenderIntegerLiteral(BigInteger value, Func<PineValue, string> literalDisplayString) =>
         value.GetByteCount() <= 32
         ?
         value.ToString(CultureInfo.InvariantCulture)
@@ -1841,6 +1856,8 @@ public record StackInstruction(
             or StackInstructionKind.Is_Blob_Value
             or StackInstructionKind.Negate
             or StackInstructionKind.Int_Is_Sorted_Asc_Generic
+            or StackInstructionKind.Int_In_Range_Const
+            or StackInstructionKind.Int_Unsigned_In_Range_Const
             or StackInstructionKind.Int_Less_Than_Const
             or StackInstructionKind.Int_Less_Than_Or_Equal_Const
             or StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const
@@ -2185,6 +2202,13 @@ public record StackInstruction(
                 RenderIntegerLiteral(instruction.IntegerLiteral, literalDisplayString)
                 ?? throw new Exception(
                     "Missing IntegerLiteral for IntLessThanConst instruction")
+                ]),
+
+            StackInstructionKind.Int_In_Range_Const or StackInstructionKind.Int_Unsigned_In_Range_Const when instruction.IntegerRange is { } range =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                RenderIntegerLiteral(range.Lower, literalDisplayString),
+                RenderIntegerLiteral(range.Upper, literalDisplayString)
                 ]),
 
             StackInstructionKind.Int_Less_Than_Or_Equal_Const =>

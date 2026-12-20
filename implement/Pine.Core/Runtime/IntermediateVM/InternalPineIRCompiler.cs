@@ -3230,56 +3230,25 @@ internal class InternalPineIRCompiler
                 }
             }
 
-            if (listExpr.Length is 3)
+            if (listExpr.Length is 3 &&
+                TryParse_IndependentSignedIntegerRelaxed(listExpr[0], parseCache) is { } lower &&
+                TryParse_IndependentSignedIntegerRelaxed(listExpr[2], parseCache) is { } upper)
             {
-                if (TryParse_IndependentSignedIntegerRelaxed(listExpr[0], parseCache) is { } leftInt)
-                {
-                    if (TryParse_IndependentSignedIntegerRelaxed(listExpr[2], parseCache) is { } rightInt)
-                    {
-                        var middleExpr = listExpr[1];
+                var middle = listExpr[1];
+                var unsigned = IsIntUnsigned(middle, parseCache);
 
-                        if (IsIntUnsigned(middleExpr, parseCache) is { } middleUnsigned)
+                return
+                    CompileExpressionTransitive(unsigned ?? middle, context, prior, parseCache)
+                    .AppendInstruction(
+                        new StackInstruction(
+                            unsigned is null
+                            ?
+                            StackInstructionKind.Int_In_Range_Const
+                            :
+                            StackInstructionKind.Int_Unsigned_In_Range_Const)
                         {
-                            var (afterMiddle, middleLocalIndex) =
-                                CompileExpressionTransitiveAsLocal(
-                                    middleUnsigned,
-                                    context,
-                                    prior,
-                                    parseCache);
-
-                            return
-                                afterMiddle
-                                .AppendInstruction(
-                                    StackInstruction.Int_Unsigned_Greater_Than_Or_Equal_Const(leftInt))
-                                .AppendInstruction(
-                                    StackInstruction.Local_Get(middleLocalIndex))
-                                .AppendInstruction(
-                                    StackInstruction.Int_Unsigned_Less_Than_Or_Equal_Const(rightInt))
-                                .AppendInstruction(
-                                    StackInstruction.Logical_And_Binary);
-                        }
-
-                        {
-                            var (afterMiddle, middleLocalIndex) =
-                                CompileExpressionTransitiveAsLocal(
-                                    middleExpr,
-                                    context,
-                                    prior,
-                                    parseCache);
-
-                            return
-                                afterMiddle
-                                .AppendInstruction(
-                                    StackInstruction.Int_Greater_Than_Or_Equal_Const(leftInt))
-                                .AppendInstruction(
-                                    StackInstruction.Local_Get(middleLocalIndex))
-                                .AppendInstruction(
-                                    StackInstruction.Int_Less_Than_Or_Equal_Const(rightInt))
-                                .AppendInstruction(
-                                    StackInstruction.Logical_And_Binary);
-                        }
-                    }
-                }
+                            IntegerRange = new(lower, upper)
+                        });
             }
         }
 

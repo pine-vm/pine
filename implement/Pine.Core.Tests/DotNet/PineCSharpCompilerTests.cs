@@ -403,6 +403,40 @@ public class PineCSharpCompilerTests
         run.Should().Throw<OperationCanceledException>();
     }
 
+    [Theory]
+    [InlineData(StackInstructionKind.Int_In_Range_Const)]
+    [InlineData(StackInstructionKind.Int_Unsigned_In_Range_Const)]
+    public void Pine_CSharp_constant_integer_range_agrees_with_VM(StackInstructionKind kind)
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                PineControlFlowFragment.Empty.AppendOperations(
+                    [
+                    StackInstruction.Local_Get(0),
+                    new StackInstruction(kind) { IntegerRange = new(23, 27) }
+                    ]));
+
+        using var assembly = Load(EmitGraph(graph));
+
+        foreach (var number in new[] { 22, 23, 27, 28 })
+        {
+            var input =
+                kind == StackInstructionKind.Int_In_Range_Const
+                ?
+                NumberValue(number)
+                :
+                PineValue.BlobSingleByte((byte)number);
+
+            var expected = number is 23 or 27 ? PineKernelValues.TrueValue : PineKernelValues.FalseValue;
+
+            EvaluateGraph(graph, input).Should().Be(expected);
+            assembly.Evaluate(PineValueInProcess.Create(input))!.Evaluate().Should().Be(expected);
+        }
+
+        EvaluateGraph(graph, PineValue.EmptyList).Should().Be(PineValue.EmptyList);
+        assembly.Evaluate(PineValueInProcess.EmptyList)!.Evaluate().Should().Be(PineValue.EmptyList);
+    }
+
     [Fact]
     public void Pine_CSharp_constraint_mismatch_falls_back_only_outside_generated_methods()
     {

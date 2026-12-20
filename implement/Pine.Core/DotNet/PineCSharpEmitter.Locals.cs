@@ -177,7 +177,8 @@ internal sealed partial class PineCSharpEmitter
 
             StackInstructionKind.Int_Less_Than_Binary or StackInstructionKind.Int_Less_Than_Or_Equal_Binary or
             StackInstructionKind.Int_Less_Than_Const or StackInstructionKind.Int_Less_Than_Or_Equal_Const or
-            StackInstructionKind.Int_Greater_Than_Or_Equal_Const =>
+            StackInstructionKind.Int_Greater_Than_Or_Equal_Const or
+            StackInstructionKind.Int_In_Range_Const or StackInstructionKind.Int_Unsigned_In_Range_Const =>
             Kind.Boolean | Kind.Empty,
 
             StackInstructionKind.Length_Equal_Const or StackInstructionKind.Equal_Binary or
@@ -200,6 +201,7 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Int_Mul_Const_Add_Binary or StackInstructionKind.Int_Less_Than_Binary or
             StackInstructionKind.Int_Less_Than_Or_Equal_Binary or StackInstructionKind.Int_Less_Than_Const or
             StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const or
+            StackInstructionKind.Int_In_Range_Const or
             StackInstructionKind.Equal_Binary or StackInstructionKind.Not_Equal_Binary or
             StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const or
             StackInstructionKind.Logical_And_Binary or StackInstructionKind.Negate =>
@@ -409,6 +411,35 @@ internal sealed partial class PineCSharpEmitter
                 result,
                 comparison: true,
                 branch: matchFalse is not null);
+    }
+
+    private TypedValue IntegerRangeComparison(
+        (string Code, LocalType Type) input,
+        StackInstruction.InclusiveIntegerBounds range,
+        string suffix,
+        bool unsigned)
+    {
+        var (inputCode, type) = input;
+        var knownInteger = !unsigned && type == LocalType.Integer;
+        var name = knownInteger ? inputCode : "integer_" + suffix;
+
+        var test =
+            BigIntegerConstant(range.Lower) + " <= " + name + " && " + name + " <= " + BigIntegerConstant(range.Upper);
+
+        return
+            knownInteger
+            ?
+            new(test, LocalType.Boolean)
+            :
+            new(
+                test,
+                LocalType.OptionalBoolean,
+                (unsigned
+                ?
+                "Kernel.UnsignedIntegerFromValueRelaxed(" + Pine(inputCode) + ".Evaluate())"
+                :
+                AsNumber(inputCode, type))
+                + " is { } " + name);
     }
 
     private static TypedValue IntegerOperation(

@@ -697,6 +697,12 @@ When type inference proves a comparison is on `Int`, the stage also lowers compa
 
 Additionally, when the stage encounters `Basics.and` / `(&&)` combining two `int_is_sorted_asc` applications that share a common middle operand, it merges them into a single call. For example, `a <= b && b <= c` becomes `Pine_builtin.int_is_sorted_asc [ a, b, c ]`. For strict comparisons (`<`), the merged form preserves all operands including the offset elements, resulting in `Pine_builtin.int_is_sorted_asc [ int_add [ a, 1 ], b, int_add [ b, 1 ], c ]`.
 
+When both bounds are literals, strict comparisons can shift the literal instead: `x >= 0 && x < 4294967295` becomes `Pine_builtin.int_is_sorted_asc [ 0, x, 4294967294 ]`. The same fusion applies when later conjuncts follow the range check, without evaluating them if the range check fails. The VM lowers sortedness checks with this shape to one inclusive range instruction.
+
+#### String Append Lowering
+
+A chain of `Basics.append` / `(++)` has one `appendable` type throughout. If its result or any operand is known to be `String`, the compiler reads the character bytes at index 2 of each operand, concatenates them in source order with one `Pine_builtin.concat`, and adds the `String` tag once. An append inside a different operation (such as a `String.join` argument) remains separate.
+
 #### Equality Lowering
 
 The stage also lowers `Basics.eq` / `(==)` to `Pine_builtin.equal` when type inference proves that the operand type supports *primitive equality* — meaning Pine structural equality is equivalent to Elm equality.

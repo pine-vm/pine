@@ -170,48 +170,46 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x43aa790e-no-constraint (27):
-             0: s4 <- Int_Greater_Than_Or_Equal_Const (0) s0
-             1: s5 <- Int_Less_Than_Or_Equal_Const (13) s0
-             2: s4 <- Logical_And_Binary s4, s5
-             3: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 11, 14) s4
-             4: s4 <- Int_Mul_Const (4) s0
-             5: s5 <- Build_List_With_Prefix (1, 1) s1
+            expr-0x43aa790e-no-constraint (25):
+             0: s4 <- Int_In_Range_Const (0, 13) s0
+             1: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 11, 12) s4
+             2: s4 <- Int_Mul_Const (4) s0
+             3: s5 <- Build_List_With_Prefix (1, 1) s1
               Blob [24] (0x0000004c000000690000007400000072000000610000006c | UTF32 "Litral")
-             6: s5 <- Build_List_With_Literals (4)
+             4: s5 <- Build_List_With_Literals (4)
               Blob [16] (0x0000004c000000690000007300000074 | UTF32 "List")
               List [2] (2 | hash 0x476058cb)
               s5
               List [1] (1 | hash 0xcb2c8951)
-             7: s5 <- Build_List_With_Prefix (2, 1) s5
+             5: s5 <- Build_List_With_Prefix (2, 1) s5
               Blob [16] (0x0000004500000076000000610000006c | UTF32 "Eval")
               List [2] (79 | hash 0x28d30c5c)
-             8: s4 <- Eval_Binary s4, s5
-             9: s6 <- Load_Literal (Blob [2] (0x0434 | int 52))
-            10: s5 <- Eval_Binary s6, s5
-            11: s5 <- Int_Sub_Binary s5, s4
-            12: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
-            13: Jump_Const (7, 20)
-            jumps_arriving_from 1 (3)
-            14: s4 <- Int_Mul_Const (4) s0
-            15: s5 <- Int_Mul_Const (-1) s0
-            16: s5 <- Build_List_With_Prefix (1, 1) s5
+             6: s4 <- Eval_Binary s4, s5
+             7: s6 <- Load_Literal (Blob [2] (0x0434 | int 52))
+             8: s5 <- Eval_Binary s6, s5
+             9: s5 <- Int_Sub_Binary s5, s4
+            10: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
+            11: Jump_Const (7, 18)
+            jumps_arriving_from 1 (1)
+            12: s4 <- Int_Mul_Const (4) s0
+            13: s5 <- Int_Mul_Const (-1) s0
+            14: s5 <- Build_List_With_Prefix (1, 1) s5
               Blob [2] (0x040d | int 13)
-            17: s5 <- Int_Add_Generic s5
-            18: s5 <- Int_Mul_Const (4) s5
-            19: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
-            jumps_arriving_from 1 (13)
-            20: Switch_Jump_If_Equal_Const (2) s4
-              case Blob [16] (0x000000610000006c0000006600000061 | UTF32 "alfa"): jump (3, 23)
-              case Blob [16] (0x00000062000000650000007400000061 | UTF32 "beta"): jump (5, 25)
-            21: s4 <- Load_Literal (Blob [2] (0x044f | int 79))
+            15: s5 <- Int_Add_Generic s5
+            16: s5 <- Int_Mul_Const (4) s5
+            17: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
+            jumps_arriving_from 1 (11)
+            18: Switch_Jump_If_Equal_Const (2) s4
+              case Blob [16] (0x000000610000006c0000006600000061 | UTF32 "alfa"): jump (3, 21)
+              case Blob [16] (0x00000062000000650000007400000061 | UTF32 "beta"): jump (5, 23)
+            19: s4 <- Load_Literal (Blob [2] (0x044f | int 79))
+            20: Return (1) s4
+            jumps_arriving_from 1 (18)
+            21: s4 <- Load_Literal (Blob [2] (0x0447 | int 71))
             22: Return (1) s4
-            jumps_arriving_from 1 (20)
-            23: s4 <- Load_Literal (Blob [2] (0x0447 | int 71))
+            jumps_arriving_from 1 (18)
+            23: s4 <- Load_Literal (Blob [2] (0x0449 | int 73))
             24: Return (1) s4
-            jumps_arriving_from 1 (20)
-            25: s4 <- Load_Literal (Blob [2] (0x0449 | int 73))
-            26: Return (1) s4
             """);
     }
 

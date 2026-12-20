@@ -3105,6 +3105,31 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.Int_In_Range_Const:
+                    case VmOpcode.Int_Unsigned_In_Range_Const:
+                        {
+                            var (lower, upper) = operands.IntegerRange(operation.Data);
+                            var input = currentFrame.Read(input0);
+
+                            var integer =
+                                operation.Opcode == VmOpcode.Int_In_Range_Const
+                                ?
+                                input.AsInteger()
+                                :
+                                BuiltinFunction.UnsignedIntegerFromValueRelaxed(input.Evaluate());
+
+                            var resultValue =
+                                integer is { } value
+                                ?
+                                PineValueInProcess.CreateBool(lower <= value && value <= upper)
+                                :
+                                PineValueInProcess.EmptyList;
+
+                            currentFrame.WriteResult(output, resultValue);
+
+                            continue;
+                        }
+
                     case VmOpcode.Negate:
                         {
                             var value = currentFrame.Read(input0).Evaluate();
