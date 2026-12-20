@@ -421,6 +421,56 @@ public class ElmMakeEcmascriptTests
     }
 
     [Fact]
+    public async Task ElmMakeEcmascript_compiles_operator_reexports_without_a_false_cycle()
+    {
+        var original = StaticHtmlTextEmptyScenario;
+
+        static FileTree ElmSource(string text) => FileTree.File(Encoding.UTF8.GetBytes(text));
+
+        var scenario =
+            original with
+            {
+                AppFiles =
+                original.AppFiles
+                .SetNodeAtPathSorted(
+                    ["src", "Main.elm"],
+                    ElmSource(
+                        """
+                        module Main exposing (main)
+                        import Html
+                        import Label exposing ((|=), label)
+                        main = Html.text (label |= "!")
+                        """))
+                .SetNodeAtPathSorted(
+                    ["src", "Label.elm"],
+                    ElmSource(
+                        """
+                        module Label exposing ((|=), label)
+                        import TextPair exposing ((|=))
+                        infix left 5 (|=) = combine
+                        combine = (|=)
+                        label = "left" |= "right"
+                        """))
+                .SetNodeAtPathSorted(
+                    ["src", "TextPair.elm"],
+                    ElmSource(
+                        """
+                        module TextPair exposing ((|=))
+                        infix left 5 (|=) = pair
+                        pair left right = left ++ right
+                        """)),
+            };
+
+        var expectation = original.Expectations.First() with { OutputType = ElmMakeOutputType.JavaScript };
+        var output = await ElmMakeScenarioCompiler.CompileAsync(CorpusDirectory, scenario, expectation);
+
+        output.Should()
+            .Contain("var $author$project$Label$combine = $author$project$TextPair$pair;")
+            .And.Contain("A2($author$project$TextPair$pair, 'left', 'right')")
+            .And.Contain("A2($author$project$Label$combine, $author$project$Label$label, '!')");
+    }
+
+    [Fact]
     public async Task ElmMakeEcmascript_unsupported_features_are_failed_expectations_unless_skipped()
     {
         var original = StaticHtmlTextEmptyScenario;

@@ -251,41 +251,33 @@ operatorFunction module_ operator =
 
 resolveOperator : Scope -> String -> Result MakeError Global
 resolveOperator scope operator =
-    let
-        target module_ =
-            operatorFunction module_ operator
-                |> Maybe.map (\name -> ( module_.package, module_.name, name ))
-    in
-    case target scope.module_ of
-        Just global ->
-            Ok global
+    -- Infix declarations define exports, not operators in the declaring module's expressions.
+    scope.module_.syntax.imports
+        |> traverse
+            (\import_ ->
+                resolveModule scope.environment scope.module_ (String.join "." import_.moduleName)
+                    |> Result.map
+                        (\module_ ->
+                            if exported module_ operator && (import_.exposingList |> Maybe.map (\exposing_ -> exposedBy module_ exposing_ operator) |> Maybe.withDefault False) then
+                                operatorFunction module_ operator
+                                    |> Maybe.map (\name -> ( module_.package, module_.name, name ))
 
-        Nothing ->
-            scope.module_.syntax.imports
-                |> traverse
-                    (\import_ ->
-                        resolveModule scope.environment scope.module_ (String.join "." import_.moduleName)
-                            |> Result.map
-                                (\module_ ->
-                                    if exported module_ operator && (import_.exposingList |> Maybe.map (\exposing_ -> exposedBy module_ exposing_ operator) |> Maybe.withDefault False) then
-                                        target module_
+                            else
+                                Nothing
+                        )
+            )
+        |> Result.andThen
+            (\candidates ->
+                case List.filterMap identity candidates of
+                    [ global ] ->
+                        Ok global
 
-                                    else
-                                        Nothing
-                                )
-                    )
-                |> Result.andThen
-                    (\candidates ->
-                        case List.filterMap identity candidates of
-                            [ global ] ->
-                                Ok global
+                    [] ->
+                        Err (Errors.naming scope.module_ (UnknownValue [] operator))
 
-                            [] ->
-                                Err (Errors.naming scope.module_ (UnknownValue [] operator))
-
-                            _ ->
-                                Err (Errors.naming scope.module_ (AmbiguousName operator))
-                    )
+                    _ ->
+                        Err (Errors.naming scope.module_ (AmbiguousName operator))
+            )
 
 
 implicitModule : String -> Maybe String

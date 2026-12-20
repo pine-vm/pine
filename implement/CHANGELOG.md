@@ -1,5 +1,9 @@
 # Pine Changelog - Implement
 
+## 2026-12-20 - Fix Elm operator re-exports
+
++ `pine make` resolves imported operators inside modules that re-export them, as `elm/parser` does. This fixes the spurious `RecursiveValueInitialization` error when building Elm Silent Teacher.
+
 ## 2026-12-12 - Simplify Language Semantics for Malformed Pine Expressions
 
 **Breaking change:** `Eval` substitutes `[]` at each malformed node, including unknown builtins. See `explore\2026-12-06-changing-failure-semantics-to-support-non-strict-evaluation.md`
