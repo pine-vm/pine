@@ -17,10 +17,13 @@ namespace Pine.Core.Elm;
 /// <summary>
 /// Discovers published versions and package manifests independently of source archives. Offline mode
 /// performs no HTTP requests and never treats an incomplete local registry as proof of unsatisfiability.
+/// The registry listing is refreshed online, while versioned manifests are cached without replacement.
 /// </summary>
 public sealed class ElmRegistryPackageProvider : IElmPackageProvider
 {
     private static readonly HttpClient s_httpClient = new();
+
+    private readonly HttpClient _httpClient;
 
     private readonly bool _offline;
 
@@ -55,8 +58,10 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
         bool offline,
         IReadOnlyList<string>? sourceCacheDirectories,
         string? elmHome,
-        ElmPackageVersion? compilerVersion = null)
+        ElmPackageVersion? compilerVersion = null,
+        HttpClient? httpClient = null)
     {
+        _httpClient = httpClient ?? s_httpClient;
         _offline = offline;
         _metadataCacheDirectories = metadataCacheDirectories;
         _sourceCacheDirectories = sourceCacheDirectories ?? ElmPackageSource.LocalCacheDirectoriesDefault;
@@ -106,7 +111,7 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
             }
 
             if (!_offline)
-                await WriteAsync(registryPath, bytes, cancellationToken);
+                await WriteAsync(registryPath, bytes, overwrite: true, cancellationToken);
         }
 
         try
@@ -216,7 +221,7 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
             }
 
             bytes = await DownloadAsync(origin, cancellationToken, ElmResolutionFailureKind.NoMatchingVersion);
-            await WriteAsync(cachePath, bytes, cancellationToken);
+            await WriteAsync(cachePath, bytes, overwrite: false, cancellationToken);
         }
 
         try
@@ -289,14 +294,14 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
     private string? FindCachedMetadata(string relativePath) =>
         _metadataCacheDirectories.Select(root => Path.Combine(root, relativePath)).FirstOrDefault(File.Exists);
 
-    private static async Task<byte[]> DownloadAsync(
+    private async Task<byte[]> DownloadAsync(
         string url,
         CancellationToken cancellationToken,
         ElmResolutionFailureKind notFoundKind = ElmResolutionFailureKind.ProviderFailure)
     {
         try
         {
-            return await s_httpClient.GetByteArrayAsync(url, cancellationToken);
+            return await _httpClient.GetByteArrayAsync(url, cancellationToken);
         }
         catch (HttpRequestException exception) when (exception.StatusCode is HttpStatusCode.NotFound &&
             notFoundKind is ElmResolutionFailureKind.NoMatchingVersion)
@@ -341,7 +346,11 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
         }
     }
 
-    private static async Task WriteAsync(string path, byte[] bytes, CancellationToken cancellationToken)
+    private static async Task WriteAsync(
+        string path,
+        byte[] bytes,
+        bool overwrite,
+        CancellationToken cancellationToken)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
 
@@ -349,7 +358,16 @@ public sealed class ElmRegistryPackageProvider : IElmPackageProvider
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
-            File.Move(temporary, path, overwrite: true);
+
+            try
+            {
+                File.Move(temporary, path, overwrite);
+            }
+            catch (Exception exception) when (
+                !overwrite && exception is (IOException or UnauthorizedAccessException) && File.Exists(path))
+            {
+                // Another resolver already published this version's manifest.
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

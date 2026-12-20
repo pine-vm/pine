@@ -14,6 +14,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -1536,6 +1538,84 @@ public class ElmAppDependencyResolutionTests
     }
 
     [Fact]
+    public async Task Concurrent_manifest_downloads_do_not_replace_a_published_cache_entry()
+    {
+        var directory = Filesystem.CreateRandomDirectoryInTempDirectory();
+        var cachePath = Path.Combine(directory, "author", "a", "1.0.0", "elm.json");
+        var identity = new ElmPackageIdentity("author/a", ElmPackageVersion.Parse("1.0.0"));
+        var manifest = Package(Deps(), name: identity.Name);
+        var firstRequestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstRequest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestCount = 0;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        using var client =
+            new HttpClient(
+                new ManifestHandler(
+                    async cancellationToken =>
+                    {
+                        if (Interlocked.Increment(ref requestCount) == 1)
+                        {
+                            firstRequestStarted.SetResult();
+                            await releaseFirstRequest.Task.WaitAsync(cancellationToken);
+                            return manifest + "\n";
+                        }
+
+                        return manifest;
+                    }));
+
+        try
+        {
+            var first = RegistryProvider(directory, client).GetMetadataAsync(identity, timeout.Token);
+            await firstRequestStarted.Task.WaitAsync(timeout.Token);
+            await RegistryProvider(directory, client).GetMetadataAsync(identity, timeout.Token);
+
+            using var reader = File.OpenRead(cachePath);
+            releaseFirstRequest.SetResult();
+
+            (await first).Identity.Should().Be(identity);
+            File.ReadAllText(cachePath).Should().Be(manifest);
+
+            Directory.EnumerateFiles(Path.GetDirectoryName(cachePath)!).Should().ContainSingle().Which.Should().Be(
+                cachePath);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Manifest_cache_write_failures_without_a_cached_file_are_reported()
+    {
+        var directory = Filesystem.CreateRandomDirectoryInTempDirectory();
+        var cachePath = Path.Combine(directory, "author", "a", "1.0.0", "elm.json");
+        var identity = new ElmPackageIdentity("author/a", ElmPackageVersion.Parse("1.0.0"));
+
+        using var client =
+            new HttpClient(new ManifestHandler(_ => Task.FromResult(Package(Deps(), name: identity.Name))));
+
+        try
+        {
+            Directory.CreateDirectory(cachePath);
+
+            var getMetadata =
+                () => RegistryProvider(directory, client).GetMetadataAsync(identity, TestContext.Current.CancellationToken);
+
+            var exception = (await getMetadata.Should().ThrowAsync<ElmPackageProviderException>()).Which;
+
+            exception.Kind.Should().Be(ElmResolutionFailureKind.ProviderFailure);
+            exception.Origin.Should().Be(cachePath);
+            exception.Message.Should().StartWith("Cannot write Elm package cache:");
+            Directory.EnumerateFiles(Path.GetDirectoryName(cachePath)!).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Resolution_fingerprints_ignore_cache_origins_but_reports_retain_them()
     {
         var manifest = Package(Deps(("author/a", "1.0.0 <= v < 2.0.0")));
@@ -1648,6 +1728,24 @@ public class ElmAppDependencyResolutionTests
     private static Task<ElmDependencyResolutionReport> Resolve(
         string manifest, Provider provider, ElmDependencyResolutionConfiguration? configuration = null) =>
         ElmDependencyResolver.ResolveAsync(Tree(manifest), ["elm.json"], configuration ?? new(), provider);
+
+    private static ElmRegistryPackageProvider RegistryProvider(string directory, HttpClient client) =>
+        new(
+            [
+            directory
+            ],
+            offline: false,
+            sourceCacheDirectories: [],
+            elmHome: Path.Combine(directory, "elm"),
+            httpClient: client);
+
+    private sealed class ManifestHandler(Func<CancellationToken, Task<string>> getManifest) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(await getManifest(cancellationToken)) };
+    }
 
     private static ConcreteSyntax.File PreparedSource(ElmResolvedBuild build, string[] path) =>
         ElmSyntaxParser.ParseModuleText(
