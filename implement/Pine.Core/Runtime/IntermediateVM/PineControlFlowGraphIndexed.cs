@@ -412,6 +412,9 @@ public sealed partial record PineControlFlowGraph
                 if (value.Builds > 1 && value.LastUse >= 0)
                     ReifyFixedList(value);
 
+                if (value.Producer!.Kind is Kind.Build_List or Kind.Build_List_With_Prefix)
+                    ContractListLiterals(value);
+
                 value.LastUse = Math.Max(value.LastUse, index);
 
                 foreach (var input in value.Inputs)
@@ -420,6 +423,69 @@ public sealed partial record PineControlFlowGraph
 
             MaxDepth = Math.Max(MaxDepth, baseDepth + effect.OutputCount);
             return new(inputs, arguments, _homes.Count + baseDepth);
+        }
+
+        private static void ContractListLiterals(Definition list)
+        {
+            if (!Array.Exists(
+                list.Inputs,
+                static input => input.Producer is { Kind: Kind.Push_Literal, Literal: not null }))
+            {
+                return;
+            }
+
+            var prefix =
+                list.Producer!.Kind == Kind.Build_List_With_Prefix
+                ?
+                list.Producer.Literal?.ListItemsOrNull() ??
+                throw new InvalidOperationException("Missing list prefix.")
+                :
+                null;
+
+            var prefixCount = prefix?.Count ?? 0;
+            var literals = new List<PineValueInProcess>(prefixCount + 1);
+            var inputs = new List<Definition>(list.Inputs.Length - 1);
+            var literalIndices = ImmutableArray.CreateBuilder<int>();
+
+            for (var index = 0; index < prefixCount; ++index)
+            {
+                literals.Add(prefix![index]);
+                literalIndices.Add(index);
+            }
+
+            var prefixOnly = true;
+
+            for (var index = 0; index < list.Inputs.Length; ++index)
+            {
+                var input = list.Inputs[index];
+
+                if (input.Producer is { Kind: Kind.Push_Literal, Literal: { } literal })
+                {
+                    literals.Add(literal);
+                    literalIndices.Add(prefixCount + index);
+                    prefixOnly &= inputs.Count == 0;
+                }
+                else
+                    inputs.Add(input);
+            }
+
+            list.Producer =
+                prefixOnly && list.Builds <= 1
+                ?
+                new(
+                    Kind.Build_List_With_Prefix,
+                    Literal: PineValueInProcess.CreateList(literals),
+                    TakeCount: inputs.Count)
+                :
+                new(
+                    Kind.Build_List_With_Literals,
+                    Literal: PineValueInProcess.CreateList(literals),
+                    TakeCount: inputs.Count)
+                {
+                    LiteralItemIndices = literalIndices.ToImmutable()
+                };
+
+            list.Inputs = [.. inputs];
         }
 
         // A single-use tree of fresh lists has a known length and no escaping
@@ -472,6 +538,10 @@ public sealed partial record PineControlFlowGraph
 
         private readonly HashSet<int> _occupied = [];
 
+        private readonly List<InstructionOperands.LiteralWrite> _literalWrites = [];
+
+        private readonly HashSet<int> _slotsTouchedSinceLiteralRun = [];
+
         public readonly InstructionOperands Operands = new();
 
         public int SlotCount { get; private set; }
@@ -498,6 +568,23 @@ public sealed partial record PineControlFlowGraph
             }
 
             var accounted = 0;
+            var literalPc = -1;
+            var literalWork = 0;
+
+            void FinishLiteralRun()
+            {
+                if (literalPc < 0)
+                    return;
+
+                _code[literalPc] =
+                    Operands.EncodeLiteralWrites(
+                        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_literalWrites),
+                        literalWork);
+
+                _literalWrites.Clear();
+                _slotsTouchedSinceLiteralRun.Clear();
+                literalPc = -1;
+            }
 
             for (var index = 0; index < block.Definitions.Count; ++index)
             {
@@ -506,8 +593,19 @@ public sealed partial record PineControlFlowGraph
                 if (node.LastUse < 0)
                     continue;
 
+                var producer = node.Producer!;
+
+                if (literalPc >= 0 &&
+                    producer.Kind is Kind.Eval_Const or Kind.Eval_Binary or Kind.Eval_Multi or Kind.Invoke_StackFrame_Const)
+                {
+                    FinishLiteralRun();
+                }
+
                 foreach (var input in node.Inputs)
                 {
+                    if (literalPc >= 0)
+                        _slotsTouchedSinceLiteralRun.Add(input.Slot);
+
                     if (input.LastUse == index)
                     {
                         _occupied.Remove(input.Slot);
@@ -534,18 +632,38 @@ public sealed partial record PineControlFlowGraph
                 blockSize = Math.Max(blockSize, node.Slot + 1);
 
                 var weight = node.Position + 1 - accounted;
-                // Never fold across a block entry: it can be a jump destination.
-                if (node.Producer!.Kind == Kind.Push_Literal && weight > 0 &&
-                    _code.Count > start && _code[^1].Opcode is VmOpcode.Load_Literal or VmOpcode.Load_Literals)
+
+                if (producer.Kind == Kind.Push_Literal)
                 {
-                    _code[^1] = Operands.ExtendRun(_code[^1], node.Slot, node.Producer.Literal!, weight);
+                    if (literalPc < 0 || _slotsTouchedSinceLiteralRun.Contains(node.Slot))
+                    {
+                        FinishLiteralRun();
+                        literalPc = _code.Count;
+                        literalWork = 0;
+                        _code.Add(default);
+                    }
+
+                    _literalWrites.Add(new(node.Slot, producer.Literal!));
+                    _slotsTouchedSinceLiteralRun.Add(node.Slot);
+
+                    // Hoist the write, but charge nonadjacent work at its original position.
+                    if (literalPc != _code.Count - 1)
+                        continue;
+
+                    literalWork += weight;
                 }
                 else
-                    EmitOperation(node.Producer, node.Inputs, node.Slot, weight, node.Builds);
+                {
+                    if (literalPc >= 0)
+                        _slotsTouchedSinceLiteralRun.Add(node.Slot);
+
+                    EmitOperation(producer, node.Inputs, node.Slot, weight, node.Builds);
+                }
 
                 accounted = node.Position + 1;
             }
 
+            FinishLiteralRun();
             var inputs = exit.Inputs;
             var returnStart = inputs.Length == 0 ? 0 : inputs[0].Slot;
 
@@ -698,14 +816,23 @@ public sealed partial record PineControlFlowGraph
             int count,
             int builds = 0)
         {
+            if (instruction.Kind == Kind.Build_List_With_Literals)
+            {
+                _code.Add(
+                    Operands.EncodeMixedList(
+                        instruction,
+                        Array.ConvertAll(inputs, value => value.Slot),
+                        destination,
+                        count,
+                        builds));
+
+                return;
+            }
+
             var input0 = inputs.Length == 0 ? -1 : inputs[0].Slot;
             var input1 = inputs.Length < 2 ? -1 : inputs[1].Slot;
 
             var opcode =
-                instruction.Kind == Kind.Push_Literal
-                ?
-                VmOpcode.Load_Literal
-                :
                 instruction.Kind.ToVmOpcodeOrNull() ??
                 throw new InvalidOperationException($"Instruction kind {instruction.Kind} cannot be emitted.");
 

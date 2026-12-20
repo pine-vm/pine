@@ -91,6 +91,7 @@ internal enum VmOpcode
     Clear_Slots = (int)StackInstructionKind.Clear_Slots,
     Merge_Equal = (int)StackInstructionKind.Merge_Equal,
     Build_List_Or_Reuse = (int)StackInstructionKind.Build_List_Or_Reuse,
+    Build_List_With_Literals = (int)StackInstructionKind.Build_List_With_Literals,
 }
 
 internal static class VmOpcodeExtensions

@@ -38,33 +38,85 @@ internal sealed class InstructionOperands
             operation.Data,
             operation.Immediate!.Value);
 
-    internal IndexedInstruction ExtendRun(
-        IndexedInstruction first,
-        int destination,
-        PineValueInProcess value,
-        int count)
+    internal IndexedInstruction EncodeLiteralWrites(ReadOnlySpan<LiteralWrite> writes, int work)
     {
-        _writes ??= [];
-        var start = first.Data;
-
-        if (first.Opcode == VmOpcode.Load_Literal)
+        if (writes is [var write])
         {
-            start = _writes.Count;
-            _writes.Add(new(first.Destination, Literal(first.Data)!));
-            _literals!.RemoveAt(first.Data);
+            return new(VmOpcode.Load_Literal, write.Destination, -1, -1, work, null, Add(ref _literals, write.Value));
         }
 
-        _writes.Add(new(destination, value));
-        // One opcode, but preserve the admission cost of all source loads.
-        return
-            new(
-                VmOpcode.Load_Literals,
-                -1,
-                -1,
-                -1,
-                first.LogicalCount + count,
-                _writes.Count - start,
-                start);
+        _writes ??= [];
+        var start = _writes.Count;
+
+        foreach (var item in writes)
+            _writes.Add(item);
+
+        return new(VmOpcode.Load_Literals, -1, -1, -1, work, writes.Length, start);
+    }
+
+    internal readonly record struct ListItemOperand
+    {
+        private readonly int _encoded;
+
+        private ListItemOperand(int encoded) => _encoded = encoded;
+
+        public static ListItemOperand Slot(int index) => new(index);
+
+        public static ListItemOperand Literal(int index) => new(~index);
+
+        public bool IsLiteral => _encoded < 0;
+
+        public int Index => IsLiteral ? ~_encoded : _encoded;
+    }
+
+    private List<ListItemOperand>? _listItems;
+
+    internal ReadOnlySpan<ListItemOperand> ListItems(in IndexedInstruction operation) =>
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_listItems).Slice(
+            operation.Data,
+            operation.Immediate!.Value);
+
+    internal IndexedInstruction EncodeMixedList(
+        StackInstruction instruction,
+        ReadOnlySpan<int> inputs,
+        int destination,
+        int work,
+        int builds)
+    {
+        var literals = instruction.Literal?.ListItemsOrNull();
+        var indices = instruction.LiteralItemIndices.AsSpan();
+
+        if (literals is null || indices.IsEmpty || literals.Count != indices.Length)
+            throw new FormatException("Expected one literal per literal item index.");
+
+        var count = checked(inputs.Length + indices.Length);
+        var previous = -1;
+
+        foreach (var index in indices)
+        {
+            if (index <= previous || index >= count)
+                throw new FormatException("Literal item indices must be distinct, increasing and within the list.");
+
+            previous = index;
+        }
+
+        _listItems ??= [];
+        var start = _listItems.Count;
+        var literalIndex = 0;
+        var inputIndex = 0;
+
+        for (var index = 0; index < count; ++index)
+        {
+            _listItems.Add(
+                literalIndex < indices.Length && indices[literalIndex] == index
+                ?
+                ListItemOperand.Literal(Add(ref _literals, literals[literalIndex++]))
+                :
+                ListItemOperand.Slot(inputs[inputIndex++]));
+        }
+
+        // The side table holds all inputs, leaving Input0 free for the logical build count.
+        return new(VmOpcode.Build_List_With_Literals, destination, builds, -1, work, count, start);
     }
 
     private List<BigInteger?>? _integers;
@@ -146,16 +198,15 @@ internal sealed class InstructionOperands
         }
     }
 
-    internal (int? Immediate, int Data) Encode(VmOpcode opcode, StackInstruction instruction)
+    private static int Add<T>(ref List<T>? table, T item)
     {
-        static int Add<T>(ref List<T>? table, T item)
-        {
-            table ??= [];
-            table.Add(item);
-            return table.Count - 1;
-        }
+        table ??= [];
+        table.Add(item);
+        return table.Count - 1;
+    }
 
-        return opcode switch
+    internal (int? Immediate, int Data) Encode(VmOpcode opcode, StackInstruction instruction) =>
+        opcode switch
         {
             VmOpcode.Invoke_StackFrame_Const =>
             (instruction.TakeCount, Add(ref _calls, instruction.OptimizedInvocation)),
@@ -213,7 +264,6 @@ internal sealed class InstructionOperands
             _ =>
             (instruction.TakeCount, 0)
         };
-    }
 
     internal IndexedInstruction Assemble(StackInstruction instruction, int slotCount, int returns)
     {
@@ -227,7 +277,7 @@ internal sealed class InstructionOperands
             throw new FormatException($"Instruction {instruction.Kind} is not an executable VM instruction.");
         }
 
-        if (opcode is VmOpcode.Load_Literals or VmOpcode.Build_List_With_Prefix or
+        if (opcode is VmOpcode.Load_Literals or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals or
             VmOpcode.Build_List_Or_Reuse &&
             instruction.Literal is { } list && list.ListItemsOrNull() is null)
         {
@@ -235,7 +285,8 @@ internal sealed class InstructionOperands
         }
 
         if (inputs.IsDefault || outputs.IsDefault || slots.Work < 0 || slots.Builds < 0 ||
-            slots.Builds != 0 && opcode != VmOpcode.Build_List)
+            slots.Builds != 0 && opcode is not (VmOpcode.Build_List or VmOpcode.Build_List_With_Literals) ||
+            !instruction.LiteralItemIndices.IsDefaultOrEmpty && opcode != VmOpcode.Build_List_With_Literals)
         {
             throw new FormatException($"Invalid operands for {opcode}.");
         }
@@ -277,7 +328,7 @@ internal sealed class InstructionOperands
             instruction.Literal is { } prefix && prefix.ListItemsOrNull() is null,
 
             VmOpcode.Build_List or VmOpcode.Eval_Multi or VmOpcode.Append_List_Items or
-            VmOpcode.Prepend_List_Items or VmOpcode.Load_Literals =>
+            VmOpcode.Prepend_List_Items or VmOpcode.Load_Literals or VmOpcode.Build_List_With_Literals =>
             instruction.TakeCount is not >= 0,
 
             VmOpcode.Skip_Const or VmOpcode.Skip_Head_Const => instruction.SkipCount is null,
@@ -315,6 +366,9 @@ internal sealed class InstructionOperands
             if ((uint)index >= (uint)slotCount)
                 throw new FormatException($"Output slot {index} outside frame.");
         }
+
+        if (opcode == VmOpcode.Build_List_With_Literals)
+            return EncodeMixedList(instruction, inputs.AsSpan(), outputs[0], slots.Work, slots.Builds);
 
         if (opcode == VmOpcode.Copy_Slots)
         {
@@ -395,6 +449,39 @@ internal sealed class InstructionOperands
 
         switch (opcode)
         {
+            case VmOpcode.Build_List_With_Literals:
+                var listItems = ListItems(operation);
+                var literalIndices = ImmutableArray.CreateBuilder<int>();
+                var literalValues = new List<PineValueInProcess>();
+                var inputSlots = ImmutableArray.CreateBuilder<int>();
+
+                for (var index = 0; index < listItems.Length; ++index)
+                {
+                    var item = listItems[index];
+
+                    if (item.IsLiteral)
+                    {
+                        literalIndices.Add(index);
+                        literalValues.Add(Literal(item.Index)!);
+                    }
+                    else
+                        inputSlots.Add(item.Index);
+                }
+
+                return
+                    new(kind, Literal: PineValueInProcess.CreateList(literalValues), TakeCount: inputSlots.Count)
+                    {
+                        LiteralItemIndices = literalIndices.ToImmutable(),
+                        Slots =
+                        new(
+                            inputSlots.ToImmutable(),
+                            [
+                            operation.Destination
+                            ],
+                            operation.LogicalCount,
+                            operation.Input0)
+                    };
+
             case VmOpcode.Load_Literals:
                 var run = LiteralRun(operation);
                 var literals = new PineValueInProcess[run.Length];

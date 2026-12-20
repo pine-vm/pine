@@ -218,6 +218,9 @@ public static class StackInstructionTextFormat
             if (instruction.Literal is { } literal)
                 fields.Add("Literal: " + Value(literal.Evaluate()));
 
+            if (!instruction.LiteralItemIndices.IsDefault)
+                Indices("LiteralItemIndices", instruction.LiteralItemIndices);
+
             if (instruction.IntegerLiteral is { } integer)
                 fields.Add("IntegerLiteral: " + Integer(integer));
 
@@ -500,6 +503,7 @@ public static class StackInstructionTextFormat
                     null;
 
                 var literal = OptionalValue(fields, "Literal");
+                var literalItemIndices = Slots("LiteralItemIndices");
 
                 var integer =
                     fields.Remove("IntegerLiteral", out var integerText)
@@ -634,6 +638,7 @@ public static class StackInstructionTextFormat
                         ValueMap: valueMap)
                     {
                         Slots = addressing,
+                        LiteralItemIndices = literalItemIndices,
                         TemplatePlan =
                         planValue is null ? null : StackInstructionMetadataEncoding.DecodePlan(planValue),
                         TemplateProducer = producer

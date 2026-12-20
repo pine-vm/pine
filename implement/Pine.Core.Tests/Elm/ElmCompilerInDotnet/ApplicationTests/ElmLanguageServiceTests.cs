@@ -997,10 +997,10 @@ public class ElmLanguageServiceTests
             BuildListItemCount: 5_048
             LoopIterationCount: 727
             InstructionCount: 23_939
-            PhysicalDispatchCount: 16_224
+            PhysicalDispatchCount: 15_752
             SlotCopyCount: 3_577
             FrameCount: 539
-            FrameSlotCount: 12_769
+            FrameSlotCount: 12_078
             LogicalFrameSlotCount: 17_490
             ArgumentSlotCount: 2_218
             PhysicalListBuildCount: 1_099
@@ -1560,10 +1560,10 @@ public class ElmLanguageServiceTests
             BuildListItemCount: 15_453
             LoopIterationCount: 2_710
             InstructionCount: 71_894
-            PhysicalDispatchCount: 48_583
+            PhysicalDispatchCount: 47_111
             SlotCopyCount: 11_500
             FrameCount: 1_503
-            FrameSlotCount: 34_073
+            FrameSlotCount: 31_993
             LogicalFrameSlotCount: 47_415
             ArgumentSlotCount: 6_035
             PhysicalListBuildCount: 3_329
@@ -1716,10 +1716,10 @@ public class ElmLanguageServiceTests
             BuildListItemCount: 15_550
             LoopIterationCount: 2_711
             InstructionCount: 72_322
-            PhysicalDispatchCount: 48_860
+            PhysicalDispatchCount: 47_373
             SlotCopyCount: 11_521
             FrameCount: 1_519
-            FrameSlotCount: 34_336
+            FrameSlotCount: 32_244
             LogicalFrameSlotCount: 47_737
             ArgumentSlotCount: 6_134
             PhysicalListBuildCount: 3_352
@@ -1935,10 +1935,10 @@ public class ElmLanguageServiceTests
             BuildListItemCount: 28_523
             LoopIterationCount: 7_953
             InstructionCount: 148_265
-            PhysicalDispatchCount: 103_510
+            PhysicalDispatchCount: 100_891
             SlotCopyCount: 22_032
             FrameCount: 2_719
-            FrameSlotCount: 59_129
+            FrameSlotCount: 55_091
             LogicalFrameSlotCount: 83_480
             ArgumentSlotCount: 11_009
             PhysicalListBuildCount: 5_808

@@ -1502,13 +1502,11 @@ public class PineControlFlowGraphTests
 
         var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
-        frame.Instructions.Select(op => op.Kind).Should().Equal(
-            StackInstructionKind.Load_Literals,
-            StackInstructionKind.Build_List,
-            StackInstructionKind.Return);
+        frame.Code.Select(op => op.Opcode).Should().Equal(
+            VmOpcode.Build_List_With_Prefix,
+            VmOpcode.Return);
 
-        var sources = frame.Instructions[1].Slots!.Inputs;
-        sources[1].Should().Be(sources[2]);
+        frame.Instructions[0].Slots!.Inputs.Should().BeEmpty();
         graph.CountLogicalWorkUpTo(9).Should().Be(9);
         graph.CountLogicalWorkUpTo(8).Should().BeNull();
         Evaluate(graph, PineValue.EmptyList).Should().Be(PineValue.List([kept, deeper, deeper]));
@@ -4051,33 +4049,159 @@ public class PineControlFlowGraphTests
     }
 
     [Fact]
-    public void Consecutive_literals_use_one_dispatch_and_keep_their_individual_destinations()
+    public void List_prefix_from_local_literals_needs_no_literal_slots()
     {
-        var values = new PineValue[] { PineValue.EmptyBlob, PineValue.EmptyList, PineValue.EmptyBlob };
-
         var graph =
             PineControlFlowGraph.FromFragment(
                 Ops(
-                    StackInstruction.Push_Literal(values[0]),
-                    StackInstruction.Push_Literal(values[1]),
-                    StackInstruction.Push_Literal(values[2]),
+                    StackInstruction.Local_Set_Literal(1, PineValue.EmptyBlob),
+                    StackInstruction.Local_Get(1),
+                    StackInstruction.Push_Literal(PineValue.EmptyList),
+                    StackInstruction.Local_Get(0),
                     StackInstruction.Build_List(3)));
 
         var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
         frame.Code.Select(op => op.Opcode).Should().Equal(
-            VmOpcode.Load_Literals,
-            VmOpcode.Build_List,
+            VmOpcode.Build_List_With_Prefix,
             VmOpcode.Return);
 
-        frame.Code[0].LogicalCount.Should().Be(values.Length);
-        Evaluate(graph, PineValue.EmptyList).Should().Be(PineValue.List(values));
+        var value = PineValue.Blob([7]);
+        Evaluate(graph, value).Should().Be(PineValue.List([PineValue.EmptyBlob, PineValue.EmptyList, value]));
     }
 
     [Fact]
-    public void Single_use_fixed_list_tree_is_filled_once_but_shared_inputs_stay_materialized()
+    public void Mixed_list_contracts_interleaved_literals_and_reuses_available_slots()
     {
-        var leaf = new[] { StackInstruction.Local_Get(0), StackInstruction.Build_List(1) };
+        var literal = PineValue.Blob([7]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    StackInstruction.Local_Get(0),
+                    StackInstruction.Length,
+                    StackInstruction.Local_Set(1),
+                    StackInstruction.Push_Literal(literal),
+                    StackInstruction.Local_Get(1),
+                    StackInstruction.Build_List_With_Prefix(PineValue.List([PineValue.EmptyList]), 3)));
+
+        var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
+
+        frame.Code.Select(op => op.Opcode).Should().Equal(
+            VmOpcode.Length,
+            VmOpcode.Build_List_With_Literals,
+            VmOpcode.Return);
+
+        frame.SlotCount.Should().Be(2);
+
+        var persisted =
+            StackInstructionTraceRenderer.RenderStackFrameInstructions(
+                frame,
+                StackInstructionTraceRenderer.RenderingOptions.Persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                persisted.Text,
+                hash => persisted.ObservedValues[hash]);
+
+        restored.Should().Be(frame);
+        var listing = StackInstructionTraceRenderer.RenderStackFrameInstructions(restored);
+        var projectedSlot = "s" + frame.Code[0].Destination.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        listing.Split('\n')
+            .SkipWhile(line => !line.EndsWith("Build_List_With_Literals (4)", StringComparison.Ordinal))
+            .Skip(1)
+            .Take(4)
+            .Should().SatisfyRespectively(
+            item => item.Should().StartWith("  List [0]"),
+            item => item.Should().Be("  " + projectedSlot),
+            item => item.Should().StartWith("  Blob [1]"),
+            item => item.Should().Be("  " + projectedSlot));
+
+        var expression = Expression.EnvironmentInstance;
+        var vm = CreateVm(new Dictionary<Expression, ExpressionCompilation> { [expression] = new(restored, []) });
+
+        var report =
+            vm.EvaluateExpressionOnCustomStack(
+                expression,
+                PineValue.Blob([0, 1]),
+                Core.Runtime.IntermediateVM.PineVM.EvaluationConfig.Default)
+            .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+        var length = IntegerEncoding.EncodeSignedInteger(2);
+        report.ReturnValue.Evaluate().Should().Be(PineValue.List([PineValue.EmptyList, length, literal, length]));
+        report.PhysicalDispatchCount.Should().Be(3);
+        report.PhysicalListBuildCount.Should().Be(1);
+        report.SlotCopyCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Interspersed_literal_loads_batch_only_when_the_later_slot_is_untouched(bool canBatch)
+    {
+        var trueValue = StackInstruction.Push_Literal(PineKernelValues.TrueValue);
+        var two = StackInstruction.Push_Literal(IntegerEncoding.EncodeSignedInteger(2));
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                Ops(
+                    canBatch ? trueValue : two,
+                    StackInstruction.Local_Get(0),
+                    StackInstruction.Length,
+                    canBatch ? two : StackInstruction.Equal_Binary,
+                    canBatch ? StackInstruction.Equal_Binary : trueValue,
+                    StackInstruction.Equal_Binary));
+
+        var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
+
+        if (canBatch)
+        {
+            frame.Code.Select(op => op.Opcode).Should().Equal(
+                VmOpcode.Load_Literals,
+                VmOpcode.Length,
+                VmOpcode.Equal_Binary,
+                VmOpcode.Equal_Binary,
+                VmOpcode.Return);
+
+            frame.Instructions[0].Slots!.Outputs.Distinct().Should().HaveCount(2);
+        }
+        else
+        {
+            frame.Code.Select(op => op.Opcode).Should().Equal(
+                VmOpcode.Load_Literal,
+                VmOpcode.Length,
+                VmOpcode.Equal_Binary,
+                VmOpcode.Load_Literal,
+                VmOpcode.Equal_Binary,
+                VmOpcode.Return);
+        }
+
+        frame.Code.Sum(op => op.LogicalCount).Should().Be(7);
+        Evaluate(graph, PineValue.Blob([0, 1])).Should().Be(PineKernelValues.TrueValue);
+        Evaluate(graph, PineValue.EmptyBlob).Should().Be(PineKernelValues.FalseValue);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Single_use_fixed_list_tree_is_filled_once_but_shared_inputs_stay_materialized(bool withLiteral)
+    {
+        var item = PineValue.Blob([7]);
+
+        var leaf =
+            withLiteral
+            ?
+            new[]
+            {
+                StackInstruction.Push_Literal(PineValue.EmptyBlob),
+                StackInstruction.Local_Get(0),
+                StackInstruction.Build_List(2)
+            }
+            :
+            new[] { StackInstruction.Local_Get(0), StackInstruction.Build_List(1) };
+
+        PineValue[] leafItems = withLiteral ? [PineValue.EmptyBlob, item] : [item];
 
         var graph =
             PineControlFlowGraph.FromFragment(
@@ -4087,11 +4211,10 @@ public class PineControlFlowGraphTests
         var physical = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
         physical.Code.Select(op => op.Opcode).Should().Equal(
-            VmOpcode.Build_List,
+            withLiteral ? VmOpcode.Build_List_With_Literals : VmOpcode.Build_List,
             VmOpcode.Return);
 
-        var item = PineValue.Blob([7]);
-        Evaluate(graph, item).Should().Be(PineValue.List([item, item, item]));
+        Evaluate(graph, item).Should().Be(PineValue.List([.. leafItems, .. leafItems, .. leafItems]));
 
         var expression = Expression.ListInst([Expression.EnvironmentInstance]);
         var vm = CreateVm(new Dictionary<Expression, ExpressionCompilation> { [expression] = new(physical, []) });
@@ -4120,7 +4243,9 @@ public class PineControlFlowGraphTests
 
         var sharedFrame = shared.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
         sharedFrame.Code.Select(op => op.Opcode).Should().Contain(VmOpcode.Concat_Binary);
-        Evaluate(shared, item).Should().Be(PineValue.List([PineValue.List([item, item]), PineValue.List([item])]));
+
+        Evaluate(shared, item).Should().Be(
+            PineValue.List([PineValue.List([.. leafItems, .. leafItems]), PineValue.List(leafItems)]));
     }
 
     [Fact]
@@ -4225,11 +4350,10 @@ public class PineControlFlowGraphTests
 
         frame.Code.Select(item => item.Opcode).Should().Equal(
             VmOpcode.Length,
-            VmOpcode.Load_Literal,
-            VmOpcode.Build_List,
+            VmOpcode.Build_List_With_Literals,
             VmOpcode.Return);
 
-        frame.SlotCount.Should().BeLessThan(5);
+        frame.Instructions[1].Slots!.Inputs.Should().Equal(frame.Code[0].Destination, frame.Code[0].Destination);
         var length = IntegerEncoding.EncodeSignedInteger(2);
         Evaluate(graph, PineValue.Blob([1, 2])).Should().Be(PineValue.List([length, PineValue.EmptyBlob, length]));
     }

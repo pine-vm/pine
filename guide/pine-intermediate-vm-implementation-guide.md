@@ -115,6 +115,15 @@ untouched. Within an allocation region, indexing a freshly built list can
 refer directly to the selected input definition. This removes assignments
 for unobserved tags, names and payloads, but not calls or other observable work.
 
+List lowering absorbs literal definitions before slot allocation. A literal-only
+prefix uses `Build_List_With_Prefix`; interleaved literals use
+`Build_List_With_Literals`, whose inspection listing shows one item per line in
+construction order. Literals needed by other operations still get slots. Their
+writes can batch across independent operations within an allocation region when
+their destination slots are untouched, but not across calls or control transfers.
+These contractions reduce physical dispatches and slot traffic without dropping
+logical work.
+
 `Merge_Equal` has two inputs: a new value and an earlier candidate. It writes
 the candidate on equality, otherwise the new value. `Build_List_Or_Reuse`
 accepts a literal prefix, `TakeCount` item slots and one final candidate slot.
@@ -136,8 +145,8 @@ or rejected at assembly. The transport and inspection format keeps the existing
 instruction names. The immediate and side table index are interpreted by
 opcode, not by the persistence format. Update
 `InstructionOperands.Encode` and `Decode`, the dispatch handler, the value
-lowering and `GetArity` together when adding an opcode. `Input0`, `Input1`
-and `Destination` are absolute frame indices, independent of the PC.
+lowering and `GetArity` together when adding an opcode. Slot operands in
+`Input0`, `Input1` and `Destination` are absolute frame indices, independent of the PC.
 For wide gathers a negative `Input1` encodes the complemented side-table
 offset of the second and following inputs. The three-input slice stores its
 third index inline. Ordered `Copy_Slots` schedules can read a scratch slot

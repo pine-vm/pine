@@ -501,6 +501,9 @@ public enum StackInstructionKind
     /// before building a list. Reuse that input on equality.
     /// </summary>
     Build_List_Or_Reuse,
+
+    /// <summary>Build a list in item order from a mixture of literal values and input slots.</summary>
+    Build_List_With_Literals,
 }
 
 /// <summary>
@@ -703,6 +706,12 @@ public record StackInstruction(
     /// <summary>Always present on disassembled executable instructions; absent on compiler fragments.</summary>
     public Addressing? Slots { get; init; }
 
+    /// <summary>
+    /// Positions supplied by the list in <see cref="Literal"/> for
+    /// <see cref="StackInstructionKind.Build_List_With_Literals"/>. Other items use slots in input order.
+    /// </summary>
+    public ImmutableArray<int> LiteralItemIndices { get; init; }
+
     internal const int MaxInlineSwitchCases = 32;
 
     internal ExpressionTemplatePlan? TemplatePlan { get; init; }
@@ -736,6 +745,7 @@ public record StackInstruction(
             Slots != other.Slots ||
             IntegerLiteral != other.IntegerLiteral ||
             !LocalIndices.AsSpan().SequenceEqual(other.LocalIndices.AsSpan()) ||
+            !LiteralItemIndices.AsSpan().SequenceEqual(other.LiteralItemIndices.AsSpan()) ||
             PopCount != other.PopCount ||
             SkipCount != other.SkipCount ||
             TakeCount != other.TakeCount ||
@@ -775,6 +785,9 @@ public record StackInstruction(
             foreach (var localIndex in LocalIndices)
                 hashCode.Add(localIndex);
         }
+
+        foreach (var index in LiteralItemIndices.AsSpan())
+            hashCode.Add(index);
 
         hashCode.Add(SkipCount);
         hashCode.Add(TakeCount);
@@ -1613,7 +1626,11 @@ public record StackInstruction(
             headerText =
                 (slots.Outputs.IsEmpty ? "" : Names(slots.Outputs) + " <- ") +
                 headerText +
-                (slots.Inputs.IsEmpty ? "" : " " + Names(slots.Inputs));
+                (slots.Inputs.IsEmpty || instruction.Kind is StackInstructionKind.Build_List_With_Literals
+                ?
+                ""
+                :
+                " " + Names(slots.Inputs));
         }
 
         if (rendered.DetailLines.Count is 0 || !detailLinesIndent.HasValue)
@@ -1893,10 +1910,10 @@ public record StackInstruction(
                 InputCount: instruction.TakeCount ?? throw new Exception("Missing TakeCount for BuildList instruction"),
                 OutputCount: 1),
 
-            StackInstructionKind.Build_List_With_Prefix =>
+            StackInstructionKind.Build_List_With_Prefix or StackInstructionKind.Build_List_With_Literals =>
             new(
                 InputCount:
-                instruction.TakeCount ?? throw new Exception("Missing TakeCount for BuildListWithPrefix instruction"),
+                instruction.TakeCount ?? throw new FormatException($"Missing item slot count for {instruction.Kind}."),
                 OutputCount: 1),
 
             StackInstructionKind.Jump_If_Equal_Const
@@ -1973,6 +1990,9 @@ public record StackInstruction(
             StackInstructionKind.Merge_Equal or StackInstructionKind.Copy_Slot or StackInstructionKind.Copy_Slots or
             StackInstructionKind.Account_Work or StackInstructionKind.Clear_Slots =>
             InstructionDisplay.WithoutDetailLines([]),
+
+            StackInstructionKind.Build_List_With_Literals =>
+            RenderMixedList(instruction, literalDisplayString),
 
             StackInstructionKind.Local_Set
             or StackInstructionKind.Local_Get =>
@@ -2381,6 +2401,35 @@ public record StackInstruction(
             var otherKind =>
             throw new NotImplementedException("Unknown StackInstructionKind: " + otherKind)
         };
+
+    private static InstructionDisplay RenderMixedList(
+        StackInstruction instruction,
+        Func<PineValue, string> literalDisplayString)
+    {
+        var literals =
+            instruction.Literal?.ListItemsOrNull() ??
+            throw new InvalidOperationException("Missing list literals.");
+
+        var slots =
+            instruction.Slots?.Inputs ??
+            throw new InvalidOperationException("Missing list input slots.");
+
+        var details = new string[slots.Length + literals.Count];
+        var literalIndex = 0;
+        var inputIndex = 0;
+
+        for (var index = 0; index < details.Length; ++index)
+        {
+            details[index] =
+                literalIndex < literals.Count && instruction.LiteralItemIndices[literalIndex] == index
+                ?
+                literalDisplayString(literals[literalIndex++].Evaluate())
+                :
+                "s" + slots[inputIndex++].ToString(CultureInfo.InvariantCulture);
+        }
+
+        return new([details.Length.ToString(CultureInfo.InvariantCulture)], details);
+    }
 
     private static InstructionDisplay Render_Build_List_With_Prefix_Details(
         StackInstruction instruction,

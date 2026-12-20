@@ -912,10 +912,10 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 60
             LoopIterationCount: 0
             InstructionCount: 358
-            PhysicalDispatchCount: 234
+            PhysicalDispatchCount: 232
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 168
+            FrameSlotCount: 167
             LogicalFrameSlotCount: 192
             ArgumentSlotCount: 81
             PhysicalListBuildCount: 20
@@ -975,10 +975,10 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 8
             LoopIterationCount: 0
             InstructionCount: 54
-            PhysicalDispatchCount: 37
+            PhysicalDispatchCount: 36
             SlotCopyCount: 0
             FrameCount: 7
-            FrameSlotCount: 29
+            FrameSlotCount: 27
             LogicalFrameSlotCount: 38
             ArgumentSlotCount: 12
             PhysicalListBuildCount: 2
@@ -1045,10 +1045,10 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 80
             LoopIterationCount: 0
             InstructionCount: 352
-            PhysicalDispatchCount: 234
+            PhysicalDispatchCount: 232
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 189
+            FrameSlotCount: 187
             LogicalFrameSlotCount: 233
             ArgumentSlotCount: 101
             PhysicalListBuildCount: 20
@@ -1169,10 +1169,10 @@ public class FunctionApplicationOverheadTests
             BuildListItemCount: 60
             LoopIterationCount: 0
             InstructionCount: 358
-            PhysicalDispatchCount: 252
+            PhysicalDispatchCount: 250
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 168
+            FrameSlotCount: 167
             LogicalFrameSlotCount: 192
             ArgumentSlotCount: 81
             PhysicalListBuildCount: 20

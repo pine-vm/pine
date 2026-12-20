@@ -45,144 +45,146 @@ jumps_arriving_from 1 (15)
  19: Jump_Const (-5, 14)
 jumps_arriving_from 4 (4, 8, 12, 17)
  20: s1 <- Copy_Slot s17
- 21: s17 <- Load_Literal (Blob [2] (0x0400 | int 0))
- 22: s17 <- Build_List_With_Prefix (1, 2) s17, s1
+ 21: s17 <- Build_List_With_Prefix (2, 1) s1
   Blob [2] (0x0400 | int 0)
- 23: s17 <- Int_Is_Sorted_Asc_Generic s17
- 24: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 14, 38) s17
- 25: s17, s18 <- Load_Literals (List [2] (2 | hash 0x953984f5))
- 26: s18 <- Int_Mul_Const (4) s18
- 27: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 28: s19 <- Build_List_With_Prefix (1, 1) s19
+  Blob [2] (0x0400 | int 0)
+ 22: s17 <- Int_Is_Sorted_Asc_Generic s17
+ 23: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 12, 35) s17
+ 24: s17, s18 <- Load_Literals (List [2] (2 | hash 0x953984f5))
+ 25: s18 <- Int_Mul_Const (4) s18
+ 26: s19 <- Build_List_With_Prefix (2, 0)
   Blob [24] (0x0000004c000000690000007400000072000000610000006c | UTF32 "Litral")
- 29: s20 <- Load_Literal (List [1] (1 | hash 0xcb2c8951))
- 30: s19 <- Build_List_With_Prefix (2, 2) s19, s20
+  Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b")
+ 27: s19 <- Build_List_With_Literals (4)
   Blob [16] (0x0000004c000000690000007300000074 | UTF32 "List")
   List [2] (2 | hash 0x476058cb)
- 31: s19 <- Build_List_With_Prefix (2, 1) s19
+  s19
+  List [1] (1 | hash 0xcb2c8951)
+ 28: s19 <- Build_List_With_Prefix (2, 1) s19
   Blob [16] (0x0000004500000076000000610000006c | UTF32 "Eval")
   List [2] (79 | hash 0x28d30c5c)
- 32: s18 <- Eval_Binary s18, s19
- 33: s20 <- Int_Mul_Const (4) s1
- 34: s19 <- Eval_Binary s20, s19
- 35: s19 <- Int_Sub_Binary s19, s18
- 36: s4 <- Slice_Skip_Var_Take_Var s17, s18, s19
- 37: Jump_Const (7, 44)
-jumps_arriving_from 1 (24)
- 38: s17, s18 <- Load_Literals (List [2] (2 | hash 0x953984f5))
- 39: s18 <- Int_Mul_Const (4) s18
- 40: s19 <- Load_Literal (Blob [2] (0x0400 | int 0))
- 41: s19 <- Int_Sub_Binary s1, s19
- 42: s19 <- Int_Mul_Const (4) s19
- 43: s4 <- Slice_Skip_Var_Take_Var s17, s18, s19
-jumps_arriving_from 1 (37)
- 44: s5 <- Int_Add_Const (1) s1
- 45: s17 <- Copy_Slot s4
- 46: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 47: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s18, s5
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 50)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 50)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 50)
- 48: s18 <- Copy_Slot s5
- 49: Jump_Const (8, 57)
-jumps_arriving_from 1 (47)
- 50: s6 <- Int_Add_Const (1) s5
-jumps_arriving_from 1 (56)
- 51: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 52: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s18, s6
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 55)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 55)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 55)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 55)
- 53: s18 <- Copy_Slot s6
- 54: Jump_Const (3, 57)
+ 29: s18 <- Eval_Binary s18, s19
+ 30: s20 <- Int_Mul_Const (4) s1
+ 31: s19 <- Eval_Binary s20, s19
+ 32: s19 <- Int_Sub_Binary s19, s18
+ 33: s4 <- Slice_Skip_Var_Take_Var s17, s18, s19
+ 34: Jump_Const (6, 40)
+jumps_arriving_from 1 (23)
+ 35: s17, s18, s19 <- Load_Literals (List [3] (3 | hash 0xd73e903b))
+ 36: s18 <- Int_Mul_Const (4) s18
+ 37: s19 <- Int_Sub_Binary s1, s19
+ 38: s19 <- Int_Mul_Const (4) s19
+ 39: s4 <- Slice_Skip_Var_Take_Var s17, s18, s19
+jumps_arriving_from 1 (34)
+ 40: s5 <- Int_Add_Const (1) s1
+ 41: s17 <- Copy_Slot s4
+ 42: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 43: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s18, s5
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 46)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 46)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 46)
+ 44: s18 <- Copy_Slot s5
+ 45: Jump_Const (8, 53)
+jumps_arriving_from 1 (43)
+ 46: s6 <- Int_Add_Const (1) s5
 jumps_arriving_from 1 (52)
- 55: s6 <- Int_Add_Const (1) s6
- 56: Jump_Const (-5, 51)
-jumps_arriving_from 2 (49, 54)
- 57: s7 <- Copy_Slot s18
- 58: s18 <- Build_List_With_Prefix (1, 2) s5, s7
+ 47: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 48: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s18, s6
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 51)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 51)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 51)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 51)
+ 49: s18 <- Copy_Slot s6
+ 50: Jump_Const (3, 53)
+jumps_arriving_from 1 (48)
+ 51: s6 <- Int_Add_Const (1) s6
+ 52: Jump_Const (-5, 47)
+jumps_arriving_from 2 (45, 50)
+ 53: s7 <- Copy_Slot s18
+ 54: s18 <- Build_List_With_Prefix (1, 2) s5, s7
   Blob [2] (0x0400 | int 0)
- 59: s18 <- Int_Is_Sorted_Asc_Generic s18
- 60: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 14, 74) s18
- 61: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 62: s19 <- Int_Mul_Const (4) s5
- 63: s20 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 64: s20 <- Build_List_With_Prefix (1, 1) s20
+ 55: s18 <- Int_Is_Sorted_Asc_Generic s18
+ 56: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 12, 68) s18
+ 57: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 58: s19 <- Int_Mul_Const (4) s5
+ 59: s20 <- Build_List_With_Prefix (2, 0)
   Blob [24] (0x0000004c000000690000007400000072000000610000006c | UTF32 "Litral")
- 65: s21 <- Load_Literal (List [1] (1 | hash 0xcb2c8951))
- 66: s20 <- Build_List_With_Prefix (2, 2) s20, s21
+  Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b")
+ 60: s20 <- Build_List_With_Literals (4)
   Blob [16] (0x0000004c000000690000007300000074 | UTF32 "List")
   List [2] (2 | hash 0x476058cb)
- 67: s20 <- Build_List_With_Prefix (2, 1) s20
+  s20
+  List [1] (1 | hash 0xcb2c8951)
+ 61: s20 <- Build_List_With_Prefix (2, 1) s20
   Blob [16] (0x0000004500000076000000610000006c | UTF32 "Eval")
   List [2] (79 | hash 0x28d30c5c)
- 68: s19 <- Eval_Binary s19, s20
- 69: s21 <- Int_Mul_Const (4) s7
- 70: s20 <- Eval_Binary s21, s20
- 71: s20 <- Int_Sub_Binary s20, s19
+ 62: s19 <- Eval_Binary s19, s20
+ 63: s21 <- Int_Mul_Const (4) s7
+ 64: s20 <- Eval_Binary s21, s20
+ 65: s20 <- Int_Sub_Binary s20, s19
+ 66: s10 <- Slice_Skip_Var_Take_Var s18, s19, s20
+ 67: Jump_Const (6, 73)
+jumps_arriving_from 1 (56)
+ 68: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 69: s19 <- Int_Mul_Const (4) s5
+ 70: s20 <- Int_Sub_Binary s7, s5
+ 71: s20 <- Int_Mul_Const (4) s20
  72: s10 <- Slice_Skip_Var_Take_Var s18, s19, s20
- 73: Jump_Const (6, 79)
-jumps_arriving_from 1 (60)
- 74: s18 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 75: s19 <- Int_Mul_Const (4) s5
- 76: s20 <- Int_Sub_Binary s7, s5
- 77: s20 <- Int_Mul_Const (4) s20
- 78: s10 <- Slice_Skip_Var_Take_Var s18, s19, s20
-jumps_arriving_from 1 (73)
- 79: s11 <- Int_Add_Const (1) s7
- 80: s18 <- Copy_Slot s10
- 81: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 82: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s19, s11
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 85)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 85)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 85)
- 83: s19 <- Copy_Slot s11
- 84: Jump_Const (8, 92)
-jumps_arriving_from 1 (82)
- 85: s12 <- Int_Add_Const (1) s11
-jumps_arriving_from 1 (91)
- 86: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 87: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s19, s12
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 90)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 90)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 90)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 90)
- 88: s19 <- Copy_Slot s12
- 89: Jump_Const (3, 92)
-jumps_arriving_from 1 (87)
- 90: s12 <- Int_Add_Const (1) s12
- 91: Jump_Const (-5, 86)
-jumps_arriving_from 2 (84, 89)
- 92: s13 <- Copy_Slot s19
- 93: s19 <- Build_List_With_Prefix (1, 2) s11, s13
+jumps_arriving_from 1 (67)
+ 73: s11 <- Int_Add_Const (1) s7
+ 74: s18 <- Copy_Slot s10
+ 75: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 76: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s19, s11
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 79)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 79)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 79)
+ 77: s19 <- Copy_Slot s11
+ 78: Jump_Const (8, 86)
+jumps_arriving_from 1 (76)
+ 79: s12 <- Int_Add_Const (1) s11
+jumps_arriving_from 1 (85)
+ 80: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 81: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s19, s12
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 84)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 84)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 84)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 84)
+ 82: s19 <- Copy_Slot s12
+ 83: Jump_Const (3, 86)
+jumps_arriving_from 1 (81)
+ 84: s12 <- Int_Add_Const (1) s12
+ 85: Jump_Const (-5, 80)
+jumps_arriving_from 2 (78, 83)
+ 86: s13 <- Copy_Slot s19
+ 87: s19 <- Build_List_With_Prefix (1, 2) s11, s13
   Blob [2] (0x0400 | int 0)
- 94: s19 <- Int_Is_Sorted_Asc_Generic s19
- 95: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 14, 109) s19
- 96: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 97: s20 <- Int_Mul_Const (4) s11
- 98: s21 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
- 99: s21 <- Build_List_With_Prefix (1, 1) s21
+ 88: s19 <- Int_Is_Sorted_Asc_Generic s19
+ 89: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 12, 101) s19
+ 90: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 91: s20 <- Int_Mul_Const (4) s11
+ 92: s21 <- Build_List_With_Prefix (2, 0)
   Blob [24] (0x0000004c000000690000007400000072000000610000006c | UTF32 "Litral")
-100: s22 <- Load_Literal (List [1] (1 | hash 0xcb2c8951))
-101: s21 <- Build_List_With_Prefix (2, 2) s21, s22
+  Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b")
+ 93: s21 <- Build_List_With_Literals (4)
   Blob [16] (0x0000004c000000690000007300000074 | UTF32 "List")
   List [2] (2 | hash 0x476058cb)
-102: s21 <- Build_List_With_Prefix (2, 1) s21
+  s21
+  List [1] (1 | hash 0xcb2c8951)
+ 94: s21 <- Build_List_With_Prefix (2, 1) s21
   Blob [16] (0x0000004500000076000000610000006c | UTF32 "Eval")
   List [2] (79 | hash 0x28d30c5c)
-103: s20 <- Eval_Binary s20, s21
-104: s22 <- Int_Mul_Const (4) s13
-105: s21 <- Eval_Binary s22, s21
-106: s21 <- Int_Sub_Binary s21, s20
-107: s16 <- Slice_Skip_Var_Take_Var s19, s20, s21
-108: Jump_Const (6, 114)
-jumps_arriving_from 1 (95)
-109: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-110: s20 <- Int_Mul_Const (4) s11
-111: s21 <- Int_Sub_Binary s13, s11
-112: s21 <- Int_Mul_Const (4) s21
-113: s16 <- Slice_Skip_Var_Take_Var s19, s20, s21
-jumps_arriving_from 1 (108)
-114: s19 <- Copy_Slot s16
-115: Return (3) s17, s18, s19
+ 95: s20 <- Eval_Binary s20, s21
+ 96: s22 <- Int_Mul_Const (4) s13
+ 97: s21 <- Eval_Binary s22, s21
+ 98: s21 <- Int_Sub_Binary s21, s20
+ 99: s16 <- Slice_Skip_Var_Take_Var s19, s20, s21
+100: Jump_Const (6, 106)
+jumps_arriving_from 1 (89)
+101: s19 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+102: s20 <- Int_Mul_Const (4) s11
+103: s21 <- Int_Sub_Binary s13, s11
+104: s21 <- Int_Mul_Const (4) s21
+105: s16 <- Slice_Skip_Var_Take_Var s19, s20, s21
+jumps_arriving_from 1 (100)
+106: s19 <- Copy_Slot s16
+107: Return (3) s17, s18, s19

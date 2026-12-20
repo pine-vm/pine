@@ -218,10 +218,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 104
             LoopIterationCount: 2
             InstructionCount: 440
-            PhysicalDispatchCount: 274
+            PhysicalDispatchCount: 267
             SlotCopyCount: 52
             FrameCount: 10
-            FrameSlotCount: 425
+            FrameSlotCount: 412
             LogicalFrameSlotCount: 763
             ArgumentSlotCount: 43
             PhysicalListBuildCount: 19
@@ -266,10 +266,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 129
             LoopIterationCount: 5
             InstructionCount: 554
-            PhysicalDispatchCount: 367
+            PhysicalDispatchCount: 355
             SlotCopyCount: 54
             FrameCount: 10
-            FrameSlotCount: 443
+            FrameSlotCount: 430
             LogicalFrameSlotCount: 799
             ArgumentSlotCount: 50
             PhysicalListBuildCount: 26
@@ -307,10 +307,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 125
             LoopIterationCount: 1
             InstructionCount: 520
-            PhysicalDispatchCount: 328
+            PhysicalDispatchCount: 317
             SlotCopyCount: 56
             FrameCount: 10
-            FrameSlotCount: 443
+            FrameSlotCount: 430
             LogicalFrameSlotCount: 799
             ArgumentSlotCount: 50
             PhysicalListBuildCount: 25
@@ -370,10 +370,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 95
             LoopIterationCount: 0
             InstructionCount: 365
-            PhysicalDispatchCount: 233
+            PhysicalDispatchCount: 224
             SlotCopyCount: 56
             FrameCount: 11
-            FrameSlotCount: 489
+            FrameSlotCount: 473
             LogicalFrameSlotCount: 878
             ArgumentSlotCount: 47
             PhysicalListBuildCount: 16
@@ -414,10 +414,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 222
             LoopIterationCount: 0
             InstructionCount: 788
-            PhysicalDispatchCount: 487
+            PhysicalDispatchCount: 469
             SlotCopyCount: 102
             FrameCount: 20
-            FrameSlotCount: 853
+            FrameSlotCount: 824
             LogicalFrameSlotCount: 1_516
             ArgumentSlotCount: 90
             PhysicalListBuildCount: 40
@@ -473,10 +473,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 1_833
             LoopIterationCount: 0
             InstructionCount: 4_950
-            PhysicalDispatchCount: 3_160
+            PhysicalDispatchCount: 2_998
             SlotCopyCount: 814
             FrameCount: 200
-            FrameSlotCount: 6_586
+            FrameSlotCount: 6_197
             LogicalFrameSlotCount: 10_426
             ArgumentSlotCount: 918
             PhysicalListBuildCount: 364
@@ -522,10 +522,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 1_334
             LoopIterationCount: 27
             InstructionCount: 4_002
-            PhysicalDispatchCount: 2_635
+            PhysicalDispatchCount: 2_535
             SlotCopyCount: 605
             FrameCount: 141
-            FrameSlotCount: 4_835
+            FrameSlotCount: 4_525
             LogicalFrameSlotCount: 7_689
             ArgumentSlotCount: 660
             PhysicalListBuildCount: 268
@@ -573,10 +573,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 7_203
             LoopIterationCount: 20
             InstructionCount: 19_280
-            PhysicalDispatchCount: 12_400
+            PhysicalDispatchCount: 11_758
             SlotCopyCount: 3_224
             FrameCount: 800
-            FrameSlotCount: 25_696
+            FrameSlotCount: 24_107
             LogicalFrameSlotCount: 40_126
             ArgumentSlotCount: 3_678
             PhysicalListBuildCount: 1_444
@@ -630,10 +630,10 @@ public class ElmParserExpressionTests
             BuildListItemCount: 7_846
             LoopIterationCount: 20
             InstructionCount: 22_948
-            PhysicalDispatchCount: 14_816
+            PhysicalDispatchCount: 14_124
             SlotCopyCount: 4_050
             FrameCount: 873
-            FrameSlotCount: 28_175
+            FrameSlotCount: 26_444
             LogicalFrameSlotCount: 43_990
             ArgumentSlotCount: 4_016
             PhysicalListBuildCount: 1_570

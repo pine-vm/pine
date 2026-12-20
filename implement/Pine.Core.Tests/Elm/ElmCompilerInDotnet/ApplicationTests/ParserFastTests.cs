@@ -751,7 +751,7 @@ public class ParserFastTests
             BuildListItemCount: 3
             LoopIterationCount: 1
             InstructionCount: 135
-            PhysicalDispatchCount: 89
+            PhysicalDispatchCount: 88
             SlotCopyCount: 15
             FrameCount: 2
             FrameSlotCount: 31

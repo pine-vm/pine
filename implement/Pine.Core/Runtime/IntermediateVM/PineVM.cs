@@ -2106,7 +2106,7 @@ public partial class PineVM : ICancellablePineVM
                     else if (opcode is VmOpcode.Copy_Slot)
                         profile.Count(PineVMWorkProfile.Metric.SlotCopies);
 
-                    if (opcode is VmOpcode.Build_List or VmOpcode.Build_List_With_Prefix)
+                    if (opcode is VmOpcode.Build_List or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals)
                         profile.Count(PineVMWorkProfile.Metric.PhysicalListBuilds);
                 }
 
@@ -2519,6 +2519,47 @@ public partial class PineVM : ICancellablePineVM
                             ++buildListCount;
                             buildListItemCount += items.Length;
 
+                            continue;
+                        }
+
+                    case VmOpcode.Build_List_With_Literals:
+                        {
+                            var operandsInOrder = operands.ListItems(operation);
+                            var builds = input0;
+                            ++physicalListBuildCount;
+
+                            if (builds > 1)
+                            {
+                                ++reifiedListBuildCount;
+                                _workProfile?.Count(PineVMWorkProfile.Metric.ReifiedListBuilds);
+                            }
+
+                            buildListCount += Math.Max(1, builds);
+                            buildListItemCount += operandsInOrder.Length;
+
+                            PineValueInProcess ReadItem(InstructionOperands.ListItemOperand item) =>
+                                item.IsLiteral ? operands.Literal(item.Index)! : currentFrame.Read(item.Index);
+
+                            PineValueInProcess value;
+
+                            if (operandsInOrder is [var first])
+                                value = PineValueInProcess.CreateList1(ReadItem(first));
+
+                            else if (operandsInOrder is [var left, var right])
+                                value = PineValueInProcess.CreateList2(ReadItem(left), ReadItem(right));
+
+                            else
+                            {
+                                var items = new PineValueInProcess[operandsInOrder.Length];
+                                _workProfile?.ChildArray(items.Length);
+
+                                for (var index = 0; index < items.Length; ++index)
+                                    items[index] = ReadItem(operandsInOrder[index]);
+
+                                value = PineValueInProcess.CreateList(items);
+                            }
+
+                            currentFrame.WriteResult(output, value);
                             continue;
                         }
 
