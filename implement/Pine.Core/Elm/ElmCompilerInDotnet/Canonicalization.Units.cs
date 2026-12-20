@@ -144,16 +144,9 @@ public partial class Canonicalization
         if (includeConcretePresentation)
         {
             var rebound =
-                UnitCanonicalization.MapNames(
+                RebindReferenceSlots(
                     canonical.Syntax,
-                    (name, _) =>
-                    UnitCanonicalization.ReferenceSlot(name.Namespaces) is { } slot
-                    ?
-                    DeclQualifiedName.Create(slots[slot].Reference.Namespaces, name.DeclName)
-                    :
-                    name,
-                    mayRewriteNamespace: UnitCanonicalization.IsReferenceSlotNamespace,
-                    mayRewriteOperator: UnitCanonicalization.IsReferenceSlotFullName);
+                    slot => slots[slot].Reference.Namespaces);
 
             presentedDeclaration =
                 ConcreteProjection.Reify(
@@ -382,6 +375,20 @@ public partial class Canonicalization
                 };
         }
     }
+
+    internal static Abstract.Declaration RebindReferenceSlots(
+        Abstract.Declaration syntax,
+        Func<int, IReadOnlyList<string>> getNamespace) =>
+        UnitCanonicalization.MapNames(
+            syntax,
+            (name, _) =>
+            UnitCanonicalization.ReferenceSlot(name.Namespaces) is { } slot
+            ?
+            DeclQualifiedName.Create(getNamespace(slot), name.DeclName)
+            :
+            name,
+            mayRewriteNamespace: UnitCanonicalization.IsReferenceSlotNamespace,
+            mayRewriteOperator: UnitCanonicalization.IsReferenceSlotFullName);
 
     private static ResolutionKind Availability(SymbolAvailability availability) =>
         availability switch

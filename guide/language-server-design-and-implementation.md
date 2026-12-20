@@ -32,6 +32,8 @@ Compiler diagnostics name the failing declaration and explain the resolution fai
 
 Compilation is a separate operation with explicit declaration roots and only those roots exported. Callers evaluate compiled code separately when needed. Compilation, application analysis, and queries share compiler logic and can reuse unchanged work, but application-wide diagnostics must not block compilation of unrelated roots.
 
+Within an analysis, source import validation shares one export index; a resolved build only needs the remaining checks of each module's own exposing clause. The compiler marks dependants of naming errors once and preserves the nearest, deterministically ordered error when reporting a blocked declaration. Type inference consumes rebound abstract declarations directly. Concrete presentation is only needed for a reported type error's range, and source reference locations are only projected when needed for name diagnostics.
+
 ## Optimizations for Response Times
 
 The Pine language server implements various optimizations for response times. For one, it benefits from the general memoization infrastructure available in Pine, which helps both efficiency and response times. Beyond that, the language server optimizes response times specifically by distributing work across multiple threads.

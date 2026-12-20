@@ -841,39 +841,56 @@ public partial class Canonicalization
                 $"{nameof(GetDeclarationName)} does not handle declaration variant: {declaration.GetType().Name}")
         };
 
-    /// <summary>Checks source imports and exposing clauses without demanding declaration bodies.</summary>
-    internal static IReadOnlyList<CanonicalizationError> ValidateImports(
-        File file,
+    internal static ImmutableDictionary<string, ModuleExports> BuildImportExportsMap(
         IReadOnlyList<File> sources,
-        IReadOnlyDictionary<string, ElmModuleTypeInterface>? moduleTypeInterfaces = null)
-    {
-        var exports =
-            AddTypeInterfaceExports(
-                BuildModuleExportsMap(sources),
-                moduleTypeInterfaces ?? ElmModuleTypeInterface.Standard);
+        IReadOnlyDictionary<string, ElmModuleTypeInterface> moduleTypeInterfaces) =>
+        AddTypeInterfaceExports(BuildModuleExportsMap(sources), moduleTypeInterfaces);
 
+    /// <summary>Checks the module's exposing clause, and its imports if they were not already validated.</summary>
+    internal static IReadOnlyList<CanonicalizationError> ValidateImportsAndExposing(
+        File file,
+        IReadOnlyDictionary<string, ModuleExports>? importExports)
+    {
         var errors = new List<CanonicalizationError>();
 
-        foreach (var import in file.Imports)
+        if (importExports is not null)
         {
-            var moduleName = string.Join(".", import.Value.ModuleName.Value);
-
-            if (!exports.TryGetValue(moduleName, out var available))
+            foreach (var import in file.Imports)
             {
-                if (moduleName is not ("Basics" or "Debug" or "Pine_kernel" or "Pine_builtin"))
+                var moduleName = string.Join(".", import.Value.ModuleName.Value);
+
+                if (!importExports.TryGetValue(moduleName, out var available))
                 {
-                    errors.Add(
-                        new CanonicalizationError.UnresolvedReference(import.Value.ModuleName.Range, moduleName));
+                    if (moduleName is not ("Basics" or "Debug" or "Pine_kernel" or "Pine_builtin"))
+                    {
+                        errors.Add(
+                            new CanonicalizationError.UnresolvedReference(import.Value.ModuleName.Range, moduleName));
+                    }
+
+                    continue;
                 }
 
-                continue;
+                if (import.Value.ExposingList?.ExposingList.Value is Exposing.Explicit exposed)
+                    CheckExposing(exposed, available, moduleName);
             }
-
-            if (import.Value.ExposingList?.ExposingList.Value is Exposing.Explicit exposed)
-                CheckExposing(exposed, available, moduleName);
         }
 
-        var currentModule = Module.GetModuleName(file.ModuleDefinition.Value).Value;
+        var exposing =
+            file.ModuleDefinition.Value switch
+            {
+                Module.NormalModule normal => normal.ModuleData.ExposingList.Value,
+                Module.PortModule port => port.ModuleData.ExposingList.Value,
+                Module.EffectModule effect => effect.ModuleData.ExposingList.Value,
+
+                _ =>
+                throw new NotImplementedException(
+                    $"{nameof(ValidateImportsAndExposing)} does not handle module variant: {file.ModuleDefinition.Value.GetType().Name}")
+            };
+
+        if (exposing is not Exposing.Explicit ownExports)
+            return errors;
+
+        var currentModule = string.Join(".", Module.GetModuleName(file.ModuleDefinition.Value).Value);
 
         var localExports =
             BuildModuleExportsMap(
@@ -933,26 +950,13 @@ public partial class Canonicalization
 
                             _ =>
                             throw new NotImplementedException(
-                                $"{nameof(ValidateImports)} does not handle module variant: {file.ModuleDefinition.Value.GetType().Name}")
+                                $"{nameof(ValidateImportsAndExposing)} does not handle module variant: {file.ModuleDefinition.Value.GetType().Name}")
                         }
                     }
                 }
                 ]);
 
-        var exposing =
-            file.ModuleDefinition.Value switch
-            {
-                Module.NormalModule normal => normal.ModuleData.ExposingList.Value,
-                Module.PortModule port => port.ModuleData.ExposingList.Value,
-                Module.EffectModule effect => effect.ModuleData.ExposingList.Value,
-
-                _ =>
-                throw new NotImplementedException(
-                    $"{nameof(ValidateImports)} does not handle module variant: {file.ModuleDefinition.Value.GetType().Name}")
-            };
-
-        if (exposing is Exposing.Explicit ownExports)
-            CheckExposing(ownExports, localExports[string.Join(".", currentModule)], string.Join(".", currentModule));
+        CheckExposing(ownExports, localExports[currentModule], currentModule);
 
         return errors;
 

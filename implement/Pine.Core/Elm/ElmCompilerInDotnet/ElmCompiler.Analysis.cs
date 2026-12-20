@@ -1,4 +1,5 @@
 using Pine.Core.CodeAnalysis;
+using Pine.Core.Elm.ElmCompilerInDotnet.DeclarationUnits;
 using Pine.Core.Elm.Syntax;
 using Pine.Core.Elm.Syntax.Concrete;
 using Pine.Core.Files;
@@ -142,20 +143,26 @@ public partial class ElmCompiler
             Canonicalization.CanonicalizeDeclarations(
                 [.. parsed.Select(source => source.File)],
                 [name],
+                implicitImports: null,
                 cache: canonicalizationCache,
-                moduleTypeInterfaces: moduleTypeInterfaces);
+                canonicalizedDependencies: null,
+                moduleTypeInterfaces: moduleTypeInterfaces,
+                includeConcretePresentation: false,
+                includeSourceReferences: false);
 
         if (result.IsErrOrNull() is { } error)
             return error;
 
         var canonicalized = result.Extract(error => throw new InvalidOperationException(error));
-        var diagnostics = DeclarationDiagnostics(parsed, canonicalized);
+        var sourcePaths = SourcePathsByModule(parsed);
+        var diagnostics = DeclarationDiagnostics(parsed, canonicalized, sourcePaths);
         var declarations = AbstractDeclarations(canonicalized);
 
         diagnostics.AddRange(
             TypeDiagnostics(
-                parsed,
+                sourcePaths,
                 canonicalized,
+                DeclarationsWithNamingErrors(canonicalized),
                 declarations,
                 bundledModuleNames ?? (includeBundledKernelModules ? BundledModuleNames() : null)));
 
@@ -229,6 +236,9 @@ public partial class ElmCompiler
 
         var files = parsed.Select(source => source.File).ToList();
 
+        var importExports =
+            validateSourceImports ? Canonicalization.BuildImportExportsMap(files, moduleTypeInterfaces) : null;
+
         var duplicateScopes =
             parsed.GroupBy(
                 source =>
@@ -264,10 +274,7 @@ public partial class ElmCompiler
                         "elm-name"));
             }
 
-            foreach (var error in Canonicalization.ValidateImports(
-                validateSourceImports ? source.File : source.File with { Imports = [] },
-                files,
-                moduleTypeInterfaces))
+            foreach (var error in Canonicalization.ValidateImportsAndExposing(source.File, importExports))
             {
                 diagnostics.Add(new(source.Path, error.Range, RenderCanonicalizationError(error), "elm-name"));
             }
@@ -298,8 +305,12 @@ public partial class ElmCompiler
             Canonicalization.CanonicalizeDeclarations(
                 files,
                 roots,
+                implicitImports: null,
                 cache: canonicalizationCache,
-                moduleTypeInterfaces: moduleTypeInterfaces);
+                canonicalizedDependencies: null,
+                moduleTypeInterfaces: moduleTypeInterfaces,
+                includeConcretePresentation: false,
+                includeSourceReferences: false);
 
         if (result.IsErrOrNull() is { } failure)
         {
@@ -308,23 +319,21 @@ public partial class ElmCompiler
         }
 
         var canonicalized = result.Extract(error => throw new InvalidOperationException(error));
-        diagnostics.AddRange(DeclarationDiagnostics(parsed, canonicalized));
+        var sourcePaths = SourcePathsByModule(parsed);
+        var declarationsWithNamingErrors = DeclarationsWithNamingErrors(canonicalized);
+        diagnostics.AddRange(DeclarationDiagnostics(parsed, canonicalized, sourcePaths));
 
-        foreach (var root in roots)
+        foreach (var root in roots.Where(declarationsWithNamingErrors.Contains))
         {
             if (canonicalized.Declarations[root].Errors.Count is not 0 ||
-                FindNamingError(root, canonicalized) is not { } cause)
+                FindNamingError(root, canonicalized, declarationsWithNamingErrors) is not { } cause)
             {
                 continue;
             }
 
             var definition = candidates.Single(candidate => candidate.Name.Equals(root));
 
-            var causePath =
-                parsed.First(
-                    source =>
-                    Module.GetModuleName(source.File.ModuleDefinition.Value).Value.SequenceEqual(
-                        cause.Name.Namespaces)).Path;
+            var causePath = sourcePaths[string.Join(".", cause.Name.Namespaces)];
 
             diagnostics.Add(
                 new(
@@ -350,10 +359,12 @@ public partial class ElmCompiler
 
         diagnostics.AddRange(
             TypeDiagnostics(
-                parsed,
+                sourcePaths,
                 canonicalized,
+                declarationsWithNamingErrors,
                 declarations,
-                bundledModuleNames ?? (includeBundledKernelModules ? BundledModuleNames() : null)));
+                bundledModuleNames ?? (includeBundledKernelModules ? BundledModuleNames() : null),
+                applicationPaths));
 
         return
             [
@@ -365,10 +376,12 @@ public partial class ElmCompiler
     }
 
     private static IReadOnlyList<ElmCompilerDiagnostic> TypeDiagnostics(
-        IReadOnlyList<(string Path, File File)> parsed,
+        IReadOnlyDictionary<string, string> sourcePaths,
         DeclarationCanonicalizationResult canonicalized,
-        ImmutableDictionary<DeclQualifiedName, Abstract.Declaration> declarations,
-        IReadOnlySet<string>? bundledModuleNames)
+        IReadOnlySet<DeclQualifiedName> declarationsWithNamingErrors,
+        IReadOnlyDictionary<DeclQualifiedName, Abstract.Declaration> declarations,
+        IReadOnlySet<string>? bundledModuleNames,
+        IReadOnlySet<string>? applicationPaths = null)
     {
         var diagnostics = new List<ElmCompilerDiagnostic>();
 
@@ -423,15 +436,18 @@ public partial class ElmCompiler
 
         foreach (var (name, canonical) in canonicalized.Declarations)
         {
-            if (HasNamingErrors(name, canonicalized) ||
-                canonical.Value.Value is not Declaration.FunctionDeclaration sourceFunction ||
-                declarations[name] is not Abstract.Declaration.FunctionDeclaration function ||
-                function.Function.Signature is null)
+            if (declarationsWithNamingErrors.Contains(name) ||
+                declarations[name] is not Abstract.Declaration.FunctionDeclaration { Function.Signature: not null } function)
             {
                 continue;
             }
 
             var moduleName = string.Join(".", name.Namespaces);
+            var path = sourcePaths[moduleName];
+
+            if (applicationPaths is not null && !applicationPaths.Contains(path))
+                continue;
+
             var parameters = function.Function.Declaration.Arguments;
 
             var parameterNames =
@@ -451,21 +467,16 @@ public partial class ElmCompiler
                     moduleName,
                     functionTypes);
 
-            var declared =
-                TypeInference.ExpandTypeAliases(
-                    TypeInference.GetFunctionReturnType(function),
-                    aliases,
-                    name.Namespaces);
-
             if (TypeInference.TryUnify(
-                declared,
+                functionTypes[name].ReturnType,
                 TypeInference.ExpandTypeAliases(inferred, aliases, name.Namespaces)).IsErrOrNull() is { } typeError)
             {
-                var path =
-                    parsed.First(
-                        source =>
-                        Module.GetModuleName(source.File.ModuleDefinition.Value).Value.SequenceEqual(
-                            name.Namespaces)).Path;
+                // Preserve the concrete range (including source parentheses) only for reported errors.
+                var presented =
+                    ConcreteProjection.Reify(function, canonicalized.Transformations[name], canonical.Value);
+
+                if (presented.Value is not Declaration.FunctionDeclaration sourceFunction)
+                    throw new InvalidOperationException("Type diagnostic is not for a function: " + name.FullName);
 
                 diagnostics.Add(
                     new(
@@ -513,26 +524,68 @@ public partial class ElmCompiler
             s_bundledCompilerRuntimeStringModules.Value.Contains(entry.Value.ModuleName))
         .Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
 
-    private static bool HasNamingErrors(DeclQualifiedName root, DeclarationCanonicalizationResult canonicalized) =>
-        FindNamingError(root, canonicalized) is not null;
+    private static HashSet<DeclQualifiedName> DeclarationsWithNamingErrors(
+        DeclarationCanonicalizationResult canonicalized)
+    {
+        var affected =
+            canonicalized.Declarations
+            .Where(item => item.Value.Errors.Count > 0)
+            .Select(item => item.Key)
+            .ToHashSet();
+
+        if (affected.Count == 0)
+            return affected;
+
+        var dependants = new Dictionary<DeclQualifiedName, List<DeclQualifiedName>>();
+
+        foreach (var (name, dependencies) in canonicalized.Dependencies)
+        {
+            foreach (var dependency in dependencies)
+            {
+                if (!dependants.TryGetValue(dependency, out var users))
+                    dependants.Add(dependency, users = []);
+
+                users.Add(name);
+            }
+        }
+
+        var pending = new Queue<DeclQualifiedName>(affected);
+
+        while (pending.TryDequeue(out var name))
+        {
+            if (!dependants.TryGetValue(name, out var users))
+                continue;
+
+            foreach (var user in users)
+            {
+                if (affected.Add(user))
+                    pending.Enqueue(user);
+            }
+        }
+
+        return affected;
+    }
 
     private static (DeclQualifiedName Name, CanonicalizationError Error)? FindNamingError(
-        DeclQualifiedName root, DeclarationCanonicalizationResult canonicalized)
+        DeclQualifiedName root,
+        DeclarationCanonicalizationResult canonicalized,
+        IReadOnlySet<DeclQualifiedName> declarationsWithNamingErrors)
     {
         var pending = new Queue<DeclQualifiedName>();
-        var visited = new HashSet<DeclQualifiedName>();
+        var visited = new HashSet<DeclQualifiedName> { root };
         pending.Enqueue(root);
 
         while (pending.TryDequeue(out var name))
         {
-            if (!visited.Add(name))
-                continue;
-
             if (canonicalized.Declarations[name].Errors.Count > 0)
                 return (name, canonicalized.Declarations[name].Errors[0]);
 
-            foreach (var dependency in (canonicalized.Dependencies.GetValueOrDefault(name) ?? []).Order())
-                pending.Enqueue(dependency);
+            // Canonicalization sorts each dependency list, which breaks ties between equally near causes.
+            foreach (var dependency in canonicalized.Dependencies[name])
+            {
+                if (declarationsWithNamingErrors.Contains(dependency) && visited.Add(dependency))
+                    pending.Enqueue(dependency);
+            }
         }
 
         return null;
@@ -620,18 +673,18 @@ public partial class ElmCompiler
         return files;
     }
 
+    private static Dictionary<string, string> SourcePathsByModule(IReadOnlyList<(string Path, File File)> sources) =>
+        sources.GroupBy(
+            source =>
+            string.Join(".", Module.GetModuleName(source.File.ModuleDefinition.Value).Value))
+        .ToDictionary(group => group.Key, group => group.First().Path, StringComparer.Ordinal);
+
     private static List<ElmCompilerDiagnostic> DeclarationDiagnostics(
         IReadOnlyList<(string Path, File File)> sources,
-        DeclarationCanonicalizationResult canonicalized)
+        DeclarationCanonicalizationResult canonicalized,
+        IReadOnlyDictionary<string, string> paths)
     {
         var files = sources.Select(source => source.File).ToArray();
-
-        var paths =
-            sources.GroupBy(
-                source =>
-                string.Join(".", Module.GetModuleName(source.File.ModuleDefinition.Value).Value))
-            .ToDictionary(group => group.Key, group => group.First().Path, StringComparer.Ordinal);
-
         var diagnostics = new List<ElmCompilerDiagnostic>();
 
         foreach (var (name, canonical) in canonicalized.Declarations)
@@ -717,11 +770,15 @@ public partial class ElmCompiler
         return [.. related.Distinct()];
     }
 
-    private static ImmutableDictionary<DeclQualifiedName, Abstract.Declaration> AbstractDeclarations(
+    private static Dictionary<DeclQualifiedName, Abstract.Declaration> AbstractDeclarations(
         DeclarationCanonicalizationResult canonicalized) =>
-        canonicalized.Declarations.ToImmutableDictionary(
+        canonicalized.Transformations.ToDictionary(
             entry => entry.Key,
-            entry => Abstract.ConvertFromConcrete.FromDeclaration(entry.Value.Value.Value));
+            entry =>
+            {
+                var namespaces = canonicalized.SlotNamespaces[entry.Key];
+                return Canonicalization.RebindReferenceSlots(entry.Value.Syntax, slot => namespaces[slot]);
+            });
 
     private static Dictionary<DeclQualifiedName, FunctionTypeInfo> BuildFunctionTypes(
         IReadOnlyDictionary<DeclQualifiedName, Abstract.Declaration> declarations,

@@ -271,6 +271,90 @@ public class DeclarationDemandTests
         query.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == "elm-type");
     }
 
+    [Fact]
+    public void Declaration_demand_application_analysis_reports_nearest_naming_error_through_cycles()
+    {
+        var sources =
+            Sources(
+                """
+                module Main exposing (..)
+                import A
+                import Z
+                nearest = ( A.cycle, Z.broken )
+                tied = ( Z.broken, A.broken )
+                blocked : String
+                blocked = if True then 42 else A.cycle
+                """,
+                """
+                module A exposing (..)
+                cycle = broken
+                broken = if True then cycle else missingA
+                """,
+                """
+                module Z exposing (..)
+                broken = missingZ
+                """);
+
+        var diagnostics = ElmCompiler.AnalyzeApplication(sources);
+
+        AssertDependency("nearest", "Z.broken", "Z.elm", 2);
+        AssertDependency("tied", "A.broken", "A.elm", 3);
+        AssertDependency("blocked", "A.broken", "A.elm", 3);
+
+        void AssertDependency(string declaration, string cause, string causeFile, int row)
+        {
+            var diagnostic =
+                diagnostics.Should().ContainSingle(item => item.Declaration == Name("Main", declaration)).Which;
+
+            diagnostic.Code.Should().Be("elm-dependency");
+            diagnostic.Message.Should().Contain($"required declaration '{cause}'");
+            var related = diagnostic.RelatedLocations.Should().ContainSingle().Which;
+            related.FilePath.Should().EndWith(causeFile);
+            related.Range.Start.Row.Should().Be(row);
+        }
+    }
+
+    [Fact]
+    public void Declaration_demand_type_diagnostics_keep_the_current_parenthesized_body_range()
+    {
+        const string main =
+            """
+            module Main exposing (wrong)
+            import Support as S
+
+            wrong : String
+            wrong = (S.answer)
+            """;
+
+        const string support =
+            """
+            module Support exposing (answer)
+            answer : Int
+            answer = 42
+            """;
+
+        var cache = new Canonicalization.DeclarationCache();
+
+        foreach (var (source, row) in new[] { (main, 5), (main.Replace("wrong :", "\nwrong :"), 6) })
+        {
+            var sources = Sources(source, support);
+
+            var diagnostic =
+                ElmCompiler.AnalyzeApplication(sources, canonicalizationCache: cache)
+                .Should().ContainSingle().Which;
+
+            diagnostic.Code.Should().Be("elm-type");
+            diagnostic.Range.Start.Should().Be(new Core.Elm.Syntax.Concrete.Location(row, 9));
+            diagnostic.Range.End.Should().Be(new Core.Elm.Syntax.Concrete.Location(row, 19));
+
+            var query =
+                ElmCompiler.QueryDeclaration(sources, Name("Main", "wrong"), canonicalizationCache: cache)
+                .Extract(error => throw new Exception(error));
+
+            query.Diagnostics.Should().ContainSingle().Which.Should().BeEquivalentTo(diagnostic);
+        }
+    }
+
     [Theory]
     [InlineData("type alias Payload = { value : Int }", "Payload", "{ value = 0 }")]
     [InlineData("", "List Int", "[ 1 ]")]
