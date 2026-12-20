@@ -405,6 +405,15 @@ public sealed partial record PineControlFlowGraph
         {
             Validate(graph);
 
+            if (graph.Blocks.Length == 1 &&
+                graph.Blocks[0].Terminator is PineControlFlowTerminator.Return or PineControlFlowTerminator.TailInvoke &&
+                pass is OptimizationPass.EmptyBlocks or OptimizationPass.JumpsToReturn or
+                    OptimizationPass.Unreachable or OptimizationPass.ForwardJumps)
+            {
+                SkippedPasses++;
+                return graph;
+            }
+
             if (ReferenceEquals(_noChange[(int)pass], graph) && _noChangeParameters[(int)pass] == parameterCount ||
                 !Eligible(pass, GetSummary(graph).Flags))
             {

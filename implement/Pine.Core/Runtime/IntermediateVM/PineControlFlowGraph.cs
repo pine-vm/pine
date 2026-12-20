@@ -682,7 +682,7 @@ public sealed partial record PineControlFlowGraph(
             }
         }
 
-        var valuesInScope = new HashSet<PineVirtualValueId>();
+        var valuesInScope = new LocalSet();
         HashSet<PineValue>? caseLiterals = null;
 
         foreach (var block in Blocks)
@@ -690,13 +690,13 @@ public sealed partial record PineControlFlowGraph(
             valuesInScope.Clear();
 
             foreach (var parameter in block.Parameters)
-                valuesInScope.Add(parameter);
+                valuesInScope.Add(parameter.Value);
 
             foreach (var operation in block.Operations)
             {
                 foreach (var input in operation.Inputs)
                 {
-                    if (!valuesInScope.Contains(input))
+                    if (!valuesInScope.Contains(input.Value))
                     {
                         throw new InvalidOperationException(
                             $"Block {block.Id.Value} uses a virtual value before its definition.");
@@ -705,11 +705,13 @@ public sealed partial record PineControlFlowGraph(
 
                 foreach (var result in operation.Results)
                 {
-                    if (!valuesInScope.Add(result))
+                    if (valuesInScope.Contains(result.Value))
                     {
                         throw new InvalidOperationException(
                             $"Virtual value {result.Value} is defined more than once.");
                     }
+
+                    valuesInScope.Add(result.Value);
                 }
             }
 
