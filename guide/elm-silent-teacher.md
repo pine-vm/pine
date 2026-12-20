@@ -9,4 +9,4 @@ The default course teaches syntax and the core library of Elm, a programming lan
 + To try an example course, visit <https://silent-teacher.netlify.app/>
 + Elm Silent Teacher is open-source; you can find the code at <https://github.com/pine-vm/pine/tree/main/implement/pine/Elm/learn-elm>
 + You can modify the exercises and customize the learning path in the [`Exercise` module](https://github.com/pine-vm/pine/blob/main/implement/pine/Elm/learn-elm/src/Frontend/ElmSilentTeacher/Exercise.elm)
-+ A blog post on Elm Silent Teacher is at <https://michaelrätzel.com/blog/elm-silent-teacher-an-interactive-way-to-learn-elm>
++ A blog post on Elm Silent Teacher is at <https://distillateur.org/blog/elm-silent-teacher-an-interactive-way-to-learn-elm>

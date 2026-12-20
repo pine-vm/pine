@@ -19,23 +19,23 @@ newsItems : List NewsItem
 newsItems =
     [ { year = 2024
       , title = "Introducing the Pine VS Code extension and Elm language server"
-      , url = "https://michaelrätzel.com/blog/introducing-the-pine-vs-code-extension-and-elm-language-server"
+      , url = "https://distillateur.org/blog/introducing-the-pine-vs-code-extension-and-elm-language-server"
       }
     , { year = 2023
       , title = "Database Functions in Elm-Time - Easy Database Updates in Production"
-      , url = "https://michaelrätzel.com/blog/database-functions-in-elm-time-easy-database-updates-in-production"
+      , url = "https://distillateur.org/blog/database-functions-in-elm-time-easy-database-updates-in-production"
       }
     , { year = 2023
       , title = "Elm Silent Teacher - An Interactive Way to Learn Elm"
-      , url = "https://michaelrätzel.com/blog/elm-silent-teacher-an-interactive-way-to-learn-elm"
+      , url = "https://distillateur.org/blog/elm-silent-teacher-an-interactive-way-to-learn-elm"
       }
     , { year = 2021
       , title = "Introducing Elm Editor - a web-based IDE for Elm programs"
-      , url = "https://michaelrätzel.com/blog/introducing-elm-editor-a-web-based-ide-for-elm-programs"
+      , url = "https://distillateur.org/blog/introducing-elm-editor-a-web-based-ide-for-elm-programs"
       }
     , { year = 2020
       , title = "Design Report - Migrations in Elm Fullstack Deployments"
-      , url = "https://michaelrätzel.com/blog/design-report-migrations-in-elm-fullstack-deployments"
+      , url = "https://distillateur.org/blog/design-report-migrations-in-elm-fullstack-deployments"
       }
     ]
 
