@@ -655,6 +655,7 @@ public partial class PineVM : ICancellablePineVM
         var overrideTargets = configuration.OverrideTargets;
         var parseCache = ParseCache;
         var encodings = _expressionEncodingCache;
+        var reducedExpressionCache = _reducedExpressionCache;
 
         bool SkipInlining(Retained expr, PineValueClass? envConstraintId)
         {
@@ -688,7 +689,7 @@ public partial class PineVM : ICancellablePineVM
                 :
                 SkipInlining,
                 enableTailRecursionOptimization: options.EnableTailRecursionOptimization,
-                reducedExpressionCache: _reducedExpressionCache,
+                reducedExpressionCache: reducedExpressionCache,
                 pathMaxLowExclusive: options.PathMaxLowExclusive,
                 pathMaxHighInclusive: options.PathMaxHighInclusive,
                 disableGenericApplicationChainConsolidation: options.DisableGenericApplicationChainConsolidation,
@@ -705,7 +706,8 @@ public partial class PineVM : ICancellablePineVM
                 options.InlineCallRegionBudget > 0 && options.EnableDirectInvocation &&
                 options.EnableTailRecursionOptimization && !options.DisableReduction
                 ?
-                (target, constraint) => TryCompileCallRegion(target, constraint, configuration, parseCache, encodings)
+                (target, constraint) =>
+                TryCompileCallRegion(target, constraint, configuration, parseCache, encodings, reducedExpressionCache)
                 :
                 null);
     }
@@ -715,7 +717,8 @@ public partial class PineVM : ICancellablePineVM
         PineValueClass constraint,
         ExpressionCompilationConfiguration configuration,
         PineVMParseCache parseCache,
-        PineVMExpressionEncodingCache encodings)
+        PineVMExpressionEncodingCache encodings,
+        IDictionary<(Retained, ReductionConfig), Retained> reducedExpressionCache)
     {
         // Small recursive helpers generally already lower to local loops in the ordinary path.
         // Speculative compilation is reserved for bodies with enough calls to amortize it.
@@ -735,7 +738,7 @@ public partial class PineVM : ICancellablePineVM
                 disableReduction: false,
                 enableTailRecursionOptimization: true,
                 skipInlining: static (_, _) => true,
-                reducedExpressionCache: null,
+                reducedExpressionCache: reducedExpressionCache,
                 pathMaxLowExclusive: options.PathMaxLowExclusive,
                 pathMaxHighInclusive: options.PathMaxHighInclusive,
                 disableGenericApplicationChainConsolidation: options.DisableGenericApplicationChainConsolidation,
