@@ -622,14 +622,12 @@ internal class InternalPineIRCompiler
                         return true;
                     }
 
-                    if (allSubexpressions.Contains(subexpression))
+                    if (!allSubexpressions.Add(subexpression))
                     {
                         subexprAppearingMultipleTimesIncludingConditional.Add(subexpression);
 
                         return true;
                     }
-
-                    allSubexpressions.Add(subexpression);
 
                     if (subexpression is Expression.Switch dispatch)
                         (switchSelectors ??= []).Add(dispatch.Selector);
@@ -640,6 +638,9 @@ internal class InternalPineIRCompiler
             {
             }
         }
+
+        if (subexprAppearingMultipleTimesIncludingConditional.Count == 0 && switchSelectors is null)
+            return context;
 
         var allSubexpressionsUnconditional = new HashSet<Expression>();
 
@@ -671,14 +672,12 @@ internal class InternalPineIRCompiler
                         return true;
                     }
 
-                    if (allSubexpressionsUnconditional.Contains(subexpression))
+                    if (!allSubexpressionsUnconditional.Add(subexpression))
                     {
                         subexprAppearingMultipleTimesUnconditional.Add(subexpression);
 
                         return true;
                     }
-
-                    allSubexpressionsUnconditional.Add(subexpression);
 
                     return false;
                 },
@@ -765,9 +764,11 @@ internal class InternalPineIRCompiler
                     StackInstruction.Local_Get(localIndex));
         }
 
-        if (expr.EvalCount > 0 && expr is Expression.HeadSkip or Expression.Builtin)
+        if (expr.EvalCount > 0 &&
+            expr is Expression.HeadSkip or Expression.Builtin { Function: BuiltinId.Head })
         {
-            foreach (var call in Expression.EnumerateSelfAndDescendants(expr).OfType<Expression.Eval>().Distinct())
+            foreach (var call in Expression.EnumerateSelfAndDescendants(expr, skipDescendants: static item => item.EvalCount == 0)
+                .OfType<Expression.Eval>().Distinct())
             {
                 if (ExpressionAnalysis.TryParseExprAsPathInExpr(expr, call) is not { Count: > 0 } path)
                     continue;
