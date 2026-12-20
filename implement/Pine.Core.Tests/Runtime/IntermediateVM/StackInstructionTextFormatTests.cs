@@ -75,7 +75,7 @@ public partial class StackInstructionTextFormatTests
                 TemplateProducer = true
             };
 
-        if (StackInstruction.IsCompilerOperation(kind))
+        if (!Enum.TryParse<VmOpcode>(kind.ToString(), out _))
         {
             var persist = () => Render([instruction]);
             persist.Should().Throw<ArgumentException>();

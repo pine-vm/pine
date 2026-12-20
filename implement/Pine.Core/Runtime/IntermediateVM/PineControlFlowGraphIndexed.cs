@@ -536,7 +536,7 @@ public sealed partial record PineControlFlowGraph
                 var weight = node.Position + 1 - accounted;
                 // Never fold across a block entry: it can be a jump destination.
                 if (node.Producer!.Kind == Kind.Push_Literal && weight > 0 &&
-                    _code.Count > start && _code[^1].Kind is Kind.Load_Literal or Kind.Load_Literals)
+                    _code.Count > start && _code[^1].Opcode is VmOpcode.Load_Literal or VmOpcode.Load_Literals)
                 {
                     _code[^1] = Operands.ExtendRun(_code[^1], node.Slot, node.Producer.Literal!, weight);
                 }
@@ -591,7 +591,7 @@ public sealed partial record PineControlFlowGraph
             {
                 var move = _pending[0];
                 _pending.Clear();
-                _code.Add(new(Kind.Copy_Slot, move.Destination, move.Source, -1, terminal - accounted, null, 0));
+                _code.Add(new(VmOpcode.Copy_Slot, move.Destination, move.Source, -1, terminal - accounted, null, 0));
                 accounted = terminal;
             }
             else if (_pending.Count != 0)
@@ -602,7 +602,7 @@ public sealed partial record PineControlFlowGraph
 
                 _code.Add(
                     new(
-                        Kind.Copy_Slots,
+                        VmOpcode.Copy_Slots,
                         -1,
                         -1,
                         -1,
@@ -620,7 +620,7 @@ public sealed partial record PineControlFlowGraph
                 if (accounted != terminal)
                 {
                     if (_code.Count == start)
-                        _code.Add(new(Kind.Account_Work, -1, -1, -1, terminal - accounted, null, 0));
+                        _code.Add(new(VmOpcode.Account_Work, -1, -1, -1, terminal - accounted, null, 0));
 
                     else
                         _code[^1] = _code[^1] with { LogicalCount = _code[^1].LogicalCount + terminal - accounted };
@@ -635,7 +635,7 @@ public sealed partial record PineControlFlowGraph
             // the loop was a copy. Quotas and iteration callbacks rely on this.
             if (start == _code.Count && terminal > 0 && HasBackEdge(instruction, blockId))
             {
-                _code.Add(new(Kind.Account_Work, -1, -1, -1, terminal - accounted, null, 0));
+                _code.Add(new(VmOpcode.Account_Work, -1, -1, -1, terminal - accounted, null, 0));
                 accounted = terminal;
             }
 
@@ -643,7 +643,7 @@ public sealed partial record PineControlFlowGraph
             {
                 _code.Add(
                     new(
-                        Kind.Return,
+                        VmOpcode.Return,
                         -1,
                         returnStart,
                         returnStart + 1,
@@ -656,7 +656,7 @@ public sealed partial record PineControlFlowGraph
 
             if (tail)
             {
-                _code.Add(new(Kind.Return, -1, exit.ResultStart, exit.ResultStart + 1, 1, resultCount, 0));
+                _code.Add(new(VmOpcode.Return, -1, exit.ResultStart, exit.ResultStart + 1, 1, resultCount, 0));
             }
         }
 
@@ -700,12 +700,21 @@ public sealed partial record PineControlFlowGraph
         {
             var input0 = inputs.Length == 0 ? -1 : inputs[0].Slot;
             var input1 = inputs.Length < 2 ? -1 : inputs[1].Slot;
-            var (immediate, data) = Operands.Encode(instruction);
 
-            if (instruction.Kind == Kind.Build_List)
+            var opcode =
+                instruction.Kind == Kind.Push_Literal
+                ?
+                VmOpcode.Load_Literal
+                :
+                instruction.Kind.ToVmOpcodeOrNull() ??
+                throw new InvalidOperationException($"Instruction kind {instruction.Kind} cannot be emitted.");
+
+            var (immediate, data) = Operands.Encode(opcode, instruction);
+
+            if (opcode == VmOpcode.Build_List)
                 data = builds;
 
-            if (instruction.Kind == Kind.Slice_Skip_Var_Take_Var)
+            if (opcode == VmOpcode.Slice_Skip_Var_Take_Var)
                 immediate = inputs[2].Slot;
 
             else if (inputs.Length > 2)
@@ -720,8 +729,7 @@ public sealed partial record PineControlFlowGraph
                 }
             }
 
-            var kind = instruction.Kind == Kind.Push_Literal ? Kind.Load_Literal : instruction.Kind;
-            _code.Add(new(kind, destination, input0, input1, count, immediate, data));
+            _code.Add(new(opcode, destination, input0, input1, count, immediate, data));
         }
 
         public IndexedInstruction[] Link()
@@ -730,12 +738,13 @@ public sealed partial record PineControlFlowGraph
             {
                 var operation = _code[pc];
 
-                if (operation.Kind is Kind.Jump_Const or Kind.Jump_If_Equal_Const or
-                    Kind.Jump_If_Length_Equal_Const or Kind.Select_Value_Const && operation.Immediate is { } jump)
+                if (operation.Opcode is VmOpcode.Jump_Const or VmOpcode.Jump_If_Equal_Const or
+                    VmOpcode.Jump_If_Length_Equal_Const or VmOpcode.Select_Value_Const &&
+                    operation.Immediate is { } jump)
                 {
                     _code[pc] = operation with { Immediate = _targets[jump] - pc };
                 }
-                else if (operation.Kind is Kind.Switch_Jump_If_Equal_Const or Kind.Switch_Jump_If_Slice_Skip_Var_Equal_Const)
+                else if (operation.Opcode is VmOpcode.Switch_Jump_If_Equal_Const or VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const)
                     Operands.RelocateSwitch(operation, _targets, pc);
             }
 

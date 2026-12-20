@@ -1769,7 +1769,7 @@ public partial class PineVM : ICancellablePineVM
 
             ref readonly var instruction = ref parentInstructions.Code[parent.InstructionPointer];
 
-            if (instruction.Kind is StackInstructionKind.Invoke_StackFrame_Const &&
+            if (instruction.Opcode is VmOpcode.Invoke_StackFrame_Const &&
                 parentInstructions.Operands.Call(instruction.Data) is { } direct)
             {
                 var count = direct.ReturnLayout.SlotCount;
@@ -2093,26 +2093,26 @@ public partial class PineVM : ICancellablePineVM
                     reportExecutedStackInstruction(in executedStackInstruction);
                 }
 
-                var instructionKind = operation.Kind;
+                var opcode = operation.Opcode;
                 ++physicalDispatchCount;
 
                 if (_workProfile is { } profile)
                 {
                     profile.Count(PineVMWorkProfile.Metric.PhysicalDispatches);
 
-                    if (instructionKind is StackInstructionKind.Copy_Slots)
+                    if (opcode is VmOpcode.Copy_Slots)
                         profile.Count(PineVMWorkProfile.Metric.SlotCopies, operands.Moves(operation.Data).Length);
 
-                    else if (instructionKind is StackInstructionKind.Copy_Slot)
+                    else if (opcode is VmOpcode.Copy_Slot)
                         profile.Count(PineVMWorkProfile.Metric.SlotCopies);
 
-                    if (instructionKind is StackInstructionKind.Build_List or StackInstructionKind.Build_List_With_Prefix)
+                    if (opcode is VmOpcode.Build_List or VmOpcode.Build_List_With_Prefix)
                         profile.Count(PineVMWorkProfile.Metric.PhysicalListBuilds);
                 }
 
-                switch (instructionKind)
+                switch (opcode)
                 {
-                    case StackInstructionKind.Report_Malformed_Branch:
+                    case VmOpcode.Report_Malformed_Branch:
                         {
                             var inlineEnvironment =
                                 operation.Immediate is 1 ? currentFrame.Read(input0) : null;
@@ -2140,7 +2140,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Load_Literals:
+                    case VmOpcode.Load_Literals:
                         {
                             foreach (var write in operands.LiteralRun(operation))
                                 currentFrame.Slots[write.Destination] = write.Value;
@@ -2149,7 +2149,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Load_Literal:
+                    case VmOpcode.Load_Literal:
                         {
                             currentFrame.WriteResult(
                                 output,
@@ -2160,7 +2160,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Equal_Generic:
+                    case VmOpcode.Equal_Generic:
                         {
                             var input = currentFrame.Read(input0);
 
@@ -2169,7 +2169,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Equal_Binary:
+                    case VmOpcode.Equal_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2184,7 +2184,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Equal_Binary_Const:
+                    case VmOpcode.Equal_Binary_Const:
                         {
                             var right =
                                 operands.Literal(operation.Data)
@@ -2204,7 +2204,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Not_Equal_Binary:
+                    case VmOpcode.Not_Equal_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2219,7 +2219,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Not_Equal_Binary_Const:
+                    case VmOpcode.Not_Equal_Binary_Const:
                         {
                             var right =
                                 operands.Literal(operation.Data)
@@ -2238,7 +2238,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Length:
+                    case VmOpcode.Length:
                         {
                             var sourceValue = currentFrame.Read(input0);
 
@@ -2249,7 +2249,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Length_Equal_Const:
+                    case VmOpcode.Length_Equal_Const:
                         {
                             var topmostValue = currentFrame.Read(input0);
 
@@ -2270,7 +2270,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Skip_Head_Const:
+                    case VmOpcode.Skip_Head_Const:
                         {
                             var index =
                                 operation.Immediate
@@ -2290,7 +2290,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Skip_Head_Binary:
+                    case VmOpcode.Skip_Head_Binary:
                         {
                             var indexValue = currentFrame.Read(input1);
 
@@ -2314,7 +2314,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Head_Generic:
+                    case VmOpcode.Head_Generic:
                         {
                             var sourceValue = currentFrame.Read(input0);
 
@@ -2325,7 +2325,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Skip_Binary:
+                    case VmOpcode.Skip_Binary:
                         {
                             var skipCountValue = currentFrame.Read(input1);
 
@@ -2345,7 +2345,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Skip_Const:
+                    case VmOpcode.Skip_Const:
                         {
                             var skipCount =
                                 operation.Immediate
@@ -2362,7 +2362,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Take_Binary:
+                    case VmOpcode.Take_Binary:
                         {
                             var takeCountValue = currentFrame.Read(input1);
 
@@ -2382,7 +2382,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Take_Const:
+                    case VmOpcode.Take_Const:
                         {
                             var takeCount =
                                 operation.Immediate
@@ -2399,7 +2399,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Take_Last_Const:
+                    case VmOpcode.Take_Last_Const:
                         {
                             var takeCount =
                                 operation.Immediate
@@ -2416,7 +2416,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Merge_Equal:
+                    case VmOpcode.Merge_Equal:
                         {
                             var value = currentFrame.Read(input0);
                             var candidate = currentFrame.Read(input1);
@@ -2432,7 +2432,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Build_List_Or_Reuse:
+                    case VmOpcode.Build_List_Or_Reuse:
                         {
                             var count = operation.Immediate!.Value;
                             var candidate = currentFrame.Read(operands.Input(operation, count));
@@ -2454,16 +2454,16 @@ public partial class PineVM : ICancellablePineVM
                             _workProfile?.Count(PineVMWorkProfile.Metric.PhysicalListBuilds);
 
                             if (operation.Data >= 0)
-                                goto case StackInstructionKind.Build_List_With_Prefix;
+                                goto case VmOpcode.Build_List_With_Prefix;
                             // A scattered third (comparison) operand can turn
                             // even a two-item build into a gather.
                             if (count == 2)
                                 input1 = operands.Input(operation, 1);
 
-                            goto case StackInstructionKind.Build_List;
+                            goto case VmOpcode.Build_List;
                         }
 
-                    case StackInstructionKind.Build_List:
+                    case VmOpcode.Build_List:
                         {
                             ++physicalListBuildCount;
                             // Fused constructors retain the original logical work and cache thresholds.
@@ -2522,7 +2522,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Build_List_With_Prefix:
+                    case VmOpcode.Build_List_With_Prefix:
                         {
                             ++physicalListBuildCount;
 
@@ -2573,7 +2573,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Concat_Binary:
+                    case VmOpcode.Concat_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2586,7 +2586,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Prepend_List_Items:
+                    case VmOpcode.Prepend_List_Items:
                         {
                             var itemsCount =
                                 operation.Immediate
@@ -2633,7 +2633,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Append_List_Items:
+                    case VmOpcode.Append_List_Items:
                         {
                             var itemsCount =
                                 operation.Immediate
@@ -2683,7 +2683,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Concat_Generic:
+                    case VmOpcode.Concat_Generic:
                         {
                             var listValue = currentFrame.Read(input0).Evaluate();
 
@@ -2694,7 +2694,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Slice_Skip_Var_Take_Var:
+                    case VmOpcode.Slice_Skip_Var_Take_Var:
                         {
                             var takeCountValue = currentFrame.Read(operation.Immediate!.Value);
                             var skipCountValue = currentFrame.Read(input1);
@@ -2717,7 +2717,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Slice_Skip_Var_Take_Const:
+                    case VmOpcode.Slice_Skip_Var_Take_Const:
                         {
                             var takeCount =
                                 operation.Immediate
@@ -2745,7 +2745,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Reverse:
+                    case VmOpcode.Reverse:
                         {
                             var listValue = currentFrame.Read(input0).Evaluate();
 
@@ -2756,16 +2756,16 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Account_Work:
+                    case VmOpcode.Account_Work:
                         ++currentFrame.InstructionPointer;
                         continue;
 
-                    case StackInstructionKind.Copy_Slot:
+                    case VmOpcode.Copy_Slot:
                         ++slotCopyCount;
                         currentFrame.WriteResult(output, currentFrame.Read(input0));
                         continue;
 
-                    case StackInstructionKind.Copy_Slots:
+                    case VmOpcode.Copy_Slots:
                         {
                             var moves = operands.Moves(operation.Data);
                             slotCopyCount += moves.Length;
@@ -2778,7 +2778,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Add_Binary:
+                    case VmOpcode.Int_Add_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2799,7 +2799,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Add_Const:
+                    case VmOpcode.Int_Add_Const:
                         {
                             var rightInt =
                                 operands.Integer(operation.Data)
@@ -2821,7 +2821,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Unsigned_Add_Const:
+                    case VmOpcode.Int_Unsigned_Add_Const:
                         {
                             var rightInt =
                                 operands.Integer(operation.Data)
@@ -2842,7 +2842,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Mul_Const_Add_Binary:
+                    case VmOpcode.Int_Mul_Const_Add_Binary:
                         {
                             var multiplier =
                                 operands.Integer(operation.Data)
@@ -2869,7 +2869,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Mul_Binary:
+                    case VmOpcode.Int_Mul_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2890,7 +2890,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Mul_Const:
+                    case VmOpcode.Int_Mul_Const:
                         {
                             var right =
                                 operands.Integer(operation.Data)
@@ -2912,7 +2912,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Less_Than_Binary:
+                    case VmOpcode.Int_Less_Than_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2933,7 +2933,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Less_Than_Or_Equal_Binary:
+                    case VmOpcode.Int_Less_Than_Or_Equal_Binary:
                         {
                             var right = currentFrame.Read(input1);
                             var left = currentFrame.Read(input0);
@@ -2952,7 +2952,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Less_Than_Const:
+                    case VmOpcode.Int_Less_Than_Const:
                         {
                             var right =
                                 operands.Integer(operation.Data)
@@ -2974,7 +2974,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Less_Than_Or_Equal_Const:
+                    case VmOpcode.Int_Less_Than_Or_Equal_Const:
                         {
                             var right =
                                 operands.Integer(operation.Data)
@@ -2997,7 +2997,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const:
+                    case VmOpcode.Int_Unsigned_Less_Than_Or_Equal_Const:
                         {
                             var right =
                                 operands.Integer(operation.Data)
@@ -3020,7 +3020,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Greater_Than_Or_Equal_Const:
+                    case VmOpcode.Int_Greater_Than_Or_Equal_Const:
                         {
                             var right =
                                 operands.Integer(operation.Data)
@@ -3042,7 +3042,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const:
+                    case VmOpcode.Int_Unsigned_Greater_Than_Or_Equal_Const:
                         {
                             var right =
                                 operands.Integer(operation.Data)
@@ -3064,7 +3064,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Negate:
+                    case VmOpcode.Negate:
                         {
                             var value = currentFrame.Read(input0).Evaluate();
 
@@ -3075,7 +3075,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Return:
+                    case VmOpcode.Return:
                         {
                             var frameReturnValue =
                                 new InvocationResult(
@@ -3096,7 +3096,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Skip_Generic:
+                    case VmOpcode.Skip_Generic:
                         {
                             var genericValue = currentFrame.Read(input0).Evaluate();
 
@@ -3107,7 +3107,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Take_Generic:
+                    case VmOpcode.Take_Generic:
                         {
                             var genericValue = currentFrame.Read(input0).Evaluate();
 
@@ -3118,7 +3118,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Is_Sorted_Asc_Generic:
+                    case VmOpcode.Int_Is_Sorted_Asc_Generic:
                         {
                             var listValue = currentFrame.Read(input0).Evaluate();
 
@@ -3129,7 +3129,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Eval_Binary:
+                    case VmOpcode.Eval_Binary:
                         {
                             ++evalCount;
 
@@ -3176,7 +3176,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Eval_Multi:
+                    case VmOpcode.Eval_Multi:
                         {
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
@@ -3328,7 +3328,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Eval_Const:
+                    case VmOpcode.Eval_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
@@ -3392,7 +3392,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Jump_Const:
+                    case VmOpcode.Jump_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                             {
@@ -3417,7 +3417,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Invoke_StackFrame_Const:
+                    case VmOpcode.Invoke_StackFrame_Const:
                         {
                             if (IncrementInvocationCountAndEnforceLimits() is { } limitError)
                             {
@@ -3483,7 +3483,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Jump_If_Equal_Const:
+                    case VmOpcode.Jump_If_Equal_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                             {
@@ -3521,7 +3521,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Jump_If_Length_Equal_Const:
+                    case VmOpcode.Jump_If_Length_Equal_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                             {
@@ -3557,7 +3557,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Select_Value_Const:
+                    case VmOpcode.Select_Value_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
@@ -3600,7 +3600,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Switch_Jump_If_Equal_Const:
+                    case VmOpcode.Switch_Jump_If_Equal_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                             {
@@ -3634,7 +3634,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const:
+                    case VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                             {
@@ -3721,36 +3721,36 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_And_Generic:
-                    case StackInstructionKind.Bit_Or_Generic:
-                    case StackInstructionKind.Bit_Xor_Generic:
-                    case StackInstructionKind.Bit_Shift_Left_Generic:
-                    case StackInstructionKind.Bit_Shift_Right_Generic:
+                    case VmOpcode.Bit_And_Generic:
+                    case VmOpcode.Bit_Or_Generic:
+                    case VmOpcode.Bit_Xor_Generic:
+                    case VmOpcode.Bit_Shift_Left_Generic:
+                    case VmOpcode.Bit_Shift_Right_Generic:
                         {
                             var input = currentFrame.Read(input0).Evaluate();
 
                             var result =
-                                instructionKind switch
+                                opcode switch
                                 {
-                                    StackInstructionKind.Bit_And_Generic => BuiltinFunction.bit_and(input),
-                                    StackInstructionKind.Bit_Or_Generic => BuiltinFunction.bit_or(input),
-                                    StackInstructionKind.Bit_Xor_Generic => BuiltinFunction.bit_xor(input),
+                                    VmOpcode.Bit_And_Generic => BuiltinFunction.bit_and(input),
+                                    VmOpcode.Bit_Or_Generic => BuiltinFunction.bit_or(input),
+                                    VmOpcode.Bit_Xor_Generic => BuiltinFunction.bit_xor(input),
 
-                                    StackInstructionKind.Bit_Shift_Left_Generic =>
+                                    VmOpcode.Bit_Shift_Left_Generic =>
                                     BuiltinFunction.bit_shift_left(input),
 
-                                    StackInstructionKind.Bit_Shift_Right_Generic =>
+                                    VmOpcode.Bit_Shift_Right_Generic =>
                                     BuiltinFunction.bit_shift_right(input),
 
                                     _ =>
-                                    throw new NotImplementedException("Unexpected bit operation: " + instructionKind)
+                                    throw new NotImplementedException("Unexpected bit operation: " + opcode)
                                 };
 
                             currentFrame.WriteResult(output, PineValueInProcess.Create(result));
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_And_Binary:
+                    case VmOpcode.Bit_And_Binary:
                         {
                             var right = currentFrame.Read(input1).Evaluate();
                             var left = currentFrame.Read(input0).Evaluate();
@@ -3763,7 +3763,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_And_Const:
+                    case VmOpcode.Bit_And_Const:
                         {
                             var right =
                                 operands.Literal(operation.Data)
@@ -3780,7 +3780,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Or_Binary:
+                    case VmOpcode.Bit_Or_Binary:
                         {
                             var right = currentFrame.Read(input1).Evaluate();
                             var left = currentFrame.Read(input0).Evaluate();
@@ -3793,7 +3793,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Or_Const:
+                    case VmOpcode.Bit_Or_Const:
                         {
                             var right =
                                 operands.Literal(operation.Data)
@@ -3810,7 +3810,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Xor_Binary:
+                    case VmOpcode.Bit_Xor_Binary:
                         {
                             var right = currentFrame.Read(input1).Evaluate();
                             var left = currentFrame.Read(input0).Evaluate();
@@ -3823,7 +3823,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Not:
+                    case VmOpcode.Bit_Not:
                         {
                             var value = currentFrame.Read(input0).Evaluate();
 
@@ -3834,7 +3834,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Shift_Left_Binary:
+                    case VmOpcode.Bit_Shift_Left_Binary:
                         {
                             var shiftValue = currentFrame.Read(input1).Evaluate();
                             var value = currentFrame.Read(input0).Evaluate();
@@ -3852,7 +3852,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Shift_Left_Const:
+                    case VmOpcode.Bit_Shift_Left_Const:
                         {
                             var shiftCount =
                                 operation.Immediate
@@ -3869,7 +3869,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Shift_Right_Binary:
+                    case VmOpcode.Bit_Shift_Right_Binary:
                         {
                             var shiftValue = currentFrame.Read(input1);
 
@@ -3889,7 +3889,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Bit_Shift_Right_Const:
+                    case VmOpcode.Bit_Shift_Right_Const:
                         {
                             var shiftCount =
                                 operation.Immediate
@@ -3906,7 +3906,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Add_Generic:
+                    case VmOpcode.Int_Add_Generic:
                         {
                             var listValue = currentFrame.Read(input0).Evaluate();
 
@@ -3917,7 +3917,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Int_Mul_Generic:
+                    case VmOpcode.Int_Mul_Generic:
                         {
                             var listValue = currentFrame.Read(input0).Evaluate();
 
@@ -3928,7 +3928,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Clear_Slots:
+                    case VmOpcode.Clear_Slots:
                         {
                             currentFrame.Slots
                                 .AsSpan(operation.Input0, operation.Immediate ?? 0).Clear();
@@ -3938,7 +3938,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Logical_And_Binary:
+                    case VmOpcode.Logical_And_Binary:
                         {
                             var right = currentFrame.Read(input1).Evaluate();
                             var left = currentFrame.Read(input0).Evaluate();
@@ -3955,7 +3955,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Blob_Trim_Leading_Zeros:
+                    case VmOpcode.Blob_Trim_Leading_Zeros:
                         {
                             var minRemainingCount =
                                 operation.Immediate
@@ -4007,7 +4007,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Is_Blob_Value:
+                    case VmOpcode.Is_Blob_Value:
                         {
                             var topmostValue = currentFrame.Read(input0);
 
@@ -4020,7 +4020,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Is_List_Value:
+                    case VmOpcode.Is_List_Value:
                         {
                             var topmostValue = currentFrame.Read(input0);
 
@@ -4033,7 +4033,7 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case StackInstructionKind.Slice_Skip_Var_Equal_Const:
+                    case VmOpcode.Slice_Skip_Var_Equal_Const:
                         {
                             var literalValue =
                                 operands.Literal(operation.Data)
@@ -4073,7 +4073,7 @@ public partial class PineVM : ICancellablePineVM
 
                     default:
                         throw new NotImplementedException(
-                            "Unexpected instruction kind: " + instructionKind);
+                            "Unexpected VM opcode: " + opcode);
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException || _workProfile is null)

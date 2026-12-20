@@ -130,8 +130,11 @@ by each dispatch, including removed transfers and grouped literals. `SlotCount`
 sizes the single reference bank; `LogicalSlotCount` is a diagnostic estimate
 of uncoalesced storage, not a second allocation.
 
-`IndexedInstruction` is the physical representation. Its immediate and side
-table index are interpreted by opcode, not by the persistence format. Update
+`IndexedInstruction` is the physical representation. Its `VmOpcode` contains
+only executable operations; compiler-only kinds are consumed during lowering
+or rejected at assembly. The transport and inspection format keeps the existing
+instruction names. The immediate and side table index are interpreted by
+opcode, not by the persistence format. Update
 `InstructionOperands.Encode` and `Decode`, the dispatch handler, the value
 lowering and `GetArity` together when adding an opcode. `Input0`, `Input1`
 and `Destination` are absolute frame indices, independent of the PC.

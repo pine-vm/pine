@@ -4065,10 +4065,10 @@ public class PineControlFlowGraphTests
 
         var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
-        frame.Code.Select(op => op.Kind).Should().Equal(
-            StackInstructionKind.Load_Literals,
-            StackInstructionKind.Build_List,
-            StackInstructionKind.Return);
+        frame.Code.Select(op => op.Opcode).Should().Equal(
+            VmOpcode.Load_Literals,
+            VmOpcode.Build_List,
+            VmOpcode.Return);
 
         frame.Code[0].LogicalCount.Should().Be(values.Length);
         Evaluate(graph, PineValue.EmptyList).Should().Be(PineValue.List(values));
@@ -4086,9 +4086,9 @@ public class PineControlFlowGraphTests
 
         var physical = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
-        physical.Code.Select(op => op.Kind).Should().Equal(
-            StackInstructionKind.Build_List,
-            StackInstructionKind.Return);
+        physical.Code.Select(op => op.Opcode).Should().Equal(
+            VmOpcode.Build_List,
+            VmOpcode.Return);
 
         var item = PineValue.Blob([7]);
         Evaluate(graph, item).Should().Be(PineValue.List([item, item, item]));
@@ -4119,7 +4119,7 @@ public class PineControlFlowGraphTests
                     ]));
 
         var sharedFrame = shared.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
-        sharedFrame.Code.Select(op => op.Kind).Should().Contain(StackInstructionKind.Concat_Binary);
+        sharedFrame.Code.Select(op => op.Opcode).Should().Contain(VmOpcode.Concat_Binary);
         Evaluate(shared, item).Should().Be(PineValue.List([PineValue.List([item, item]), PineValue.List([item])]));
     }
 
@@ -4223,11 +4223,11 @@ public class PineControlFlowGraphTests
 
         var frame = graph.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
 
-        frame.Code.Select(item => item.Kind).Should().Equal(
-            StackInstructionKind.Length,
-            StackInstructionKind.Load_Literal,
-            StackInstructionKind.Build_List,
-            StackInstructionKind.Return);
+        frame.Code.Select(item => item.Opcode).Should().Equal(
+            VmOpcode.Length,
+            VmOpcode.Load_Literal,
+            VmOpcode.Build_List,
+            VmOpcode.Return);
 
         frame.SlotCount.Should().BeLessThan(5);
         var length = IntegerEncoding.EncodeSignedInteger(2);
@@ -4250,7 +4250,7 @@ public class PineControlFlowGraphTests
                     StackInstruction.Local_Get_Skip_Head_Const(1, 2)));
 
         var frame = record.LowerToFrame(StaticFunctionInterface.Generic, null, ReturnValueLayout.Canonical);
-        frame.Code.Select(op => op.Kind).Should().Equal(StackInstructionKind.Return);
+        frame.Code.Select(op => op.Opcode).Should().Equal(VmOpcode.Return);
         frame.SlotCount.Should().Be(1);
         var value = PineValue.Blob([77]);
         Evaluate(record, value).Should().Be(value);

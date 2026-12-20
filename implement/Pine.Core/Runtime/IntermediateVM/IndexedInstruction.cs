@@ -13,7 +13,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// A negative Input1 on a wide operation selects a non-contiguous operand list.
 /// </summary>
 internal readonly record struct IndexedInstruction(
-    StackInstructionKind Kind,
+    VmOpcode Opcode,
     int Destination,
     int Input0,
     int Input1,
@@ -47,7 +47,7 @@ internal sealed class InstructionOperands
         _writes ??= [];
         var start = first.Data;
 
-        if (first.Kind == StackInstructionKind.Load_Literal)
+        if (first.Opcode == VmOpcode.Load_Literal)
         {
             start = _writes.Count;
             _writes.Add(new(first.Destination, Literal(first.Data)!));
@@ -58,7 +58,7 @@ internal sealed class InstructionOperands
         // One opcode, but preserve the admission cost of all source loads.
         return
             new(
-                StackInstructionKind.Load_Literals,
+                VmOpcode.Load_Literals,
                 -1,
                 -1,
                 -1,
@@ -132,7 +132,7 @@ internal sealed class InstructionOperands
     {
         var index = operation.Data;
 
-        if (operation.Kind == StackInstructionKind.Switch_Jump_If_Equal_Const)
+        if (operation.Opcode == VmOpcode.Switch_Jump_If_Equal_Const)
         {
             _switches![index] =
                 Switch(index)!.ToImmutableDictionary(pair => pair.Key, pair => targets[pair.Value] - pc);
@@ -146,7 +146,7 @@ internal sealed class InstructionOperands
         }
     }
 
-    internal (int? Immediate, int Data) Encode(StackInstruction instruction)
+    internal (int? Immediate, int Data) Encode(VmOpcode opcode, StackInstruction instruction)
     {
         static int Add<T>(ref List<T>? table, T item)
         {
@@ -155,59 +155,59 @@ internal sealed class InstructionOperands
             return table.Count - 1;
         }
 
-        return instruction.Kind switch
+        return opcode switch
         {
-            StackInstructionKind.Invoke_StackFrame_Const =>
+            VmOpcode.Invoke_StackFrame_Const =>
             (instruction.TakeCount, Add(ref _calls, instruction.OptimizedInvocation)),
 
-            StackInstructionKind.Eval_Const =>
+            VmOpcode.Eval_Const =>
             (null, Add(ref _templates, (instruction.Literal, instruction.TemplatePlan, instruction.TemplateProducer))),
 
-            StackInstructionKind.Switch_Jump_If_Equal_Const =>
+            VmOpcode.Switch_Jump_If_Equal_Const =>
             (null, Add(ref _switches, instruction.SwitchJumpTable)),
 
-            StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>
+            VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>
             (null, Add(ref _slices, (instruction.SliceSwitchCases, instruction.IntegerLiteral))),
 
-            StackInstructionKind.Select_Value_Const =>
+            VmOpcode.Select_Value_Const =>
             (instruction.JumpOffset, Add(ref _maps, (instruction.ValueMap, instruction.Literal))),
 
-            StackInstructionKind.Jump_If_Equal_Const =>
+            VmOpcode.Jump_If_Equal_Const =>
             (instruction.JumpOffset, Add(ref _literals, instruction.Literal)),
 
-            StackInstructionKind.Build_List_With_Prefix or StackInstructionKind.Report_Malformed_Branch =>
+            VmOpcode.Build_List_With_Prefix or VmOpcode.Report_Malformed_Branch =>
             (instruction.TakeCount, Add(ref _literals, instruction.Literal)),
 
-            StackInstructionKind.Build_List_Or_Reuse =>
+            VmOpcode.Build_List_Or_Reuse =>
             (instruction.TakeCount, instruction.Literal is null ? -1 : Add(ref _literals, instruction.Literal)),
 
-            StackInstructionKind.Jump_Const => (instruction.JumpOffset, 0),
+            VmOpcode.Jump_Const => (instruction.JumpOffset, 0),
 
-            StackInstructionKind.Jump_If_Length_Equal_Const =>
+            VmOpcode.Jump_If_Length_Equal_Const =>
             (instruction.JumpOffset, Add(ref _integers, instruction.IntegerLiteral)),
 
-            StackInstructionKind.Push_Literal or StackInstructionKind.Load_Literal or StackInstructionKind.Equal_Binary_Const or
-            StackInstructionKind.Not_Equal_Binary_Const or StackInstructionKind.Bit_And_Const or
-            StackInstructionKind.Bit_Or_Const or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
+            VmOpcode.Load_Literal or VmOpcode.Equal_Binary_Const or
+            VmOpcode.Not_Equal_Binary_Const or VmOpcode.Bit_And_Const or
+            VmOpcode.Bit_Or_Const or VmOpcode.Slice_Skip_Var_Equal_Const =>
             (null, Add(ref _literals, instruction.Literal)),
 
-            StackInstructionKind.Length_Equal_Const or StackInstructionKind.Int_Add_Const or
-            StackInstructionKind.Int_Unsigned_Add_Const or StackInstructionKind.Int_Mul_Const_Add_Binary or
-            StackInstructionKind.Int_Mul_Const or StackInstructionKind.Int_Less_Than_Const or
-            StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const or
-            StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const or
-            StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const =>
+            VmOpcode.Length_Equal_Const or VmOpcode.Int_Add_Const or
+            VmOpcode.Int_Unsigned_Add_Const or VmOpcode.Int_Mul_Const_Add_Binary or
+            VmOpcode.Int_Mul_Const or VmOpcode.Int_Less_Than_Const or
+            VmOpcode.Int_Less_Than_Or_Equal_Const or VmOpcode.Int_Greater_Than_Or_Equal_Const or
+            VmOpcode.Int_Unsigned_Less_Than_Or_Equal_Const or
+            VmOpcode.Int_Unsigned_Greater_Than_Or_Equal_Const =>
             (null,
             Add(
                 ref _integers,
                 instruction.IntegerLiteral ??
                 throw new FormatException(
-                    $"Missing integer for {instruction.Kind}."))),
+                    $"Missing integer for {opcode}."))),
 
-            StackInstructionKind.Skip_Const or StackInstructionKind.Skip_Head_Const =>
+            VmOpcode.Skip_Const or VmOpcode.Skip_Head_Const =>
             (instruction.SkipCount, 0),
 
-            StackInstructionKind.Bit_Shift_Left_Const or StackInstructionKind.Bit_Shift_Right_Const =>
+            VmOpcode.Bit_Shift_Left_Const or VmOpcode.Bit_Shift_Right_Const =>
             (instruction.ShiftCount, 0),
 
             _ =>
@@ -220,89 +220,88 @@ internal sealed class InstructionOperands
         var slots = instruction.Slots ?? throw new FormatException("Missing slot operands.");
         var inputs = slots.Inputs;
         var outputs = slots.Outputs;
-        var kind = instruction.Kind;
 
-        if (StackInstruction.IsCompilerOperation(kind) || !instruction.LocalIndices.IsDefault ||
+        if (instruction.Kind.ToVmOpcodeOrNull() is not { } opcode || !instruction.LocalIndices.IsDefault ||
             instruction.PopCount is not null)
         {
-            throw new FormatException($"Compiler operation {kind} is not an executable opcode.");
+            throw new FormatException($"Instruction {instruction.Kind} is not an executable VM instruction.");
         }
 
-        if (kind is StackInstructionKind.Load_Literals or StackInstructionKind.Build_List_With_Prefix or
-            StackInstructionKind.Build_List_Or_Reuse &&
+        if (opcode is VmOpcode.Load_Literals or VmOpcode.Build_List_With_Prefix or
+            VmOpcode.Build_List_Or_Reuse &&
             instruction.Literal is { } list && list.ListItemsOrNull() is null)
         {
             instruction = instruction with { Literal = PineValueInProcess.CreateFullyRepresented(list.Evaluate()) };
         }
 
         if (inputs.IsDefault || outputs.IsDefault || slots.Work < 0 || slots.Builds < 0 ||
-            slots.Builds != 0 && kind != StackInstructionKind.Build_List)
+            slots.Builds != 0 && opcode != VmOpcode.Build_List)
         {
-            throw new FormatException($"Invalid operands for {kind}.");
+            throw new FormatException($"Invalid operands for {opcode}.");
         }
 
-        if (kind switch
+        if (opcode switch
         {
-            StackInstructionKind.Load_Literal or StackInstructionKind.Equal_Binary_Const or
-            StackInstructionKind.Not_Equal_Binary_Const or StackInstructionKind.Bit_And_Const or
-            StackInstructionKind.Bit_Or_Const or StackInstructionKind.Slice_Skip_Var_Equal_Const or
-            StackInstructionKind.Eval_Const =>
+            VmOpcode.Load_Literal or VmOpcode.Equal_Binary_Const or
+            VmOpcode.Not_Equal_Binary_Const or VmOpcode.Bit_And_Const or
+            VmOpcode.Bit_Or_Const or VmOpcode.Slice_Skip_Var_Equal_Const or
+            VmOpcode.Eval_Const =>
             instruction.Literal is null,
 
-            StackInstructionKind.Report_Malformed_Branch =>
+            VmOpcode.Report_Malformed_Branch =>
             instruction.Literal is null || instruction.TakeCount is not (null or 0 or 1),
 
-            StackInstructionKind.Invoke_StackFrame_Const =>
+            VmOpcode.Invoke_StackFrame_Const =>
             instruction.OptimizedInvocation is not { } call ||
             call.InvocationInterface.ParamsPaths.Count != instruction.TakeCount,
 
-            StackInstructionKind.Jump_Const => instruction.JumpOffset is null,
-            StackInstructionKind.Jump_If_Equal_Const => instruction.Literal is null || instruction.JumpOffset is null,
+            VmOpcode.Jump_Const => instruction.JumpOffset is null,
+            VmOpcode.Jump_If_Equal_Const => instruction.Literal is null || instruction.JumpOffset is null,
 
-            StackInstructionKind.Jump_If_Length_Equal_Const =>
+            VmOpcode.Jump_If_Length_Equal_Const =>
             instruction.IntegerLiteral is null || instruction.JumpOffset is null,
 
-            StackInstructionKind.Switch_Jump_If_Equal_Const => instruction.SwitchJumpTable is null,
+            VmOpcode.Switch_Jump_If_Equal_Const => instruction.SwitchJumpTable is null,
 
-            StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>
+            VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>
             instruction.SliceSwitchCases.IsDefault || instruction.IntegerLiteral is null,
 
-            StackInstructionKind.Select_Value_Const =>
+            VmOpcode.Select_Value_Const =>
             instruction.ValueMap is null || (instruction.Literal is null) == (instruction.JumpOffset is null),
 
-            StackInstructionKind.Build_List_With_Prefix =>
+            VmOpcode.Build_List_With_Prefix =>
             instruction.TakeCount is not >= 0 || instruction.Literal?.ListItemsOrNull() is null,
 
-            StackInstructionKind.Build_List_Or_Reuse =>
+            VmOpcode.Build_List_Or_Reuse =>
             instruction.TakeCount is not (>= 0 and < int.MaxValue) ||
             instruction.Literal is { } prefix && prefix.ListItemsOrNull() is null,
 
-            StackInstructionKind.Build_List or StackInstructionKind.Eval_Multi or StackInstructionKind.Append_List_Items or
-            StackInstructionKind.Prepend_List_Items or StackInstructionKind.Load_Literals =>
+            VmOpcode.Build_List or VmOpcode.Eval_Multi or VmOpcode.Append_List_Items or
+            VmOpcode.Prepend_List_Items or VmOpcode.Load_Literals =>
             instruction.TakeCount is not >= 0,
 
-            StackInstructionKind.Skip_Const or StackInstructionKind.Skip_Head_Const => instruction.SkipCount is null,
+            VmOpcode.Skip_Const or VmOpcode.Skip_Head_Const => instruction.SkipCount is null,
 
-            StackInstructionKind.Take_Const or StackInstructionKind.Take_Last_Const or StackInstructionKind.Blob_Trim_Leading_Zeros or
-            StackInstructionKind.Slice_Skip_Var_Take_Const =>
+            VmOpcode.Take_Const or VmOpcode.Take_Last_Const or VmOpcode.Blob_Trim_Leading_Zeros or
+            VmOpcode.Slice_Skip_Var_Take_Const =>
             instruction.TakeCount is null,
 
-            StackInstructionKind.Bit_Shift_Left_Const or StackInstructionKind.Bit_Shift_Right_Const =>
+            VmOpcode.Bit_Shift_Left_Const or VmOpcode.Bit_Shift_Right_Const =>
             instruction.ShiftCount is null,
 
             _ =>
             false
         })
         {
-            throw new FormatException($"Missing or invalid metadata for {kind}.");
+            throw new FormatException($"Missing or invalid metadata for {opcode}.");
         }
 
         var arity = StackInstruction.GetArity(instruction);
 
         if (inputs.Length != arity.InputCount || outputs.Length != arity.OutputCount ||
-            kind == StackInstructionKind.Return && inputs.Length != returns)
+            opcode == VmOpcode.Return && inputs.Length != returns)
         {
-            throw new FormatException($"Operand arity does not match {kind}.");
+            throw new FormatException($"Operand arity does not match {opcode}.");
         }
 
         foreach (var index in inputs)
@@ -317,17 +316,17 @@ internal sealed class InstructionOperands
                 throw new FormatException($"Output slot {index} outside frame.");
         }
 
-        if (kind == StackInstructionKind.Copy_Slots)
+        if (opcode == VmOpcode.Copy_Slots)
         {
             var moves = ImmutableArray.CreateBuilder<Move>(inputs.Length);
 
             for (var i = 0; i < inputs.Length; i++)
                 moves.Add(new(inputs[i], outputs[i]));
 
-            return new(kind, -1, -1, -1, slots.Work, inputs.Length, AddMoves(moves.MoveToImmutable()));
+            return new(opcode, -1, -1, -1, slots.Work, inputs.Length, AddMoves(moves.MoveToImmutable()));
         }
 
-        if (kind == StackInstructionKind.Load_Literals)
+        if (opcode == VmOpcode.Load_Literals)
         {
             if (instruction.Literal?.ListItemsOrNull() is not { } items ||
                 items.Count != outputs.Length || items.Count < 2)
@@ -341,15 +340,15 @@ internal sealed class InstructionOperands
             for (var i = 0; i < items.Count; ++i)
                 _writes.Add(new(outputs[i], items[i]));
 
-            return new(kind, -1, -1, -1, slots.Work, items.Count, start);
+            return new(opcode, -1, -1, -1, slots.Work, items.Count, start);
         }
 
-        var (immediate, data) = Encode(instruction);
+        var (immediate, data) = Encode(opcode, instruction);
 
-        if (kind == StackInstructionKind.Build_List)
+        if (opcode == VmOpcode.Build_List)
             data = slots.Builds;
 
-        if (kind == StackInstructionKind.Slice_Skip_Var_Take_Var)
+        if (opcode == VmOpcode.Slice_Skip_Var_Take_Var)
             immediate = inputs[2];
 
         var input0 = inputs.Length > 0 ? inputs[0] : 0;
@@ -362,15 +361,15 @@ internal sealed class InstructionOperands
                 throw new FormatException("Call results must be contiguous.");
         }
 
-        if (kind is StackInstructionKind.Return or StackInstructionKind.Clear_Slots)
+        if (opcode is VmOpcode.Return or VmOpcode.Clear_Slots)
         {
             for (var i = 1; i < inputs.Length; ++i)
             {
                 if (inputs[i] != input0 + i)
-                    throw new FormatException($"Expected contiguous inputs for {kind}.");
+                    throw new FormatException($"Expected contiguous inputs for {opcode}.");
             }
         }
-        else if (kind != StackInstructionKind.Slice_Skip_Var_Take_Var)
+        else if (opcode != VmOpcode.Slice_Skip_Var_Take_Var)
         {
             for (var i = 2; i < inputs.Length; ++i)
             {
@@ -382,20 +381,21 @@ internal sealed class InstructionOperands
             }
         }
 
-        return new(kind, destination, input0, input1, slots.Work, immediate, data);
+        return new(opcode, destination, input0, input1, slots.Work, immediate, data);
     }
 
     internal StackInstruction Decode(IndexedInstruction operation)
     {
-        var kind = operation.Kind;
+        var opcode = operation.Opcode;
+        var kind = opcode.ToInstructionKind();
         var data = operation.Data;
         var immediate = operation.Immediate;
         var builds = 0;
         StackInstruction descriptor;
 
-        switch (kind)
+        switch (opcode)
         {
-            case StackInstructionKind.Load_Literals:
+            case VmOpcode.Load_Literals:
                 var run = LiteralRun(operation);
                 var literals = new PineValueInProcess[run.Length];
                 var targets = ImmutableArray.CreateBuilder<int>(run.Length);
@@ -412,7 +412,7 @@ internal sealed class InstructionOperands
                         Slots = new([], targets.MoveToImmutable(), operation.LogicalCount)
                     };
 
-            case StackInstructionKind.Copy_Slots:
+            case VmOpcode.Copy_Slots:
                 var moves = Moves(data);
 
                 return
@@ -425,34 +425,34 @@ internal sealed class InstructionOperands
                             operation.LogicalCount)
                     };
 
-            case StackInstructionKind.Load_Literal:
-            case StackInstructionKind.Equal_Binary_Const:
-            case StackInstructionKind.Not_Equal_Binary_Const:
-            case StackInstructionKind.Bit_And_Const:
-            case StackInstructionKind.Bit_Or_Const:
-            case StackInstructionKind.Slice_Skip_Var_Equal_Const:
+            case VmOpcode.Load_Literal:
+            case VmOpcode.Equal_Binary_Const:
+            case VmOpcode.Not_Equal_Binary_Const:
+            case VmOpcode.Bit_And_Const:
+            case VmOpcode.Bit_Or_Const:
+            case VmOpcode.Slice_Skip_Var_Equal_Const:
                 descriptor = new(kind, Literal: Literal(data));
                 break;
 
-            case StackInstructionKind.Report_Malformed_Branch:
-            case StackInstructionKind.Build_List_With_Prefix:
+            case VmOpcode.Report_Malformed_Branch:
+            case VmOpcode.Build_List_With_Prefix:
                 descriptor = new(kind, Literal: Literal(data), TakeCount: immediate);
                 break;
 
-            case StackInstructionKind.Build_List:
+            case VmOpcode.Build_List:
                 descriptor = new(kind, TakeCount: immediate);
                 builds = data;
                 break;
 
-            case StackInstructionKind.Build_List_Or_Reuse:
+            case VmOpcode.Build_List_Or_Reuse:
                 descriptor = new(kind, TakeCount: immediate, Literal: data < 0 ? null : Literal(data));
                 break;
 
-            case StackInstructionKind.Invoke_StackFrame_Const:
+            case VmOpcode.Invoke_StackFrame_Const:
                 descriptor = new(kind, TakeCount: immediate, OptimizedInvocation: Call(data));
                 break;
 
-            case StackInstructionKind.Eval_Const:
+            case VmOpcode.Eval_Const:
                 var template = Template(data);
 
                 descriptor =
@@ -464,56 +464,56 @@ internal sealed class InstructionOperands
 
                 break;
 
-            case StackInstructionKind.Jump_Const:
+            case VmOpcode.Jump_Const:
                 descriptor = new(kind, JumpOffset: immediate);
                 break;
 
-            case StackInstructionKind.Jump_If_Equal_Const:
+            case VmOpcode.Jump_If_Equal_Const:
                 descriptor = new(kind, Literal: Literal(data), JumpOffset: immediate);
                 break;
 
-            case StackInstructionKind.Jump_If_Length_Equal_Const:
+            case VmOpcode.Jump_If_Length_Equal_Const:
                 descriptor = new(kind, IntegerLiteral: Integer(data), JumpOffset: immediate);
                 break;
 
-            case StackInstructionKind.Switch_Jump_If_Equal_Const:
+            case VmOpcode.Switch_Jump_If_Equal_Const:
                 descriptor = new(kind, SwitchJumpTable: Switch(data));
                 break;
 
-            case StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const:
+            case VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const:
                 var slice = Slice(data);
                 descriptor = new(kind, IntegerLiteral: slice.Multiplier, SliceSwitchCases: slice.Cases);
                 break;
 
-            case StackInstructionKind.Select_Value_Const:
+            case VmOpcode.Select_Value_Const:
                 var map = Map(data);
                 descriptor = new(kind, Literal: map.Fallback, ValueMap: map.Map, JumpOffset: immediate);
                 break;
 
-            case StackInstructionKind.Length_Equal_Const:
-            case StackInstructionKind.Int_Add_Const:
-            case StackInstructionKind.Int_Unsigned_Add_Const:
-            case StackInstructionKind.Int_Mul_Const_Add_Binary:
-            case StackInstructionKind.Int_Mul_Const:
-            case StackInstructionKind.Int_Less_Than_Const:
-            case StackInstructionKind.Int_Less_Than_Or_Equal_Const:
-            case StackInstructionKind.Int_Greater_Than_Or_Equal_Const:
-            case StackInstructionKind.Int_Unsigned_Less_Than_Or_Equal_Const:
-            case StackInstructionKind.Int_Unsigned_Greater_Than_Or_Equal_Const:
+            case VmOpcode.Length_Equal_Const:
+            case VmOpcode.Int_Add_Const:
+            case VmOpcode.Int_Unsigned_Add_Const:
+            case VmOpcode.Int_Mul_Const_Add_Binary:
+            case VmOpcode.Int_Mul_Const:
+            case VmOpcode.Int_Less_Than_Const:
+            case VmOpcode.Int_Less_Than_Or_Equal_Const:
+            case VmOpcode.Int_Greater_Than_Or_Equal_Const:
+            case VmOpcode.Int_Unsigned_Less_Than_Or_Equal_Const:
+            case VmOpcode.Int_Unsigned_Greater_Than_Or_Equal_Const:
                 descriptor = new(kind, IntegerLiteral: Integer(data));
                 break;
 
-            case StackInstructionKind.Skip_Const:
-            case StackInstructionKind.Skip_Head_Const:
+            case VmOpcode.Skip_Const:
+            case VmOpcode.Skip_Head_Const:
                 descriptor = new(kind, SkipCount: immediate);
                 break;
 
-            case StackInstructionKind.Bit_Shift_Left_Const:
-            case StackInstructionKind.Bit_Shift_Right_Const:
+            case VmOpcode.Bit_Shift_Left_Const:
+            case VmOpcode.Bit_Shift_Right_Const:
                 descriptor = new(kind, ShiftCount: immediate);
                 break;
 
-            case StackInstructionKind.Slice_Skip_Var_Take_Var:
+            case VmOpcode.Slice_Skip_Var_Take_Var:
                 descriptor = new(kind);
                 break;
 
@@ -528,7 +528,7 @@ internal sealed class InstructionOperands
         for (var i = 0; i < arity.InputCount; i++)
         {
             inputs.Add(
-                kind == StackInstructionKind.Slice_Skip_Var_Take_Var && i == 2
+                opcode == VmOpcode.Slice_Skip_Var_Take_Var && i == 2
                 ?
                 immediate!.Value
                 :

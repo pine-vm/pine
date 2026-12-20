@@ -11,6 +11,19 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 
 public class StackFrameInstructionsTests
 {
+    [Theory]
+    [InlineData(StackInstructionKind.Local_Get)]
+    [InlineData(StackInstructionKind.Push_Literal)]
+    [InlineData((StackInstructionKind)int.MaxValue)]
+    public void Assembly_rejects_non_executable_kinds_even_with_slot_operands(StackInstructionKind kind)
+    {
+        var instruction = new StackInstruction(kind) { Slots = new([], []) };
+        var operands = new InstructionOperands();
+        var assemble = () => operands.Assemble(instruction, slotCount: 0, returns: 0);
+
+        assemble.Should().Throw<FormatException>().WithMessage("*not an executable VM instruction*");
+    }
+
     [Fact]
     public void Arity_queries_for_all_instruction_kinds_do_not_allocate()
     {

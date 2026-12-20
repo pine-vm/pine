@@ -171,7 +171,7 @@ public static class StackInstructionTextFormat
             if (!Enum.IsDefined(instruction.Kind))
                 throw new NotImplementedException("Fields does not handle instruction kind: " + instruction.Kind);
 
-            if (StackInstruction.IsCompilerOperation(instruction.Kind) || !instruction.LocalIndices.IsDefault ||
+            if (instruction.Kind.ToVmOpcodeOrNull() is null || !instruction.LocalIndices.IsDefault ||
                 instruction.PopCount is not null)
             {
                 throw new ArgumentException("Cannot persist compiler fragments.", nameof(instruction));
@@ -461,11 +461,13 @@ public static class StackInstructionTextFormat
                 var opening = text.IndexOf(" (", StringComparison.Ordinal);
                 var name = opening < 0 ? text : text[..opening];
 
-                if (!Enum.TryParse<StackInstructionKind>(name, out var kind) || !Enum.IsDefined(kind) ||
-                    name != kind.ToString() || StackInstruction.IsCompilerOperation(kind))
+                if (!Enum.TryParse<VmOpcode>(name, out var opcode) || !Enum.IsDefined(opcode) ||
+                    name != opcode.ToString())
                 {
                     throw Error("Unknown instruction kind '" + name + "'.");
                 }
+
+                var kind = opcode.ToInstructionKind();
 
                 var fields =
                     opening < 0

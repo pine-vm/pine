@@ -45,7 +45,7 @@ public record StackFrameInstructions
     // Adjacent returns can interpret identical slot counts through different canonical recipes.
     internal bool CanForwardReturn(int instructionPointer, ReturnValueLayout invocationLayout) =>
         instructionPointer + 1 < Code.Length &&
-        Code[instructionPointer + 1].Kind is StackInstructionKind.Return &&
+        Code[instructionPointer + 1].Opcode is VmOpcode.Return &&
         Code[instructionPointer + 1].LogicalCount == 1 &&
         (invocationLayout.SlotCount == 0 || Code[instructionPointer + 1].Input0 == Code[instructionPointer].Destination) &&
         ReturnLayout.Equals(invocationLayout);

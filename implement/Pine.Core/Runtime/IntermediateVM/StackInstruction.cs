@@ -703,12 +703,6 @@ public record StackInstruction(
     /// <summary>Always present on disassembled executable instructions; absent on compiler fragments.</summary>
     public Addressing? Slots { get; init; }
 
-    internal static bool IsCompilerOperation(StackInstructionKind kind) =>
-        kind is StackInstructionKind.Local_Get or StackInstructionKind.Local_Set or
-            StackInstructionKind.Local_Get_Skip_Head_Const or StackInstructionKind.Local_Int_Add_Const or
-            StackInstructionKind.Local_Set_Literal or
-            StackInstructionKind.Pop or StackInstructionKind.Push_Literal;
-
     internal const int MaxInlineSwitchCases = 32;
 
     internal ExpressionTemplatePlan? TemplatePlan { get; init; }
