@@ -127,6 +127,7 @@ public static class FunctionBlockLowering
             case Expression.Builtin:
             case Expression.BuiltinBinary:
             case Expression.Conditional:
+            case Expression.ConditionalChain:
             case Expression.Switch:
             case Expression.Label:
             case Expression.Length_Equal_Binary:
@@ -153,7 +154,7 @@ public static class FunctionBlockLowering
 
             Expression.Literal or Expression.List or Expression.Environment or Expression.Eval or Expression.Builtin or
             Expression.Conditional or Expression.Label or Expression.BuiltinBinary or Expression.Length_Equal_Binary or
-            Expression.Switch or Expression.Call or Expression.LetFunctions =>
+            Expression.Switch or Expression.ConditionalChain or Expression.Call or Expression.LetFunctions =>
             null,
 
             _ =>

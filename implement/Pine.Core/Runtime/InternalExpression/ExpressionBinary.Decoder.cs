@@ -171,6 +171,19 @@ public static partial class ExpressionBinary
                 Arity(ref reader, count, 3);
                 return new Expression.Conditional(Read(ref reader), Read(ref reader), Read(ref reader));
 
+            case Constructor.ConditionalChain:
+                if (count < 4 || count > reader.Remaining / 8)
+                    throw reader.Invalid("Invalid conditional chain constructor environment arity");
+
+                var whenFalse = Read(ref reader);
+                var whenTrue = Read(ref reader);
+                var conditions = ImmutableList.CreateBuilder<Expression>();
+
+                for (var index = 2; index < count; index++)
+                    conditions.Add(Read(ref reader));
+
+                return new Expression.ConditionalChain(conditions.ToImmutable(), whenFalse, whenTrue);
+
             case Constructor.Switch:
                 if (count < 8 || (count - 2) % 3 != 0 || count > reader.Remaining / 8)
                     throw reader.Invalid("Invalid switch constructor environment arity");

@@ -178,6 +178,7 @@ public static class FunctionBlockOptimization
                 case Expression.Builtin:
                 case Expression.BuiltinBinary:
                 case Expression.Conditional:
+                case Expression.ConditionalChain:
                 case Expression.Switch:
                 case Expression.Label:
                 case Expression.Length_Equal_Binary:
@@ -187,7 +188,7 @@ public static class FunctionBlockOptimization
                         if (HasLiteralPrefix(node))
                             summaries[function].Producers++;
 
-                        else if (node is not (Expression.Conditional or Expression.Switch or Expression.Label))
+                        else if (node is not (Expression.Conditional or Expression.ConditionalChain or Expression.Switch or Expression.Label))
                             summaries[function].Blocked = true;
                     }
 
@@ -227,6 +228,7 @@ public static class FunctionBlockOptimization
                 case Expression.Builtin:
                 case Expression.BuiltinBinary:
                 case Expression.Conditional:
+                case Expression.ConditionalChain:
                 case Expression.Switch:
                 case Expression.Label:
                 case Expression.Length_Equal_Binary:
@@ -337,6 +339,7 @@ public static class FunctionBlockOptimization
         shape switch
         {
             Expression.Conditional or Expression.Switch => index > 0,
+            Expression.ConditionalChain chain => index >= chain.Conditions.Count,
             Expression.Label => index == 0,
 
             Expression.Literal or Expression.Environment or Expression.List or Expression.Eval or Expression.Builtin or

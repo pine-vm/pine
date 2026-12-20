@@ -24,7 +24,8 @@ public static partial class ExpressionBinary
         BuiltinBinary,
         Length_Equal_Binary,
         HeadSkip,
-        Switch
+        Switch,
+        ConditionalChain
     }
 
     private static class ConstructorExpressions
@@ -67,7 +68,8 @@ public static partial class ExpressionBinary
             "68554a13960f8add4c7761d7a78f720b44d563142b120da0d829693c137490d1" +
             "7577b17aa5ba759567b72843ac379167a409a9e2115ea47421fab31ad147a479" +
             "b9937055783274d3a36bf45b4cf2a56c3be282325678742baf38769ef1d22f09" +
-            "470ad261d51114ed33e148f61e53a4327482035834df118d85ee761ce2b9472f");
+            "470ad261d51114ed33e148f61e53a4327482035834df118d85ee761ce2b9472f" +
+            "c750b95a6b0d23d09598492f34da8c0bbc0b8c9c8c129d84430c0dc32b79cf75");
 
     private static ReadOnlySpan<byte> ConstructorHash(Constructor constructor) =>
         s_constructorHashes.AsSpan((int)constructor * 32, 32);
@@ -141,6 +143,7 @@ public static partial class ExpressionBinary
 
             Constructor.HeadSkip => Call("head", Call("skip", Tag("List", Tag("Litral", At(0)), At(1)))),
             Constructor.Switch => SwitchConstructor(),
+            Constructor.ConditionalChain => ConditionalChainConstructor(),
 
             _ =>
             throw new NotImplementedException(
@@ -188,4 +191,25 @@ public static partial class ExpressionBinary
                             .. Enum.GetValues<BuiltinFunction>().Select(
                                 function => StringEncoding.ValueFromString(BuiltinFunctions.ToName(function)))
                         ]))));
+
+    private static Canonical ConditionalChainConstructor()
+    {
+        var conditions = At(3);
+        var whenFalse = At(1);
+        var whenTrue = At(2);
+        var rest = new Canonical.Eval(At(0), List(At(0), whenFalse, whenTrue, Builtin("skip", Number(1), conditions)));
+
+        var worker =
+            Canonical.ConditionalInst(
+                Builtin("equal", conditions, Literal(PineValue.EmptyList)),
+                Tag("Conditional", At(0, conditions), whenFalse, rest),
+                whenTrue);
+
+        var encodedWorker = Literal(ExpressionEncoding.EncodeExpressionAsValue(worker));
+
+        return
+            new Canonical.Eval(
+                encodedWorker,
+                List(encodedWorker, At(0), At(1), Builtin("skip", Number(2), Canonical.EnvironmentInstance)));
+    }
 }

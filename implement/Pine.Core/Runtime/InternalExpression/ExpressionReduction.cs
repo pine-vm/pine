@@ -94,6 +94,9 @@ internal static class ExpressionReduction
             Expression.Conditional conditional =>
             TryEvalIndependent(conditional, context),
 
+            Expression.ConditionalChain chain =>
+            TryEvalConditionalChain(chain, context),
+
             Expression.Switch dispatch =>
             TryEvalSwitch(dispatch, context),
 
@@ -132,6 +135,24 @@ internal static class ExpressionReduction
             TryEvalIndependent(dispatch.SelectBranch(key), context)
             :
             selected;
+    }
+
+    private static ValueEvalResult TryEvalConditionalChain(
+        Expression.ConditionalChain chain,
+        IndependentEvaluation context)
+    {
+        foreach (var condition in chain.Conditions)
+        {
+            var result = TryEvalIndependent(condition, context);
+
+            if (result.Value is not { } value)
+                return result;
+
+            if (value != PineKernelValues.TrueValue)
+                return TryEvalIndependent(chain.FalseBranch, context);
+        }
+
+        return TryEvalIndependent(chain.TrueBranch, context);
     }
 
     private static ValueEvalResult TryEvalBuiltinBinary(Expression.BuiltinBinary binary, IndependentEvaluation context)
@@ -910,6 +931,9 @@ internal static class ExpressionReduction
             case Expression.Switch dispatch:
                 return SearchForExpressionReduction(dispatch.Expand(), envConstraintId, parseCache);
 
+            case Expression.ConditionalChain chain:
+                return SearchForExpressionReduction(chain.Expand(), envConstraintId, parseCache);
+
             case Expression.Literal:
             case Expression.List:
             case Expression.Eval:
@@ -1065,6 +1089,9 @@ internal static class ExpressionReduction
 
             case Expression.Switch dispatch:
                 return TryUnwrapSingleFieldTagFromAllBranches(dispatch.Expand(), parseCache);
+
+            case Expression.ConditionalChain chain:
+                return TryUnwrapSingleFieldTagFromAllBranches(chain.Expand(), parseCache);
 
             case Expression.Conditional conditional:
                 {
@@ -1437,6 +1464,9 @@ internal static class ExpressionReduction
             Expression.Conditional conditional =>
             IsKnownBooleanExpression(conditional.TrueBranch) &&
             IsKnownBooleanExpression(conditional.FalseBranch),
+
+            Expression.ConditionalChain chain =>
+            IsKnownBooleanExpression(chain.TrueBranch) && IsKnownBooleanExpression(chain.FalseBranch),
 
             Expression.Switch dispatch =>
             IsKnownBooleanExpression(dispatch.Default) &&
@@ -2020,6 +2050,18 @@ internal static class ExpressionReduction
                             transformed.referencesOriginalEnv);
                     }
 
+                case Expression.ConditionalChain chain:
+                    {
+                        var expanded = chain.Expand();
+
+                        var transformed =
+                            TransformPineExpressionWithOptionalReplacement(findReplacement, expanded, cache);
+
+                        return
+                            (transformed.expr == expanded ? chain : transformed.expr,
+                            transformed.referencesOriginalEnv);
+                    }
+
                 case Expression.Label labelExpr:
                     {
                         var taggedTransform =
@@ -2175,6 +2217,9 @@ internal static class ExpressionReduction
 
                 Expression.Switch dispatch =>
                 ReduceSwitchBottomUp(dispatch, config, parseCache, reducedExpressionCache),
+
+                Expression.ConditionalChain chain =>
+                ReduceConditionalChainBottomUp(chain, config, parseCache, reducedExpressionCache),
 
                 Expression.Label labelExpr =>
                 ReduceLabelBottomUp(
@@ -2817,6 +2862,17 @@ internal static class ExpressionReduction
         return reduced == expanded ? dispatch : reduced;
     }
 
+    private static Expression ReduceConditionalChainBottomUp(
+        Expression.ConditionalChain chain,
+        ReductionConfig config,
+        PineVMParseCache parseCache,
+        IDictionary<(Expression, ReductionConfig), Expression>? cache)
+    {
+        var expanded = chain.Expand();
+        var reduced = ReduceExpressionBottomUp(expanded, config, parseCache, cache);
+        return reduced == expanded ? chain : reduced;
+    }
+
     private static Expression ReduceBranchWhenConditionIsTrue(
         Expression branch,
         Expression condition,
@@ -2980,6 +3036,11 @@ internal static class ExpressionReduction
                     var rewrittenExpansion = Rewrite(expanded);
                     return rewrittenExpansion == expanded ? dispatch : rewrittenExpansion;
 
+                case Expression.ConditionalChain chain:
+                    var expandedChain = chain.Expand();
+                    var rewrittenChain = Rewrite(expandedChain);
+                    return rewrittenChain == expandedChain ? chain : rewrittenChain;
+
                 case Expression.Label label:
                     var tagged = Rewrite(label.Tagged);
                     return tagged == label.Tagged ? label : new Expression.Label(label.Value, tagged);
@@ -3138,6 +3199,9 @@ internal static class ExpressionReduction
             case Expression.Switch dispatch:
                 return ApplyBuiltinFunctionReverseToAllBranches(dispatch.Expand());
 
+            case Expression.ConditionalChain chain:
+                return ApplyBuiltinFunctionReverseToAllBranches(chain.Expand());
+
             case Expression.Conditional cond:
                 {
                     if (ApplyBuiltinFunctionReverseToAllBranches(cond.FalseBranch) is { } falseOk &&
@@ -3250,6 +3314,9 @@ internal static class ExpressionReduction
             case Expression.Switch dispatch:
                 return ApplyBuiltinFunctionSkipToAllBranches(countClamped, dispatch.Expand());
 
+            case Expression.ConditionalChain chain:
+                return ApplyBuiltinFunctionSkipToAllBranches(countClamped, chain.Expand());
+
             case Expression.Conditional conditional:
                 {
                     if (ApplyBuiltinFunctionSkipToAllBranches(countClamped, conditional.FalseBranch) is { } falseOk &&
@@ -3349,6 +3416,9 @@ internal static class ExpressionReduction
             case Expression.Switch dispatch:
                 return ApplyBuiltinFunctionTakeToAllBranches(countClamped, dispatch.Expand());
 
+            case Expression.ConditionalChain chain:
+                return ApplyBuiltinFunctionTakeToAllBranches(countClamped, chain.Expand());
+
             case Expression.Conditional conditional:
                 {
                     if (ApplyBuiltinFunctionTakeToAllBranches(countClamped, conditional.FalseBranch) is { } falseOk &&
@@ -3412,6 +3482,9 @@ internal static class ExpressionReduction
         {
             case Expression.Switch dispatch:
                 return ApplyBuiltinFunctionHeadToAllBranches(dispatch.Expand());
+
+            case Expression.ConditionalChain chain:
+                return ApplyBuiltinFunctionHeadToAllBranches(chain.Expand());
 
             case Expression.Conditional cond:
                 {
@@ -3517,6 +3590,9 @@ internal static class ExpressionReduction
 
             case Expression.Switch dispatch:
                 return TryReduceSelectListItem(dispatch.Expand(), index);
+
+            case Expression.ConditionalChain chain:
+                return TryReduceSelectListItem(chain.Expand(), index);
 
             case Expression.Conditional cond:
                 {

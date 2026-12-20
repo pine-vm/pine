@@ -22,7 +22,11 @@ internal static class CanonicalExpressionAdapter
     internal static Expression.Conditional ToInternal(Canonical.Conditional expression)
     {
         var retained = ToInternal((Canonical)expression);
-        return retained is Expression.Switch dispatch ? dispatch.Expand() : (Expression.Conditional)retained;
+
+        if (retained is Expression.Switch dispatch)
+            return dispatch.Expand();
+
+        return retained is Expression.ConditionalChain chain ? chain.Expand() : (Expression.Conditional)retained;
     }
 
     internal static Expression.Label ToInternal(Canonical.Label expression) =>

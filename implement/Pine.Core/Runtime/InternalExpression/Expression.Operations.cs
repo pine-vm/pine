@@ -165,7 +165,7 @@ public abstract partial record Expression
             Builtin builtin => (builtin.Function, (ExpressionInput)builtin.Input),
             BuiltinBinary binary => (binary.Function, ExpressionInput.FromBinary(binary)),
 
-            Literal or List or Eval or Conditional or Switch or Environment or Label or Length_Equal_Binary or HeadSkip or
+            Literal or List or Eval or Conditional or ConditionalChain or Switch or Environment or Label or Length_Equal_Binary or HeadSkip or
             Call or LetFunctions =>
             null,
 
@@ -277,6 +277,22 @@ public abstract partial record Expression
 
                     foreach (var arm in dispatch.Arms)
                         pending.Push(arm.Branch);
+                }
+
+                break;
+
+            case ConditionalChain chain:
+                if (skipConditionalBranches)
+                {
+                    pending.Push(chain.Conditions[0]);
+                }
+                else
+                {
+                    foreach (var condition in chain.Conditions)
+                        pending.Push(condition);
+
+                    pending.Push(chain.FalseBranch);
+                    pending.Push(chain.TrueBranch);
                 }
 
                 break;

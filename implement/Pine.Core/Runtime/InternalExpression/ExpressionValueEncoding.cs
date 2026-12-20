@@ -137,6 +137,12 @@ public static partial class ExpressionValueEncoding
                         encoded[conditional.TrueBranch]
                         ]),
 
+                    Expression.ConditionalChain chain =>
+                    chain.Expand(
+                        child => encoded[child],
+                        static (condition, whenFalse, whenTrue) =>
+                        PineValue.List([s_conditionalTag, condition, whenFalse, whenTrue])),
+
                     Expression.Environment => s_environment,
                     Expression.Switch dispatch => EncodeSwitch(dispatch),
 

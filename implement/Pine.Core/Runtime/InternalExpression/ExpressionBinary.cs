@@ -140,6 +140,16 @@ public static partial class ExpressionBinary
                     WriteExpression(conditional.TrueBranch, depth + 1);
                     break;
 
+                case Expression.ConditionalChain chain:
+                    Start(Constructor.ConditionalChain, checked(2 + chain.Conditions.Count));
+                    WriteExpression(chain.FalseBranch, depth + 1);
+                    WriteExpression(chain.TrueBranch, depth + 1);
+
+                    foreach (var condition in chain.Conditions)
+                        WriteExpression(condition, depth + 1);
+
+                    break;
+
                 case Expression.Switch dispatch:
                     Start(Constructor.Switch, checked(2 + 3 * dispatch.Arms.Count));
                     WriteExpression(dispatch.Selector, depth + 1);

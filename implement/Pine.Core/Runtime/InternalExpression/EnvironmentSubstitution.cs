@@ -71,6 +71,7 @@ internal static class EnvironmentSubstitution
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Switch:
+            case Expression.ConditionalChain:
                 return
                     ExpressionFusion.Rebuild(
                         expression,

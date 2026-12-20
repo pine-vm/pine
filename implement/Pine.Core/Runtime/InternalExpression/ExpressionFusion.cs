@@ -211,6 +211,9 @@ internal static class ExpressionFusion
             case Expression.Switch dispatch:
                 return dispatch.MapChildren(child);
 
+            case Expression.ConditionalChain chain:
+                return chain.MapChildren(child);
+
             case Expression.Call call:
                 var argument = child(call.Environment);
 

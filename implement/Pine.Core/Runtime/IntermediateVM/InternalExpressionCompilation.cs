@@ -759,6 +759,9 @@ internal static partial class InternalExpressionCompilation
                     Expression.Conditional conditional =>
                     InlineConditional(conditional),
 
+                    Expression.ConditionalChain chain =>
+                    InlineChain(chain),
+
                     Expression.Switch dispatch =>
                     InlineSwitch(dispatch),
 
@@ -869,6 +872,13 @@ internal static partial class InternalExpressionCompilation
             var expanded = dispatch.Expand();
             var inlined = InlineConditional(expanded);
             return inlined == expanded ? dispatch : inlined;
+        }
+
+        Expression InlineChain(Expression.ConditionalChain chain)
+        {
+            var expanded = chain.Expand();
+            var inlined = InlineConditional(expanded);
+            return inlined == expanded ? chain : inlined;
         }
 
         Expression InlineConditional(Expression.Conditional conditional)
@@ -1008,6 +1018,11 @@ internal static partial class InternalExpressionCompilation
 
                     Expression.Switch dispatch => SwitchCost(dispatch),
 
+                    Expression.ConditionalChain chain =>
+                    chain.Conditions.Aggregate(
+                        Math.Max(costs[chain.TrueBranch], costs[chain.FalseBranch]),
+                        (cost, condition) => Add(cost, costs[condition])),
+
                     Expression.Eval eval =>
                     Add(isExpansionCandidate(eval) ? 1 : 0, Add(costs[eval.Encoded], costs[eval.Environment])),
 
@@ -1049,6 +1064,9 @@ internal static partial class InternalExpressionCompilation
             {
                 Expression.Conditional conditional =>
                 [conditional.Condition, conditional.TrueBranch, conditional.FalseBranch],
+
+                Expression.ConditionalChain chain =>
+                [.. chain.Conditions, chain.TrueBranch, chain.FalseBranch],
 
                 Expression.Switch dispatch =>
                 [dispatch.Selector, dispatch.Default, .. dispatch.Arms.Select(arm => arm.Branch)],

@@ -239,6 +239,9 @@ internal class InternalPineIRCompiler
         if (expression is Expression.Conditional conditional)
             return CompileConditional(conditional, context, prior, parseCache, layout);
 
+        if (expression is Expression.ConditionalChain chain)
+            return CompileConditional(chain.Expand(), context, prior, parseCache, layout);
+
         if (expression is Expression.Switch dispatch)
             return CompileSwitch(dispatch, context, prior, parseCache, layout);
 
@@ -829,6 +832,9 @@ internal class InternalPineIRCompiler
                         prior,
                         parseCache);
 
+            case Expression.ConditionalChain chain:
+                return CompileConditional(chain.Expand(), context, prior, parseCache);
+
             case Expression.Switch dispatch:
                 return CompileSwitch(dispatch, context, prior, parseCache);
 
@@ -1360,7 +1366,7 @@ internal class InternalPineIRCompiler
             :
             null,
 
-            Expression.Literal or Expression.List or Expression.Eval or Expression.Conditional or Expression.Switch or
+            Expression.Literal or Expression.List or Expression.Eval or Expression.Conditional or Expression.ConditionalChain or Expression.Switch or
             Expression.Environment or Expression.Label or Expression.Length_Equal_Binary or Expression.HeadSkip or
             Expression.Call or Expression.LetFunctions =>
             null,

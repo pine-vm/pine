@@ -161,6 +161,15 @@ public abstract partial record Expression
 
     internal static Expression FuseConditional(Expression condition, Expression falseBranch, Expression trueBranch)
     {
+        if (!condition.ContainsMalformed && !falseBranch.ContainsMalformed && !trueBranch.ContainsMalformed)
+        {
+            if (trueBranch is ConditionalChain chain && chain.FalseBranch == falseBranch)
+                return chain.Prepend(condition);
+
+            if (trueBranch is Conditional next && next.FalseBranch == falseBranch)
+                return new ConditionalChain([condition, next.Condition], falseBranch, next.TrueBranch);
+        }
+
         if (!condition.ContainsMalformed && !falseBranch.ContainsMalformed &&
             TryMatchSwitchArm(condition) is { } arm)
         {
@@ -197,7 +206,7 @@ public abstract partial record Expression
             BuiltinBinary { Function: BuiltinFunction.Equal, Right: Literal literal, Left: not Literal } binary =>
             (binary.Left, literal.Value, false),
 
-            Literal or List or Eval or Builtin or Conditional or Switch or Environment or Label or
+            Literal or List or Eval or Builtin or Conditional or ConditionalChain or Switch or Environment or Label or
             BuiltinBinary or Length_Equal_Binary or HeadSkip or Call or LetFunctions =>
             null,
 

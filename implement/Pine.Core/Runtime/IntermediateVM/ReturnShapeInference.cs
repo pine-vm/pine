@@ -126,6 +126,9 @@ internal sealed class ReturnShapeInference(int remainingWork)
                         case Expression.Conditional conditional:
                             return Join(Analyze(conditional.FalseBranch), Analyze(conditional.TrueBranch));
 
+                        case Expression.ConditionalChain chain:
+                            return Join(Analyze(chain.FalseBranch), Analyze(chain.TrueBranch));
+
                         case Expression.Switch dispatch:
                             var joined = Analyze(dispatch.Default);
 

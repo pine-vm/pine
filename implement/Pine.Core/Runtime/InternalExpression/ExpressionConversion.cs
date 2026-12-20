@@ -340,6 +340,9 @@ public static class ExpressionConversion
                         converted[conditional.FalseBranch],
                         converted[conditional.TrueBranch]),
 
+                    Expression.ConditionalChain chain =>
+                    chain.Expand(child => converted[child], Canonical.ConditionalInst),
+
                     Expression.Switch dispatch => ExpandSwitch(dispatch, child => converted[child]),
 
                     Expression.Environment => Canonical.EnvironmentInstance,
@@ -450,6 +453,15 @@ public static class ExpressionConversion
                     pending.Push((arm.Branch, false));
 
                 pending.Push((dispatch.Selector, false));
+                break;
+
+            case Expression.ConditionalChain chain:
+                pending.Push((chain.TrueBranch, false));
+                pending.Push((chain.FalseBranch, false));
+
+                foreach (var condition in chain.Conditions.Reverse())
+                    pending.Push((condition, false));
+
                 break;
 
             case Expression.Label label:

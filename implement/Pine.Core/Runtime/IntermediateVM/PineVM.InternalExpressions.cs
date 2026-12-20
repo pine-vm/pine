@@ -284,6 +284,44 @@ public partial class PineVM
             return EvalDirect(branch, envValue, ref evalWorkCounters, references, underRepeatFrontier: pruned);
         }
 
+        if (expression is Retained.ConditionalChain chain)
+        {
+            var first = true;
+
+            foreach (var condition in chain.Conditions)
+            {
+                if (!first)
+                    evalWorkCounters.InstructionCount++;
+
+                first = false;
+
+                var result =
+                    EvalDirect(condition, envValue, ref evalWorkCounters, references, underRepeatFrontier: pruned);
+
+                if (result is null)
+                    return null;
+
+                if (!PineValueInProcess.AreEqual(result, PineValueInProcess.KernelTrueValue))
+                {
+                    return
+                        EvalDirect(
+                            chain.FalseBranch,
+                            envValue,
+                            ref evalWorkCounters,
+                            references,
+                            underRepeatFrontier: pruned);
+                }
+            }
+
+            return
+                EvalDirect(
+                    chain.TrueBranch,
+                    envValue,
+                    ref evalWorkCounters,
+                    references,
+                    underRepeatFrontier: pruned);
+        }
+
         if (expression is Retained.Environment)
         {
             constructorMemo?.Add(expression, new(envValue, 1, 0, 0));

@@ -8,6 +8,7 @@ using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using Pine.Core.Runtime.InternalExpression;
+using Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Frozen;
@@ -22,6 +23,7 @@ using Xunit;
 using Canonical = Pine.Core.PineLanguage.Expression;
 using Expression = Pine.Core.Runtime.InternalExpression.Expression;
 using BuiltinFunction = Pine.Core.Runtime.InternalExpression.BuiltinFunction;
+using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Runtime.InternalExpression;
 
@@ -677,6 +679,10 @@ public class InternalExpressionTests
             Render(conditional.TrueBranch) +
             ")",
 
+            Expression.ConditionalChain chain =>
+            "ConditionalChain(" + string.Join(", ", chain.Conditions.Select(Render)) + ", false: " +
+            Render(chain.FalseBranch) + ", true: " + Render(chain.TrueBranch) + ")",
+
             Expression.Environment => "Environment",
             Expression.Label label => "Label(" + Value(label.Value) + ", " + Render(label.Tagged) + ")",
 
@@ -756,6 +762,7 @@ public class InternalExpressionTests
     private static Expression[] RetainedCorpus() =>
         [
             .. CanonicalCorpus().Select(expression => ExpressionConversion.FromCanonical(expression)),
+            ExpressionConversion.FromCanonical(ConditionalChainSource(3)),
             ExpressionConversion.FromCanonical(
                 Canonical.ConditionalInst(
                     Call("equal", Integer(1), Canonical.EnvironmentInstance),
@@ -777,6 +784,112 @@ public class InternalExpressionTests
                 new Expression.Literal(
                     PineValue.List([StringEncoding.ValueFromString("Condition"), PineValue.Blob([2, 0])])))
         ];
+
+    [Fact]
+    public void Elm_conjunction_compacts_a_chain_of_conditions_without_changing_canonical_encoding()
+    {
+        var (environment, _) =
+            ElmCompilerTestHelper.CompileElmModules(
+                [
+                """
+                module Test exposing (check)
+
+                check : Bool -> Int -> Int -> Int -> Bool
+                check optimize arity alternatives argumentCount =
+                    optimize && arity == 1 && alternatives == 1 && argumentCount == 1
+                """
+                ],
+                disableInlining: false);
+
+        var value =
+            environment.Modules.Single(module => module.moduleName is "Test").moduleContent.FunctionDeclarations["check"];
+
+        var body =
+            FunctionRecord.ParseFunctionRecordTagged(value, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error)).InnerFunction;
+
+        var retained = ExpressionConversion.FromCanonical(body);
+
+        Expression.EnumerateSelfAndDescendants(retained).OfType<Expression.ConditionalChain>()
+            .Should().ContainSingle().Which.Conditions.Count.Should().Be(3);
+
+        ExpressionValueEncoding.EncodeExpressionAsValue(retained).Should().Be(
+            ExpressionEncoding.EncodeExpressionAsValue(body));
+    }
+
+    [Fact]
+    public void Conditional_chain_binary_is_smaller_and_supports_long_chains()
+    {
+        var source = ConditionalChainSource(24);
+        var chain = ExpressionConversion.FromCanonical(source).Should().BeOfType<Expression.ConditionalChain>().Which;
+        var nested = chain.Expand();
+        var bytes = Encode(chain);
+
+        chain.ConditionCount.Should().Be(24);
+        chain.SubexpressionCount.Should().Be(nested.SubexpressionCount);
+        chain.MaxDepth.Should().Be(nested.MaxDepth);
+        bytes.Length.Should().BeLessThan(Encode(nested).Length * 3 / 4);
+        ExpressionBinary.Decode(bytes, out var consumed).Should().Be(chain);
+        consumed.Should().Be(bytes.Length);
+
+        var longChain =
+            ExpressionConversion.FromCanonical(ConditionalChainSource(600))
+            .Should().BeOfType<Expression.ConditionalChain>().Which;
+
+        ExpressionBinary.Decode(Encode(longChain), out _).Should().Be(longChain);
+    }
+
+    [Fact]
+    public void Conditional_chain_short_circuits_and_preserves_a_non_boolean_final_value()
+    {
+        var source = ConditionalChainSource(3);
+        var chain = ExpressionBinary.Decode(Encode(ExpressionConversion.FromCanonical(source)), out _);
+        var vm = CreateSwitchTestVM();
+
+        var whenTrue = IntegerEncoding.EncodeSignedInteger(17);
+        var whenFalse = PineKernelValues.FalseValue;
+
+        foreach (var failingIndex in new[] { -1, 0, 1, 2 })
+        {
+            var environment =
+                PineValue.List(
+                    [
+                    .. Enumerable.Range(0, 3).Select(
+                        index => index == failingIndex ? PineValue.EmptyList : PineKernelValues.TrueValue)
+                    ]);
+
+            var expected = failingIndex < 0 ? whenTrue : whenFalse;
+
+            VM.EvalDirect(chain, PineValueInProcess.Create(environment))?.value.Evaluate().Should().Be(expected);
+
+            vm.EvaluateExpression(source, environment)
+                .Extract(error => throw new InvalidOperationException(error)).Should().Be(expected);
+        }
+
+        var failing = new Expression.Eval(Expression.Environment.Instance, Expression.Environment.Instance);
+
+        var skipped =
+            new Expression.ConditionalChain(
+                [new Expression.Literal(PineKernelValues.FalseValue), failing],
+                new Expression.Literal(whenFalse),
+                new Expression.Literal(whenTrue));
+
+        VM.EvalDirect(skipped, PineValueInProcess.EmptyList)?.value.Evaluate().Should().Be(whenFalse);
+
+        ExpressionReduction.TryEvaluateExpressionIndependent(skipped, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error)).Should().Be(whenFalse);
+    }
+
+    private static Canonical ConditionalChainSource(int count)
+    {
+        var whenFalse = Canonical.LitralInst(PineKernelValues.FalseValue);
+        var tail = Integer(17);
+
+        for (var index = count - 1; index >= 0; index--)
+            tail = Canonical.ConditionalInst(Path(IntegerEncoding.EncodeSignedInteger(index)), whenFalse, tail);
+
+        return tail;
+    }
 
     private static Canonical SwitchSource(Canonical first, Canonical second, Canonical fallback) =>
         Canonical.ConditionalInst(

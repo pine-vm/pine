@@ -24,6 +24,7 @@ Additional variants:
 | `Length_Equal_Binary(sequence, other, lengthOnLeft)` | `Builtin("equal", List([Builtin("length", sequence), other]))`, or the reversed operand order | No length node, equality input-list node or child array; two expression references and an inline ordering flag |
 | `HeadSkip(count, input)` | `Builtin("head", Builtin("skip", List([Litral(count), input])))` | No skip node, input-list node/array or literal-count reference; count is an inline Int32 |
 | `Switch(selector, arms, default)` | False-branch chain of `Conditional` nodes testing binary `equal` against literal keys | One retained selector and an immutable ordered list of arms |
+| `ConditionalChain(conditions, falseBranch, trueBranch)` | True-branch chain of `Conditional` nodes with a shared false branch | One ordered list of conditions and one reference per branch |
 
 These are structural fusions, not new arithmetic/sequence semantics. In
 particular, **any** builtin whose input is statically a two-item expression
@@ -293,6 +294,13 @@ flag (0 or 1); its constructor chooses the matching operand order.
 `Switch` writes the selector and default, followed by flat triples containing
 each literal key, its inline operand-order flag, and the corresponding branch.
 Its constructor reconstructs the canonical conditional chain.
+`ConditionalChain` stores the false and true branches once, followed by two or
+more conditions in evaluation order. It folds nested true branches that share
+the same false branch (as in right-associative Elm `&&`). The binary layout has
+one constructor and a flat list of fields, so a long chain does not consume
+additional binary nesting depth. Its constructor restores the exact canonical
+conditional tree. The first condition is the only one reached unconditionally;
+the first result other than Pine True takes the shared false branch.
 `Builtin` and `BuiltinBinary` constructor programs map their numeric enum to
 the canonical function name. Their hashes consequently capture that mapping.
 `BuiltinBinary` writes the enum, left operand and right operand in that order;
