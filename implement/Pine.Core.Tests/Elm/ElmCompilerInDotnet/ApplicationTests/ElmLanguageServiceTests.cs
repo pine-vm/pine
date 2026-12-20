@@ -996,8 +996,8 @@ public class ElmLanguageServiceTests
             BuildListCount: 1_174
             BuildListItemCount: 5_396
             LoopIterationCount: 737
-            InstructionCount: 24_358
-            PhysicalDispatchCount: 16_013
+            InstructionCount: 24_356
+            PhysicalDispatchCount: 16_011
             SlotCopyCount: 3_672
             FrameCount: 532
             FrameSlotCount: 13_330
@@ -1559,8 +1559,8 @@ public class ElmLanguageServiceTests
             BuildListCount: 3_568
             BuildListItemCount: 16_603
             LoopIterationCount: 2_755
-            InstructionCount: 72_566
-            PhysicalDispatchCount: 47_535
+            InstructionCount: 72_561
+            PhysicalDispatchCount: 47_530
             SlotCopyCount: 11_967
             FrameCount: 1_486
             FrameSlotCount: 34_639
@@ -1715,8 +1715,8 @@ public class ElmLanguageServiceTests
             BuildListCount: 3_588
             BuildListItemCount: 16_683
             LoopIterationCount: 2_755
-            InstructionCount: 73_020
-            PhysicalDispatchCount: 47_835
+            InstructionCount: 73_015
+            PhysicalDispatchCount: 47_830
             SlotCopyCount: 11_989
             FrameCount: 1_500
             FrameSlotCount: 34_930
@@ -1934,8 +1934,8 @@ public class ElmLanguageServiceTests
             BuildListCount: 7_243
             BuildListItemCount: 33_950
             LoopIterationCount: 8_198
-            InstructionCount: 162_948
-            PhysicalDispatchCount: 110_736
+            InstructionCount: 162_943
+            PhysicalDispatchCount: 110_731
             SlotCopyCount: 23_057
             FrameCount: 2_947
             FrameSlotCount: 62_266

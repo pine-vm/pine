@@ -115,6 +115,37 @@ public class ValueMapInstructionTests
     }
 
     [Fact]
+    public void Constant_membership_persists_and_compares_structural_values()
+    {
+        var members = PineValue.List([Integer(13), PineValue.List([PineValue.EmptyBlob]), PineValue.EmptyList]);
+
+        var frame =
+            TestFrame.Create(
+                StaticFunctionInterface.Generic,
+                [StackInstruction.Local_Get(0), StackInstruction.Equal_Any_Const(members), StackInstruction.Return]);
+
+        var encoded =
+            StackInstructionTraceRenderer.RenderStackFrameInstructions(
+                frame,
+                StackInstructionTraceRenderer.RenderingOptions.Persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                encoded.Text,
+                hash => encoded.ObservedValues[hash]);
+
+        restored.Instructions.Should().Equal(frame.Instructions);
+
+        var root = Expression.ListInst([Expression.EnvironmentInstance]);
+        var vm = CreateVm(root, restored);
+
+        foreach (var member in members.Items.ToArray())
+            vm.EvaluateExpression(root, member).IsOkOrNull().Should().Be(PineKernelValues.TrueValue);
+
+        vm.EvaluateExpression(root, PineValue.EmptyBlob).IsOkOrNull().Should().Be(PineKernelValues.FalseValue);
+    }
+
+    [Fact]
     public void Value_map_equality_hash_and_rendering_are_structural_and_order_independent()
     {
         var map = Map(40);

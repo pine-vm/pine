@@ -703,7 +703,7 @@ When both bounds are literals, strict comparisons can shift the literal instead:
 
 A chain of `Basics.append` / `(++)` has one `appendable` type throughout. If its result or any operand is known to be `String`, the compiler reads the character bytes at index 2 of each operand, concatenates them in source order with one `Pine_builtin.concat`, and adds the `String` tag once. An append inside a different operation (such as a `String.join` argument) remains separate.
 
-#### Equality Lowering
+#### Equality and Constant Membership Lowering
 
 The stage also lowers `Basics.eq` / `(==)` to `Pine_builtin.equal` when type inference proves that the operand type supports *primitive equality* — meaning Pine structural equality is equivalent to Elm equality.
 
@@ -719,6 +719,15 @@ The check is recursive over composite types via a single `TypeSupportsPrimitiveE
 + **Type aliases:** expanded before checking
 + **Built-in collection types:** `List.List a` is treated as a list; `Dict.Dict` and `Set.Set` are always unsafe
 + **Type variables and unknown types:** not safe (could contain anything)
+
+The same proof enables `List.member` specialization. The target must resolve
+to the bundled implementation, and the list must fold to fewer than 32 static
+items. Supported forms include literal lists, cons chains, bounded literal
+`List.range` calls, and declarations composed from these forms. The compiler
+binds the probe once and emits a chain of Pine equalities; the VM recognizes
+the constant keys and uses a membership instruction instead of traversing a
+list. It can return a Boolean, jump directly to a shared match branch, or
+combine membership with a fixed-width slice.
 
 ### Current Implementation Deviations From This Conceptual Split
 

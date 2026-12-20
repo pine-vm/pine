@@ -29,6 +29,17 @@ internal sealed class InstructionOperands
 {
     private List<PineValueInProcess?>? _literals;
 
+    private List<(PineValueInProcess Literal, PineValue.ListValue Members)>? _constantSets;
+
+    internal (PineValueInProcess Literal, PineValue.ListValue Members) ConstantSet(int index) =>
+        _constantSets![index];
+
+    private List<(PineValueInProcess Literal, PineValue.ListValue Members, BigInteger Multiplier)>? _sliceConstantSets;
+
+    internal (PineValueInProcess Literal, PineValue.ListValue Members, BigInteger Multiplier) SliceConstantSet(
+        int index) =>
+        _sliceConstantSets![index];
+
     internal readonly record struct LiteralWrite(int Destination, PineValueInProcess Value);
 
     private List<LiteralWrite>? _writes;
@@ -248,6 +259,19 @@ internal sealed class InstructionOperands
                 instruction.IntegerRange ??
                 throw new FormatException($"Missing bounds for {opcode}."))),
 
+            VmOpcode.Equal_Any_Const or VmOpcode.Jump_If_Equal_Any_Const when instruction.Literal is { } literal && literal.Evaluate() is PineValue.ListValue members =>
+            (instruction.JumpOffset, Add(ref _constantSets, (literal, members))),
+
+            VmOpcode.Equal_Any_Const or VmOpcode.Jump_If_Equal_Any_Const =>
+            throw new FormatException("Expected a constant membership list."),
+
+            VmOpcode.Slice_Skip_Var_Equal_Any_Const when instruction.Literal is { } literal && literal.Evaluate() is PineValue.ListValue members &&
+                instruction.IntegerLiteral is { } multiplier && HasFixedWidthKeys(members) =>
+            (null, Add(ref _sliceConstantSets, (literal, members, multiplier))),
+
+            VmOpcode.Slice_Skip_Var_Equal_Any_Const =>
+            throw new FormatException("Expected a multiplier and non-empty membership keys of the same length."),
+
             VmOpcode.Load_Literal or VmOpcode.Equal_Binary_Const or
             VmOpcode.Not_Equal_Binary_Const or VmOpcode.Bit_And_Const or
             VmOpcode.Bit_Or_Const or VmOpcode.Slice_Skip_Var_Equal_Const =>
@@ -275,6 +299,25 @@ internal sealed class InstructionOperands
             _ =>
             (instruction.TakeCount, 0)
         };
+
+    private static bool HasFixedWidthKeys(PineValue.ListValue members)
+    {
+        if (members.Items.IsEmpty)
+            return false;
+
+        var width = BuiltinFunctionSpecialized.length_as_int(members.Items.Span[0]);
+
+        if (width == 0)
+            return false;
+
+        foreach (var member in members.Items.Span[1..])
+        {
+            if (BuiltinFunctionSpecialized.length_as_int(member) != width)
+                return false;
+        }
+
+        return true;
+    }
 
     internal IndexedInstruction Assemble(StackInstruction instruction, int slotCount, int returns)
     {
@@ -319,6 +362,7 @@ internal sealed class InstructionOperands
 
             VmOpcode.Jump_Const => instruction.JumpOffset is null,
             VmOpcode.Jump_If_Equal_Const => instruction.Literal is null || instruction.JumpOffset is null,
+            VmOpcode.Jump_If_Equal_Any_Const => instruction.JumpOffset is null,
 
             VmOpcode.Jump_If_Length_Equal_Const =>
             instruction.IntegerLiteral is null || instruction.JumpOffset is null,
@@ -530,6 +574,16 @@ internal sealed class InstructionOperands
             case VmOpcode.Bit_Or_Const:
             case VmOpcode.Slice_Skip_Var_Equal_Const:
                 descriptor = new(kind, Literal: Literal(data));
+                break;
+
+            case VmOpcode.Equal_Any_Const:
+            case VmOpcode.Jump_If_Equal_Any_Const:
+                descriptor = new(kind, Literal: ConstantSet(data).Literal, JumpOffset: immediate);
+                break;
+
+            case VmOpcode.Slice_Skip_Var_Equal_Any_Const:
+                var sliceSet = SliceConstantSet(data);
+                descriptor = new(kind, Literal: sliceSet.Literal, IntegerLiteral: sliceSet.Multiplier);
                 break;
 
             case VmOpcode.Report_Malformed_Branch:

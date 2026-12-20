@@ -17,6 +17,55 @@ namespace Pine.Core.Tests.Internal;
 
 public class PineValueInProcessTests
 {
+    [Fact]
+    public void Constant_membership_does_not_materialize_deferred_lists_slices_or_concat_values()
+    {
+        var listKey = PineValue.List([PineValue.Blob([7]), PineValue.Blob([8])]);
+
+        var deferred =
+            CreateDeferredTemplateFixture(
+                listKey,
+                [],
+                _ => throw new InvalidOperationException("Membership materialized the template."));
+
+        deferred.EqualAnyConst(PineValue.List([PineValue.EmptyList, listKey])).Should().BeTrue();
+
+        deferred.SliceSkipVarEqualAnyConst(1, 1, PineValue.List([PineValue.List([PineValue.Blob([8])])]))
+            .Should().BeTrue();
+
+        deferred.EvaluatedOrNull.Should().BeNull();
+
+        var bytes = Enumerable.Range(0, 60).Select(index => (byte)index).ToArray();
+        var blob = PineValueInProcess.Create(PineValue.Blob(bytes));
+        var slice = PineValueInProcess.Slice(4, 20, blob);
+
+        slice.EqualAnyConst(PineValue.List([PineValue.Blob(bytes.AsMemory(4, 20))])).Should().BeTrue();
+        slice.SliceSkipVarEqualAnyConst(2, 2, PineValue.List([PineValue.Blob([8, 9])])).Should().BeTrue();
+        slice.SliceSkipVarEqualAnyConst(19, 1, PineValue.List([PineValue.Blob([23, 24])])).Should().BeFalse();
+        slice.EvaluatedOrNull.Should().BeNull();
+
+        var concat = PineValueInProcess.ConcatManyRight([blob, blob]);
+        concat.EqualAnyConst(PineValue.List([PineValue.Blob([.. bytes, .. bytes])])).Should().BeTrue();
+        concat.SliceSkipVarEqualAnyConst(59, 1, PineValue.List([PineValue.Blob([59, 0, 1])])).Should().BeTrue();
+        concat.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void Constant_membership_compares_native_integer_bytes_without_encoding_a_blob()
+    {
+        var integer = -(BigInteger.One << 256) - 13;
+        var native = PineValueInProcess.CreateInteger(integer);
+        var encoded = IntegerEncoding.EncodeSignedInteger(integer);
+
+        native.EqualAnyConst(PineValue.List([IntegerEncoding.EncodeSignedInteger(-13), encoded])).Should().BeTrue();
+        native.SliceSkipVarEqualAnyConst(1, 1, PineValue.List([PineValue.Blob([1, 0])])).Should().BeTrue();
+        native.EvaluatedOrNull.Should().BeNull();
+
+        var positive = PineValueInProcess.CreateInteger(100_000);
+        positive.EqualAnyConst(PineValue.List([PineValue.Blob([4, 0, 1, 134, 160])])).Should().BeFalse();
+        positive.EvaluatedOrNull.Should().BeNull();
+    }
+
     private static PineValueInProcess CreateDeferredTemplateFixture(
         PineValue.ListValue expected,
         IReadOnlyList<PineValueInProcess> environments,

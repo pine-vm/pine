@@ -510,6 +510,15 @@ public enum StackInstructionKind
 
     /// <summary>Test an unsigned integer against two inclusive constant bounds.</summary>
     Int_Unsigned_In_Range_Const,
+
+    /// <summary>Test whether the input equals an item in the constant list in <see cref="StackInstruction.Literal"/>.</summary>
+    Equal_Any_Const,
+
+    /// <summary>Jump if the input equals an item in the constant list; otherwise fall through.</summary>
+    Jump_If_Equal_Any_Const,
+
+    /// <summary>Test a slice at input 1 times IntegerLiteral against fixed-width keys in Literal.</summary>
+    Slice_Skip_Var_Equal_Any_Const,
 }
 
 /// <summary>
@@ -726,6 +735,8 @@ public record StackInstruction(
 
     internal const int MaxInlineSwitchCases = 32;
 
+    internal const int ConstantMembershipLimit = 32;
+
     internal ExpressionTemplatePlan? TemplatePlan { get; init; }
 
     internal bool TemplateProducer { get; init; }
@@ -855,6 +866,10 @@ public record StackInstruction(
                 JumpOffset: jumpOffset,
                 ValueMap: map);
     }
+
+    /// <summary>Creates a membership test using Pine structural equality.</summary>
+    public static StackInstruction Equal_Any_Const(PineValue.ListValue members) =>
+        new(StackInstructionKind.Equal_Any_Const, Literal: PineValueInProcess.CreateFullyRepresented(members));
 
     /// <summary>
     /// A pre-built <see cref="StackInstructionKind.Return"/> instruction.
@@ -1850,6 +1865,7 @@ public record StackInstruction(
             or StackInstructionKind.Head_Generic
             or StackInstructionKind.Reverse
             or StackInstructionKind.Equal_Binary_Const
+            or StackInstructionKind.Equal_Any_Const
             or StackInstructionKind.Not_Equal_Binary_Const
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value
@@ -1902,6 +1918,7 @@ public record StackInstruction(
             or StackInstructionKind.Bit_Shift_Left_Binary
             or StackInstructionKind.Bit_Shift_Right_Binary
             or StackInstructionKind.Logical_And_Binary
+            or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
             new(InputCount: 2, OutputCount: 1),
 
@@ -1934,6 +1951,7 @@ public record StackInstruction(
                 OutputCount: 1),
 
             StackInstructionKind.Jump_If_Equal_Const
+            or StackInstructionKind.Jump_If_Equal_Any_Const
             or StackInstructionKind.Jump_If_Length_Equal_Const
             or StackInstructionKind.Switch_Jump_If_Equal_Const =>
             new(InputCount: 1, OutputCount: 0),
@@ -2196,6 +2214,14 @@ public record StackInstruction(
                         "Missing Literal for NotEqualBinaryConst instruction"))
                 ]),
 
+            StackInstructionKind.Equal_Any_Const =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                literalDisplayString(
+                    instruction.Literal?.Evaluate() ??
+                    throw new InvalidOperationException("Missing constant set."))
+                ]),
+
             StackInstructionKind.Int_Less_Than_Const =>
             InstructionDisplay.WithoutDetailLines(
                 [
@@ -2243,17 +2269,17 @@ public record StackInstruction(
                     "Missing IntegerLiteral for Int_Unsigned_Greater_Than_Or_Equal_Const instruction")
                 ]),
 
-            StackInstructionKind.Jump_If_Equal_Const =>
+            StackInstructionKind.Jump_If_Equal_Const or StackInstructionKind.Jump_If_Equal_Any_Const =>
             InstructionDisplay.WithoutDetailLines(
                 [
                 literalDisplayString(
                     instruction.Literal
                     ?.Evaluate()
                     ?? throw new Exception(
-                        "Missing Literal for Jump_If_Equal_Const instruction")),
+                        "Missing literal for " + instruction.Kind)),
                 RenderJumpOffset(
                     instruction.JumpOffset
-                    ?? throw new Exception("Missing JumpOffset for Jump_If_Equal_Const instruction"),
+                    ?? throw new Exception("Missing jump offset for " + instruction.Kind),
                     instructionIndex)
                 ]),
 
@@ -2394,6 +2420,16 @@ public record StackInstruction(
                     ?.Evaluate()
                     ??
                     throw new Exception("Missing Literal for Slice_Skip_Var_Equal_Const instruction"))
+                ]),
+
+            StackInstructionKind.Slice_Skip_Var_Equal_Any_Const =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                    literalDisplayString(
+                        instruction.Literal?.Evaluate() ??
+                        throw new InvalidOperationException("Missing constant set.")),
+                    RenderIntegerLiteral(instruction.IntegerLiteral, literalDisplayString) ??
+                    throw new InvalidOperationException("Missing slice offset multiplier.")
                 ]),
 
             StackInstructionKind.Switch_Jump_If_Equal_Const

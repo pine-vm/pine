@@ -26,7 +26,7 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet;
 /// declarations already expressed in the abstract model.
 /// </para>
 /// </summary>
-public static class BuiltinOperatorLowering
+public static partial class BuiltinOperatorLowering
 {
     /// <summary>All operator-lowering switches; both participate in cache identity.</summary>
     public sealed record Configuration(
@@ -63,7 +63,8 @@ public static class BuiltinOperatorLowering
         IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> AliasTypes,
         IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> ChoiceTypeDefinitions,
         IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<TypeInference.InferredType>> ConstructorArgumentTypes,
-        TypeInference.FunctionInferenceEnvironment InferenceEnvironment);
+        TypeInference.FunctionInferenceEnvironment InferenceEnvironment,
+        Func<DeclQualifiedName, UnitExport?>? ResolveValue = null);
 
     /// <summary>
     /// Applies builtin-operator lowering to a flat dictionary of Elm declarations
@@ -156,6 +157,13 @@ public static class BuiltinOperatorLowering
         {
             var view = SccCompiler.View(model, _cache);
 
+            UnitExport? ResolveValue(DeclQualifiedName projected) =>
+                view.InwardValues.TryGetValue(projected, out var inward)
+                ?
+                UnitConstruction.Lookup(model, inward, isType: false)
+                :
+                null;
+
             return
                 SccValidation.Members(model).ToImmutableDictionary(
                     entry => entry.Key,
@@ -168,7 +176,7 @@ public static class BuiltinOperatorLowering
 
                         return
                             Canonicalize.MapNames(
-                                _lowering.Rewrite(name, view.OwnDeclarations[name]),
+                                _lowering.Rewrite(name, view.OwnDeclarations[name], ResolveValue),
                                 (reference, isType) =>
                                 {
                                     if (SccValidation.Native(reference))
@@ -214,7 +222,8 @@ public static class BuiltinOperatorLowering
             _constructors = BuildConstructorArgumentTypes(_choices, _aliases);
         }
 
-        public Declaration Rewrite(DeclQualifiedName name, Declaration declaration) =>
+        public Declaration Rewrite(
+            DeclQualifiedName name, Declaration declaration, Func<DeclQualifiedName, UnitExport?>? resolveValue = null) =>
             RewriteDeclaration(
                 declaration,
                 _configuration,
@@ -223,7 +232,8 @@ public static class BuiltinOperatorLowering
                 _aliases,
                 _choices,
                 _constructors,
-                _environment);
+                _environment,
+                resolveValue);
     }
 
     private static Declaration RewriteDeclaration(
@@ -234,7 +244,8 @@ public static class BuiltinOperatorLowering
         IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> aliasTypes,
         IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> choiceTypeDefinitions,
         IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<TypeInference.InferredType>> constructorArgumentTypes,
-        TypeInference.FunctionInferenceEnvironment inferenceEnvironment)
+        TypeInference.FunctionInferenceEnvironment inferenceEnvironment,
+        Func<DeclQualifiedName, UnitExport?>? resolveValue)
     {
         if (declaration is not Declaration.FunctionDeclaration functionDeclaration)
             return declaration;
@@ -276,7 +287,8 @@ public static class BuiltinOperatorLowering
                 AliasTypes: aliasTypes,
                 ChoiceTypeDefinitions: choiceTypeDefinitions,
                 ConstructorArgumentTypes: constructorArgumentTypes,
-                InferenceEnvironment: inferenceEnvironment);
+                InferenceEnvironment: inferenceEnvironment,
+                ResolveValue: resolveValue);
 
         var expectedReturnType =
             TypeInference.GetFunctionReturnType(functionDeclaration.Function) is { } explicitReturnType &&
@@ -515,6 +527,12 @@ public static class BuiltinOperatorLowering
         RewriteContext context,
         TypeInference.InferredType? expectedType)
     {
+        if (context.Configuration.LowerBuiltinOperators &&
+            TryLowerStaticListMembership(application, context) is { } membership)
+        {
+            return membership;
+        }
+
         if (context.Configuration.LowerBuiltinOperators &&
             TryGetAppendOperands(application) is not null)
         {

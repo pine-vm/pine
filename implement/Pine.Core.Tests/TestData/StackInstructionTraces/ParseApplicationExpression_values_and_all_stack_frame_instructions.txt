@@ -117,10 +117,7 @@ jumps_arriving_from 1 (27)
  30: s40 <- Int_Mul_Const (4) s39
  31: s38 <- Slice_Skip_Var_Take_Const (4) s38, s40
  32: s3 <- Copy_Slot s39
- 33: Switch_Jump_If_Equal_Const (3) s38
-  case Blob [0]: jump (127, 160)
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (127, 160)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (127, 160)
+ 33: Jump_If_Equal_Any_Const (List [3] (3 | hash 0x76a04161), 127, 160) s38
  34: Switch_Jump_If_Slice_Skip_Var_Equal_Const (1, 4) s1, s3
   case Blob [8] (0x0000000d0000000a | UTF32 "\r\n"): jump (70, 104)
  35: Switch_Jump_If_Slice_Skip_Var_Equal_Const (2, 4) s1, s3
@@ -134,9 +131,7 @@ jumps_arriving_from 1 (27)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (8, 47)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (8, 47)
  40: s38 <- Take_Const (4) s1
- 41: Switch_Jump_If_Equal_Const (2) s38
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 44)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 44)
+ 41: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 44) s38
  42: s38 <- Load_Literal (Blob [2] (0x0402 | int 2))
  43: Jump_Const (2, 45)
 jumps_arriving_from 1 (41)
@@ -161,9 +156,7 @@ jumps_arriving_from 1 (48)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 62)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 62)
  56: s42 <- Take_Const (4) s1
- 57: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 60)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 60)
+ 57: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 60) s42
  58: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
  59: Jump_Const (2, 61)
 jumps_arriving_from 1 (57)
@@ -172,9 +165,7 @@ jumps_arriving_from 1 (59)
  61: Jump_Const (7, 68)
 jumps_arriving_from 1 (55)
  62: s42 <- Take_Const (4) s1
- 63: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 66)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 66)
+ 63: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 66) s42
  64: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
  65: Jump_Const (2, 67)
 jumps_arriving_from 1 (63)
@@ -185,9 +176,7 @@ jumps_arriving_from 1 (61)
  68: Jump_Const (7, 75)
 jumps_arriving_from 1 (53)
  69: s42 <- Take_Const (4) s1
- 70: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 73)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 73)
+ 70: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 73) s42
  71: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
  72: Jump_Const (2, 74)
 jumps_arriving_from 1 (70)
@@ -216,9 +205,7 @@ jumps_arriving_from 1 (35)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 88)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 88)
  82: s40 <- Take_Const (4) s1
- 83: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 86)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 86)
+ 83: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 86) s40
  84: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
  85: Jump_Const (2, 87)
 jumps_arriving_from 1 (83)
@@ -227,9 +214,7 @@ jumps_arriving_from 1 (85)
  87: Jump_Const (7, 94)
 jumps_arriving_from 1 (81)
  88: s40 <- Take_Const (4) s1
- 89: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 92)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 92)
+ 89: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 92) s40
  90: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
  91: Jump_Const (2, 93)
 jumps_arriving_from 1 (89)
@@ -240,9 +225,7 @@ jumps_arriving_from 1 (87)
  94: Jump_Const (7, 101)
 jumps_arriving_from 1 (79)
  95: s40 <- Take_Const (4) s1
- 96: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 99)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 99)
+ 96: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 99) s40
  97: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
  98: Jump_Const (2, 100)
 jumps_arriving_from 1 (96)
@@ -273,9 +256,7 @@ jumps_arriving_from 1 (34)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 115)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 115)
 109: s40 <- Take_Const (4) s1
-110: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 113)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 113)
+110: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 113) s40
 111: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 112: Jump_Const (2, 114)
 jumps_arriving_from 1 (110)
@@ -284,9 +265,7 @@ jumps_arriving_from 1 (112)
 114: Jump_Const (7, 121)
 jumps_arriving_from 1 (108)
 115: s40 <- Take_Const (4) s1
-116: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 119)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 119)
+116: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 119) s40
 117: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 118: Jump_Const (2, 120)
 jumps_arriving_from 1 (116)
@@ -297,9 +276,7 @@ jumps_arriving_from 1 (114)
 121: Jump_Const (7, 128)
 jumps_arriving_from 1 (106)
 122: s40 <- Take_Const (4) s1
-123: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 126)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 126)
+123: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 126) s40
 124: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 125: Jump_Const (2, 127)
 jumps_arriving_from 1 (123)
@@ -326,10 +303,7 @@ jumps_arriving_from 1 (157)
 133: s6 <- Skip_Head_Const (4) s4
 134: s39 <- Int_Mul_Const (4) s6
 135: s38 <- Slice_Skip_Var_Take_Const (4) s38, s39
-136: Switch_Jump_If_Equal_Const (3) s38
-  case Blob [0]: jump (22, 158)
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (22, 158)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (22, 158)
+136: Jump_If_Equal_Any_Const (List [3] (3 | hash 0x76a04161), 22, 158) s38
 137: s38 <- Skip_Head_Const (2) s5
 138: Switch_Jump_If_Slice_Skip_Var_Equal_Const (1, 4) s38, s6
   case Blob [8] (0x0000000d0000000a | UTF32 "\r\n"): jump (14, 152)
@@ -397,9 +371,7 @@ jumps_arriving_from 1 (33)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (16, 179)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (16, 179)
 164: s38 <- Take_Const (4) s1
-165: Switch_Jump_If_Equal_Const (2) s38
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 168)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 168)
+165: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 168) s38
 166: s38 <- Load_Literal (Blob [2] (0x0402 | int 2))
 167: Jump_Const (2, 169)
 jumps_arriving_from 1 (165)
@@ -409,9 +381,7 @@ jumps_arriving_from 1 (167)
 170: s39, s40, s41 <- Load_Literals (List [3] (3 | hash 0x16b18c92))
 171: s40 <- Int_Add_Const (1) s40
 172: s42 <- Take_Const (4) s1
-173: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 176)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 176)
+173: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 176) s42
 174: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 175: Jump_Const (2, 177)
 jumps_arriving_from 1 (173)
@@ -432,9 +402,7 @@ jumps_arriving_from 1 (163)
 179: s38, s39 <- Load_Literals (List [2] (2 | hash 0x1597859a))
 180: s38 <- Int_Add_Const (1) s38
 181: s40 <- Take_Const (4) s1
-182: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 185)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 185)
+182: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 185) s40
 183: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 184: Jump_Const (2, 186)
 jumps_arriving_from 1 (182)
@@ -457,9 +425,7 @@ jumps_arriving_from 1 (161)
 189: s38, s39 <- Load_Literals (List [2] (2 | hash 0x1597859a))
 190: s38 <- Int_Add_Const (2) s38
 191: s40 <- Take_Const (4) s1
-192: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 195)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 195)
+192: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 195) s40
 193: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 194: Jump_Const (2, 196)
 jumps_arriving_from 1 (192)
@@ -512,9 +478,7 @@ jumps_arriving_from 1 (205)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (8, 227)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (8, 227)
 220: s39 <- Take_Const (4) s1
-221: Switch_Jump_If_Equal_Const (2) s39
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 224)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 224)
+221: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 224) s39
 222: s39 <- Load_Literal (Blob [2] (0x0402 | int 2))
 223: Jump_Const (2, 225)
 jumps_arriving_from 1 (221)
@@ -539,9 +503,7 @@ jumps_arriving_from 1 (228)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 242)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 242)
 236: s43 <- Take_Const (4) s1
-237: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 240)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 240)
+237: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 240) s43
 238: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 239: Jump_Const (2, 241)
 jumps_arriving_from 1 (237)
@@ -550,9 +512,7 @@ jumps_arriving_from 1 (239)
 241: Jump_Const (7, 248)
 jumps_arriving_from 1 (235)
 242: s43 <- Take_Const (4) s1
-243: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 246)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 246)
+243: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 246) s43
 244: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 245: Jump_Const (2, 247)
 jumps_arriving_from 1 (243)
@@ -563,9 +523,7 @@ jumps_arriving_from 1 (241)
 248: Jump_Const (7, 255)
 jumps_arriving_from 1 (233)
 249: s43 <- Take_Const (4) s1
-250: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 253)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 253)
+250: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 253) s43
 251: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 252: Jump_Const (2, 254)
 jumps_arriving_from 1 (250)
@@ -594,9 +552,7 @@ jumps_arriving_from 1 (215)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 268)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 268)
 262: s41 <- Take_Const (4) s1
-263: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 266)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 266)
+263: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 266) s41
 264: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 265: Jump_Const (2, 267)
 jumps_arriving_from 1 (263)
@@ -605,9 +561,7 @@ jumps_arriving_from 1 (265)
 267: Jump_Const (7, 274)
 jumps_arriving_from 1 (261)
 268: s41 <- Take_Const (4) s1
-269: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 272)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 272)
+269: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 272) s41
 270: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 271: Jump_Const (2, 273)
 jumps_arriving_from 1 (269)
@@ -618,9 +572,7 @@ jumps_arriving_from 1 (267)
 274: Jump_Const (7, 281)
 jumps_arriving_from 1 (259)
 275: s41 <- Take_Const (4) s1
-276: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 279)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 279)
+276: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 279) s41
 277: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 278: Jump_Const (2, 280)
 jumps_arriving_from 1 (276)
@@ -651,9 +603,7 @@ jumps_arriving_from 1 (214)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 295)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 295)
 289: s41 <- Take_Const (4) s1
-290: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 293)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 293)
+290: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 293) s41
 291: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 292: Jump_Const (2, 294)
 jumps_arriving_from 1 (290)
@@ -662,9 +612,7 @@ jumps_arriving_from 1 (292)
 294: Jump_Const (7, 301)
 jumps_arriving_from 1 (288)
 295: s41 <- Take_Const (4) s1
-296: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 299)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 299)
+296: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 299) s41
 297: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 298: Jump_Const (2, 300)
 jumps_arriving_from 1 (296)
@@ -675,9 +623,7 @@ jumps_arriving_from 1 (294)
 301: Jump_Const (7, 308)
 jumps_arriving_from 1 (286)
 302: s41 <- Take_Const (4) s1
-303: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 306)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 306)
+303: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 306) s41
 304: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 305: Jump_Const (2, 307)
 jumps_arriving_from 1 (303)
@@ -708,9 +654,7 @@ jumps_arriving_from 1 (212)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (16, 331)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (16, 331)
 316: s38 <- Take_Const (4) s1
-317: Switch_Jump_If_Equal_Const (2) s38
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 320)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 320)
+317: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 320) s38
 318: s38 <- Load_Literal (Blob [2] (0x0402 | int 2))
 319: Jump_Const (2, 321)
 jumps_arriving_from 1 (317)
@@ -720,9 +664,7 @@ jumps_arriving_from 1 (319)
 322: s39, s40, s41 <- Load_Literals (List [3] (3 | hash 0x16b18c92))
 323: s40 <- Int_Add_Const (1) s40
 324: s42 <- Take_Const (4) s1
-325: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 328)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 328)
+325: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 328) s42
 326: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 327: Jump_Const (2, 329)
 jumps_arriving_from 1 (325)
@@ -743,9 +685,7 @@ jumps_arriving_from 1 (315)
 331: s38, s39 <- Load_Literals (List [2] (2 | hash 0x1597859a))
 332: s38 <- Int_Add_Const (1) s38
 333: s40 <- Take_Const (4) s1
-334: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 337)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 337)
+334: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 337) s40
 335: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 336: Jump_Const (2, 338)
 jumps_arriving_from 1 (334)
@@ -768,9 +708,7 @@ jumps_arriving_from 1 (313)
 341: s38, s39 <- Load_Literals (List [2] (2 | hash 0x1597859a))
 342: s38 <- Int_Add_Const (2) s38
 343: s40 <- Take_Const (4) s1
-344: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 347)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 347)
+344: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 347) s40
 345: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 346: Jump_Const (2, 348)
 jumps_arriving_from 1 (344)
@@ -818,9 +756,7 @@ jumps_arriving_from 1 (355)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (8, 373)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (8, 373)
 366: s39 <- Take_Const (4) s1
-367: Switch_Jump_If_Equal_Const (2) s39
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 370)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 370)
+367: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 370) s39
 368: s39 <- Load_Literal (Blob [2] (0x0402 | int 2))
 369: Jump_Const (2, 371)
 jumps_arriving_from 1 (367)
@@ -860,9 +796,7 @@ jumps_arriving_from 1 (379)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 396)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 396)
 390: s43 <- Take_Const (4) s1
-391: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 394)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 394)
+391: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 394) s43
 392: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 393: Jump_Const (2, 395)
 jumps_arriving_from 1 (391)
@@ -871,9 +805,7 @@ jumps_arriving_from 1 (393)
 395: Jump_Const (7, 402)
 jumps_arriving_from 1 (389)
 396: s43 <- Take_Const (4) s1
-397: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 400)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 400)
+397: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 400) s43
 398: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 399: Jump_Const (2, 401)
 jumps_arriving_from 1 (397)
@@ -884,9 +816,7 @@ jumps_arriving_from 1 (395)
 402: Jump_Const (7, 409)
 jumps_arriving_from 1 (387)
 403: s43 <- Take_Const (4) s1
-404: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 407)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 407)
+404: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 407) s43
 405: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 406: Jump_Const (2, 408)
 jumps_arriving_from 1 (404)
@@ -904,9 +834,7 @@ jumps_arriving_from 1 (385)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 420)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 420)
 414: s43 <- Take_Const (4) s1
-415: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 418)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 418)
+415: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 418) s43
 416: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 417: Jump_Const (2, 419)
 jumps_arriving_from 1 (415)
@@ -915,9 +843,7 @@ jumps_arriving_from 1 (417)
 419: Jump_Const (7, 426)
 jumps_arriving_from 1 (413)
 420: s43 <- Take_Const (4) s1
-421: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 424)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 424)
+421: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 424) s43
 422: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 423: Jump_Const (2, 425)
 jumps_arriving_from 1 (421)
@@ -928,9 +854,7 @@ jumps_arriving_from 1 (419)
 426: Jump_Const (7, 433)
 jumps_arriving_from 1 (411)
 427: s43 <- Take_Const (4) s1
-428: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 431)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 431)
+428: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 431) s43
 429: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 430: Jump_Const (2, 432)
 jumps_arriving_from 1 (428)
@@ -950,9 +874,7 @@ jumps_arriving_from 1 (384)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 445)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 445)
 439: s43 <- Take_Const (4) s1
-440: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 443)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 443)
+440: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 443) s43
 441: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 442: Jump_Const (2, 444)
 jumps_arriving_from 1 (440)
@@ -961,9 +883,7 @@ jumps_arriving_from 1 (442)
 444: Jump_Const (7, 451)
 jumps_arriving_from 1 (438)
 445: s43 <- Take_Const (4) s1
-446: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 449)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 449)
+446: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 449) s43
 447: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 448: Jump_Const (2, 450)
 jumps_arriving_from 1 (446)
@@ -974,9 +894,7 @@ jumps_arriving_from 1 (444)
 451: Jump_Const (7, 458)
 jumps_arriving_from 1 (436)
 452: s43 <- Take_Const (4) s1
-453: Switch_Jump_If_Equal_Const (2) s43
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 456)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 456)
+453: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 456) s43
 454: s43 <- Load_Literal (Blob [2] (0x0401 | int 1))
 455: Jump_Const (2, 457)
 jumps_arriving_from 1 (453)
@@ -1013,9 +931,7 @@ jumps_arriving_from 1 (359)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 475)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 475)
 469: s41 <- Take_Const (4) s1
-470: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 473)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 473)
+470: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 473) s41
 471: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 472: Jump_Const (2, 474)
 jumps_arriving_from 1 (470)
@@ -1024,9 +940,7 @@ jumps_arriving_from 1 (472)
 474: Jump_Const (7, 481)
 jumps_arriving_from 1 (468)
 475: s41 <- Take_Const (4) s1
-476: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 479)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 479)
+476: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 479) s41
 477: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 478: Jump_Const (2, 480)
 jumps_arriving_from 1 (476)
@@ -1037,9 +951,7 @@ jumps_arriving_from 1 (474)
 481: Jump_Const (7, 488)
 jumps_arriving_from 1 (466)
 482: s41 <- Take_Const (4) s1
-483: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 486)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 486)
+483: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 486) s41
 484: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 485: Jump_Const (2, 487)
 jumps_arriving_from 1 (483)
@@ -1057,9 +969,7 @@ jumps_arriving_from 1 (464)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 499)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 499)
 493: s41 <- Take_Const (4) s1
-494: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 497)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 497)
+494: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 497) s41
 495: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 496: Jump_Const (2, 498)
 jumps_arriving_from 1 (494)
@@ -1068,9 +978,7 @@ jumps_arriving_from 1 (496)
 498: Jump_Const (7, 505)
 jumps_arriving_from 1 (492)
 499: s41 <- Take_Const (4) s1
-500: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 503)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 503)
+500: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 503) s41
 501: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 502: Jump_Const (2, 504)
 jumps_arriving_from 1 (500)
@@ -1081,9 +989,7 @@ jumps_arriving_from 1 (498)
 505: Jump_Const (7, 512)
 jumps_arriving_from 1 (490)
 506: s41 <- Take_Const (4) s1
-507: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 510)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 510)
+507: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 510) s41
 508: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 509: Jump_Const (2, 511)
 jumps_arriving_from 1 (507)
@@ -1103,9 +1009,7 @@ jumps_arriving_from 1 (463)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 524)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 524)
 518: s41 <- Take_Const (4) s1
-519: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 522)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 522)
+519: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 522) s41
 520: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 521: Jump_Const (2, 523)
 jumps_arriving_from 1 (519)
@@ -1114,9 +1018,7 @@ jumps_arriving_from 1 (521)
 523: Jump_Const (7, 530)
 jumps_arriving_from 1 (517)
 524: s41 <- Take_Const (4) s1
-525: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 528)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 528)
+525: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 528) s41
 526: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 527: Jump_Const (2, 529)
 jumps_arriving_from 1 (525)
@@ -1127,9 +1029,7 @@ jumps_arriving_from 1 (523)
 530: Jump_Const (7, 537)
 jumps_arriving_from 1 (515)
 531: s41 <- Take_Const (4) s1
-532: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 535)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 535)
+532: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 535) s41
 533: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 534: Jump_Const (2, 536)
 jumps_arriving_from 1 (532)
@@ -1168,9 +1068,7 @@ jumps_arriving_from 1 (358)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 555)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 555)
 549: s41 <- Take_Const (4) s1
-550: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 553)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 553)
+550: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 553) s41
 551: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 552: Jump_Const (2, 554)
 jumps_arriving_from 1 (550)
@@ -1179,9 +1077,7 @@ jumps_arriving_from 1 (552)
 554: Jump_Const (7, 561)
 jumps_arriving_from 1 (548)
 555: s41 <- Take_Const (4) s1
-556: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 559)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 559)
+556: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 559) s41
 557: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 558: Jump_Const (2, 560)
 jumps_arriving_from 1 (556)
@@ -1192,9 +1088,7 @@ jumps_arriving_from 1 (554)
 561: Jump_Const (7, 568)
 jumps_arriving_from 1 (546)
 562: s41 <- Take_Const (4) s1
-563: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 566)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 566)
+563: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 566) s41
 564: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 565: Jump_Const (2, 567)
 jumps_arriving_from 1 (563)
@@ -1212,9 +1106,7 @@ jumps_arriving_from 1 (544)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 579)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 579)
 573: s41 <- Take_Const (4) s1
-574: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 577)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 577)
+574: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 577) s41
 575: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 576: Jump_Const (2, 578)
 jumps_arriving_from 1 (574)
@@ -1223,9 +1115,7 @@ jumps_arriving_from 1 (576)
 578: Jump_Const (7, 585)
 jumps_arriving_from 1 (572)
 579: s41 <- Take_Const (4) s1
-580: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 583)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 583)
+580: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 583) s41
 581: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 582: Jump_Const (2, 584)
 jumps_arriving_from 1 (580)
@@ -1236,9 +1126,7 @@ jumps_arriving_from 1 (578)
 585: Jump_Const (7, 592)
 jumps_arriving_from 1 (570)
 586: s41 <- Take_Const (4) s1
-587: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 590)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 590)
+587: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 590) s41
 588: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 589: Jump_Const (2, 591)
 jumps_arriving_from 1 (587)
@@ -1258,9 +1146,7 @@ jumps_arriving_from 1 (543)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 604)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 604)
 598: s41 <- Take_Const (4) s1
-599: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 602)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 602)
+599: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 602) s41
 600: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 601: Jump_Const (2, 603)
 jumps_arriving_from 1 (599)
@@ -1269,9 +1155,7 @@ jumps_arriving_from 1 (601)
 603: Jump_Const (7, 610)
 jumps_arriving_from 1 (597)
 604: s41 <- Take_Const (4) s1
-605: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 608)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 608)
+605: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 608) s41
 606: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 607: Jump_Const (2, 609)
 jumps_arriving_from 1 (605)
@@ -1282,9 +1166,7 @@ jumps_arriving_from 1 (603)
 610: Jump_Const (7, 617)
 jumps_arriving_from 1 (595)
 611: s41 <- Take_Const (4) s1
-612: Switch_Jump_If_Equal_Const (2) s41
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 615)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 615)
+612: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 615) s41
 613: s41 <- Load_Literal (Blob [2] (0x0401 | int 1))
 614: Jump_Const (2, 616)
 jumps_arriving_from 1 (612)
@@ -1336,9 +1218,7 @@ jumps_arriving_from 1 (625)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (8, 643)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (8, 643)
 636: s38 <- Take_Const (4) s1
-637: Switch_Jump_If_Equal_Const (2) s38
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 640)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 640)
+637: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 640) s38
 638: s38 <- Load_Literal (Blob [2] (0x0402 | int 2))
 639: Jump_Const (2, 641)
 jumps_arriving_from 1 (637)
@@ -1378,9 +1258,7 @@ jumps_arriving_from 1 (649)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 666)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 666)
 660: s42 <- Take_Const (4) s1
-661: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 664)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 664)
+661: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 664) s42
 662: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 663: Jump_Const (2, 665)
 jumps_arriving_from 1 (661)
@@ -1389,9 +1267,7 @@ jumps_arriving_from 1 (663)
 665: Jump_Const (7, 672)
 jumps_arriving_from 1 (659)
 666: s42 <- Take_Const (4) s1
-667: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 670)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 670)
+667: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 670) s42
 668: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 669: Jump_Const (2, 671)
 jumps_arriving_from 1 (667)
@@ -1402,9 +1278,7 @@ jumps_arriving_from 1 (665)
 672: Jump_Const (7, 679)
 jumps_arriving_from 1 (657)
 673: s42 <- Take_Const (4) s1
-674: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 677)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 677)
+674: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 677) s42
 675: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 676: Jump_Const (2, 678)
 jumps_arriving_from 1 (674)
@@ -1422,9 +1296,7 @@ jumps_arriving_from 1 (655)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 690)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 690)
 684: s42 <- Take_Const (4) s1
-685: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 688)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 688)
+685: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 688) s42
 686: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 687: Jump_Const (2, 689)
 jumps_arriving_from 1 (685)
@@ -1433,9 +1305,7 @@ jumps_arriving_from 1 (687)
 689: Jump_Const (7, 696)
 jumps_arriving_from 1 (683)
 690: s42 <- Take_Const (4) s1
-691: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 694)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 694)
+691: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 694) s42
 692: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 693: Jump_Const (2, 695)
 jumps_arriving_from 1 (691)
@@ -1446,9 +1316,7 @@ jumps_arriving_from 1 (689)
 696: Jump_Const (7, 703)
 jumps_arriving_from 1 (681)
 697: s42 <- Take_Const (4) s1
-698: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 701)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 701)
+698: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 701) s42
 699: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 700: Jump_Const (2, 702)
 jumps_arriving_from 1 (698)
@@ -1468,9 +1336,7 @@ jumps_arriving_from 1 (654)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 715)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 715)
 709: s42 <- Take_Const (4) s1
-710: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 713)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 713)
+710: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 713) s42
 711: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 712: Jump_Const (2, 714)
 jumps_arriving_from 1 (710)
@@ -1479,9 +1345,7 @@ jumps_arriving_from 1 (712)
 714: Jump_Const (7, 721)
 jumps_arriving_from 1 (708)
 715: s42 <- Take_Const (4) s1
-716: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 719)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 719)
+716: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 719) s42
 717: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 718: Jump_Const (2, 720)
 jumps_arriving_from 1 (716)
@@ -1492,9 +1356,7 @@ jumps_arriving_from 1 (714)
 721: Jump_Const (7, 728)
 jumps_arriving_from 1 (706)
 722: s42 <- Take_Const (4) s1
-723: Switch_Jump_If_Equal_Const (2) s42
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 726)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 726)
+723: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 726) s42
 724: s42 <- Load_Literal (Blob [2] (0x0401 | int 1))
 725: Jump_Const (2, 727)
 jumps_arriving_from 1 (723)
@@ -1531,9 +1393,7 @@ jumps_arriving_from 1 (629)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 745)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 745)
 739: s40 <- Take_Const (4) s1
-740: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 743)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 743)
+740: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 743) s40
 741: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 742: Jump_Const (2, 744)
 jumps_arriving_from 1 (740)
@@ -1542,9 +1402,7 @@ jumps_arriving_from 1 (742)
 744: Jump_Const (7, 751)
 jumps_arriving_from 1 (738)
 745: s40 <- Take_Const (4) s1
-746: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 749)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 749)
+746: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 749) s40
 747: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 748: Jump_Const (2, 750)
 jumps_arriving_from 1 (746)
@@ -1555,9 +1413,7 @@ jumps_arriving_from 1 (744)
 751: Jump_Const (7, 758)
 jumps_arriving_from 1 (736)
 752: s40 <- Take_Const (4) s1
-753: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 756)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 756)
+753: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 756) s40
 754: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 755: Jump_Const (2, 757)
 jumps_arriving_from 1 (753)
@@ -1575,9 +1431,7 @@ jumps_arriving_from 1 (734)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 769)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 769)
 763: s40 <- Take_Const (4) s1
-764: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 767)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 767)
+764: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 767) s40
 765: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 766: Jump_Const (2, 768)
 jumps_arriving_from 1 (764)
@@ -1586,9 +1440,7 @@ jumps_arriving_from 1 (766)
 768: Jump_Const (7, 775)
 jumps_arriving_from 1 (762)
 769: s40 <- Take_Const (4) s1
-770: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 773)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 773)
+770: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 773) s40
 771: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 772: Jump_Const (2, 774)
 jumps_arriving_from 1 (770)
@@ -1599,9 +1451,7 @@ jumps_arriving_from 1 (768)
 775: Jump_Const (7, 782)
 jumps_arriving_from 1 (760)
 776: s40 <- Take_Const (4) s1
-777: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 780)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 780)
+777: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 780) s40
 778: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 779: Jump_Const (2, 781)
 jumps_arriving_from 1 (777)
@@ -1621,9 +1471,7 @@ jumps_arriving_from 1 (733)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 794)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 794)
 788: s40 <- Take_Const (4) s1
-789: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 792)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 792)
+789: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 792) s40
 790: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 791: Jump_Const (2, 793)
 jumps_arriving_from 1 (789)
@@ -1632,9 +1480,7 @@ jumps_arriving_from 1 (791)
 793: Jump_Const (7, 800)
 jumps_arriving_from 1 (787)
 794: s40 <- Take_Const (4) s1
-795: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 798)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 798)
+795: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 798) s40
 796: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 797: Jump_Const (2, 799)
 jumps_arriving_from 1 (795)
@@ -1645,9 +1491,7 @@ jumps_arriving_from 1 (793)
 800: Jump_Const (7, 807)
 jumps_arriving_from 1 (785)
 801: s40 <- Take_Const (4) s1
-802: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 805)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 805)
+802: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 805) s40
 803: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 804: Jump_Const (2, 806)
 jumps_arriving_from 1 (802)
@@ -1686,9 +1530,7 @@ jumps_arriving_from 1 (628)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 825)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 825)
 819: s40 <- Take_Const (4) s1
-820: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 823)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 823)
+820: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 823) s40
 821: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 822: Jump_Const (2, 824)
 jumps_arriving_from 1 (820)
@@ -1697,9 +1539,7 @@ jumps_arriving_from 1 (822)
 824: Jump_Const (7, 831)
 jumps_arriving_from 1 (818)
 825: s40 <- Take_Const (4) s1
-826: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 829)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 829)
+826: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 829) s40
 827: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 828: Jump_Const (2, 830)
 jumps_arriving_from 1 (826)
@@ -1710,9 +1550,7 @@ jumps_arriving_from 1 (824)
 831: Jump_Const (7, 838)
 jumps_arriving_from 1 (816)
 832: s40 <- Take_Const (4) s1
-833: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 836)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 836)
+833: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 836) s40
 834: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 835: Jump_Const (2, 837)
 jumps_arriving_from 1 (833)
@@ -1730,9 +1568,7 @@ jumps_arriving_from 1 (814)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 849)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 849)
 843: s40 <- Take_Const (4) s1
-844: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 847)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 847)
+844: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 847) s40
 845: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 846: Jump_Const (2, 848)
 jumps_arriving_from 1 (844)
@@ -1741,9 +1577,7 @@ jumps_arriving_from 1 (846)
 848: Jump_Const (7, 855)
 jumps_arriving_from 1 (842)
 849: s40 <- Take_Const (4) s1
-850: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 853)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 853)
+850: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 853) s40
 851: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 852: Jump_Const (2, 854)
 jumps_arriving_from 1 (850)
@@ -1754,9 +1588,7 @@ jumps_arriving_from 1 (848)
 855: Jump_Const (7, 862)
 jumps_arriving_from 1 (840)
 856: s40 <- Take_Const (4) s1
-857: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 860)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 860)
+857: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 860) s40
 858: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 859: Jump_Const (2, 861)
 jumps_arriving_from 1 (857)
@@ -1776,9 +1608,7 @@ jumps_arriving_from 1 (813)
   case Blob [4] (0x0000000a | UTF32 "\n"): jump (7, 874)
   case Blob [4] (0x0000000d | UTF32 "\r"): jump (7, 874)
 868: s40 <- Take_Const (4) s1
-869: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 872)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 872)
+869: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 872) s40
 870: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 871: Jump_Const (2, 873)
 jumps_arriving_from 1 (869)
@@ -1787,9 +1617,7 @@ jumps_arriving_from 1 (871)
 873: Jump_Const (7, 880)
 jumps_arriving_from 1 (867)
 874: s40 <- Take_Const (4) s1
-875: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 878)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 878)
+875: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 878) s40
 876: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 877: Jump_Const (2, 879)
 jumps_arriving_from 1 (875)
@@ -1800,9 +1628,7 @@ jumps_arriving_from 1 (873)
 880: Jump_Const (7, 887)
 jumps_arriving_from 1 (865)
 881: s40 <- Take_Const (4) s1
-882: Switch_Jump_If_Equal_Const (2) s40
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (3, 885)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (3, 885)
+882: Jump_If_Equal_Any_Const (List [2] (2 | hash 0x2f7c019f), 3, 885) s40
 883: s40 <- Load_Literal (Blob [2] (0x0401 | int 1))
 884: Jump_Const (2, 886)
 jumps_arriving_from 1 (882)
@@ -2252,10 +2078,7 @@ jumps_arriving_from 1 (188)
 149: s9 <- Skip_Head_Const (4) s7
 150: s42 <- Int_Mul_Const (4) s9
 151: s41 <- Slice_Skip_Var_Take_Const (4) s41, s42
-152: Switch_Jump_If_Equal_Const (3) s41
-  case Blob [0]: jump (37, 189)
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (37, 189)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (37, 189)
+152: Jump_If_Equal_Any_Const (List [3] (3 | hash 0x76a04161), 37, 189) s41
 153: s41 <- Skip_Head_Const (2) s8
 154: Switch_Jump_If_Slice_Skip_Var_Equal_Const (1, 4) s41, s9
   case Blob [8] (0x0000000d0000000a | UTF32 "\r\n"): jump (24, 178)
@@ -2862,10 +2685,7 @@ jumps_arriving_from 1 (186)
 147: s7 <- Skip_Head_Const (4) s5
 148: s9 <- Int_Mul_Const (4) s7
 149: s8 <- Slice_Skip_Var_Take_Const (4) s8, s9
-150: Switch_Jump_If_Equal_Const (3) s8
-  case Blob [0]: jump (37, 187)
-  case Blob [4] (0x0000000a | UTF32 "\n"): jump (37, 187)
-  case Blob [4] (0x0000000d | UTF32 "\r"): jump (37, 187)
+150: Jump_If_Equal_Any_Const (List [3] (3 | hash 0x76a04161), 37, 187) s8
 151: s8 <- Skip_Head_Const (2) s6
 152: Switch_Jump_If_Slice_Skip_Var_Equal_Const (1, 4) s8, s7
   case Blob [8] (0x0000000d0000000a | UTF32 "\r\n"): jump (24, 176)

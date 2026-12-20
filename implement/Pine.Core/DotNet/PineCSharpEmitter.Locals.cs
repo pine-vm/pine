@@ -182,10 +182,10 @@ internal sealed partial class PineCSharpEmitter
             Kind.Boolean | Kind.Empty,
 
             StackInstructionKind.Length_Equal_Const or StackInstructionKind.Equal_Binary or
-            StackInstructionKind.Not_Equal_Binary or StackInstructionKind.Equal_Binary_Const or
+            StackInstructionKind.Not_Equal_Binary or StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Equal_Any_Const or
             StackInstructionKind.Not_Equal_Binary_Const or StackInstructionKind.Is_List_Value or
             StackInstructionKind.Is_Blob_Value or StackInstructionKind.Logical_And_Binary or
-            StackInstructionKind.Slice_Skip_Var_Equal_Const =>
+            StackInstructionKind.Slice_Skip_Var_Equal_Const or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const =>
             Kind.Boolean,
 
             _ =>
@@ -209,7 +209,8 @@ internal sealed partial class PineCSharpEmitter
 
             StackInstructionKind.Skip_Binary or StackInstructionKind.Take_Binary or StackInstructionKind.Skip_Head_Binary or
             StackInstructionKind.Slice_Skip_Var_Take_Const or StackInstructionKind.Slice_Skip_Var_Take_Var or
-            StackInstructionKind.Slice_Skip_Var_Equal_Const or StackInstructionKind.Bit_Shift_Left_Binary or
+            StackInstructionKind.Slice_Skip_Var_Equal_Const or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const or
+            StackInstructionKind.Bit_Shift_Left_Binary or
             StackInstructionKind.Bit_Shift_Right_Binary =>
             index == 0,
 

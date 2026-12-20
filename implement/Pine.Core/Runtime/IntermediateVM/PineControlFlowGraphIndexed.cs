@@ -1,5 +1,6 @@
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Internal;
+using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -129,16 +130,26 @@ public sealed partial record PineControlFlowGraph
             :
             StackInstruction.Jump_If_Equal(conditional.Branch.Value, conditional.Literal),
 
-            PineControlFlowTerminator.Switch choice =>
-            choice.Kind == PineSwitchKind.SliceSkipVarEqual
-            ?
+            PineControlFlowTerminator.Switch { Kind: PineSwitchKind.SliceSkipVarEqual } choice =>
             StackInstruction.Switch_Jump_If_Slice_Skip_Var_Equal_Const(
                 [.. choice.Cases.Select(item => new SliceSwitchCase(item.Literal, item.Target.Value))],
-                choice.SkipCountMultiplier)
-            :
+                choice.SkipCountMultiplier),
+
+            PineControlFlowTerminator.Switch { ConstantMembershipTarget: { } target } choice =>
+            new(
+                Kind.Jump_If_Equal_Any_Const,
+                Literal:
+                PineValueInProcess.CreateFullyRepresented(
+                    PineValue.List([.. choice.Cases.Select(item => item.Literal)])),
+                JumpOffset: target.Value),
+
+            PineControlFlowTerminator.Switch { Kind: PineSwitchKind.Equal } choice =>
             new(
                 Kind.Switch_Jump_If_Equal_Const,
                 SwitchJumpTable: choice.Cases.ToImmutableDictionary(item => item.Literal, item => item.Target.Value)),
+
+            PineControlFlowTerminator.Switch choice =>
+            throw new NotImplementedException("LowerTerminator does not handle switch kind: " + choice.Kind),
 
             PineControlFlowTerminator.ValueMap map =>
             StackInstruction.Select_Value_Const(map.Map, jumpOffset: map.Fallback.Value),
@@ -866,7 +877,7 @@ public sealed partial record PineControlFlowGraph
                 var operation = _code[pc];
 
                 if (operation.Opcode is VmOpcode.Jump_Const or VmOpcode.Jump_If_Equal_Const or
-                    VmOpcode.Jump_If_Length_Equal_Const or VmOpcode.Select_Value_Const &&
+                    VmOpcode.Jump_If_Equal_Any_Const or VmOpcode.Jump_If_Length_Equal_Const or VmOpcode.Select_Value_Const &&
                     operation.Immediate is { } jump)
                 {
                     _code[pc] = operation with { Immediate = _targets[jump] - pc };

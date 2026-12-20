@@ -274,9 +274,7 @@ public class SequentialIREfficiencyTests
             """
             expr-0x658be8d6-no-constraint (6):
             0: s1 <- Take_Const (4) s0
-            1: Switch_Jump_If_Equal_Const (2) s1
-              case Blob [4] (0x00000041 | UTF32 "A"): jump (3, 4)
-              case Blob [4] (0x00000042 | UTF32 "B"): jump (3, 4)
+            1: Jump_If_Equal_Any_Const (List [2] (2 | hash 0xbb441c4d), 3, 4) s1
             2: s1 <- Take_Const (4) s0
             3: Return (1) s1
             jumps_arriving_from 1 (1)
@@ -353,7 +351,7 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x2386c060-no-constraint (15):
+            expr-0x2386c060-no-constraint (12):
              0: s2 <- Load_Literal (Blob [2] (0x0400 | int 0))
              1: s2 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6)) s0, s2
              2: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 5) s2
@@ -365,14 +363,8 @@ public class SequentialIREfficiencyTests
              7: s3 <- Int_Add_Const (1) s3
              8: s3 <- Int_Mul_Const (4) s3
              9: s2 <- Slice_Skip_Var_Take_Var s1, s2, s3
-            10: Switch_Jump_If_Equal_Const (2) s2
-              case Blob [4] (0x00000041 | UTF32 "A"): jump (3, 13)
-              case Blob [4] (0x00000042 | UTF32 "B"): jump (3, 13)
-            11: s2 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
-            12: Return (1) s2
-            jumps_arriving_from 1 (10)
-            13: s2 <- Load_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
-            14: Return (1) s2
+            10: s2 <- Equal_Any_Const (List [2] (2 | hash 0xbb441c4d)) s2
+            11: Return (1) s2
             """);
     }
 

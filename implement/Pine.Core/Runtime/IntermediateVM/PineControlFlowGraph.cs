@@ -97,6 +97,14 @@ public abstract record PineControlFlowTerminator
         /// </summary>
         public int PopCount =>
             Kind is PineSwitchKind.SliceSkipVarEqual ? 2 : 1;
+
+        internal PineBlockId? ConstantMembershipTarget =>
+            Kind == PineSwitchKind.Equal && Cases.Length is >= 2 and < StackInstruction.ConstantMembershipLimit &&
+            Cases.All(item => item.Target == Cases[0].Target)
+            ?
+            Cases[0].Target
+            :
+            null;
     }
 
     /// <summary>

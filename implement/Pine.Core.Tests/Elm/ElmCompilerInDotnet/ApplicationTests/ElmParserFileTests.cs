@@ -292,8 +292,8 @@ public class ElmParserFileTests
             BuildListCount: 374
             BuildListItemCount: 1_839
             LoopIterationCount: 380
-            InstructionCount: 8_047
-            PhysicalDispatchCount: 5_106
+            InstructionCount: 8_046
+            PhysicalDispatchCount: 5_105
             SlotCopyCount: 1_699
             FrameCount: 153
             FrameSlotCount: 4_402

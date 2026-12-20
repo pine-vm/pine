@@ -1222,6 +1222,19 @@ internal class InternalPineIRCompiler
             sliceSkipVar = (parsedSkip.sourceExpr, parsedSkip.skipCountExpr);
         }
 
+        // A non-tail Boolean can be consumed by another branch. Keeping the switch lets
+        // the CFG forward that branch without first materializing the Boolean.
+        var returnsMembership =
+            context.IsTailPosition &&
+            cases.Count is >= 2 and < StackInstruction.ConstantMembershipLimit &&
+            returnLayout is null or
+            { Recipe: ReturnValueLayout.Node.Component { Index: 0 }, Slots: [{ Path.IsEmpty: true, IsMapped: false }] } &&
+            defaultBranch is Expression.Literal { MalformedEncoding: null } miss &&
+            miss.Value == PineKernelValues.FalseValue &&
+            cases.All(
+                item => item.Branch is Expression.Literal { MalformedEncoding: null } hit &&
+                    hit.Value == PineKernelValues.TrueValue);
+
         if (cases.Count < 2 && sliceSkipVar is null)
         {
             return null;
@@ -1275,6 +1288,22 @@ internal class InternalPineIRCompiler
                     context with { IsTailPosition = false },
                     prior,
                     parseCache);
+        }
+
+        if (returnsMembership)
+        {
+            var members = PineValue.List([.. cases.Select(item => item.Literal)]);
+
+            return
+                afterCondition.AppendInstruction(
+                    sliceSkipVar is null
+                    ?
+                    StackInstruction.Equal_Any_Const(members)
+                    :
+                    new StackInstruction(
+                        StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,
+                        Literal: Core.Internal.PineValueInProcess.CreateFullyRepresented(members),
+                        IntegerLiteral: skipCountMultiplier));
         }
 
         var defaultBranchFragment =

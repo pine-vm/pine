@@ -209,6 +209,18 @@ public partial class ElmCompiler
             };
     }
 
+    internal static IReadOnlyDictionary<DeclQualifiedName, DeclarationUnits.UnitExport> CanonicalBundledExports(
+        IReadOnlyList<DeclQualifiedName> declarations) =>
+        ParseAndCanonicalizeForLowering(
+            FileTree.EmptyTree,
+            declarations,
+            includeBundledKernelModules: true,
+            sourceParseCache: null,
+            canonicalizationCache: new(),
+            parsedSources: null,
+            moduleTypeInterfaces: ElmModuleTypeInterface.Standard)
+        .Extract(error => throw new InvalidOperationException(error.ToString())).UnitExports;
+
     private static Result<CompilationError, CanonicalizationBoundaryResult>
         ParseAndCanonicalizeForLowering(
         FileTree appCodeTree,

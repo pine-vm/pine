@@ -438,6 +438,73 @@ public class PineCSharpCompilerTests
     }
 
     [Fact]
+    public void Pine_CSharp_constant_membership_matches_VM_structural_equality()
+    {
+        var tuple = PineValue.List([NumberValue(1), NumberValue(2)]);
+
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                PineControlFlowFragment.Empty.AppendOperations(
+                    [
+                    StackInstruction.Local_Get(0),
+                    StackInstruction.Equal_Any_Const(PineValue.List([NumberValue(1), tuple]))
+                    ]));
+
+        using var assembly = Load(EmitGraph(graph));
+
+        foreach (var value in new[] { NumberValue(1), tuple, NumberValue(2), PineValue.EmptyList })
+        {
+            assembly.Evaluate(PineValueInProcess.Create(value))!.Evaluate()
+                .Should().Be(EvaluateGraph(graph, value));
+        }
+    }
+
+    [Fact]
+    public void Pine_CSharp_sliced_membership_matches_VM_with_scaled_or_invalid_offsets()
+    {
+        var graph =
+            PineControlFlowGraph.FromFragment(
+                PineControlFlowFragment.Empty.AppendOperations(
+                    [
+                        StackInstruction.Local_Get(0),
+                        StackInstruction.Local_Get(1),
+                        new StackInstruction(
+                            StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,
+                            Literal:
+                            PineValueInProcess.CreateFullyRepresented(
+                                PineValue.List(
+                                    [
+                                    PineValue.Blob([7, 8]),
+                                    PineValue.Blob([9, 10]),
+                                    PineValue.List([NumberValue(7), NumberValue(8)])
+                                    ])),
+                            IntegerLiteral: 2)
+                    ]));
+
+        var parameters = StaticFunctionInterface.FromPathsSorted([[0], [1]]);
+        using var assembly = Load(EmitGraph(graph, parameters: parameters));
+        var blob = PineValue.Blob([7, 8, 9, 10, 7]);
+        var list = PineValue.List([NumberValue(4), NumberValue(0), NumberValue(7), NumberValue(8)]);
+
+        foreach (var (source, offset, expected) in new (PineValue, PineValue, bool)[]
+        {
+            (blob, NumberValue(-1), true),
+            (blob, NumberValue(1), true),
+            (blob, NumberValue(2), false),
+            (blob, PineValue.EmptyList, false),
+            (list, NumberValue(1), true),
+            (list, NumberValue(0), false),
+        })
+        {
+            var input = PineValue.List([source, offset]);
+            var boolean = expected ? PineKernelValues.TrueValue : PineKernelValues.FalseValue;
+
+            EvaluateGraph(graph, input, parameters).Should().Be(boolean);
+            assembly.Evaluate(PineValueInProcess.Create(input))!.Evaluate().Should().Be(boolean);
+        }
+    }
+
+    [Fact]
     public void Pine_CSharp_constraint_mismatch_falls_back_only_outside_generated_methods()
     {
         var scenario = PineCSharpScenarios.Load("guards");

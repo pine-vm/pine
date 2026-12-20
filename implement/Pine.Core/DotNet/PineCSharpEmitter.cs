@@ -899,6 +899,16 @@ internal sealed partial class PineCSharpEmitter
                 Edge(text, function, block.Id, choice.FallThrough, choice.Arguments.AsSpan(), nextInRegion);
                 break;
 
+            case PineControlFlowTerminator.Switch { ConstantMembershipTarget: { } target } membership:
+                var members = PineValue.List([.. membership.Cases.Select(item => item.Literal)]);
+
+                text.AppendLine("if (" + ConstantMembershipExpression(stack[^1], members) + ")");
+                text.AppendLine("{");
+                Edge(text, function, block.Id, target, membership.Arguments.AsSpan());
+                text.AppendLine("}");
+                Edge(text, function, block.Id, membership.FallThrough, membership.Arguments.AsSpan(), nextInRegion);
+                break;
+
             case PineControlFlowTerminator.Switch choice:
                 void EmitSwitchMatch(
                     string source,
@@ -1909,6 +1919,15 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Equal_Binary_Const =>
             Boolean(Equal(inputs[0], instruction.Literal!.Evaluate())),
 
+            StackInstructionKind.Equal_Any_Const =>
+            Boolean(ConstantMembershipExpression(inputs[0], instruction.Literal!.Evaluate())),
+
+            StackInstructionKind.Slice_Skip_Var_Equal_Any_Const =>
+            Boolean(
+                Pine(inputs[0]) + ".SliceSkipVarEqualAnyConst(" + Numeric(inputs[1]) + ", " +
+                BigIntegerConstant(instruction.IntegerLiteral!.Value) + ", (PineValue.ListValue)" +
+                MaterializedLiteral(instruction.Literal!.Evaluate()) + ")"),
+
             StackInstructionKind.Not_Equal_Binary_Const =>
             Boolean(Equal(inputs[0], instruction.Literal!.Evaluate(), negated: true)),
 
@@ -2073,6 +2092,7 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Build_List or StackInstructionKind.Build_List_With_Prefix or
             StackInstructionKind.Equal_Binary or StackInstructionKind.Not_Equal_Binary or
             StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const or
+            StackInstructionKind.Equal_Any_Const or
             StackInstructionKind.Equal_Generic or StackInstructionKind.Is_List_Value or StackInstructionKind.Is_Blob_Value or
             StackInstructionKind.Negate or StackInstructionKind.Int_Is_Sorted_Asc_Generic or
             StackInstructionKind.Int_Less_Than_Binary or StackInstructionKind.Int_Less_Than_Or_Equal_Binary or
@@ -2092,7 +2112,8 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Bit_Shift_Left_Generic or StackInstructionKind.Bit_Shift_Right_Binary or
             StackInstructionKind.Bit_Shift_Right_Const or StackInstructionKind.Bit_Shift_Right_Generic or
             StackInstructionKind.Logical_And_Binary or StackInstructionKind.Blob_Trim_Leading_Zeros or
-            StackInstructionKind.Slice_Skip_Var_Equal_Const or StackInstructionKind.Select_Value_Const =>
+            StackInstructionKind.Slice_Skip_Var_Equal_Const or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const or
+            StackInstructionKind.Select_Value_Const =>
             true,
 
             _ =>
@@ -2259,6 +2280,9 @@ internal sealed partial class PineCSharpEmitter
             "(" + ValueMapFromOrdered(items) + ".TryGetValue(" + input + ".Evaluate(), out var " + selected +
             ") ? " + selected + " : " + fallback + ")";
     }
+
+    private string ConstantMembershipExpression(string input, PineValue members) =>
+        Pine(input) + ".EqualAnyConst((PineValue.ListValue)" + MaterializedLiteral(members) + ")";
 
     private IEnumerable<KeyValuePair<PineValue, PineValue>> Ordered(
         IEnumerable<KeyValuePair<PineValue, PineValue>> map) =>

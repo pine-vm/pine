@@ -295,6 +295,62 @@ public class CompileExpressionTests
             .WithMessage("*distinct*");
     }
 
+    [Theory]
+    [InlineData(false, StackInstructionKind.Slice_Skip_Var_Equal_Any_Const)]
+    [InlineData(true, StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const)]
+    public void Fixed_width_membership_fuses_the_slice_and_only_materializes_a_returned_boolean(
+        bool branch, StackInstructionKind expectedInstruction)
+    {
+        static Expression Call(string name, params Expression[] args) =>
+            Expression.BuiltinInst(name, Expression.ListInst(args));
+
+        static Expression Number(int value) => Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(value));
+
+        var source = Expression.BuiltinInst("head", Expression.EnvironmentInstance);
+        var offset = Expression.BuiltinInst("head", Call("skip", Number(1), Expression.EnvironmentInstance));
+        var slice = Call("take", Number(2), Call("skip", Call("int_mul", Number(2), offset), source));
+        var yes = Expression.LitralInst(PineKernelValues.TrueValue);
+        var no = Expression.LitralInst(PineKernelValues.FalseValue);
+
+        var membership =
+            Expression.ConditionalInst(
+                Call("equal", slice, Expression.LitralInst(PineValue.Blob([7, 8]))),
+                Expression.ConditionalInst(
+                    Call("equal", slice, Expression.LitralInst(PineValue.Blob([9, 10]))),
+                    no,
+                    yes),
+                yes);
+
+        var expression = branch ? Expression.ConditionalInst(membership, Number(100), Number(200)) : membership;
+
+        var compiled =
+            ExpressionCompilation.CompileExpression(
+                expression,
+                specializations: [],
+                new PineVMParseCache(),
+                disableReduction: true,
+                skipInlining: (_, _) => false,
+                enableTailRecursionOptimization: false).Generic;
+
+        compiled.Instructions.Should().ContainSingle(item => item.Kind == expectedInstruction);
+        compiled.Instructions.Should().NotContain(item => item.Kind == StackInstructionKind.Slice_Skip_Var_Take_Const);
+        compiled.Instructions.Should().NotContain(item => item.Kind == StackInstructionKind.Jump_If_Equal_Const);
+
+        var rendered =
+            StackInstructionTraceRenderer.RenderStackFrameInstructions(
+                compiled,
+                StackInstructionTraceRenderer.RenderingOptions.Persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        StackInstructionTraceRenderer.RenderStackFrameInstructions(
+            restored,
+            StackInstructionTraceRenderer.RenderingOptions.Persistence).Text.Should().Be(rendered.Text);
+    }
+
     private static void AssertSwitchOverSliceCompilation(
         PineValue firstLiteral,
         PineValue secondLiteral,

@@ -92,6 +92,15 @@ derivations such as expression encoding and hashing only on demand.
 
 ## Instruction semantics and inspection
 
+`Equal_Any_Const` reads a slot, tests it against a constant set using Pine
+structural equality, and writes a kernel Boolean. `Jump_If_Equal_Any_Const`
+tests a set and branches without allocating a Boolean slot. Both compare
+against the persisted literals directly, without materializing the probe.
+`Slice_Skip_Var_Equal_Any_Const` tests a slice against fixed-width keys at a
+scaled offset without constructing the slice. When a slice test only controls
+a branch, the compiler keeps the fused slice switch so the CFG can forward
+the branch without materializing either result.
+
 `StackInstruction.GetArity` describes operand counts on normal fall-through.
 It does not determine placement. Only the compiler's fragment builder uses
 implicit operands. No executable opcode reads a stack pointer.

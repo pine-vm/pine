@@ -5,10 +5,7 @@ Instruction bodies:
 Body 0 (expr-0x635c5ea9-no-constraint):
   0: s17 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
   1: s17 <- Take_Const (4) s17
-  2: Switch_Jump_If_Equal_Const (3) s17
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 5)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 5)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 5)
+  2: Jump_If_Equal_Any_Const (List [3] (3 | hash 0x4976d924), 3, 5) s17
   3: s17 <- Load_Literal (Blob [2] (0x0400 | int 0))
   4: Jump_Const (16, 20)
 jumps_arriving_from 1 (2)

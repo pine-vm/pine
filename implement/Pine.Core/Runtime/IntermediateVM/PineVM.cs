@@ -2219,6 +2219,29 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.Equal_Any_Const:
+                        {
+                            var found =
+                                currentFrame.Read(input0).EqualAnyConst(operands.ConstantSet(operation.Data).Members);
+
+                            currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
+                            continue;
+                        }
+
+                    case VmOpcode.Slice_Skip_Var_Equal_Any_Const:
+                        {
+                            var (_, members, multiplier) = operands.SliceConstantSet(operation.Data);
+
+                            var found =
+                                currentFrame.Read(input0).SliceSkipVarEqualAnyConst(
+                                    currentFrame.Read(input1).AsInteger(),
+                                    multiplier,
+                                    members);
+
+                            currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
+                            continue;
+                        }
+
                     case VmOpcode.Not_Equal_Binary_Const:
                         {
                             var right =
@@ -3550,6 +3573,7 @@ public partial class PineVM : ICancellablePineVM
                         }
 
                     case VmOpcode.Jump_If_Equal_Const:
+                    case VmOpcode.Jump_If_Equal_Any_Const:
                         {
                             if (CheckCancellation() is { } cancellationError)
                             {
@@ -3558,12 +3582,17 @@ public partial class PineVM : ICancellablePineVM
 
                             var conditionValue = currentFrame.Read(input0);
 
-                            var literal =
-                                operands.Literal(operation.Data)
-                                ??
-                                throw new Exception("Invalid operation form: Missing literal value");
+                            var matches =
+                                operation.Opcode == VmOpcode.Jump_If_Equal_Any_Const
+                                ?
+                                conditionValue.EqualAnyConst(operands.ConstantSet(operation.Data).Members)
+                                :
+                                PineValueInProcess.AreEqual(
+                                    conditionValue,
+                                    operands.Literal(operation.Data) ??
+                                    throw new Exception("Invalid operation form: Missing literal value"));
 
-                            if (PineValueInProcess.AreEqual(conditionValue, literal))
+                            if (matches)
                             {
                                 var jumpOffset =
                                     operation.Immediate
