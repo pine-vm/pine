@@ -1,28 +1,10 @@
-module ElmSyntax.Concrete.SourceLookup exposing (..)
+module ElmSyntax.Concrete.SourceLookup exposing (documentationRanges, pathAtLocation, rangeAtPath)
 
-{-| Projection of range-free structural paths (`ElmSyntax.Path`) onto the
-concrete syntax tree they were derived from, and the inverse lookup from a
-source location to a structural path.
-
-This is the only place that combines a path with concrete syntax. Semantic
-analysis stays range-free; a request handler resolves a path to a range only
-for the results it actually returns.
-
-Normalization rules implemented here (mirroring
-`ElmSyntax.Abstract.ConvertFromConcrete`):
-
-  - `Expression.Parenthesized` and `Pattern.ParenthesizedPattern` are skipped
-    when descending into a child, so a path addresses the same node in both
-    models. A resolved range therefore never includes the enclosing
-    parentheses.
-  - `SeparatedSyntaxList` values are flattened preserving source order.
-  - Record fields are addressed by name plus occurrence index, because the
-    abstract model sorts record setters by field name.
-  - A path that does not match the tree resolves to `Nothing`; no range is
-    invented.
-
+{-| Project structural addresses onto concrete syntax and find an address at a
+cursor location. Concrete parentheses are transparent in both directions.
 -}
 
+import Dict exposing (Dict)
 import ElmSyntax.Concrete.Declaration as Declaration exposing (Declaration)
 import ElmSyntax.Concrete.Exposing as Exposing exposing (Exposing, TopLevelExpose)
 import ElmSyntax.Concrete.Expression as Expression exposing (Expression)
@@ -34,1416 +16,1116 @@ import ElmSyntax.Concrete.Pattern as Pattern exposing (Pattern)
 import ElmSyntax.Concrete.Range as Range exposing (Location, Range)
 import ElmSyntax.Concrete.SeparatedSyntaxList as SeparatedSyntaxList exposing (SeparatedSyntaxList)
 import ElmSyntax.Concrete.TypeAnnotation as TypeAnnotation exposing (TypeAnnotation)
-import ElmSyntax.Path as Path exposing (Path, Selection(..), Step(..))
+import ElmSyntax.Path exposing (BranchPath(..), ConstructorPath(..), DeclarationPath(..), ExposingPath(..), ExprPath(..), FieldPath(..), FilePath(..), FunctionPath(..), ImplementationPath(..), ImportPath(..), LetBindingPath(..), ModulePath(..), PatternPath(..), ReferencePart(..), SetterPath(..), SignaturePath(..), TypePath(..))
 
 
-{-| A node of the concrete tree reached by a path.
-
-Constructors exist for the syntax records that the concrete model does not wrap
-in a `Node`; their range is derived from the ranges of their parts.
-
--}
-type SyntaxNode
-    = FileNode File.File
-    | ModuleNode (Node Module)
-    | ImportNode (Node Import.Import)
-    | ModuleNameNode (Node (List String))
-    | ExposeNode (Node TopLevelExpose)
-    | DeclarationNode (Node Declaration)
-    | SignatureNode Expression.Signature
-    | FunctionImplementationNode (Node Expression.FunctionImplementation)
-    | ConstructorNode (Node Declaration.ValueConstructor)
-    | LetDeclarationNode (Node Expression.LetDeclaration)
-    | CaseBranchNode Expression.Case
-    | ExpressionNode (Node Expression)
-    | PatternNode (Node Pattern)
-    | TypeAnnotationNode (Node TypeAnnotation)
-    | RecordSetterNode Expression.RecordExprField
-    | RecordTypeFieldNode (Node TypeAnnotation.RecordField)
-    | NameNode (Node String)
-
-
-
--- Path resolution
-
-
-{-| Resolves a path against a concrete file.
--}
-nodeAtPath : Path -> File.File -> Maybe SyntaxNode
-nodeAtPath path file =
-    nodeAtPathFrom path (FileNode file)
-
-
-nodeAtPathFrom : Path -> SyntaxNode -> Maybe SyntaxNode
-nodeAtPathFrom path node =
-    selectAtPathFrom Just path node
-
-
-selectAtPathFrom : (SyntaxNode -> Maybe a) -> Path -> SyntaxNode -> Maybe a
-selectAtPathFrom select path node =
+rangeAtPath : FilePath -> File.File -> Maybe Range
+rangeAtPath path file =
     case path of
-        [] ->
-            select node
+        WholeFile ->
+            Just
+                (Range.combine
+                    (Node.range file.moduleDefinition
+                        :: (List.map Node.range file.imports
+                                ++ List.map Node.range file.declarations
+                                ++ List.map Node.range file.comments
+                                ++ List.map Node.range file.incompleteDeclarations
+                           )
+                    )
+                )
 
-        step :: rest ->
-            case childAtStep step node of
+        AtModule child ->
+            moduleRange child file.moduleDefinition
+
+        AtImport index child ->
+            case listItemAt index file.imports of
+                Just imported ->
+                    importRange child imported
+
                 Nothing ->
                     Nothing
 
-                Just child ->
-                    selectAtPathFrom select rest child
-
-
-{-| Resolves a path and projects the requested part of the addressed node to a
-source range.
--}
-rangeAtPath : Path -> Selection -> File.File -> Maybe Range
-rangeAtPath path selection file =
-    selectAtFilePath (rangeOfSelection selection) path file
-
-
-nameRangeAtPath : Path -> File.File -> Maybe Range
-nameRangeAtPath path file =
-    selectAtFilePath nameRangeOfNode path file
-
-
-selectAtFilePath : (SyntaxNode -> Maybe a) -> Path -> File.File -> Maybe a
-selectAtFilePath select path file =
-    case path of
-        -- References in function bodies need neither intermediate declaration nor implementation nodes.
-        StepDeclaration index :: StepImplementation :: StepBody :: rest ->
+        AtDeclaration index child ->
             case listItemAt index file.declarations of
-                Just (Node _ (Declaration.FunctionDeclaration function)) ->
-                    case function.declaration of
-                        Node _ implementation ->
-                            selectAtPathFrom select
-                                rest
-                                (ExpressionNode (unwrapExpression implementation.expression))
+                Just declaration ->
+                    declarationRange child declaration
 
-                _ ->
+                Nothing ->
                     Nothing
+
+
+moduleRange : ModulePath -> Node Module -> Maybe Range
+moduleRange path (Node range moduleValue) =
+    case path of
+        WholeModule ->
+            Just range
+
+        ModuleName ->
+            Just (moduleNameRange moduleValue)
+
+        ModuleExposingEntry index child ->
+            exposingEntryRange index child (moduleExposingEntries moduleValue)
+
+
+importRange : ImportPath -> Node Import.Import -> Maybe Range
+importRange path (Node range imported) =
+    case path of
+        WholeImport ->
+            Just range
+
+        ImportedModuleName ->
+            Just (Node.range imported.moduleName)
+
+        ImportAliasName ->
+            case imported.moduleAlias of
+                Just ( _, Node aliasRange _ ) ->
+                    Just aliasRange
+
+                Nothing ->
+                    Nothing
+
+        ImportExposingEntry index child ->
+            case imported.exposingList of
+                Just ( _, Node _ clause ) ->
+                    exposingEntryRange index child (exposingEntries clause)
+
+                Nothing ->
+                    Nothing
+
+
+exposingEntryRange : Int -> ExposingPath -> List (Node TopLevelExpose) -> Maybe Range
+exposingEntryRange index path entries =
+    case listItemAt index entries of
+        Just (Node range exposed) ->
+            case path of
+                WholeExposingEntry ->
+                    Just range
+
+                ExposedName ->
+                    case exposed of
+                        Exposing.InfixExpose operator ->
+                            Just (rangeAtStart range (String.length operator))
+
+                        Exposing.FunctionExpose name ->
+                            Just (rangeAtStart range (String.length name))
+
+                        Exposing.TypeOrAliasExpose name ->
+                            Just (rangeAtStart range (String.length name))
+
+                        Exposing.TypeExpose name ->
+                            Just (rangeAtStart range (String.length name.name))
+
+        Nothing ->
+            Nothing
+
+
+declarationRange : DeclarationPath -> Node Declaration -> Maybe Range
+declarationRange path (Node range declaration) =
+    case ( path, declaration ) of
+        ( WholeDeclaration, _ ) ->
+            Just range
+
+        ( InFunction functionPath, Declaration.FunctionDeclaration function ) ->
+            case functionPath of
+                FunctionCode ->
+                    Just (codeRange range function.documentation)
+
+                FunctionDocumentation ->
+                    Maybe.map Node.range function.documentation
+
+                InSignature child ->
+                    optionalSignatureRange child function.signature
+
+                InImplementation child ->
+                    implementationRange child function.declaration
+
+        ( AliasName, Declaration.AliasDeclaration alias ) ->
+            Just (Node.range alias.name)
+
+        ( AliasCode, Declaration.AliasDeclaration alias ) ->
+            Just (codeRange range alias.documentation)
+
+        ( AliasDocumentation, Declaration.AliasDeclaration alias ) ->
+            Maybe.map Node.range alias.documentation
+
+        ( InAliasAnnotation child, Declaration.AliasDeclaration alias ) ->
+            typeRange child alias.typeAnnotation
+
+        ( ChoiceTypeName, Declaration.ChoiceTypeDeclaration choice ) ->
+            Just (Node.range choice.name)
+
+        ( ChoiceTypeCode, Declaration.ChoiceTypeDeclaration choice ) ->
+            Just (codeRange range choice.documentation)
+
+        ( ChoiceTypeDocumentation, Declaration.ChoiceTypeDeclaration choice ) ->
+            Maybe.map Node.range choice.documentation
+
+        ( InChoiceConstructor index child, Declaration.ChoiceTypeDeclaration choice ) ->
+            case listItemAt index (separatedToList choice.constructors) of
+                Just constructor ->
+                    constructorRange child constructor
+
+                Nothing ->
+                    Nothing
+
+        ( InPortSignature child, Declaration.PortDeclaration _ signature ) ->
+            signatureRange child signature
+
+        ( InfixOperator, Declaration.InfixDeclaration infix ) ->
+            Just (Node.range infix.operator)
 
         _ ->
-            selectAtPathFrom select path (FileNode file)
-
-
-{-| Source range of the addressed node, without enclosing parentheses.
--}
-rangeOfNode : SyntaxNode -> Range
-rangeOfNode node =
-    case node of
-        FileNode file ->
-            Range.combine
-                (Node.range file.moduleDefinition
-                    :: declarationRanges file.declarations
-                )
-
-        ModuleNode (Node range _) ->
-            range
-
-        ImportNode (Node range _) ->
-            range
-
-        ModuleNameNode (Node range _) ->
-            range
-
-        ExposeNode (Node range _) ->
-            range
-
-        DeclarationNode (Node range _) ->
-            range
-
-        SignatureNode signature ->
-            Range.combine
-                [ Node.range signature.name
-                , Node.range signature.typeAnnotation
-                ]
-
-        FunctionImplementationNode (Node range _) ->
-            range
-
-        ConstructorNode (Node range _) ->
-            range
-
-        LetDeclarationNode (Node range _) ->
-            range
-
-        CaseBranchNode caseBranch ->
-            Range.combine
-                [ Node.range caseBranch.pattern
-                , Node.range caseBranch.expression
-                ]
-
-        ExpressionNode (Node range _) ->
-            range
-
-        PatternNode (Node range _) ->
-            range
-
-        TypeAnnotationNode (Node range _) ->
-            range
-
-        RecordSetterNode field ->
-            Range.combine
-                [ Node.range field.fieldName
-                , Node.range field.valueExpr
-                ]
-
-        RecordTypeFieldNode (Node range _) ->
-            range
-
-        NameNode (Node range _) ->
-            range
-
-
-declarationRanges : List (Node Declaration) -> List Range
-declarationRanges declarations =
-    case declarations of
-        declaration :: rest ->
-            Node.range declaration :: declarationRanges rest
-
-        [] ->
-            []
-
-
-{-| Projects the requested part of a node to a source range.
-
-Returns `Nothing` when the selection does not apply to the node, for example
-`SelectQualifier` on an unqualified reference or `SelectDocumentation` on a
-declaration without documentation.
-
--}
-rangeOfSelection : Selection -> SyntaxNode -> Maybe Range
-rangeOfSelection selection node =
-    case selection of
-        SelectWhole ->
-            Just (rangeOfNode node)
-
-        SelectName ->
-            nameRangeOfNode node
-
-        SelectQualifier ->
-            qualifierRangeOfNode node
-
-        SelectDeclarationWithoutDocumentation ->
-            case node of
-                DeclarationNode declarationNode ->
-                    Just (declarationRangeWithoutDocumentation declarationNode)
-
-                _ ->
-                    Just (expandRangeToLineStart (rangeOfNode node))
-
-        SelectDocumentation ->
-            case node of
-                DeclarationNode (Node _ declaration) ->
-                    case documentationOfDeclaration declaration of
-                        Just (Node range _) ->
-                            Just range
-
-                        Nothing ->
-                            Nothing
-
-                _ ->
-                    Nothing
-
-
-
--- Children
-
-
-childAtStep : Step -> SyntaxNode -> Maybe SyntaxNode
-childAtStep step node =
-    case node of
-        FileNode file ->
-            case step of
-                StepModuleDefinition ->
-                    Just (ModuleNode file.moduleDefinition)
-
-                StepImport index ->
-                    case listItemAt index file.imports of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (ImportNode item)
-
-                StepDeclaration index ->
-                    case listItemAt index file.declarations of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (DeclarationNode item)
-
-                _ ->
-                    Nothing
-
-        ModuleNode (Node _ moduleValue) ->
-            let
-                moduleName : Node (List String)
-                moduleName =
-                    moduleNameNodeOfModule moduleValue
-
-                exposingList : Node Exposing
-                exposingList =
-                    exposingNodeOfModule moduleValue
-            in
-            case step of
-                StepModuleName ->
-                    Just (ModuleNameNode moduleName)
-
-                StepExposingEntry index ->
-                    case exposingEntryAt index (Node.value exposingList) of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (ExposeNode item)
-
-                _ ->
-                    Nothing
-
-        ImportNode (Node _ importValue) ->
-            case step of
-                StepModuleName ->
-                    Just (ModuleNameNode importValue.moduleName)
-
-                StepModuleAlias ->
-                    case importValue.moduleAlias of
-                        Just ( _, aliasNode ) ->
-                            Just (ModuleNameNode aliasNode)
-
-                        Nothing ->
-                            Nothing
-
-                StepExposingEntry index ->
-                    case importValue.exposingList of
-                        Just ( _, exposingNode ) ->
-                            case exposingEntryAt index (Node.value exposingNode) of
-                                Nothing ->
-                                    Nothing
-
-                                Just item ->
-                                    Just (ExposeNode item)
-
-                        Nothing ->
-                            Nothing
-
-                _ ->
-                    Nothing
-
-        DeclarationNode (Node _ declaration) ->
-            childOfDeclaration step declaration
-
-        SignatureNode signature ->
-            case step of
-                StepTypeAnnotation ->
-                    Just (TypeAnnotationNode signature.typeAnnotation)
-
-                _ ->
-                    Nothing
-
-        FunctionImplementationNode (Node _ implementation) ->
-            case step of
-                StepArgument index ->
-                    case listItemAt index implementation.arguments of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (PatternNode (unwrapPattern item))
-
-                StepBody ->
-                    Just (ExpressionNode (unwrapExpression implementation.expression))
-
-                _ ->
-                    Nothing
-
-        ConstructorNode (Node _ constructor) ->
-            case step of
-                StepArgument index ->
-                    case listItemAt index constructor.arguments of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (TypeAnnotationNode item)
-
-                _ ->
-                    Nothing
-
-        LetDeclarationNode (Node _ letDeclaration) ->
-            case letDeclaration of
-                Expression.LetFunction functionStruct ->
-                    childOfFunctionStruct step functionStruct
-
-                Expression.LetDestructuring pattern _ expression ->
-                    case step of
-                        StepPattern ->
-                            Just (PatternNode (unwrapPattern pattern))
-
-                        StepBody ->
-                            Just (ExpressionNode (unwrapExpression expression))
-
-                        _ ->
-                            Nothing
-
-        CaseBranchNode caseBranch ->
-            case step of
-                StepPattern ->
-                    Just (PatternNode (unwrapPattern caseBranch.pattern))
-
-                StepBody ->
-                    Just (ExpressionNode (unwrapExpression caseBranch.expression))
-
-                _ ->
-                    Nothing
-
-        ExpressionNode (Node _ expression) ->
-            childOfExpression step expression
-
-        PatternNode (Node _ pattern) ->
-            childOfPattern step pattern
-
-        TypeAnnotationNode (Node _ typeAnnotation) ->
-            childOfTypeAnnotation step typeAnnotation
-
-        RecordSetterNode field ->
-            case step of
-                StepChild 0 ->
-                    Just (ExpressionNode (unwrapExpression field.valueExpr))
-
-                _ ->
-                    Nothing
-
-        RecordTypeFieldNode (Node _ field) ->
-            case step of
-                StepChild 0 ->
-                    Just (TypeAnnotationNode field.fieldType)
-
-                _ ->
-                    Nothing
-
-        ModuleNameNode _ ->
-            Nothing
-
-        ExposeNode _ ->
-            Nothing
-
-        NameNode _ ->
             Nothing
 
 
-childOfDeclaration : Step -> Declaration -> Maybe SyntaxNode
-childOfDeclaration step declaration =
+codeRange : Range -> Maybe (Node String) -> Range
+codeRange range documentation =
+    case documentation of
+        Just (Node commentRange _) ->
+            { start = { row = commentRange.end.row + 1, column = 1 }
+            , end = range.end
+            }
+
+        Nothing ->
+            { start = { row = range.start.row, column = 1 }
+            , end = range.end
+            }
+
+
+documentationRanges : File.File -> List Range
+documentationRanges file =
+    List.filterMap (Node.value >> documentationRange) file.declarations
+
+
+documentationRange : Declaration -> Maybe Range
+documentationRange declaration =
     case declaration of
-        Declaration.FunctionDeclaration functionStruct ->
-            childOfFunctionStruct step functionStruct
+        Declaration.FunctionDeclaration function ->
+            Maybe.map Node.range function.documentation
 
-        Declaration.ChoiceTypeDeclaration choiceStruct ->
-            case step of
-                StepConstructor index ->
-                    case listItemAt index (separatedToList choiceStruct.constructors) of
-                        Nothing ->
-                            Nothing
+        Declaration.AliasDeclaration alias ->
+            Maybe.map Node.range alias.documentation
 
-                        Just item ->
-                            Just (ConstructorNode item)
+        Declaration.ChoiceTypeDeclaration choice ->
+            Maybe.map Node.range choice.documentation
 
-                _ ->
-                    Nothing
-
-        Declaration.AliasDeclaration typeAlias ->
-            case step of
-                StepTypeAnnotation ->
-                    Just (TypeAnnotationNode typeAlias.typeAnnotation)
-
-                _ ->
-                    Nothing
-
-        Declaration.PortDeclaration _ signature ->
-            case step of
-                StepSignature ->
-                    Just (SignatureNode signature)
-
-                StepTypeAnnotation ->
-                    Just (TypeAnnotationNode signature.typeAnnotation)
-
-                _ ->
-                    Nothing
+        Declaration.PortDeclaration _ _ ->
+            Nothing
 
         Declaration.InfixDeclaration _ ->
             Nothing
 
 
-childOfFunctionStruct : Step -> Expression.FunctionStruct -> Maybe SyntaxNode
-childOfFunctionStruct step functionStruct =
-    case step of
-        StepSignature ->
-            case functionStruct.signature of
-                Just signatureNode ->
-                    Just (SignatureNode (Node.value signatureNode))
-
-                Nothing ->
-                    Nothing
-
-        StepImplementation ->
-            Just (FunctionImplementationNode functionStruct.declaration)
-
-        _ ->
-            Nothing
-
-
-childOfExpression : Step -> Expression -> Maybe SyntaxNode
-childOfExpression step expression =
-    case expression of
-        Expression.Parenthesized inner ->
-            childOfExpression step (Node.value inner)
-
-        Expression.Negation inner ->
-            expressionChildAtList step [ inner ]
-
-        Expression.ListExpr items ->
-            expressionChildAtList step (separatedToList items)
-
-        Expression.TupledExpression items ->
-            expressionChildAtList step (separatedToList items)
-
-        Expression.IfBlock _ condition _ thenBranch _ elseBranch ->
-            expressionChildAtList step [ condition, thenBranch, elseBranch ]
-
-        Expression.Application function arguments ->
-            expressionChildAtList step (function :: arguments)
-
-        Expression.OperatorApplication _ _ left right ->
-            expressionChildAtList step [ left, right ]
-
-        Expression.RecordAccess record _ ->
-            expressionChildAtList step [ record ]
-
-        Expression.LambdaExpression lambda ->
-            case step of
-                StepArgument index ->
-                    case listItemAt index lambda.arguments of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (PatternNode (unwrapPattern item))
-
-                StepBody ->
-                    Just (ExpressionNode (unwrapExpression lambda.expression))
-
-                _ ->
-                    Nothing
-
-        Expression.CaseExpression caseBlock ->
-            case step of
-                StepChild 0 ->
-                    Just (ExpressionNode (unwrapExpression caseBlock.expression))
-
-                StepCaseBranch index ->
-                    case listItemAt index caseBlock.cases of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (CaseBranchNode item)
-
-                _ ->
-                    Nothing
-
-        Expression.LetExpression letBlock ->
-            case step of
-                StepLetDeclaration index ->
-                    case listItemAt index letBlock.declarations of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (LetDeclarationNode item)
-
-                StepBody ->
-                    Just (ExpressionNode (unwrapExpression letBlock.expression))
-
-                _ ->
-                    Nothing
-
-        Expression.RecordExpr fields ->
-            recordSetterAtStep step (separatedToList fields)
-
-        Expression.RecordUpdateExpression _ _ fields ->
-            recordSetterAtStep step (separatedToList fields)
-
-        _ ->
-            Nothing
-
-
-expressionChildAtList : Step -> List (Node Expression) -> Maybe SyntaxNode
-expressionChildAtList step items =
-    case step of
-        StepChild index ->
-            case listItemAt index items of
-                Nothing ->
-                    Nothing
-
-                Just item ->
-                    Just (ExpressionNode (unwrapExpression item))
-
-        _ ->
-            Nothing
-
-
-recordSetterAtStep : Step -> List Expression.RecordExprField -> Maybe SyntaxNode
-recordSetterAtStep step fields =
-    case step of
-        StepRecordField fieldName occurrence ->
-            case recordSetterWithNameAt fieldName occurrence fields of
-                Nothing ->
-                    Nothing
-
-                Just item ->
-                    Just (RecordSetterNode item)
-
-        _ ->
-            Nothing
-
-
-recordSetterWithNameAt :
-    String
-    -> Int
-    -> List Expression.RecordExprField
-    -> Maybe Expression.RecordExprField
-recordSetterWithNameAt fieldName occurrence fields =
-    case fields of
-        field :: rest ->
-            if Node.value field.fieldName == fieldName then
-                if occurrence == 0 then
-                    Just field
-
-                else
-                    recordSetterWithNameAt fieldName (occurrence - 1) rest
-
-            else
-                recordSetterWithNameAt fieldName occurrence rest
-
-        [] ->
-            Nothing
-
-
-childOfPattern : Step -> Pattern -> Maybe SyntaxNode
-childOfPattern step pattern =
-    case pattern of
-        Pattern.ParenthesizedPattern inner ->
-            childOfPattern step (Node.value inner)
-
-        Pattern.TuplePattern items ->
-            patternChildAtList step (separatedToList items)
-
-        Pattern.ListPattern items ->
-            patternChildAtList step (separatedToList items)
-
-        Pattern.UnConsPattern head _ tail ->
-            patternChildAtList step [ head, tail ]
-
-        Pattern.NamedPattern _ arguments ->
-            patternChildAtList step arguments
-
-        Pattern.AsPattern inner _ _ ->
-            patternChildAtList step [ inner ]
-
-        Pattern.RecordPattern fields ->
-            case step of
-                StepChild index ->
-                    case listItemAt index (separatedToList fields) of
-                        Nothing ->
-                            Nothing
-
-                        Just item ->
-                            Just (NameNode item)
-
-                _ ->
-                    Nothing
-
-        _ ->
-            Nothing
-
-
-patternChildAtList : Step -> List (Node Pattern) -> Maybe SyntaxNode
-patternChildAtList step items =
-    case step of
-        StepChild index ->
-            case listItemAt index items of
-                Nothing ->
-                    Nothing
-
-                Just item ->
-                    Just (PatternNode (unwrapPattern item))
-
-        _ ->
-            Nothing
-
-
-childOfTypeAnnotation : Step -> TypeAnnotation -> Maybe SyntaxNode
-childOfTypeAnnotation step typeAnnotation =
-    case typeAnnotation of
-        TypeAnnotation.Typed _ arguments ->
-            typeAnnotationChildAtList step arguments
-
-        TypeAnnotation.Tupled items ->
-            typeAnnotationChildAtList step (separatedToList items)
-
-        TypeAnnotation.FunctionTypeAnnotation left _ right ->
-            typeAnnotationChildAtList step [ left, right ]
-
-        TypeAnnotation.Record fields ->
-            recordTypeFieldAtStep step (separatedToList fields)
-
-        TypeAnnotation.GenericRecord _ _ fields ->
-            recordTypeFieldAtStep step (separatedToList (Node.value fields))
-
-        _ ->
-            Nothing
-
-
-typeAnnotationChildAtList : Step -> List (Node TypeAnnotation) -> Maybe SyntaxNode
-typeAnnotationChildAtList step items =
-    case step of
-        StepChild index ->
-            case listItemAt index items of
-                Nothing ->
-                    Nothing
-
-                Just item ->
-                    Just (TypeAnnotationNode item)
-
-        _ ->
-            Nothing
-
-
-recordTypeFieldAtStep : Step -> List (Node TypeAnnotation.RecordField) -> Maybe SyntaxNode
-recordTypeFieldAtStep step fields =
-    case step of
-        StepRecordField fieldName occurrence ->
-            case recordTypeFieldWithNameAt fieldName occurrence fields of
-                Nothing ->
-                    Nothing
-
-                Just item ->
-                    Just (RecordTypeFieldNode item)
-
-        _ ->
-            Nothing
-
-
-recordTypeFieldWithNameAt :
-    String
-    -> Int
-    -> List (Node TypeAnnotation.RecordField)
-    -> Maybe (Node TypeAnnotation.RecordField)
-recordTypeFieldWithNameAt fieldName occurrence fields =
-    case fields of
-        ((Node _ field) as fieldNode) :: rest ->
-            if Node.value field.fieldName == fieldName then
-                if occurrence == 0 then
-                    Just fieldNode
-
-                else
-                    recordTypeFieldWithNameAt fieldName (occurrence - 1) rest
-
-            else
-                recordTypeFieldWithNameAt fieldName occurrence rest
-
-        [] ->
-            Nothing
-
-
-
--- Name and qualifier subranges
-
-
-{-| Range of the declared or referenced name of a node, without module
-qualifier.
--}
-nameRangeOfNode : SyntaxNode -> Maybe Range
-nameRangeOfNode node =
-    case node of
-        ModuleNode (Node _ moduleValue) ->
-            Just (Node.range (moduleNameNodeOfModule moduleValue))
-
-        ImportNode (Node _ importValue) ->
-            Just (Node.range importValue.moduleName)
-
-        ModuleNameNode (Node range _) ->
-            Just range
-
-        NameNode (Node range _) ->
-            Just range
-
-        ExposeNode (Node range expose) ->
-            Just (rangeOfNameAtStart range (nameOfTopLevelExpose expose))
-
-        DeclarationNode (Node _ declaration) ->
-            declarationNameRange declaration
-
-        SignatureNode signature ->
+signatureRange : SignaturePath -> Expression.Signature -> Maybe Range
+signatureRange path signature =
+    case path of
+        WholeSignature ->
+            Just (wholeSignatureRange signature)
+
+        SignatureName ->
             Just (Node.range signature.name)
 
-        FunctionImplementationNode (Node _ implementation) ->
-            Just (Node.range implementation.name)
-
-        ConstructorNode (Node _ constructor) ->
-            Just (Node.range constructor.name)
-
-        LetDeclarationNode (Node _ letDeclaration) ->
-            case letDeclaration of
-                Expression.LetFunction functionStruct ->
-                    Just (Node.range (Node.value functionStruct.declaration).name)
-
-                Expression.LetDestructuring _ _ _ ->
-                    Nothing
-
-        ExpressionNode (Node range expression) ->
-            case expression of
-                Expression.Identifier _ name ->
-                    Just (rangeOfNameAtEnd range name)
-
-                Expression.RecordUpdateExpression recordName _ _ ->
-                    Just (Node.range recordName)
-
-                Expression.RecordAccess _ fieldName ->
-                    Just (Node.range fieldName)
-
-                Expression.RecordAccessFunction name ->
-                    Just (rangeOfNameAtEnd range (String.dropLeft 1 name))
-
-                _ ->
-                    Nothing
-
-        PatternNode (Node range pattern) ->
-            case pattern of
-                Pattern.VarPattern _ ->
-                    Just range
-
-                Pattern.NamedPattern qualifiedNameRef _ ->
-                    Just (rangeOfNameAtStartOffset range qualifiedNameRef.moduleName qualifiedNameRef.name)
-
-                Pattern.AsPattern _ _ nameNode ->
-                    Just (Node.range nameNode)
-
-                _ ->
-                    Nothing
-
-        TypeAnnotationNode (Node range typeAnnotation) ->
-            case typeAnnotation of
-                TypeAnnotation.Typed (Node typeNameRange ( _, name )) _ ->
-                    Just (rangeOfNameAtEnd typeNameRange name)
-
-                TypeAnnotation.GenericType name ->
-                    Just (rangeOfNameAtStart range name)
-
-                TypeAnnotation.GenericRecord nameNode _ _ ->
-                    Just (Node.range nameNode)
-
-                _ ->
-                    Nothing
-
-        RecordSetterNode field ->
-            Just (Node.range field.fieldName)
-
-        RecordTypeFieldNode (Node _ field) ->
-            Just (Node.range field.fieldName)
-
-        CaseBranchNode _ ->
-            Nothing
-
-        FileNode _ ->
-            Nothing
+        SignatureAnnotation child ->
+            typeRange child signature.typeAnnotation
 
 
-{-| Range of the module qualifier tokens of a qualified reference, excluding
-the trailing dot. `Nothing` for unqualified references.
--}
-qualifierRangeOfNode : SyntaxNode -> Maybe Range
-qualifierRangeOfNode node =
-    case node of
-        ExpressionNode (Node range expression) ->
-            case expression of
-                Expression.Identifier moduleName name ->
-                    qualifierRangeBefore range moduleName name
-
-                _ ->
-                    Nothing
-
-        PatternNode (Node range pattern) ->
-            case pattern of
-                Pattern.NamedPattern qualifiedNameRef _ ->
-                    qualifierRangeBeforeStart range qualifiedNameRef.moduleName
-
-                _ ->
-                    Nothing
-
-        TypeAnnotationNode (Node _ typeAnnotation) ->
-            case typeAnnotation of
-                TypeAnnotation.Typed (Node typeNameRange ( moduleName, name )) _ ->
-                    qualifierRangeBefore typeNameRange moduleName name
-
-                _ ->
-                    Nothing
-
-        _ ->
-            Nothing
-
-
-qualifierRangeBefore : Range -> List String -> String -> Maybe Range
-qualifierRangeBefore range moduleName name =
-    if moduleName == [] then
-        Nothing
-
-    else
-        let
-            nameRange : Range
-            nameRange =
-                rangeOfNameAtEnd range name
-        in
-        Just
-            { start = range.start
-            , end =
-                { row = nameRange.start.row
-                , column = nameRange.start.column - 1
-                }
-            }
-
-
-qualifierRangeBeforeStart : Range -> List String -> Maybe Range
-qualifierRangeBeforeStart range moduleName =
-    if moduleName == [] then
-        Nothing
-
-    else
-        Just
-            { start = range.start
-            , end =
-                { row = range.start.row
-                , column = range.start.column + String.length (String.join "." moduleName)
-                }
-            }
-
-
-{-| Range covering the first `String.length name` characters of the given
-range.
--}
-rangeOfNameAtStart : Range -> String -> Range
-rangeOfNameAtStart range name =
-    { start = range.start
-    , end =
-        { row = range.start.row
-        , column = range.start.column + String.length name
-        }
-    }
-
-
-rangeOfNameAtStartOffset : Range -> List String -> String -> Range
-rangeOfNameAtStartOffset range moduleName name =
-    let
-        offset : Int
-        offset =
-            if moduleName == [] then
-                0
-
-            else
-                String.length (String.join "." moduleName) + 1
-    in
-    { start =
-        { row = range.start.row
-        , column = range.start.column + offset
-        }
-    , end =
-        { row = range.start.row
-        , column = range.start.column + offset + String.length name
-        }
-    }
-
-
-{-| Range covering the last `String.length name` characters of the given range.
-
-Qualified references are written on a single line, so the name token always
-ends where the whole reference ends.
-
--}
-rangeOfNameAtEnd : Range -> String -> Range
-rangeOfNameAtEnd range name =
-    { start =
-        { row = range.end.row
-        , column = range.end.column - String.length name
-        }
-    , end = range.end
-    }
-
-
-
--- Declaration helpers
-
-
-declarationNameRange : Declaration -> Maybe Range
-declarationNameRange declaration =
-    case declaration of
-        Declaration.FunctionDeclaration functionStruct ->
-            Just (Node.range (Node.value functionStruct.declaration).name)
-
-        Declaration.ChoiceTypeDeclaration choiceStruct ->
-            Just (Node.range choiceStruct.name)
-
-        Declaration.AliasDeclaration typeAlias ->
-            Just (Node.range typeAlias.name)
-
-        Declaration.PortDeclaration _ signature ->
-            Just (Node.range signature.name)
-
-        Declaration.InfixDeclaration infix ->
-            Just (Node.range infix.operator)
-
-
-documentationOfDeclaration : Declaration -> Maybe (Node String)
-documentationOfDeclaration declaration =
-    case declaration of
-        Declaration.FunctionDeclaration functionStruct ->
-            functionStruct.documentation
-
-        Declaration.ChoiceTypeDeclaration choiceStruct ->
-            choiceStruct.documentation
-
-        Declaration.AliasDeclaration typeAlias ->
-            typeAlias.documentation
-
-        _ ->
-            Nothing
-
-
-{-| Range of a declaration without its documentation comment, expanded to the
-beginning of the line.
--}
-declarationRangeWithoutDocumentation : Node Declaration -> Range
-declarationRangeWithoutDocumentation (Node range declaration) =
-    case documentationOfDeclaration declaration of
-        Just (Node documentationRange _) ->
-            { start =
-                { row = documentationRange.end.row + 1
-                , column = 1
-                }
-            , end = range.end
-            }
+optionalSignatureRange : SignaturePath -> Maybe (Node Expression.Signature) -> Maybe Range
+optionalSignatureRange path signature =
+    case signature of
+        Just (Node _ value) ->
+            signatureRange path value
 
         Nothing ->
-            expandRangeToLineStart range
-
-
-expandRangeToLineStart : Range -> Range
-expandRangeToLineStart range =
-    { start = { row = range.start.row, column = 1 }
-    , end = range.end
-    }
-
-
-
--- Cursor lookup
-
-
-{-| Structural path of the most specific node containing the given location.
-
-Returns the empty path when the location is outside every top-level construct,
-which addresses the file itself.
-
--}
-pathAtLocation : Location -> File.File -> Path
-pathAtLocation location file =
-    pathAtLocationFrom location (FileNode file) []
-
-
-pathAtLocationFrom : Location -> SyntaxNode -> Path -> Path
-pathAtLocationFrom location node pathSoFar =
-    case childStepsOfNode node of
-        [] ->
-            pathSoFar
-
-        steps ->
-            case firstChildContaining location node steps of
-                Nothing ->
-                    pathSoFar
-
-                Just ( step, child ) ->
-                    pathAtLocationFrom location child (pathSoFar ++ [ step ])
-
-
-firstChildContaining : Location -> SyntaxNode -> List Step -> Maybe ( Step, SyntaxNode )
-firstChildContaining location node steps =
-    case steps of
-        [] ->
             Nothing
 
-        step :: rest ->
-            case childAtStep step node of
-                Nothing ->
-                    firstChildContaining location node rest
 
-                Just child ->
-                    if rangeContainsLocation (rangeOfNode child) location then
-                        Just ( step, child )
-
-                    else
-                        firstChildContaining location node rest
+wholeSignatureRange : Expression.Signature -> Range
+wholeSignatureRange signature =
+    Range.combine [ Node.range signature.name, Node.range signature.typeAnnotation ]
 
 
-{-| All steps that can lead to a child of the given node, in source order.
--}
-childStepsOfNode : SyntaxNode -> List Step
-childStepsOfNode node =
-    case node of
-        FileNode file ->
-            StepModuleDefinition
-                :: List.append
-                    (importSteps 0 file.imports)
-                    (declarationSteps 0 file.declarations)
+implementationRange : ImplementationPath -> Node Expression.FunctionImplementation -> Maybe Range
+implementationRange path (Node range implementation) =
+    case path of
+        WholeImplementation ->
+            Just range
 
-        ModuleNode (Node _ moduleValue) ->
-            StepModuleName
-                :: exposingEntrySteps
-                    0
-                    (exposingEntries (Node.value (exposingNodeOfModule moduleValue)))
+        ImplementationName ->
+            Just (Node.range implementation.name)
 
-        ImportNode (Node _ importValue) ->
-            StepModuleName
-                :: StepModuleAlias
-                :: (case importValue.exposingList of
-                        Just ( _, exposingNode ) ->
-                            exposingEntrySteps
-                                0
-                                (exposingEntries (Node.value exposingNode))
+        Parameter index child ->
+            patternListRange index child implementation.arguments
+
+        FunctionBody child ->
+            expressionRange child implementation.expression
+
+
+constructorRange : ConstructorPath -> Node Declaration.ValueConstructor -> Maybe Range
+constructorRange path (Node range constructor) =
+    case path of
+        WholeConstructor ->
+            Just range
+
+        ConstructorName ->
+            Just (Node.range constructor.name)
+
+        ConstructorArgument index child ->
+            typeListRange index child constructor.arguments
+
+
+expressionRange : ExprPath -> Node Expression -> Maybe Range
+expressionRange path source =
+    case source of
+        Node _ (Expression.Parenthesized inner) ->
+            expressionRange path inner
+
+        Node range expression ->
+            case ( path, expression ) of
+                ( WholeExpression, _ ) ->
+                    Just range
+
+                ( IdentifierPart part, Expression.Identifier qualifier name ) ->
+                    referenceRange part range qualifier name
+
+                ( ApplicationFunction child, Expression.Application function _ ) ->
+                    expressionRange child function
+
+                ( ApplicationArgument index child, Expression.Application _ arguments ) ->
+                    expressionListRange index child arguments
+
+                ( OperatorLeft child, Expression.OperatorApplication _ _ left _ ) ->
+                    expressionRange child left
+
+                ( OperatorRight child, Expression.OperatorApplication _ _ _ right ) ->
+                    expressionRange child right
+
+                ( IfCondition child, Expression.IfBlock _ condition _ _ _ _ ) ->
+                    expressionRange child condition
+
+                ( IfThen child, Expression.IfBlock _ _ _ yes _ _ ) ->
+                    expressionRange child yes
+
+                ( IfElse child, Expression.IfBlock _ _ _ _ _ no ) ->
+                    expressionRange child no
+
+                ( Negated child, Expression.Negation operand ) ->
+                    expressionRange child operand
+
+                ( ListElement index child, Expression.ListExpr items ) ->
+                    expressionListRange index child (separatedToList items)
+
+                ( TupleElement index child, Expression.TupledExpression items ) ->
+                    expressionListRange index child (separatedToList items)
+
+                ( AccessedRecord child, Expression.RecordAccess record _ ) ->
+                    expressionRange child record
+
+                ( AccessedFieldName, Expression.RecordAccess _ name ) ->
+                    Just (Node.range name)
+
+                ( FieldAccessorName, Expression.RecordAccessFunction name ) ->
+                    Just (rangeAtEnd range (String.length (String.dropLeft 1 name)))
+
+                ( LambdaParameter index child, Expression.LambdaExpression lambda ) ->
+                    patternListRange index child lambda.arguments
+
+                ( LambdaBody child, Expression.LambdaExpression lambda ) ->
+                    expressionRange child lambda.expression
+
+                ( CaseSubject child, Expression.CaseExpression block ) ->
+                    expressionRange child block.expression
+
+                ( CaseBranch index child, Expression.CaseExpression block ) ->
+                    case listItemAt index block.cases of
+                        Just branch ->
+                            branchRange child branch
 
                         Nothing ->
-                            []
-                   )
+                            Nothing
 
-        DeclarationNode (Node _ declaration) ->
-            case declaration of
-                Declaration.FunctionDeclaration _ ->
-                    [ StepSignature, StepImplementation ]
+                ( LetBinding index child, Expression.LetExpression block ) ->
+                    case listItemAt index block.declarations of
+                        Just binding ->
+                            letBindingRange child binding
 
-                Declaration.ChoiceTypeDeclaration choiceStruct ->
-                    constructorSteps
-                        0
-                        (separatedToList choiceStruct.constructors)
+                        Nothing ->
+                            Nothing
 
-                Declaration.AliasDeclaration _ ->
-                    [ StepTypeAnnotation ]
+                ( LetBody child, Expression.LetExpression block ) ->
+                    expressionRange child block.expression
 
-                Declaration.PortDeclaration _ _ ->
-                    [ StepSignature ]
+                ( RecordSetter field occurrence child, Expression.RecordExpr fields ) ->
+                    namedSetterRange field occurrence child fields
 
-                Declaration.InfixDeclaration _ ->
-                    []
+                ( UpdateBaseName, Expression.RecordUpdateExpression name _ _ ) ->
+                    Just (Node.range name)
 
-        SignatureNode _ ->
-            [ StepTypeAnnotation ]
+                ( UpdatedField field occurrence child, Expression.RecordUpdateExpression _ _ fields ) ->
+                    namedSetterRange field occurrence child fields
 
-        FunctionImplementationNode (Node _ implementation) ->
-            List.append
-                (argumentSteps 0 implementation.arguments)
-                [ StepBody ]
-
-        ConstructorNode (Node _ constructor) ->
-            argumentSteps 0 constructor.arguments
-
-        LetDeclarationNode (Node _ letDeclaration) ->
-            case letDeclaration of
-                Expression.LetFunction _ ->
-                    [ StepSignature, StepImplementation ]
-
-                Expression.LetDestructuring _ _ _ ->
-                    [ StepPattern, StepBody ]
-
-        CaseBranchNode _ ->
-            [ StepPattern, StepBody ]
-
-        ExpressionNode (Node _ expression) ->
-            expressionChildSteps expression
-
-        PatternNode (Node _ pattern) ->
-            patternChildSteps pattern
-
-        TypeAnnotationNode (Node _ typeAnnotation) ->
-            typeAnnotationChildSteps typeAnnotation
-
-        RecordSetterNode _ ->
-            [ StepChild 0 ]
-
-        RecordTypeFieldNode _ ->
-            [ StepChild 0 ]
-
-        ModuleNameNode _ ->
-            []
-
-        ExposeNode _ ->
-            []
-
-        NameNode _ ->
-            []
+                _ ->
+                    Nothing
 
 
-expressionChildSteps : Expression -> List Step
-expressionChildSteps expression =
-    case expression of
-        Expression.Parenthesized (Node _ inner) ->
-            expressionChildSteps inner
+expressionListRange : Int -> ExprPath -> List (Node Expression) -> Maybe Range
+expressionListRange index path items =
+    case listItemAt index items of
+        Just item ->
+            expressionRange path item
 
-        Expression.Negation _ ->
-            [ StepChild 0 ]
+        Nothing ->
+            Nothing
 
-        Expression.ListExpr items ->
-            indexSteps (separatedToList items)
 
-        Expression.TupledExpression items ->
-            indexSteps (separatedToList items)
+letBindingRange : LetBindingPath -> Node Expression.LetDeclaration -> Maybe Range
+letBindingRange path (Node range binding) =
+    case ( path, binding ) of
+        ( WholeLetBinding, _ ) ->
+            Just range
 
-        Expression.IfBlock _ _ _ _ _ _ ->
-            [ StepChild 0, StepChild 1, StepChild 2 ]
+        ( InLetSignature child, Expression.LetFunction function ) ->
+            optionalSignatureRange child function.signature
 
-        Expression.Application function arguments ->
-            indexSteps (function :: arguments)
+        ( InLetImplementation child, Expression.LetFunction function ) ->
+            implementationRange child function.declaration
 
-        Expression.OperatorApplication _ _ _ _ ->
-            [ StepChild 0, StepChild 1 ]
+        ( DestructuringPattern child, Expression.LetDestructuring pattern _ _ ) ->
+            patternRange child pattern
 
-        Expression.RecordAccess _ _ ->
-            [ StepChild 0 ]
-
-        Expression.LambdaExpression lambda ->
-            List.append
-                (argumentSteps 0 lambda.arguments)
-                [ StepBody ]
-
-        Expression.CaseExpression caseBlock ->
-            StepChild 0
-                :: caseBranchSteps 0 caseBlock.cases
-
-        Expression.LetExpression letBlock ->
-            List.append
-                (letDeclarationSteps 0 letBlock.declarations)
-                [ StepBody ]
-
-        Expression.RecordExpr fields ->
-            recordExpressionFieldSteps (separatedToList fields)
-
-        Expression.RecordUpdateExpression _ _ fields ->
-            recordExpressionFieldSteps (separatedToList fields)
+        ( DestructuringBody child, Expression.LetDestructuring _ _ value ) ->
+            expressionRange child value
 
         _ ->
-            []
+            Nothing
 
 
-patternChildSteps : Pattern -> List Step
-patternChildSteps pattern =
-    case pattern of
-        Pattern.ParenthesizedPattern (Node _ inner) ->
-            patternChildSteps inner
+branchRange : BranchPath -> Expression.Case -> Maybe Range
+branchRange path branch =
+    case path of
+        WholeBranch ->
+            Just (wholeBranchRange branch)
 
-        Pattern.TuplePattern items ->
-            indexSteps (separatedToList items)
+        BranchPattern child ->
+            patternRange child branch.pattern
 
-        Pattern.ListPattern items ->
-            indexSteps (separatedToList items)
+        BranchBody child ->
+            expressionRange child branch.expression
 
-        Pattern.UnConsPattern _ _ _ ->
-            [ StepChild 0, StepChild 1 ]
 
-        Pattern.NamedPattern _ arguments ->
-            indexSteps arguments
+wholeBranchRange : Expression.Case -> Range
+wholeBranchRange branch =
+    Range.combine [ Node.range branch.pattern, Node.range branch.expression ]
 
-        Pattern.AsPattern _ _ _ ->
-            [ StepChild 0 ]
 
-        Pattern.RecordPattern fields ->
-            indexSteps (separatedToList fields)
+setterRange : SetterPath -> Expression.RecordExprField -> Maybe Range
+setterRange path setter =
+    case path of
+        WholeSetter ->
+            Just (wholeSetterRange setter)
+
+        SetterName ->
+            Just (Node.range setter.fieldName)
+
+        SetterValue child ->
+            expressionRange child setter.valueExpr
+
+
+namedSetterRange : String -> Int -> SetterPath -> SeparatedSyntaxList Expression.RecordExprField -> Maybe Range
+namedSetterRange name occurrence path fields =
+    case namedItemAt setterFieldName name occurrence (separatedToList fields) of
+        Just setter ->
+            setterRange path setter
+
+        Nothing ->
+            Nothing
+
+
+wholeSetterRange : Expression.RecordExprField -> Range
+wholeSetterRange setter =
+    Range.combine [ Node.range setter.fieldName, Node.range setter.valueExpr ]
+
+
+setterFieldName : Expression.RecordExprField -> String
+setterFieldName setter =
+    Node.value setter.fieldName
+
+
+patternRange : PatternPath -> Node Pattern -> Maybe Range
+patternRange path source =
+    case source of
+        Node _ (Pattern.ParenthesizedPattern inner) ->
+            patternRange path inner
+
+        Node range pattern ->
+            case ( path, pattern ) of
+                ( WholePattern, _ ) ->
+                    Just range
+
+                ( VariableName, Pattern.VarPattern _ ) ->
+                    Just range
+
+                ( ConstructorPatternPart part, Pattern.NamedPattern name _ ) ->
+                    let
+                        qualifier =
+                            String.join "." name.moduleName
+                    in
+                    case part of
+                        ReferenceName ->
+                            let
+                                start =
+                                    if String.isEmpty qualifier then
+                                        range.start
+
+                                    else
+                                        advanceColumn (String.length qualifier + 1) range.start
+                            in
+                            Just (rangeAtStart { range | start = start } (String.length name.name))
+
+                        ReferenceQualifier ->
+                            if String.isEmpty qualifier then
+                                Nothing
+
+                            else
+                                Just (rangeAtStart range (String.length qualifier))
+
+                ( PatternArgument index child, Pattern.NamedPattern _ arguments ) ->
+                    patternListRange index child arguments
+
+                ( TuplePatternElement index child, Pattern.TuplePattern items ) ->
+                    patternListRange index child (separatedToList items)
+
+                ( ListPatternElement index child, Pattern.ListPattern items ) ->
+                    patternListRange index child (separatedToList items)
+
+                ( ConsHead child, Pattern.UnConsPattern head _ _ ) ->
+                    patternRange child head
+
+                ( ConsTail child, Pattern.UnConsPattern _ _ tail ) ->
+                    patternRange child tail
+
+                ( AliasedPattern child, Pattern.AsPattern inner _ _ ) ->
+                    patternRange child inner
+
+                ( PatternAliasName, Pattern.AsPattern _ _ name ) ->
+                    Just (Node.range name)
+
+                ( RecordPatternField index, Pattern.RecordPattern fields ) ->
+                    case listItemAt index (separatedToList fields) of
+                        Just (Node nameRange _) ->
+                            Just nameRange
+
+                        Nothing ->
+                            Nothing
+
+                _ ->
+                    Nothing
+
+
+patternListRange : Int -> PatternPath -> List (Node Pattern) -> Maybe Range
+patternListRange index path items =
+    case listItemAt index items of
+        Just item ->
+            patternRange path item
+
+        Nothing ->
+            Nothing
+
+
+typeRange : TypePath -> Node TypeAnnotation -> Maybe Range
+typeRange path (Node range annotation) =
+    case ( path, annotation ) of
+        ( WholeAnnotation, _ ) ->
+            Just range
+
+        ( TypeReferencePart part, TypeAnnotation.Typed (Node nameRange ( qualifier, name )) _ ) ->
+            referenceRange part nameRange qualifier name
+
+        ( TypeVariableName, TypeAnnotation.GenericType name ) ->
+            Just (rangeAtStart range (String.length name))
+
+        ( RecordExtensionName, TypeAnnotation.GenericRecord name _ _ ) ->
+            Just (Node.range name)
+
+        ( TypeArgument index child, TypeAnnotation.Typed _ arguments ) ->
+            typeListRange index child arguments
+
+        ( TupleTypeElement index child, TypeAnnotation.Tupled items ) ->
+            typeListRange index child (separatedToList items)
+
+        ( ArrowInput child, TypeAnnotation.FunctionTypeAnnotation argument _ _ ) ->
+            typeRange child argument
+
+        ( ArrowOutput child, TypeAnnotation.FunctionTypeAnnotation _ _ result ) ->
+            typeRange child result
+
+        ( RecordField name occurrence child, TypeAnnotation.Record fields ) ->
+            namedTypeFieldRange name occurrence child fields
+
+        ( ExtensibleRecordField name occurrence child, TypeAnnotation.GenericRecord _ _ (Node _ fields) ) ->
+            namedTypeFieldRange name occurrence child fields
 
         _ ->
-            []
+            Nothing
 
 
-typeAnnotationChildSteps : TypeAnnotation -> List Step
-typeAnnotationChildSteps typeAnnotation =
-    case typeAnnotation of
-        TypeAnnotation.Typed _ arguments ->
-            indexSteps arguments
+typeListRange : Int -> TypePath -> List (Node TypeAnnotation) -> Maybe Range
+typeListRange index path items =
+    case listItemAt index items of
+        Just item ->
+            typeRange path item
 
-        TypeAnnotation.Tupled items ->
-            indexSteps (separatedToList items)
-
-        TypeAnnotation.FunctionTypeAnnotation _ _ _ ->
-            [ StepChild 0, StepChild 1 ]
-
-        TypeAnnotation.Record fields ->
-            recordTypeFieldSteps (separatedToList fields)
-
-        TypeAnnotation.GenericRecord _ _ fields ->
-            recordTypeFieldSteps (separatedToList (Node.value fields))
-
-        _ ->
-            []
+        Nothing ->
+            Nothing
 
 
-indexSteps : List a -> List Step
-indexSteps items =
-    indexStepsFrom 0 items
+namedTypeFieldRange : String -> Int -> FieldPath -> SeparatedSyntaxList (Node TypeAnnotation.RecordField) -> Maybe Range
+namedTypeFieldRange name occurrence path fields =
+    case namedItemAt typeFieldName name occurrence (separatedToList fields) of
+        Just field ->
+            fieldRange path field
+
+        Nothing ->
+            Nothing
 
 
-indexStepsFrom : Int -> List a -> List Step
-indexStepsFrom index items =
-    case items of
-        _ :: rest ->
-            StepChild index :: indexStepsFrom (index + 1) rest
-
-        [] ->
-            []
+typeFieldName : Node TypeAnnotation.RecordField -> String
+typeFieldName (Node _ field) =
+    Node.value field.fieldName
 
 
-importSteps : Int -> List a -> List Step
-importSteps index items =
-    case items of
-        _ :: rest ->
-            StepImport index :: importSteps (index + 1) rest
+fieldRange : FieldPath -> Node TypeAnnotation.RecordField -> Maybe Range
+fieldRange path (Node range field) =
+    case path of
+        WholeField ->
+            Just range
 
-        [] ->
-            []
+        FieldName ->
+            Just (Node.range field.fieldName)
 
-
-declarationSteps : Int -> List a -> List Step
-declarationSteps index items =
-    case items of
-        _ :: rest ->
-            StepDeclaration index :: declarationSteps (index + 1) rest
-
-        [] ->
-            []
+        FieldType child ->
+            typeRange child field.fieldType
 
 
-exposingEntrySteps : Int -> List a -> List Step
-exposingEntrySteps index items =
-    case items of
-        _ :: rest ->
-            StepExposingEntry index :: exposingEntrySteps (index + 1) rest
+referenceRange : ReferencePart -> Range -> List String -> String -> Maybe Range
+referenceRange part range qualifier name =
+    case part of
+        ReferenceName ->
+            Just (rangeAtEnd range (String.length name))
 
-        [] ->
-            []
+        ReferenceQualifier ->
+            case qualifier of
+                [] ->
+                    Nothing
 
-
-constructorSteps : Int -> List a -> List Step
-constructorSteps index items =
-    case items of
-        _ :: rest ->
-            StepConstructor index :: constructorSteps (index + 1) rest
-
-        [] ->
-            []
+                _ :: _ ->
+                    Just { range | end = advanceColumn (-(String.length name + 1)) range.end }
 
 
-argumentSteps : Int -> List a -> List Step
-argumentSteps index items =
-    case items of
-        _ :: rest ->
-            StepArgument index :: argumentSteps (index + 1) rest
-
-        [] ->
-            []
+rangeAtStart : Range -> Int -> Range
+rangeAtStart range width =
+    { range | end = advanceColumn width range.start }
 
 
-caseBranchSteps : Int -> List a -> List Step
-caseBranchSteps index items =
-    case items of
-        _ :: rest ->
-            StepCaseBranch index :: caseBranchSteps (index + 1) rest
-
-        [] ->
-            []
+rangeAtEnd : Range -> Int -> Range
+rangeAtEnd range width =
+    { range | start = advanceColumn (-width) range.end }
 
 
-letDeclarationSteps : Int -> List a -> List Step
-letDeclarationSteps index items =
-    case items of
-        _ :: rest ->
-            StepLetDeclaration index :: letDeclarationSteps (index + 1) rest
-
-        [] ->
-            []
+advanceColumn : Int -> Location -> Location
+advanceColumn offset location =
+    { row = location.row, column = location.column + offset }
 
 
-recordExpressionFieldSteps : List Expression.RecordExprField -> List Step
-recordExpressionFieldSteps fields =
-    recordExpressionFieldStepsHelp fields []
+{-| Find the most specific structural node containing the cursor, or the file
+root if the cursor is between constructs.
+-}
+pathAtLocation : Location -> File.File -> FilePath
+pathAtLocation location file =
+    if contains location (Node.range file.moduleDefinition) then
+        AtModule (moduleAt location (Node.value file.moduleDefinition))
+
+    else
+        case atIndex location Node.range 0 file.imports of
+            Just ( index, Node _ imported ) ->
+                AtImport index (importAt location imported)
+
+            Nothing ->
+                case atIndex location Node.range 0 file.declarations of
+                    Just ( index, Node _ declaration ) ->
+                        AtDeclaration index (declarationAt location declaration)
+
+                    Nothing ->
+                        WholeFile
 
 
-recordExpressionFieldStepsHelp :
-    List Expression.RecordExprField
-    -> List String
-    -> List Step
-recordExpressionFieldStepsHelp remaining seen =
-    case remaining of
-        [] ->
-            []
+moduleAt : Location -> Module -> ModulePath
+moduleAt location moduleValue =
+    if contains location (moduleNameRange moduleValue) then
+        ModuleName
 
-        field :: rest ->
-            let
-                fieldName : String
-                fieldName =
-                    Node.value field.fieldName
-            in
-            StepRecordField fieldName (countString fieldName seen)
-                :: recordExpressionFieldStepsHelp rest (fieldName :: seen)
+    else
+        case atIndex location Node.range 0 (moduleExposingEntries moduleValue) of
+            Just ( index, _ ) ->
+                ModuleExposingEntry index WholeExposingEntry
+
+            Nothing ->
+                WholeModule
 
 
-recordTypeFieldSteps : List (Node TypeAnnotation.RecordField) -> List Step
-recordTypeFieldSteps fields =
-    recordTypeFieldStepsHelp fields []
+importAt : Location -> Import.Import -> ImportPath
+importAt location imported =
+    if contains location (Node.range imported.moduleName) then
+        ImportedModuleName
+
+    else
+        case imported.moduleAlias of
+            Just ( _, Node aliasRange _ ) ->
+                if contains location aliasRange then
+                    ImportAliasName
+
+                else
+                    importExposingAt location imported.exposingList
+
+            Nothing ->
+                importExposingAt location imported.exposingList
 
 
-recordTypeFieldStepsHelp :
-    List (Node TypeAnnotation.RecordField)
-    -> List String
-    -> List Step
-recordTypeFieldStepsHelp remaining seen =
-    case remaining of
-        [] ->
-            []
+importExposingAt : Location -> Maybe ( Location, Node Exposing ) -> ImportPath
+importExposingAt location clause =
+    case clause of
+        Just ( _, Node _ exposed ) ->
+            case atIndex location Node.range 0 (exposingEntries exposed) of
+                Just ( index, _ ) ->
+                    ImportExposingEntry index WholeExposingEntry
 
-        (Node _ field) :: rest ->
-            let
-                fieldName : String
-                fieldName =
-                    Node.value field.fieldName
-            in
-            StepRecordField fieldName (countString fieldName seen)
-                :: recordTypeFieldStepsHelp rest (fieldName :: seen)
+                Nothing ->
+                    WholeImport
+
+        Nothing ->
+            WholeImport
 
 
-countString : String -> List String -> Int
-countString searched items =
-    case items of
-        item :: rest ->
-            if item == searched then
-                1 + countString searched rest
+declarationAt : Location -> Declaration -> DeclarationPath
+declarationAt location declaration =
+    case declaration of
+        Declaration.FunctionDeclaration function ->
+            case functionChildAt location function of
+                Just (SignatureAt signature) ->
+                    InFunction (InSignature signature)
+
+                Just (ImplementationAt implementation) ->
+                    InFunction (InImplementation implementation)
+
+                Nothing ->
+                    WholeDeclaration
+
+        Declaration.AliasDeclaration alias ->
+            if contains location (Node.range alias.typeAnnotation) then
+                InAliasAnnotation (typeAt location (Node.value alias.typeAnnotation))
 
             else
-                countString searched rest
+                WholeDeclaration
 
-        [] ->
-            0
+        Declaration.ChoiceTypeDeclaration choice ->
+            case atIndex location Node.range 0 (separatedToList choice.constructors) of
+                Just ( index, Node _ constructor ) ->
+                    InChoiceConstructor index (constructorAt location constructor)
+
+                Nothing ->
+                    WholeDeclaration
+
+        Declaration.PortDeclaration _ signature ->
+            if contains location (wholeSignatureRange signature) then
+                InPortSignature (signatureAt location signature)
+
+            else
+                WholeDeclaration
+
+        Declaration.InfixDeclaration _ ->
+            WholeDeclaration
 
 
+type FunctionChild
+    = SignatureAt SignaturePath
+    | ImplementationAt ImplementationPath
 
--- Small helpers
+
+functionChildAt : Location -> Expression.FunctionStruct -> Maybe FunctionChild
+functionChildAt location function =
+    case function.signature of
+        Just (Node _ signature) ->
+            if contains location (wholeSignatureRange signature) then
+                Just (SignatureAt (signatureAt location signature))
+
+            else
+                implementationChildAt location function.declaration
+
+        Nothing ->
+            implementationChildAt location function.declaration
 
 
-rangeContainsLocation : Range -> Location -> Bool
-rangeContainsLocation range location =
+signatureAt : Location -> Expression.Signature -> SignaturePath
+signatureAt location signature =
+    if contains location (Node.range signature.typeAnnotation) then
+        SignatureAnnotation (typeAt location (Node.value signature.typeAnnotation))
+
+    else
+        WholeSignature
+
+
+implementationChildAt : Location -> Node Expression.FunctionImplementation -> Maybe FunctionChild
+implementationChildAt location (Node range implementation) =
+    if contains location range then
+        case atIndex location patternNodeRange 0 implementation.arguments of
+            Just ( index, parameter ) ->
+                Just (ImplementationAt (Parameter index (patternAt location (Node.value parameter))))
+
+            Nothing ->
+                if contains location (expressionNodeRange implementation.expression) then
+                    Just (ImplementationAt (FunctionBody (expressionAt location (Node.value implementation.expression))))
+
+                else
+                    Just (ImplementationAt WholeImplementation)
+
+    else
+        Nothing
+
+
+constructorAt : Location -> Declaration.ValueConstructor -> ConstructorPath
+constructorAt location constructor =
+    case atIndex location Node.range 0 constructor.arguments of
+        Just ( index, argument ) ->
+            ConstructorArgument index (typeAt location (Node.value argument))
+
+        Nothing ->
+            WholeConstructor
+
+
+expressionAt : Location -> Expression -> ExprPath
+expressionAt location expression =
+    case expression of
+        Expression.Parenthesized (Node _ inner) ->
+            expressionAt location inner
+
+        Expression.Application function arguments ->
+            if contains location (expressionNodeRange function) then
+                ApplicationFunction (expressionAt location (Node.value function))
+
+            else
+                case atIndex location expressionNodeRange 0 arguments of
+                    Just ( index, argument ) ->
+                        ApplicationArgument index (expressionAt location (Node.value argument))
+
+                    Nothing ->
+                        WholeExpression
+
+        Expression.OperatorApplication _ _ left right ->
+            if contains location (expressionNodeRange left) then
+                OperatorLeft (expressionAt location (Node.value left))
+
+            else if contains location (expressionNodeRange right) then
+                OperatorRight (expressionAt location (Node.value right))
+
+            else
+                WholeExpression
+
+        Expression.IfBlock _ condition _ yes _ no ->
+            if contains location (expressionNodeRange condition) then
+                IfCondition (expressionAt location (Node.value condition))
+
+            else if contains location (expressionNodeRange yes) then
+                IfThen (expressionAt location (Node.value yes))
+
+            else if contains location (expressionNodeRange no) then
+                IfElse (expressionAt location (Node.value no))
+
+            else
+                WholeExpression
+
+        Expression.Negation operand ->
+            if contains location (expressionNodeRange operand) then
+                Negated (expressionAt location (Node.value operand))
+
+            else
+                WholeExpression
+
+        Expression.ListExpr items ->
+            case atIndex location expressionNodeRange 0 (separatedToList items) of
+                Just ( index, item ) ->
+                    ListElement index (expressionAt location (Node.value item))
+
+                Nothing ->
+                    WholeExpression
+
+        Expression.TupledExpression items ->
+            case atIndex location expressionNodeRange 0 (separatedToList items) of
+                Just ( index, item ) ->
+                    TupleElement index (expressionAt location (Node.value item))
+
+                Nothing ->
+                    WholeExpression
+
+        Expression.RecordAccess record _ ->
+            if contains location (expressionNodeRange record) then
+                AccessedRecord (expressionAt location (Node.value record))
+
+            else
+                WholeExpression
+
+        Expression.LambdaExpression lambda ->
+            case atIndex location patternNodeRange 0 lambda.arguments of
+                Just ( index, parameter ) ->
+                    LambdaParameter index (patternAt location (Node.value parameter))
+
+                Nothing ->
+                    if contains location (expressionNodeRange lambda.expression) then
+                        LambdaBody (expressionAt location (Node.value lambda.expression))
+
+                    else
+                        WholeExpression
+
+        Expression.CaseExpression block ->
+            if contains location (expressionNodeRange block.expression) then
+                CaseSubject (expressionAt location (Node.value block.expression))
+
+            else
+                case atIndex location wholeBranchRange 0 block.cases of
+                    Just ( index, branch ) ->
+                        CaseBranch index (branchAt location branch)
+
+                    Nothing ->
+                        WholeExpression
+
+        Expression.LetExpression block ->
+            case atIndex location Node.range 0 block.declarations of
+                Just ( index, Node _ binding ) ->
+                    LetBinding index (letBindingAt location binding)
+
+                Nothing ->
+                    if contains location (expressionNodeRange block.expression) then
+                        LetBody (expressionAt location (Node.value block.expression))
+
+                    else
+                        WholeExpression
+
+        Expression.RecordExpr fields ->
+            case settersAt location fields of
+                Just ( name, index, setter ) ->
+                    RecordSetter name index (setterAt location setter)
+
+                Nothing ->
+                    WholeExpression
+
+        Expression.RecordUpdateExpression _ _ fields ->
+            case settersAt location fields of
+                Just ( name, index, setter ) ->
+                    UpdatedField name index (setterAt location setter)
+
+                Nothing ->
+                    WholeExpression
+
+        _ ->
+            WholeExpression
+
+
+expressionNodeRange : Node Expression -> Range
+expressionNodeRange (Node range expression) =
+    case expression of
+        Expression.Parenthesized inner ->
+            expressionNodeRange inner
+
+        _ ->
+            range
+
+
+patternNodeRange : Node Pattern -> Range
+patternNodeRange (Node range pattern) =
+    case pattern of
+        Pattern.ParenthesizedPattern inner ->
+            patternNodeRange inner
+
+        _ ->
+            range
+
+
+settersAt : Location -> SeparatedSyntaxList Expression.RecordExprField -> Maybe ( String, Int, Expression.RecordExprField )
+settersAt location fields =
+    atNamedItem location setterFieldName wholeSetterRange Dict.empty (separatedToList fields)
+
+
+setterAt : Location -> Expression.RecordExprField -> SetterPath
+setterAt location setter =
+    if contains location (expressionNodeRange setter.valueExpr) then
+        SetterValue (expressionAt location (Node.value setter.valueExpr))
+
+    else
+        WholeSetter
+
+
+letBindingAt : Location -> Expression.LetDeclaration -> LetBindingPath
+letBindingAt location binding =
+    case binding of
+        Expression.LetFunction function ->
+            case functionChildAt location function of
+                Just (SignatureAt signature) ->
+                    InLetSignature signature
+
+                Just (ImplementationAt implementation) ->
+                    InLetImplementation implementation
+
+                Nothing ->
+                    WholeLetBinding
+
+        Expression.LetDestructuring pattern _ value ->
+            if contains location (patternNodeRange pattern) then
+                DestructuringPattern (patternAt location (Node.value pattern))
+
+            else if contains location (expressionNodeRange value) then
+                DestructuringBody (expressionAt location (Node.value value))
+
+            else
+                WholeLetBinding
+
+
+branchAt : Location -> Expression.Case -> BranchPath
+branchAt location branch =
+    if contains location (patternNodeRange branch.pattern) then
+        BranchPattern (patternAt location (Node.value branch.pattern))
+
+    else if contains location (expressionNodeRange branch.expression) then
+        BranchBody (expressionAt location (Node.value branch.expression))
+
+    else
+        WholeBranch
+
+
+patternAt : Location -> Pattern -> PatternPath
+patternAt location pattern =
+    case pattern of
+        Pattern.ParenthesizedPattern (Node _ inner) ->
+            patternAt location inner
+
+        Pattern.NamedPattern _ arguments ->
+            case atIndex location patternNodeRange 0 arguments of
+                Just ( index, argument ) ->
+                    PatternArgument index (patternAt location (Node.value argument))
+
+                Nothing ->
+                    WholePattern
+
+        Pattern.TuplePattern items ->
+            case atIndex location patternNodeRange 0 (separatedToList items) of
+                Just ( index, item ) ->
+                    TuplePatternElement index (patternAt location (Node.value item))
+
+                Nothing ->
+                    WholePattern
+
+        Pattern.ListPattern items ->
+            case atIndex location patternNodeRange 0 (separatedToList items) of
+                Just ( index, item ) ->
+                    ListPatternElement index (patternAt location (Node.value item))
+
+                Nothing ->
+                    WholePattern
+
+        Pattern.UnConsPattern head _ tail ->
+            if contains location (patternNodeRange head) then
+                ConsHead (patternAt location (Node.value head))
+
+            else if contains location (patternNodeRange tail) then
+                ConsTail (patternAt location (Node.value tail))
+
+            else
+                WholePattern
+
+        Pattern.AsPattern inner _ _ ->
+            if contains location (patternNodeRange inner) then
+                AliasedPattern (patternAt location (Node.value inner))
+
+            else
+                WholePattern
+
+        Pattern.RecordPattern fields ->
+            case atIndex location Node.range 0 (separatedToList fields) of
+                Just ( index, _ ) ->
+                    RecordPatternField index
+
+                Nothing ->
+                    WholePattern
+
+        _ ->
+            WholePattern
+
+
+typeAt : Location -> TypeAnnotation -> TypePath
+typeAt location annotation =
+    case annotation of
+        TypeAnnotation.Typed _ arguments ->
+            case atIndex location Node.range 0 arguments of
+                Just ( index, argument ) ->
+                    TypeArgument index (typeAt location (Node.value argument))
+
+                Nothing ->
+                    WholeAnnotation
+
+        TypeAnnotation.Tupled items ->
+            case atIndex location Node.range 0 (separatedToList items) of
+                Just ( index, item ) ->
+                    TupleTypeElement index (typeAt location (Node.value item))
+
+                Nothing ->
+                    WholeAnnotation
+
+        TypeAnnotation.FunctionTypeAnnotation argument _ result ->
+            if contains location (Node.range argument) then
+                ArrowInput (typeAt location (Node.value argument))
+
+            else if contains location (Node.range result) then
+                ArrowOutput (typeAt location (Node.value result))
+
+            else
+                WholeAnnotation
+
+        TypeAnnotation.Record fields ->
+            case fieldsAt location fields of
+                Just ( name, index, Node _ field ) ->
+                    RecordField name index (fieldAt location field)
+
+                Nothing ->
+                    WholeAnnotation
+
+        TypeAnnotation.GenericRecord _ _ (Node _ fields) ->
+            case fieldsAt location fields of
+                Just ( name, index, Node _ field ) ->
+                    ExtensibleRecordField name index (fieldAt location field)
+
+                Nothing ->
+                    WholeAnnotation
+
+        TypeAnnotation.GenericType _ ->
+            WholeAnnotation
+
+        TypeAnnotation.Unit ->
+            WholeAnnotation
+
+
+fieldsAt : Location -> SeparatedSyntaxList (Node TypeAnnotation.RecordField) -> Maybe ( String, Int, Node TypeAnnotation.RecordField )
+fieldsAt location fields =
+    atNamedItem location typeFieldName Node.range Dict.empty (separatedToList fields)
+
+
+fieldAt : Location -> TypeAnnotation.RecordField -> FieldPath
+fieldAt location field =
+    if contains location (Node.range field.fieldType) then
+        FieldType (typeAt location (Node.value field.fieldType))
+
+    else
+        WholeField
+
+
+contains : Location -> Range -> Bool
+contains location range =
     case Range.compareLocations range.start location of
         GT ->
             False
@@ -1457,6 +1139,41 @@ rangeContainsLocation range location =
                     True
 
 
+atIndex : Location -> (a -> Range) -> Int -> List a -> Maybe ( Int, a )
+atIndex location getRange index items =
+    case items of
+        item :: rest ->
+            if contains location (getRange item) then
+                Just ( index, item )
+
+            else
+                atIndex location getRange (index + 1) rest
+
+        [] ->
+            Nothing
+
+
+atNamedItem : Location -> (a -> String) -> (a -> Range) -> Dict String Int -> List a -> Maybe ( String, Int, a )
+atNamedItem location getName getRange seen items =
+    case items of
+        item :: rest ->
+            let
+                name =
+                    getName item
+
+                occurrence =
+                    Maybe.withDefault 0 (Dict.get name seen)
+            in
+            if contains location (getRange item) then
+                Just ( name, occurrence, item )
+
+            else
+                atNamedItem location getName getRange (Dict.insert name (occurrence + 1) seen) rest
+
+        [] ->
+            Nothing
+
+
 listItemAt : Int -> List a -> Maybe a
 listItemAt index items =
     if index < 0 then
@@ -1464,15 +1181,36 @@ listItemAt index items =
 
     else
         case items of
-            [] ->
-                Nothing
-
             first :: rest ->
                 if index == 0 then
                     Just first
 
                 else
                     listItemAt (index - 1) rest
+
+            [] ->
+                Nothing
+
+
+namedItemAt : (a -> String) -> String -> Int -> List a -> Maybe a
+namedItemAt getName name occurrence items =
+    if occurrence < 0 then
+        Nothing
+
+    else
+        case items of
+            item :: rest ->
+                if getName item /= name then
+                    namedItemAt getName name occurrence rest
+
+                else if occurrence == 0 then
+                    Just item
+
+                else
+                    namedItemAt getName name (occurrence - 1) rest
+
+            [] ->
+                Nothing
 
 
 separatedToList : SeparatedSyntaxList a -> List a
@@ -1482,63 +1220,33 @@ separatedToList separated =
             []
 
         SeparatedSyntaxList.NonEmpty first rest ->
-            first :: separatedRestToList rest
+            first :: List.map Tuple.second rest
 
 
-separatedRestToList : List ( a, b ) -> List b
-separatedRestToList rest =
-    case rest of
-        ( _, item ) :: remaining ->
-            item :: separatedRestToList remaining
-
-        [] ->
-            []
-
-
-unwrapExpression : Node Expression -> Node Expression
-unwrapExpression node =
-    case node of
-        Node _ (Expression.Parenthesized inner) ->
-            unwrapExpression inner
-
-        _ ->
-            node
-
-
-unwrapPattern : Node Pattern -> Node Pattern
-unwrapPattern node =
-    case node of
-        Node _ (Pattern.ParenthesizedPattern inner) ->
-            unwrapPattern inner
-
-        _ ->
-            node
-
-
-exposingNodeOfModule : Module -> Node Exposing
-exposingNodeOfModule moduleValue =
+moduleExposingEntries : Module -> List (Node TopLevelExpose)
+moduleExposingEntries moduleValue =
     case moduleValue of
         Module.NormalModule data ->
-            data.exposingList
+            exposingEntries (Node.value data.exposingList)
 
         Module.PortModule data ->
-            data.exposingList
+            exposingEntries (Node.value data.exposingList)
 
         Module.EffectModule data ->
-            data.exposingList
+            exposingEntries (Node.value data.exposingList)
 
 
-moduleNameNodeOfModule : Module -> Node (List String)
-moduleNameNodeOfModule moduleValue =
+moduleNameRange : Module -> Range
+moduleNameRange moduleValue =
     case moduleValue of
         Module.NormalModule data ->
-            data.moduleName
+            Node.range data.moduleName
 
         Module.PortModule data ->
-            data.moduleName
+            Node.range data.moduleName
 
         Module.EffectModule data ->
-            data.moduleName
+            Node.range data.moduleName
 
 
 exposingEntries : Exposing -> List (Node TopLevelExpose)
@@ -1549,24 +1257,3 @@ exposingEntries exposingValue =
 
         Exposing.Explicit _ entries _ ->
             separatedToList entries
-
-
-exposingEntryAt : Int -> Exposing -> Maybe (Node TopLevelExpose)
-exposingEntryAt index exposingValue =
-    listItemAt index (exposingEntries exposingValue)
-
-
-nameOfTopLevelExpose : TopLevelExpose -> String
-nameOfTopLevelExpose expose =
-    case expose of
-        Exposing.InfixExpose name ->
-            name
-
-        Exposing.FunctionExpose name ->
-            name
-
-        Exposing.TypeOrAliasExpose name ->
-            name
-
-        Exposing.TypeExpose exposedType ->
-            exposedType.name

@@ -1,11 +1,9 @@
 module SourceLookupTests exposing (suite)
 
-import ElmSyntax.Concrete.File as File
-import ElmSyntax.Concrete.Node as Node exposing (Node(..))
 import ElmSyntax.Concrete.Parser.FromString
 import ElmSyntax.Concrete.Range exposing (Location, Range)
 import ElmSyntax.Concrete.SourceLookup as SourceLookup
-import ElmSyntax.Path exposing (Path, Selection(..), Step(..))
+import ElmSyntax.Path as Path exposing (BranchPath(..), ConstructorPath(..), DeclarationPath(..), ExposingPath(..), ExprPath(..), FieldPath(..), FilePath(..), FunctionPath(..), ImplementationPath(..), ImportPath(..), LetBindingPath(..), ModulePath(..), PatternPath(..), ReferencePart(..), SetterPath(..), SignaturePath(..), TypePath(..))
 import Expect
 import Test exposing (Test)
 
@@ -25,10 +23,6 @@ suite =
         , lineEndingSuite
         , cursorSuite
         ]
-
-
-
--- Fixtures
 
 
 sampleModule : String
@@ -83,905 +77,476 @@ run arg =
 """
 
 
+moduleWithBody : String -> String
+moduleWithBody expression =
+    "module M exposing (..)\n\n\nv =\n    " ++ expression ++ "\n"
 
--- Declarations
+
+implementation : Int -> ImplementationPath -> FilePath
+implementation index =
+    AtDeclaration index << InFunction << InImplementation
+
+
+body : Int -> ExprPath -> FilePath
+body index =
+    implementation index << FunctionBody
+
+
+signature : Int -> SignaturePath -> FilePath
+signature index =
+    AtDeclaration index << InFunction << InSignature
+
+
+annotation : Int -> TypePath -> FilePath
+annotation index =
+    signature index << SignatureAnnotation
 
 
 declarationSuite : Test
 declarationSuite =
     Test.describe "declarations"
-        [ Test.test "choice type declaration whole range" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 0 ]
-                    SelectWhole
-                    "type Beta\n    = BetaOne Int\n    | BetaTwo String Int"
-        , Test.test "choice type declaration name" <|
-            \_ ->
-                expectSlice sampleModule [ StepDeclaration 0 ] SelectName "Beta"
-        , Test.test "first constructor" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 0, StepConstructor 0 ]
-                    SelectWhole
-                    "BetaOne Int"
-        , Test.test "second constructor name" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 0, StepConstructor 1 ]
-                    SelectName
-                    "BetaTwo"
-        , Test.test "second constructor argument" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 0, StepConstructor 1, StepArgument 1 ]
-                    SelectWhole
-                    "Int"
-        , Test.test "type alias name" <|
-            \_ ->
-                expectSlice sampleModule [ StepDeclaration 1 ] SelectName "Gamma"
-        , Test.test "type alias type annotation" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 1, StepTypeAnnotation ]
-                    SelectWhole
-                    "{ first : Int\n    , second : String\n    }"
-        , Test.test "function signature name" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 2, StepSignature ]
-                    SelectName
-                    "alfa"
-        , Test.test "function signature type annotation" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 2, StepSignature, StepTypeAnnotation ]
-                    SelectWhole
-                    "Int -> Int"
-        , Test.test "function implementation name" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 2, StepImplementation ]
-                    SelectName
-                    "alfa"
-        , Test.test "function argument" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 2, StepImplementation, StepArgument 0 ]
-                    SelectWhole
-                    "delta"
-        , Test.test "function body" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 2, StepImplementation, StepBody ]
-                    SelectWhole
-                    "delta + 1"
-        , Test.test "declaration name of a function is the implementation name" <|
-            \_ ->
-                expectSlice sampleModule [ StepDeclaration 2 ] SelectName "alfa"
-        , Test.test "port declaration signature" <|
-            \_ ->
-                expectSlice
-                    "port module Ports exposing (..)\n\n\nport sendOut : String -> Cmd msg\n"
-                    [ StepDeclaration 0, StepSignature ]
-                    SelectName
-                    "sendOut"
-        , Test.test "infix declaration name" <|
-            \_ ->
-                expectSlice
-                    "module Ops exposing (..)\n\n\ninfix right 5 (::) = cons\n"
-                    [ StepDeclaration 0 ]
-                    SelectName
-                    "(::)"
+        [ slices "choice type and constructor ranges"
+            sampleModule
+            [ ( AtDeclaration 0 WholeDeclaration, "type Beta\n    = BetaOne Int\n    | BetaTwo String Int" )
+            , ( AtDeclaration 0 ChoiceTypeName, "Beta" )
+            , ( AtDeclaration 0 (InChoiceConstructor 0 WholeConstructor), "BetaOne Int" )
+            , ( AtDeclaration 0 (InChoiceConstructor 1 ConstructorName), "BetaTwo" )
+            , ( AtDeclaration 0 (InChoiceConstructor 1 (ConstructorArgument 1 WholeAnnotation)), "Int" )
+            ]
+        , slices "alias name and annotation"
+            sampleModule
+            [ ( AtDeclaration 1 AliasName, "Gamma" )
+            , ( AtDeclaration 1 (InAliasAnnotation WholeAnnotation), "{ first : Int\n    , second : String\n    }" )
+            ]
+        , slices "function signature, implementation, parameter and body"
+            sampleModule
+            [ ( signature 2 SignatureName, "alfa" )
+            , ( annotation 2 WholeAnnotation, "Int -> Int" )
+            , ( implementation 2 ImplementationName, "alfa" )
+            , ( implementation 2 (Parameter 0 WholePattern), "delta" )
+            , ( body 2 WholeExpression, "delta + 1" )
+            ]
+        , slices "port declaration signature"
+            "port module Ports exposing (..)\n\n\nport sendOut : String -> Cmd msg\n"
+            [ ( AtDeclaration 0 (InPortSignature SignatureName), "sendOut" )
+            , ( AtDeclaration 0 (InPortSignature (SignatureAnnotation WholeAnnotation)), "String -> Cmd msg" )
+            ]
+        , slices "infix declaration name"
+            "module Ops exposing (..)\n\n\ninfix right 5 (::) = cons\n"
+            [ ( AtDeclaration 0 InfixOperator, "(::)" ) ]
         ]
-
-
-
--- Expressions
 
 
 expressionSuite : Test
 expressionSuite =
+    let
+        letFunction index =
+            body 0 << LetBinding index << InLetImplementation
+
+        caseRoute =
+            body 0 << LetBody
+
+        subject =
+            caseRoute << CaseSubject
+
+        firstBranch =
+            caseRoute << CaseBranch 0
+
+        conditional =
+            caseRoute << CaseBranch 1 << BranchBody
+
+        reference =
+            conditional << IfThen << ApplicationFunction
+
+        lambda =
+            conditional << IfElse << ApplicationFunction
+
+        destructuring =
+            body 0 << LetBinding 0
+    in
     Test.describe "expressions"
-        [ Test.test "let declaration implementation name" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepLetDeclaration 0
-                    , StepImplementation
-                    ]
-                    SelectName
-                    "helper"
-        , Test.test "let declaration argument" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepLetDeclaration 0
-                    , StepImplementation
-                    , StepArgument 1
-                    ]
-                    SelectWhole
-                    "second"
-        , Test.test "list item inside second let declaration" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepLetDeclaration 1
-                    , StepImplementation
-                    , StepBody
-                    , StepChild 2
-                    ]
-                    SelectWhole
-                    "33"
-        , Test.test "case subject is child 0" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepBody
-                    , StepChild 0
-                    ]
-                    SelectWhole
-                    "helper arg 3"
-        , Test.test "application function is child 0" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepBody
-                    , StepChild 0
-                    , StepChild 0
-                    ]
-                    SelectWhole
-                    "helper"
-        , Test.test "application second argument is child 2" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepBody
-                    , StepChild 0
-                    , StepChild 2
-                    ]
-                    SelectWhole
-                    "3"
-        , Test.test "case branch pattern" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepBody
-                    , StepCaseBranch 0
-                    , StepPattern
-                    ]
-                    SelectWhole
-                    "0"
-        , Test.test "case branch body" <|
-            \_ ->
-                expectSlice expressionModule
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepBody
-                    , StepCaseBranch 0
-                    , StepBody
-                    ]
-                    SelectWhole
-                    "negate arg"
-        , Test.test "if condition, then and else branches" <|
-            \_ ->
-                let
-                    ifPath : Path
-                    ifPath =
-                        [ StepDeclaration 0
-                        , StepImplementation
-                        , StepBody
-                        , StepBody
-                        , StepCaseBranch 1
-                        , StepBody
-                        ]
-                in
-                Expect.equal
-                    [ Just "arg > 0", Just "Dict.size other", Just "(\\lambdaArg -> lambdaArg) arg" ]
-                    [ sliceAtPath expressionModule (ifPath ++ [ StepChild 0 ]) SelectWhole
-                    , sliceAtPath expressionModule (ifPath ++ [ StepChild 1 ]) SelectWhole
-                    , sliceAtPath expressionModule (ifPath ++ [ StepChild 2 ]) SelectWhole
-                    ]
-        , Test.test "qualified reference name and qualifier selections" <|
-            \_ ->
-                let
-                    referencePath : Path
-                    referencePath =
-                        [ StepDeclaration 0
-                        , StepImplementation
-                        , StepBody
-                        , StepBody
-                        , StepCaseBranch 1
-                        , StepBody
-                        , StepChild 1
-                        , StepChild 0
-                        ]
-                in
-                Expect.equal
-                    [ Just "Dict.size", Just "size", Just "Dict" ]
-                    [ sliceAtPath expressionModule referencePath SelectWhole
-                    , sliceAtPath expressionModule referencePath SelectName
-                    , sliceAtPath expressionModule referencePath SelectQualifier
-                    ]
+        [ slices "let function name, parameter and list in another binding"
+            expressionModule
+            [ ( letFunction 0 ImplementationName, "helper" )
+            , ( letFunction 0 (Parameter 1 WholePattern), "second" )
+            , ( letFunction 1 (FunctionBody (ListElement 2 WholeExpression)), "33" )
+            ]
+        , slices "case subject, application and branch"
+            expressionModule
+            [ ( subject WholeExpression, "helper arg 3" )
+            , ( subject (ApplicationFunction WholeExpression), "helper" )
+            , ( subject (ApplicationArgument 1 WholeExpression), "3" )
+            , ( firstBranch (BranchPattern WholePattern), "0" )
+            , ( firstBranch (BranchBody WholeExpression), "negate arg" )
+            ]
+        , slices "conditional and lambda"
+            expressionModule
+            [ ( conditional (IfCondition WholeExpression), "arg > 0" )
+            , ( conditional (IfThen WholeExpression), "Dict.size other" )
+            , ( conditional (IfElse WholeExpression), "(\\lambdaArg -> lambdaArg) arg" )
+            , ( lambda (LambdaParameter 0 WholePattern), "lambdaArg" )
+            , ( lambda (LambdaBody WholeExpression), "lambdaArg" )
+            ]
+        , slices "qualified reference name and qualifier"
+            expressionModule
+            [ ( reference WholeExpression, "Dict.size" )
+            , ( reference (IdentifierPart ReferenceName), "size" )
+            , ( reference (IdentifierPart ReferenceQualifier), "Dict" )
+            ]
         , Test.test "unqualified reference has no qualifier" <|
             \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath expressionModule
-                        [ StepDeclaration 0
-                        , StepImplementation
-                        , StepBody
-                        , StepBody
-                        , StepChild 0
-                        , StepChild 0
-                        ]
-                        SelectQualifier
-                    )
-        , Test.test "lambda argument and body" <|
-            \_ ->
-                let
-                    lambdaPath : Path
-                    lambdaPath =
-                        [ StepDeclaration 0
-                        , StepImplementation
-                        , StepBody
-                        , StepBody
-                        , StepCaseBranch 1
-                        , StepBody
-                        , StepChild 2
-                        , StepChild 0
-                        ]
-                in
-                Expect.equal
-                    [ Just "lambdaArg", Just "lambdaArg" ]
-                    [ sliceAtPath expressionModule (lambdaPath ++ [ StepArgument 0 ]) SelectWhole
-                    , sliceAtPath expressionModule (lambdaPath ++ [ StepBody ]) SelectWhole
-                    ]
-        , Test.test "negation child" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv =\n    -someValue\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody, StepChild 0 ]
-                    SelectWhole
-                    "someValue"
-        , Test.test "operator application operands" <|
-            \_ ->
-                let
-                    operatorSource : String
-                    operatorSource =
-                        "module M exposing (..)\n\n\nv =\n    left ++ right\n"
-                in
-                Expect.equal
-                    [ Just "left", Just "right" ]
-                    [ sliceAtPath operatorSource
-                        [ StepDeclaration 0, StepImplementation, StepBody, StepChild 0 ]
-                        SelectWhole
-                    , sliceAtPath operatorSource
-                        [ StepDeclaration 0, StepImplementation, StepBody, StepChild 1 ]
-                        SelectWhole
-                    ]
-        , Test.test "record access target" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv =\n    someRecord.field\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody, StepChild 0 ]
-                    SelectWhole
-                    "someRecord"
-        , Test.test "tuple items" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv =\n    ( first, second, third )\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody, StepChild 1 ]
-                    SelectWhole
-                    "second"
-        , Test.test "let destructuring pattern and body" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv =\n    let\n        ( left, right ) =\n            pair\n    in\n    left\n"
-
-                    letDeclPath : Path
-                    letDeclPath =
-                        [ StepDeclaration 0, StepImplementation, StepBody, StepLetDeclaration 0 ]
-                in
-                Expect.equal
-                    [ Just "( left, right )", Just "left", Just "pair" ]
-                    [ sliceAtPath source (letDeclPath ++ [ StepPattern ]) SelectWhole
-                    , sliceAtPath source (letDeclPath ++ [ StepPattern, StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (letDeclPath ++ [ StepBody ]) SelectWhole
-                    ]
+                Expect.equal Nothing (sliceAt expressionModule (subject (ApplicationFunction (IdentifierPart ReferenceQualifier))))
+        , slices "negated operand"
+            (moduleWithBody "-someValue")
+            [ ( body 0 (Negated WholeExpression), "someValue" ) ]
+        , slices "operator operands"
+            (moduleWithBody "left ++ right")
+            [ ( body 0 (OperatorLeft WholeExpression), "left" )
+            , ( body 0 (OperatorRight WholeExpression), "right" )
+            ]
+        , slices "record access target"
+            (moduleWithBody "someRecord.field")
+            [ ( body 0 (AccessedRecord WholeExpression), "someRecord" ) ]
+        , slices "tuple item"
+            (moduleWithBody "( first, second, third )")
+            [ ( body 0 (TupleElement 1 WholeExpression), "second" ) ]
+        , slices "let destructuring pattern and value"
+            (moduleWithBody "let\n        ( left, right ) =\n            pair\n    in\n    left")
+            [ ( destructuring (DestructuringPattern WholePattern), "( left, right )" )
+            , ( destructuring (DestructuringPattern (TuplePatternElement 0 WholePattern)), "left" )
+            , ( destructuring (DestructuringBody WholeExpression), "pair" )
+            ]
         ]
-
-
-
--- Parentheses
 
 
 parenthesesSuite : Test
 parenthesesSuite =
     Test.describe "concrete-only parentheses are transparent"
-        [ Test.test "redundant parentheses are skipped and excluded from the range" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv =\n    (((inner)))\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody ]
-                    SelectWhole
-                    "inner"
-        , Test.test "parenthesized argument resolves to the inner application" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv =\n    outer ((inner arg))\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody, StepChild 1 ]
-                    SelectWhole
-                    "inner arg"
-        , Test.test "parenthesized pattern is skipped" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv arg =\n    case arg of\n        ((Just inner)) ->\n            inner\n\n        _ ->\n            arg\n"
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepCaseBranch 0
-                    , StepPattern
-                    ]
-                    SelectWhole
-                    "Just inner"
+        [ slices "redundant parentheses are excluded"
+            (moduleWithBody "(((inner)))")
+            [ ( body 0 WholeExpression, "inner" ) ]
+        , slices "parenthesized argument resolves to the inner application"
+            (moduleWithBody "outer ((inner arg))")
+            [ ( body 0 (ApplicationArgument 0 WholeExpression), "inner arg" ) ]
+        , slices "parenthesized pattern is skipped"
+            "module M exposing (..)\n\n\nv arg =\n    case arg of\n        ((Just inner)) ->\n            inner\n\n        _ ->\n            arg\n"
+            [ ( body 0 (CaseBranch 0 (BranchPattern WholePattern)), "Just inner" ) ]
         ]
-
-
-
--- Records
 
 
 recordSuite : Test
 recordSuite =
+    let
+        setter name occurrence =
+            body 0 << RecordSetter name occurrence
+
+        recordField =
+            AtDeclaration 1 << InAliasAnnotation << RecordField "second" 0
+
+        duplicateSource =
+            moduleWithBody "{ same = 1, same = 2 }"
+    in
     Test.describe "record fields keyed by name and occurrence"
-        [ Test.test "fields are addressed by name regardless of source order" <|
+        [ slices "fields are addressed by name regardless of source order"
+            (moduleWithBody "{ zulu = 1, alfa = 2 }")
+            [ ( setter "alfa" 0 WholeSetter, "alfa = 2" )
+            , ( setter "alfa" 0 (SetterValue WholeExpression), "2" )
+            , ( setter "zulu" 0 WholeSetter, "zulu = 1" )
+            ]
+        , slices "duplicate field names are disambiguated by occurrence"
+            duplicateSource
+            [ ( setter "same" 0 (SetterValue WholeExpression), "1" )
+            , ( setter "same" 1 (SetterValue WholeExpression), "2" )
+            ]
+        , Test.test "missing occurrence has no source range" <|
             \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv =\n    { zulu = 1, alfa = 2 }\n"
-
-                    bodyPath : Path
-                    bodyPath =
-                        [ StepDeclaration 0, StepImplementation, StepBody ]
-                in
-                Expect.equal
-                    [ Just "alfa = 2", Just "2", Just "zulu = 1" ]
-                    [ sliceAtPath source (bodyPath ++ [ StepRecordField "alfa" 0 ]) SelectWhole
-                    , sliceAtPath source (bodyPath ++ [ StepRecordField "alfa" 0, StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (bodyPath ++ [ StepRecordField "zulu" 0 ]) SelectWhole
-                    ]
-        , Test.test "duplicate field names are disambiguated by occurrence" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv =\n    { same = 1, same = 2 }\n"
-
-                    bodyPath : Path
-                    bodyPath =
-                        [ StepDeclaration 0, StepImplementation, StepBody ]
-                in
-                Expect.equal
-                    [ Just "1", Just "2", Nothing ]
-                    [ sliceAtPath source (bodyPath ++ [ StepRecordField "same" 0, StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (bodyPath ++ [ StepRecordField "same" 1, StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (bodyPath ++ [ StepRecordField "same" 2, StepChild 0 ]) SelectWhole
-                    ]
-        , Test.test "record update record name and setters" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv =\n    { base | zulu = 1 }\n"
-
-                    bodyPath : Path
-                    bodyPath =
-                        [ StepDeclaration 0, StepImplementation, StepBody ]
-                in
-                Expect.equal
-                    [ Just "base", Just "1" ]
-                    [ sliceAtPath source bodyPath SelectName
-                    , sliceAtPath source (bodyPath ++ [ StepRecordField "zulu" 0, StepChild 0 ]) SelectWhole
-                    ]
-        , Test.test "record type field name and type" <|
-            \_ ->
-                Expect.equal
-                    [ Just "second", Just "String" ]
-                    [ sliceAtPath sampleModule
-                        [ StepDeclaration 1, StepTypeAnnotation, StepRecordField "second" 0 ]
-                        SelectName
-                    , sliceAtPath sampleModule
-                        [ StepDeclaration 1, StepTypeAnnotation, StepRecordField "second" 0, StepChild 0 ]
-                        SelectWhole
-                    ]
+                Expect.equal Nothing (sliceAt duplicateSource (setter "same" 2 (SetterValue WholeExpression)))
+        , slices "record update base name and setter value"
+            (moduleWithBody "{ base | zulu = 1 }")
+            [ ( body 0 UpdateBaseName, "base" )
+            , ( body 0 (UpdatedField "zulu" 0 (SetterValue WholeExpression)), "1" )
+            ]
+        , slices "record type field name and type"
+            sampleModule
+            [ ( recordField FieldName, "second" )
+            , ( recordField (FieldType WholeAnnotation), "String" )
+            ]
         ]
-
-
-
--- Patterns
 
 
 patternSuite : Test
 patternSuite =
+    let
+        branchPattern =
+            body 0 << CaseBranch 0 << BranchPattern
+
+        parameter =
+            implementation 0 << Parameter 0
+    in
     Test.describe "patterns"
-        [ Test.test "named pattern name and qualifier" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv arg =\n    case arg of\n        Maybe.Just inner ->\n            inner\n\n        _ ->\n            arg\n"
-
-                    patternPath : Path
-                    patternPath =
-                        [ StepDeclaration 0
-                        , StepImplementation
-                        , StepBody
-                        , StepCaseBranch 0
-                        , StepPattern
-                        ]
-                in
-                Expect.equal
-                    [ Just "Maybe.Just inner", Just "Just", Just "Maybe", Just "inner" ]
-                    [ sliceAtPath source patternPath SelectWhole
-                    , sliceAtPath source patternPath SelectName
-                    , sliceAtPath source patternPath SelectQualifier
-                    , sliceAtPath source (patternPath ++ [ StepChild 0 ]) SelectWhole
-                    ]
-        , Test.test "record pattern field names" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv { alfa, bravo } =\n    alfa\n"
-                    [ StepDeclaration 0, StepImplementation, StepArgument 0, StepChild 1 ]
-                    SelectName
-                    "bravo"
-        , Test.test "as pattern inner and alias name" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv ((alfa) as bravo) =\n    bravo\n"
-
-                    patternPath : Path
-                    patternPath =
-                        [ StepDeclaration 0, StepImplementation, StepArgument 0 ]
-                in
-                Expect.equal
-                    [ Just "bravo", Just "alfa" ]
-                    [ sliceAtPath source patternPath SelectName
-                    , sliceAtPath source (patternPath ++ [ StepChild 0 ]) SelectWhole
-                    ]
-        , Test.test "uncons pattern head and tail" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv arg =\n    case arg of\n        head :: tail ->\n            head\n\n        _ ->\n            arg\n"
-
-                    patternPath : Path
-                    patternPath =
-                        [ StepDeclaration 0
-                        , StepImplementation
-                        , StepBody
-                        , StepCaseBranch 0
-                        , StepPattern
-                        ]
-                in
-                Expect.equal
-                    [ Just "head", Just "tail" ]
-                    [ sliceAtPath source (patternPath ++ [ StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (patternPath ++ [ StepChild 1 ]) SelectWhole
-                    ]
-        , Test.test "list pattern items" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv arg =\n    case arg of\n        [ alfa, bravo ] ->\n            alfa\n\n        _ ->\n            arg\n"
-                    [ StepDeclaration 0
-                    , StepImplementation
-                    , StepBody
-                    , StepCaseBranch 0
-                    , StepPattern
-                    , StepChild 1
-                    ]
-                    SelectWhole
-                    "bravo"
+        [ slices "named pattern name, qualifier and argument"
+            "module M exposing (..)\n\n\nv arg =\n    case arg of\n        Maybe.Just inner ->\n            inner\n\n        _ ->\n            arg\n"
+            [ ( branchPattern WholePattern, "Maybe.Just inner" )
+            , ( branchPattern (ConstructorPatternPart ReferenceName), "Just" )
+            , ( branchPattern (ConstructorPatternPart ReferenceQualifier), "Maybe" )
+            , ( branchPattern (PatternArgument 0 WholePattern), "inner" )
+            ]
+        , slices "record pattern field names"
+            "module M exposing (..)\n\n\nv { alfa, bravo } =\n    alfa\n"
+            [ ( parameter (RecordPatternField 1), "bravo" ) ]
+        , slices "as pattern inner and alias name"
+            "module M exposing (..)\n\n\nv ((alfa) as bravo) =\n    bravo\n"
+            [ ( parameter PatternAliasName, "bravo" )
+            , ( parameter (AliasedPattern WholePattern), "alfa" )
+            ]
+        , slices "uncons head and tail"
+            "module M exposing (..)\n\n\nv arg =\n    case arg of\n        head :: tail ->\n            head\n\n        _ ->\n            arg\n"
+            [ ( branchPattern (ConsHead WholePattern), "head" )
+            , ( branchPattern (ConsTail WholePattern), "tail" )
+            ]
+        , slices "list pattern item"
+            "module M exposing (..)\n\n\nv arg =\n    case arg of\n        [ alfa, bravo ] ->\n            alfa\n\n        _ ->\n            arg\n"
+            [ ( branchPattern (ListPatternElement 1 WholePattern), "bravo" ) ]
         ]
-
-
-
--- Type annotations
 
 
 typeAnnotationSuite : Test
 typeAnnotationSuite =
+    let
+        from =
+            annotation 0 << ArrowInput
+
+        extensibleRecord =
+            AtDeclaration 0 << InAliasAnnotation
+    in
     Test.describe "type annotations"
-        [ Test.test "function type annotation operands" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv : Dict.Dict String Int -> Maybe Int\nv d =\n    Nothing\n"
-
-                    annotationPath : Path
-                    annotationPath =
-                        [ StepDeclaration 0, StepSignature, StepTypeAnnotation ]
-                in
-                Expect.equal
-                    [ Just "Dict.Dict String Int", Just "Maybe Int" ]
-                    [ sliceAtPath source (annotationPath ++ [ StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (annotationPath ++ [ StepChild 1 ]) SelectWhole
-                    ]
-        , Test.test "typed name, qualifier and arguments" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\nv : Dict.Dict String Int -> Maybe Int\nv d =\n    Nothing\n"
-
-                    typedPath : Path
-                    typedPath =
-                        [ StepDeclaration 0, StepSignature, StepTypeAnnotation, StepChild 0 ]
-                in
-                Expect.equal
-                    [ Just "Dict", Just "Dict", Just "String", Just "Int" ]
-                    [ sliceAtPath source typedPath SelectName
-                    , sliceAtPath source typedPath SelectQualifier
-                    , sliceAtPath source (typedPath ++ [ StepChild 0 ]) SelectWhole
-                    , sliceAtPath source (typedPath ++ [ StepChild 1 ]) SelectWhole
-                    ]
-        , Test.test "tupled type annotation items" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nv : ( Int, String )\nv =\n    ( 1, \"\" )\n"
-                    [ StepDeclaration 0, StepSignature, StepTypeAnnotation, StepChild 1 ]
-                    SelectWhole
-                    "String"
-        , Test.test "generic record type" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\ntype alias WithBase base =\n    { base | alfa : Int }\n"
-
-                    annotationPath : Path
-                    annotationPath =
-                        [ StepDeclaration 0, StepTypeAnnotation ]
-                in
-                Expect.equal
-                    [ Just "base", Just "Int" ]
-                    [ sliceAtPath source annotationPath SelectName
-                    , sliceAtPath source (annotationPath ++ [ StepRecordField "alfa" 0, StepChild 0 ]) SelectWhole
-                    ]
+        [ slices "function input, output, qualified name and arguments"
+            "module M exposing (..)\n\n\nv : Dict.Dict String Int -> Maybe Int\nv d =\n    Nothing\n"
+            [ ( from WholeAnnotation, "Dict.Dict String Int" )
+            , ( annotation 0 (ArrowOutput WholeAnnotation), "Maybe Int" )
+            , ( from (TypeReferencePart ReferenceName), "Dict" )
+            , ( from (TypeReferencePart ReferenceQualifier), "Dict" )
+            , ( from (TypeArgument 0 WholeAnnotation), "String" )
+            , ( from (TypeArgument 1 WholeAnnotation), "Int" )
+            ]
+        , slices "tuple item"
+            "module M exposing (..)\n\n\nv : ( Int, String )\nv =\n    ( 1, \"\" )\n"
+            [ ( annotation 0 (TupleTypeElement 1 WholeAnnotation), "String" ) ]
+        , slices "extensible record name and field type"
+            "module M exposing (..)\n\n\ntype alias WithBase base =\n    { base | alfa : Int }\n"
+            [ ( extensibleRecord RecordExtensionName, "base" )
+            , ( extensibleRecord (ExtensibleRecordField "alfa" 0 (FieldType WholeAnnotation)), "Int" )
+            ]
         ]
-
-
-
--- Module and imports
 
 
 moduleAndImportSuite : Test
 moduleAndImportSuite =
     Test.describe "module definition and imports"
-        [ Test.test "module name" <|
+        [ slices "module name and exposing entries"
+            sampleModule
+            [ ( AtModule ModuleName, "Sample" )
+            , ( AtModule (ModuleExposingEntry 0 WholeExposingEntry), "alfa" )
+            , ( AtModule (ModuleExposingEntry 1 WholeExposingEntry), "Beta(..)" )
+            , ( AtModule (ModuleExposingEntry 1 ExposedName), "Beta" )
+            , ( AtModule (ModuleExposingEntry 2 WholeExposingEntry), "Gamma" )
+            ]
+        , slices "import names, exposing entry, and alias"
+            sampleModule
+            [ ( AtImport 0 ImportedModuleName, "Dict" )
+            , ( AtImport 0 (ImportExposingEntry 0 WholeExposingEntry), "Dict" )
+            , ( AtImport 1 ImportedModuleName, "Set" )
+            , ( AtImport 1 ImportAliasName, "SetAlias" )
+            ]
+        , Test.test "absent alias and wildcard exposing have no addressed child" <|
             \_ ->
-                expectSlice sampleModule
-                    [ StepModuleDefinition, StepModuleName ]
-                    SelectWhole
-                    "Sample"
-        , Test.test "module exposing entries" <|
-            \_ ->
-                Expect.equal
-                    [ Just "alfa", Just "Beta(..)", Just "Beta", Just "Gamma" ]
-                    [ sliceAtPath sampleModule [ StepModuleDefinition, StepExposingEntry 0 ] SelectWhole
-                    , sliceAtPath sampleModule [ StepModuleDefinition, StepExposingEntry 1 ] SelectWhole
-                    , sliceAtPath sampleModule [ StepModuleDefinition, StepExposingEntry 1 ] SelectName
-                    , sliceAtPath sampleModule [ StepModuleDefinition, StepExposingEntry 2 ] SelectWhole
+                Expect.equal [ Nothing, Nothing ]
+                    [ sliceAt sampleModule (AtImport 0 ImportAliasName)
+                    , sliceAt sampleModule (AtImport 1 (ImportExposingEntry 0 WholeExposingEntry))
                     ]
-        , Test.test "import module name and exposing entry" <|
-            \_ ->
-                Expect.equal
-                    [ Just "Dict", Just "Dict" ]
-                    [ sliceAtPath sampleModule [ StepImport 0, StepModuleName ] SelectWhole
-                    , sliceAtPath sampleModule [ StepImport 0, StepExposingEntry 0 ] SelectWhole
-                    ]
-        , Test.test "import alias" <|
-            \_ ->
-                Expect.equal
-                    [ Just "Set", Just "SetAlias", Nothing ]
-                    [ sliceAtPath sampleModule [ StepImport 1, StepModuleName ] SelectWhole
-                    , sliceAtPath sampleModule [ StepImport 1, StepModuleAlias ] SelectWhole
-                    , sliceAtPath sampleModule [ StepImport 1, StepExposingEntry 0 ] SelectWhole
-                    ]
-        , Test.test "import without alias has no alias node" <|
-            \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath sampleModule [ StepImport 0, StepModuleAlias ] SelectWhole)
         ]
-
-
-
--- Documentation
 
 
 documentationSuite : Test
 documentationSuite =
     Test.describe "documentation selections"
-        [ Test.test "declaration without documentation is expanded to the line start" <|
-            \_ ->
-                expectSlice sampleModule
-                    [ StepDeclaration 2 ]
-                    SelectDeclarationWithoutDocumentation
-                    "alfa : Int -> Int\nalfa delta =\n    delta + 1"
-        , Test.test "documented declaration excludes its documentation" <|
-            \_ ->
-                let
-                    source : String
-                    source =
-                        "module M exposing (..)\n\n\n{-| Doc comment.\n-}\nalfa : Int\nalfa =\n    1\n"
-                in
-                Expect.equal
-                    [ Just "alfa : Int\nalfa =\n    1", Just "{-| Doc comment.\n-}" ]
-                    [ sliceAtPath source [ StepDeclaration 0 ] SelectDeclarationWithoutDocumentation
-                    , sliceAtPath source [ StepDeclaration 0 ] SelectDocumentation
-                    ]
+        [ slices "declaration without documentation starts at the beginning of the line"
+            sampleModule
+            [ ( AtDeclaration 2 (InFunction FunctionCode), "alfa : Int -> Int\nalfa delta =\n    delta + 1" ) ]
+        , slices "documented declaration has separate code and documentation ranges"
+            "module M exposing (..)\n\n\n{-| Doc comment.\n-}\nalfa : Int\nalfa =\n    1\n"
+            [ ( AtDeclaration 0 (InFunction FunctionCode), "alfa : Int\nalfa =\n    1" )
+            , ( AtDeclaration 0 (InFunction FunctionDocumentation), "{-| Doc comment.\n-}" )
+            ]
         , Test.test "declaration without documentation has no documentation range" <|
             \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath sampleModule [ StepDeclaration 2 ] SelectDocumentation)
+                Expect.equal Nothing (sliceAt sampleModule (AtDeclaration 2 (InFunction FunctionDocumentation)))
         ]
-
-
-
--- Invalid paths
 
 
 invalidPathSuite : Test
 invalidPathSuite =
-    Test.describe "invalid paths resolve to Nothing"
-        [ Test.test "declaration index out of bounds" <|
+    Test.describe "invalid addresses"
+        [ Test.test "plain declaration indices are checked against the tree" <|
             \_ ->
-                Expect.equal Nothing (sliceAtPath sampleModule [ StepDeclaration 99 ] SelectWhole)
-        , Test.test "negative index" <|
+                [ 99, -1 ]
+                    |> List.map (\index -> sliceAt sampleModule (AtDeclaration index WholeDeclaration))
+                    |> Expect.equal [ Nothing, Nothing ]
+        , Test.test "a constructor path cannot resolve against a function declaration" <|
             \_ ->
-                Expect.equal Nothing (sliceAtPath sampleModule [ StepDeclaration -1 ] SelectWhole)
-        , Test.test "step not applicable to node kind" <|
+                Expect.equal Nothing (sliceAt sampleModule (AtDeclaration 2 (InChoiceConstructor 0 WholeConstructor)))
+        , Test.test "an application role cannot resolve against an if expression" <|
             \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath sampleModule [ StepDeclaration 2, StepConstructor 0 ] SelectWhole)
-        , Test.test "signature step on a declaration without signature" <|
+                Expect.equal Nothing (sliceAt (moduleWithBody "if condition then x else y") (body 0 (ApplicationFunction WholeExpression)))
+        , Test.test "a missing signature, field or name has no range" <|
             \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath
-                        "module M exposing (..)\n\n\nalfa =\n    1\n"
-                        [ StepDeclaration 0, StepSignature ]
-                        SelectWhole
-                    )
-        , Test.test "unknown record field name" <|
-            \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath sampleModule
-                        [ StepDeclaration 1, StepTypeAnnotation, StepRecordField "missing" 0 ]
-                        SelectWhole
-                    )
-        , Test.test "name selection is not available for every node" <|
-            \_ ->
-                Expect.equal Nothing
-                    (sliceAtPath sampleModule
-                        [ StepDeclaration 2, StepImplementation, StepBody ]
-                        SelectName
-                    )
+                Expect.equal [ Nothing, Nothing, Nothing ]
+                    [ sliceAt (moduleWithBody "1") (signature 0 WholeSignature)
+                    , sliceAt sampleModule (AtDeclaration 1 (InAliasAnnotation (RecordField "missing" 0 WholeField)))
+                    , sliceAt (moduleWithBody "42") (body 0 (IdentifierPart ReferenceName))
+                    ]
         ]
-
-
-
--- Line endings and comments
 
 
 lineEndingSuite : Test
 lineEndingSuite =
     Test.describe "ranges with comments and shifted lines"
-        [ Test.test "line comments before a declaration do not shift its range" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\n-- a leading comment\n-- another one\nalfa =\n    1\n"
-                    [ StepDeclaration 0, StepImplementation ]
-                    SelectName
-                    "alfa"
-        , Test.test "block comment inside an expression" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nalfa =\n    outer {- inline -} inner\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody, StepChild 1 ]
-                    SelectWhole
-                    "inner"
-        , Test.test "multiline string literal range" <|
-            \_ ->
-                expectSlice
-                    "module M exposing (..)\n\n\nalfa =\n    \"\"\"line one\nline two\"\"\"\n"
-                    [ StepDeclaration 0, StepImplementation, StepBody ]
-                    SelectWhole
-                    "\"\"\"line one\nline two\"\"\""
-        , Test.test "same declaration shifted by extra lines resolves to shifted range" <|
+        [ slices "line comments before a declaration do not shift its range"
+            "module M exposing (..)\n\n\n-- a leading comment\n-- another one\nalfa =\n    1\n"
+            [ ( implementation 0 ImplementationName, "alfa" ) ]
+        , slices "block comment inside an expression"
+            (moduleWithBody "outer {- inline -} inner")
+            [ ( body 0 (ApplicationArgument 0 WholeExpression), "inner" ) ]
+        , slices "multiline string literal range"
+            (moduleWithBody "\"\"\"line one\nline two\"\"\"")
+            [ ( body 0 WholeExpression, "\"\"\"line one\nline two\"\"\"" ) ]
+        , Test.test "same declaration moved by extra lines resolves to the new range" <|
             \_ ->
                 let
-                    withoutShift : String
-                    withoutShift =
-                        "module M exposing (..)\n\n\nalfa =\n    1\n"
-
-                    withShift : String
-                    withShift =
-                        "module M exposing (..)\n\n\n\n\n\nalfa =\n    1\n"
-
-                    path : Path
-                    path =
-                        [ StepDeclaration 0, StepImplementation ]
+                    target =
+                        implementation 0 ImplementationName
                 in
                 Expect.equal
                     ( Just { start = { row = 4, column = 1 }, end = { row = 4, column = 5 } }
                     , Just { start = { row = 7, column = 1 }, end = { row = 7, column = 5 } }
                     )
-                    ( rangeAtPathIn withoutShift path SelectName
-                    , rangeAtPathIn withShift path SelectName
+                    ( rangeAt (moduleWithBody "1" |> String.replace "v =" "alfa =") target
+                    , rangeAt "module M exposing (..)\n\n\n\n\n\nalfa =\n    1\n" target
                     )
         ]
-
-
-
--- Cursor lookup
 
 
 cursorSuite : Test
 cursorSuite =
     Test.describe "cursor to path"
-        [ Test.test "location inside a reference selects that reference" <|
+        [ Test.test "cursor path matches a typed operand path and projects the same range" <|
             \_ ->
-                Expect.equal
-                    (Just
-                        [ StepDeclaration 2
-                        , StepImplementation
-                        , StepBody
-                        , StepChild 0
-                        ]
-                    )
-                    (pathAtLocationIn sampleModule { row = 20, column = 5 })
-        , Test.test "cursor path and range agree" <|
-            \_ ->
-                let
-                    location : Location
-                    location =
-                        { row = 20, column = 5 }
-                in
-                case pathAtLocationIn sampleModule location of
+                case pathAtLocationIn sampleModule { row = 20, column = 5 } of
                     Nothing ->
                         Expect.fail "expected a path"
 
                     Just path ->
-                        Expect.equal (Just "delta")
-                            (sliceAtPath sampleModule path SelectWhole)
+                        Expect.equal
+                            ( body 2 (OperatorLeft WholeExpression), Just "delta" )
+                            ( path, sliceAt sampleModule path )
         , Test.test "location on a declaration name selects the implementation" <|
             \_ ->
-                Expect.equal
-                    (Just [ StepDeclaration 2, StepImplementation ])
+                Expect.equal (Just (implementation 2 WholeImplementation))
                     (pathAtLocationIn sampleModule { row = 19, column = 2 })
         , Test.test "location in the module exposing list selects the entry" <|
             \_ ->
-                Expect.equal
-                    (Just [ StepModuleDefinition, StepExposingEntry 0 ])
+                Expect.equal (Just (AtModule (ModuleExposingEntry 0 WholeExposingEntry)))
                     (pathAtLocationIn sampleModule { row = 1, column = 25 })
         , Test.test "location outside any declaration selects the file" <|
             \_ ->
-                Expect.equal (Just []) (pathAtLocationIn sampleModule { row = 2, column = 1 })
+                Expect.equal (Just WholeFile)
+                    (pathAtLocationIn sampleModule { row = 2, column = 1 })
+        , Test.test "port annotations have one cursor address through the port signature" <|
+            \_ ->
+                Expect.equal (Just (AtDeclaration 0 (InPortSignature (SignatureAnnotation (ArrowInput WholeAnnotation)))))
+                    (pathAtLocationIn "port module Ports exposing (..)\n\n\nport sendOut : String -> Cmd msg\n"
+                        { row = 4, column = 17 }
+                    )
+        , Test.test "cursor lookup and projection agree on the second duplicate setter" <|
+            \_ ->
+                let
+                    source =
+                        moduleWithBody "{ same = first, same = second }"
+
+                    path =
+                        body 0 (RecordSetter "same" 1 (SetterValue WholeExpression))
+                in
+                Expect.equal ( Just path, Just "second" )
+                    ( pathAtLocationIn source { row = 5, column = 29 }, sliceAt source path )
+        , Test.test "scope ancestry distinguishes branches and terminal selections" <|
+            \_ ->
+                Expect.equal [ True, False, False, False ]
+                    [ Path.isPrefixOf (body 0 (IfThen WholeExpression)) (body 0 (IfThen (ApplicationFunction WholeExpression)))
+                    , Path.isPrefixOf (body 0 (IfThen WholeExpression)) (body 0 (IfElse WholeExpression))
+                    , Path.isPrefixOf (body 0 (IdentifierPart ReferenceName)) (body 0 (IdentifierPart ReferenceQualifier))
+                    , Path.isPrefixOf (AtModule WholeModule) (AtImport 0 ImportedModuleName)
+                    ]
         ]
 
 
+slices : String -> String -> List ( FilePath, String ) -> Test
+slices label source expected =
+    Test.test label <|
+        \_ ->
+            case ElmSyntax.Concrete.Parser.FromString.parseFile source of
+                Err error ->
+                    Expect.fail ("Failed to parse fixture: " ++ error)
 
--- Helpers
+                Ok file ->
+                    Expect.equal
+                        (List.map (Tuple.second >> Just) expected)
+                        (List.map
+                            (\( target, _ ) -> Maybe.map (sliceRange source) (SourceLookup.rangeAtPath target file))
+                            expected
+                        )
 
 
-parseSample : String -> Result String File.File
-parseSample source =
+rangeAt : String -> FilePath -> Maybe Range
+rangeAt source target =
     ElmSyntax.Concrete.Parser.FromString.parseFile source
+        |> Result.toMaybe
+        |> Maybe.andThen (SourceLookup.rangeAtPath target)
 
 
-rangeAtPathIn : String -> Path -> Selection -> Maybe Range
-rangeAtPathIn source path selection =
-    case parseSample source of
-        Err _ ->
-            Nothing
-
-        Ok file ->
-            SourceLookup.rangeAtPath path selection file
+sliceAt : String -> FilePath -> Maybe String
+sliceAt source target =
+    rangeAt source target |> Maybe.map (sliceRange source)
 
 
-pathAtLocationIn : String -> Location -> Maybe Path
+pathAtLocationIn : String -> Location -> Maybe FilePath
 pathAtLocationIn source location =
-    case parseSample source of
-        Err _ ->
-            Nothing
-
-        Ok file ->
-            Just (SourceLookup.pathAtLocation location file)
-
-
-sliceAtPath : String -> Path -> Selection -> Maybe String
-sliceAtPath source path selection =
-    case parseSample source of
-        Err _ ->
-            Nothing
-
-        Ok file ->
-            case SourceLookup.rangeAtPath path selection file of
-                Nothing ->
-                    Nothing
-
-                Just range ->
-                    Just (sliceRange source range)
-
-
-expectSlice : String -> Path -> Selection -> String -> Expect.Expectation
-expectSlice source path selection expected =
-    case parseSample source of
-        Err error ->
-            Expect.fail ("Failed to parse fixture: " ++ error)
-
-        Ok file ->
-            case SourceLookup.rangeAtPath path selection file of
-                Nothing ->
-                    Expect.fail ("No range for path, expected " ++ expected)
-
-                Just range ->
-                    Expect.equal expected (sliceRange source range)
+    ElmSyntax.Concrete.Parser.FromString.parseFile source
+        |> Result.toMaybe
+        |> Maybe.map (SourceLookup.pathAtLocation location)
 
 
 sliceRange : String -> Range -> String
 sliceRange source range =
-    let
-        lines : List String
-        lines =
-            String.split "\n" source
+    String.split "\n" source
+        |> List.indexedMap (\index line -> ( index + 1, line ))
+        |> List.filter (\( row, _ ) -> row >= range.start.row && row <= range.end.row)
+        |> List.map
+            (\( row, line ) ->
+                let
+                    fromColumn =
+                        if row == range.start.row then
+                            range.start.column - 1
 
-        selected : List String
-        selected =
-            lines
-                |> List.indexedMap (\index line -> ( index + 1, line ))
-                |> List.filter (\( row, _ ) -> row >= range.start.row && row <= range.end.row)
-                |> List.map
-                    (\( row, line ) ->
-                        let
-                            fromColumn : Int
-                            fromColumn =
-                                if row == range.start.row then
-                                    range.start.column - 1
+                        else
+                            0
 
-                                else
-                                    0
+                    toColumn =
+                        if row == range.end.row then
+                            range.end.column - 1
 
-                            toColumn : Int
-                            toColumn =
-                                if row == range.end.row then
-                                    range.end.column - 1
-
-                                else
-                                    String.length line
-                        in
-                        String.slice fromColumn toColumn line
-                    )
-    in
-    String.join "\n" selected
+                        else
+                            String.length line
+                in
+                String.slice fromColumn toColumn line
+            )
+        |> String.join "\n"

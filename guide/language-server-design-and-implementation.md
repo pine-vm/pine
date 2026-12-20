@@ -36,6 +36,10 @@ Within an analysis, source import validation shares one export index; a resolved
 
 ## Optimizations for Response Times
 
+The Elm language service keeps structural addresses separate from source ranges. `ElmSyntax.Path.FilePath` is a recursive union: a file branch carries a `ModulePath`, `ImportPath` or `DeclarationPath`, and each of those permits only its own descendants. Both analysis and cursor lookup build those same types; there is no flat list of steps. Name, qualifier, and documentation selections are terminal constructors on the applicable syntax branch. Indices remain zero-based `Int`s, and lookup checks their bounds, optional nodes, and the expected syntax against the retained concrete file.
+
+Concrete projection calls the matching path walker directly on a found child instead of allocating a partially applied callback for each lookup. Abstract analysis carries typed parent locations as data during its walks, constructing a root-to-leaf file path when recording an occurrence.
+
 The Pine language server implements various optimizations for response times. For one, it benefits from the general memoization infrastructure available in Pine, which helps both efficiency and response times. Beyond that, the language server optimizes response times specifically by distributing work across multiple threads.
 
 The ways we employ concurrent processing of the requests from the language clients are broadly grouped into three categories:

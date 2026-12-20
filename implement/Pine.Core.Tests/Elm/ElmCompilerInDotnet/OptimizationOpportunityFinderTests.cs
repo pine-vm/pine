@@ -2273,16 +2273,13 @@ public class OptimizationOpportunityFinderTests
             ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 128
             ElmSyntax.Concrete.Parser.StringParsing: RootLevelChoiceTagWrapper: 36
             ElmSyntax.Concrete.Parser.TokensFromString: RootLevelChoiceTagWrapper: 17
-            ElmSyntax.Concrete.SourceLookup: PartialApplication: 1
-            ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Direct: 1
-            ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Indirect: 2
-            ElmSyntax.Concrete.SourceLookup: RootLevelChoiceTagWrapper: 15
+            ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Direct: 4
+            ElmSyntax.Concrete.SourceLookup: RootLevelChoiceTagWrapper: 20
             LanguageService: BasicsCompare: 2
-            LanguageService: PartialApplication: 9
-            LanguageService: HigherOrderParameter_Indirect: 74
+            LanguageService: PartialApplication: 7
+            LanguageService: HigherOrderParameter_Indirect: 44
             LanguageService: RootLevelChoiceTagWrapper: 39
-            LanguageServiceAnalysis: PartialApplication: 2
-            LanguageServiceAnalysis: RootLevelChoiceTagWrapper: 7
+            LanguageServiceAnalysis: RootLevelChoiceTagWrapper: 9
             """.Trim());
 
     }

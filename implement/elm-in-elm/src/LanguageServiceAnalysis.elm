@@ -7,7 +7,7 @@ model. It therefore cannot observe source ranges, source text, comments or
 literal spellings, which is the structural guarantee that the analysis cached
 per module stays free of presentation data.
 
-Every occurrence found here is addressed by a `ElmSyntax.Path.Path`. The
+Every occurrence found here is addressed by an `ElmSyntax.Path.FilePath`. The
 presentation layer in `LanguageService` resolves such a path against the
 retained concrete syntax of the module it belongs to, and only for the
 occurrences it actually returns to the client.
@@ -22,7 +22,213 @@ import ElmSyntax.Abstract.Import
 import ElmSyntax.Abstract.Module
 import ElmSyntax.Abstract.Pattern
 import ElmSyntax.Abstract.TypeAnnotation
-import ElmSyntax.Path exposing (Path, Selection(..), Step(..))
+import ElmSyntax.Path as Path exposing (FilePath)
+
+
+{-| The walkers keep typed parent locations while descending. They only
+materialize a root-to-leaf `FilePath` when emitting an occurrence.
+-}
+type FunctionLocation
+    = ModuleFunction Int
+    | LetFunctionAt ExpressionContext Int
+
+
+type ExpressionContext
+    = BodyOf FunctionLocation
+    | ApplicationFunctionOf ExpressionContext
+    | ExpressionItemOf ExpressionItems Int ExpressionContext
+    | OperatorLeftOf ExpressionContext
+    | OperatorRightOf ExpressionContext
+    | IfConditionOf ExpressionContext
+    | IfThenOf ExpressionContext
+    | IfElseOf ExpressionContext
+    | NegatedOf ExpressionContext
+    | LetBodyOf ExpressionContext
+    | DestructuringBodyOf ExpressionContext Int
+    | CaseSubjectOf ExpressionContext
+    | BranchBodyOf ExpressionContext Int
+    | LambdaBodyOf ExpressionContext
+    | AccessedRecordOf ExpressionContext
+    | SetterValueOf SetterKind String Int ExpressionContext
+
+
+type ExpressionItems
+    = ApplicationArguments
+    | ListElements
+    | TupleElements
+
+
+type PatternContext
+    = ParameterOf FunctionLocation Int
+    | BranchPatternOf ExpressionContext Int
+    | PatternItemOf PatternItems Int PatternContext
+    | ConsHeadOf PatternContext
+    | ConsTailOf PatternContext
+
+
+type PatternItems
+    = TuplePatterns
+    | ListPatterns
+    | ConstructorPatterns
+
+
+signaturePathAt : FunctionLocation -> Path.SignaturePath -> FilePath
+signaturePathAt location child =
+    case location of
+        ModuleFunction index ->
+            Path.AtDeclaration index (Path.InFunction (Path.InSignature child))
+
+        LetFunctionAt parent index ->
+            expressionPathAt parent (Path.LetBinding index (Path.InLetSignature child))
+
+
+implementationPathAt : FunctionLocation -> Path.ImplementationPath -> FilePath
+implementationPathAt location child =
+    case location of
+        ModuleFunction index ->
+            Path.AtDeclaration index (Path.InFunction (Path.InImplementation child))
+
+        LetFunctionAt parent index ->
+            expressionPathAt parent (Path.LetBinding index (Path.InLetImplementation child))
+
+
+expressionPathAt : ExpressionContext -> Path.ExprPath -> FilePath
+expressionPathAt context child =
+    case context of
+        BodyOf location ->
+            implementationPathAt location (Path.FunctionBody child)
+
+        ApplicationFunctionOf parent ->
+            expressionPathAt parent (Path.ApplicationFunction child)
+
+        ExpressionItemOf kind index parent ->
+            case kind of
+                ApplicationArguments ->
+                    expressionPathAt parent (Path.ApplicationArgument index child)
+
+                ListElements ->
+                    expressionPathAt parent (Path.ListElement index child)
+
+                TupleElements ->
+                    expressionPathAt parent (Path.TupleElement index child)
+
+        OperatorLeftOf parent ->
+            expressionPathAt parent (Path.OperatorLeft child)
+
+        OperatorRightOf parent ->
+            expressionPathAt parent (Path.OperatorRight child)
+
+        IfConditionOf parent ->
+            expressionPathAt parent (Path.IfCondition child)
+
+        IfThenOf parent ->
+            expressionPathAt parent (Path.IfThen child)
+
+        IfElseOf parent ->
+            expressionPathAt parent (Path.IfElse child)
+
+        NegatedOf parent ->
+            expressionPathAt parent (Path.Negated child)
+
+        LetBodyOf parent ->
+            expressionPathAt parent (Path.LetBody child)
+
+        DestructuringBodyOf parent index ->
+            expressionPathAt parent (Path.LetBinding index (Path.DestructuringBody child))
+
+        CaseSubjectOf parent ->
+            expressionPathAt parent (Path.CaseSubject child)
+
+        BranchBodyOf parent index ->
+            expressionPathAt parent (Path.CaseBranch index (Path.BranchBody child))
+
+        LambdaBodyOf parent ->
+            expressionPathAt parent (Path.LambdaBody child)
+
+        AccessedRecordOf parent ->
+            expressionPathAt parent (Path.AccessedRecord child)
+
+        SetterValueOf kind name occurrence parent ->
+            case kind of
+                RecordLiteral ->
+                    expressionPathAt parent (Path.RecordSetter name occurrence (Path.SetterValue child))
+
+                RecordUpdate ->
+                    expressionPathAt parent (Path.UpdatedField name occurrence (Path.SetterValue child))
+
+
+patternPathAt : PatternContext -> Path.PatternPath -> FilePath
+patternPathAt context child =
+    case context of
+        ParameterOf location index ->
+            implementationPathAt location (Path.Parameter index child)
+
+        BranchPatternOf parent index ->
+            expressionPathAt parent (Path.CaseBranch index (Path.BranchPattern child))
+
+        PatternItemOf kind index parent ->
+            case kind of
+                TuplePatterns ->
+                    patternPathAt parent (Path.TuplePatternElement index child)
+
+                ListPatterns ->
+                    patternPathAt parent (Path.ListPatternElement index child)
+
+                ConstructorPatterns ->
+                    patternPathAt parent (Path.PatternArgument index child)
+
+        ConsHeadOf parent ->
+            patternPathAt parent (Path.ConsHead child)
+
+        ConsTailOf parent ->
+            patternPathAt parent (Path.ConsTail child)
+
+
+{-| Grow an annotation address inward without composing a new closure for
+each type argument or field.
+-}
+type TypeContext
+    = SignatureType FunctionLocation
+    | AliasType Int
+    | ConstructorArgumentType Int Int Int
+    | InsideTypeArgument Int TypeContext
+    | InsideTupleType Int TypeContext
+    | InsideArrowInput TypeContext
+    | InsideArrowOutput TypeContext
+    | InsideRecordField String Int TypeContext
+    | InsideExtensibleRecordField String Int TypeContext
+
+
+typePathAt : TypeContext -> Path.TypePath -> FilePath
+typePathAt context child =
+    case context of
+        SignatureType location ->
+            signaturePathAt location (Path.SignatureAnnotation child)
+
+        AliasType index ->
+            Path.AtDeclaration index (Path.InAliasAnnotation child)
+
+        ConstructorArgumentType declarationIndex constructorIndex argumentIndex ->
+            Path.AtDeclaration declarationIndex
+                (Path.InChoiceConstructor constructorIndex (Path.ConstructorArgument argumentIndex child))
+
+        InsideTypeArgument index parent ->
+            typePathAt parent (Path.TypeArgument index child)
+
+        InsideTupleType index parent ->
+            typePathAt parent (Path.TupleTypeElement index child)
+
+        InsideArrowInput parent ->
+            typePathAt parent (Path.ArrowInput child)
+
+        InsideArrowOutput parent ->
+            typePathAt parent (Path.ArrowOutput child)
+
+        InsideRecordField name occurrence parent ->
+            typePathAt parent (Path.RecordField name occurrence (Path.FieldType child))
+
+        InsideExtensibleRecordField name occurrence parent ->
+            typePathAt parent (Path.ExtensibleRecordField name occurrence (Path.FieldType child))
 
 
 type DeclarationKind
@@ -37,41 +243,62 @@ declaration. The variants only name structural locations, never text.
 -}
 type DocumentationSource
     = -- Path of the type annotation to render after the name, if any
-      ValueDocumentation (Maybe Path)
+      ValueDocumentation (Maybe FilePath)
     | DeclarationCodeDocumentation
-    | ChoiceTypeTagDocumentation String Path
+    | ChoiceTypeTagDocumentation String FilePath
 
 
 type alias DeclarationOccurrence =
     { name : String
     , kind : DeclarationKind
-    , scopePath : Path
+    , scopePath : FilePath
     , isExposed : Bool
-
-    -- Path and selection covering the complete declaration
-    , declarationPath : Path
-    , declarationSelection : Selection
-
-    -- Paths whose name selection is an instance of the declared name
-    , namePaths : List Path
+    , occurrencePath : FilePath
+    , declarationSource : FilePath
+    , documentationComment : Maybe FilePath
+    , primaryName : FilePath
+    , nameSites : List NameSite
     , documentation : DocumentationSource
     }
 
 
 {-| A name used (not declared) somewhere in a module.
 -}
+type alias NameSite =
+    { nodePath : FilePath
+    , namePath : FilePath
+    }
+
+
 type alias ReferenceOccurrence =
     { moduleName : List String
     , name : String
-    , path : Path
+    , nodePath : FilePath
+    , namePath : FilePath
+    , qualifierSite : Maybe FilePath
     }
+
+
+qualifiedReferenceAt : FilePath -> FilePath -> Maybe FilePath -> List String -> String -> ReferenceOccurrence
+qualifiedReferenceAt nodePath namePath qualifierSite moduleName name =
+    { moduleName = moduleName
+    , name = name
+    , nodePath = nodePath
+    , namePath = namePath
+    , qualifierSite = qualifierSite
+    }
+
+
+unqualifiedReferenceAt : FilePath -> FilePath -> String -> ReferenceOccurrence
+unqualifiedReferenceAt nodePath namePath name =
+    { moduleName = [], name = name, nodePath = nodePath, namePath = namePath, qualifierSite = Nothing }
 
 
 type alias ImportOccurrence =
     { canonicalName : List String
     , importedName : List String
     , exposingList : Maybe ElmSyntax.Abstract.Exposing.Exposing
-    , moduleNamePath : Path
+    , moduleNamePath : FilePath
     }
 
 
@@ -91,9 +318,7 @@ analyzeFile file =
     in
     { moduleName = ElmSyntax.Abstract.Module.moduleName file.moduleDefinition
     , imports = importOccurrences 0 file.imports
-    , declarations =
-        declarationOccurrencesInFile exposingList 0 file.declarations
-            |> markTopLevelValuesExposed exposingList
+    , declarations = declarationOccurrencesInFile exposingList 0 file.declarations
     }
 
 
@@ -117,36 +342,6 @@ declarationOccurrencesInFile exposingList index declarations =
         declaration :: rest ->
             declarationOccurrencesInDeclaration exposingList index declaration
                 ++ declarationOccurrencesInFile exposingList (index + 1) rest
-
-        [] ->
-            []
-
-
-markTopLevelValuesExposed :
-    ElmSyntax.Abstract.Exposing.Exposing
-    -> List DeclarationOccurrence
-    -> List DeclarationOccurrence
-markTopLevelValuesExposed exposingList occurrences =
-    case occurrences of
-        occurrence :: rest ->
-            {- Names bound by patterns are not visible in the module
-               exposing list at the point they are collected, so exposure of
-               top level value declarations is decided here.
-            -}
-            (if occurrence.scopePath /= [] then
-                occurrence
-
-             else
-                case occurrence.kind of
-                    FunctionOrValueDeclarationKind ->
-                        { occurrence
-                            | isExposed = exposesFunction occurrence.name exposingList
-                        }
-
-                    _ ->
-                        occurrence
-            )
-                :: markTopLevelValuesExposed exposingList rest
 
         [] ->
             []
@@ -176,7 +371,7 @@ importOccurrence index importValue =
             Just moduleAlias ->
                 moduleAlias
     , exposingList = importValue.exposingList
-    , moduleNamePath = [ StepImport index, StepModuleName ]
+    , moduleNamePath = Path.AtImport index Path.ImportedModuleName
     }
 
 
@@ -191,32 +386,42 @@ declarationOccurrencesInDeclaration :
     -> List DeclarationOccurrence
 declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
     let
-        declarationPath : Path
-        declarationPath =
-            [ StepDeclaration declarationIndex ]
+        whole =
+            Path.AtDeclaration declarationIndex Path.WholeDeclaration
     in
     case declaration of
         ElmSyntax.Abstract.Declaration.FunctionDeclaration functionStruct ->
             declarationOccurrencesForFunction
                 exposingList
-                SelectDeclarationWithoutDocumentation
-                declarationPath
+                whole
+                (Path.AtDeclaration declarationIndex (Path.InFunction Path.FunctionCode))
+                (Just (Path.AtDeclaration declarationIndex (Path.InFunction Path.FunctionDocumentation)))
+                (ModuleFunction declarationIndex)
                 functionStruct
 
         ElmSyntax.Abstract.Declaration.AliasDeclaration typeAlias ->
+            let
+                primaryName =
+                    Path.AtDeclaration declarationIndex Path.AliasName
+            in
             [ { name = typeAlias.name
               , kind = TypeAliasDeclarationKind
-              , scopePath = []
+              , scopePath = Path.WholeFile
               , isExposed = exposesTypeOrAlias typeAlias.name exposingList
-              , declarationPath = declarationPath
-              , declarationSelection = SelectDeclarationWithoutDocumentation
-              , namePaths = [ declarationPath ]
+              , occurrencePath = whole
+              , declarationSource = Path.AtDeclaration declarationIndex Path.AliasCode
+              , documentationComment = Just (Path.AtDeclaration declarationIndex Path.AliasDocumentation)
+              , primaryName = primaryName
+              , nameSites = [ { nodePath = whole, namePath = primaryName } ]
               , documentation = DeclarationCodeDocumentation
               }
             ]
 
         ElmSyntax.Abstract.Declaration.ChoiceTypeDeclaration choiceType ->
             let
+                primaryName =
+                    Path.AtDeclaration declarationIndex Path.ChoiceTypeName
+
                 isExposed : Bool
                 isExposed =
                     exposesTypeOrAlias choiceType.name exposingList
@@ -224,7 +429,7 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
                 tags : List DeclarationOccurrence
                 tags =
                     declarationOccurrencesForChoiceTags
-                        declarationPath
+                        declarationIndex
                         choiceType.name
                         isExposed
                         0
@@ -232,11 +437,13 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
             in
             { name = choiceType.name
             , kind = ChoiceTypeDeclarationKind
-            , scopePath = []
+            , scopePath = Path.WholeFile
             , isExposed = isExposed
-            , declarationPath = declarationPath
-            , declarationSelection = SelectDeclarationWithoutDocumentation
-            , namePaths = [ declarationPath ]
+            , occurrencePath = whole
+            , declarationSource = Path.AtDeclaration declarationIndex Path.ChoiceTypeCode
+            , documentationComment = Just (Path.AtDeclaration declarationIndex Path.ChoiceTypeDocumentation)
+            , primaryName = primaryName
+            , nameSites = [ { nodePath = whole, namePath = primaryName } ]
             , documentation = DeclarationCodeDocumentation
             }
                 :: tags
@@ -250,39 +457,43 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
 
 declarationOccurrencesForFunction :
     ElmSyntax.Abstract.Exposing.Exposing
-    -> Selection
-    -> Path
+    -> FilePath
+    -> FilePath
+    -> Maybe FilePath
+    -> FunctionLocation
     -> ElmSyntax.Abstract.Expression.FunctionStruct
     -> List DeclarationOccurrence
-declarationOccurrencesForFunction exposingList declarationSelection declarationPath functionStruct =
+declarationOccurrencesForFunction exposingList whole declarationSource documentationComment location functionStruct =
     let
         implementation : ElmSyntax.Abstract.Expression.FunctionImplementation
         implementation =
             functionStruct.declaration
 
-        implementationPath : Path
-        implementationPath =
-            ElmSyntax.Path.appendStep declarationPath StepImplementation
+        primaryName : FilePath
+        primaryName =
+            implementationPathAt location Path.ImplementationName
 
-        annotationPath : Maybe Path
+        implementationSite =
+            { nodePath = implementationPathAt location Path.WholeImplementation, namePath = primaryName }
+
+        annotationPath : Maybe TypeContext
         annotationPath =
             case functionStruct.signature of
                 Nothing ->
                     Nothing
 
                 Just _ ->
-                    Just
-                        (declarationPath ++ [ StepSignature, StepTypeAnnotation ])
+                    Just (SignatureType location)
 
-        namePaths : List Path
-        namePaths =
+        nameSites : List NameSite
+        nameSites =
             case functionStruct.signature of
                 Nothing ->
-                    [ implementationPath ]
+                    [ implementationSite ]
 
                 Just _ ->
-                    [ ElmSyntax.Path.appendStep declarationPath StepSignature
-                    , implementationPath
+                    [ { nodePath = signaturePathAt location Path.WholeSignature, namePath = signaturePathAt location Path.SignatureName }
+                    , implementationSite
                     ]
 
         arguments : List DeclarationOccurrence
@@ -296,60 +507,69 @@ declarationOccurrencesForFunction exposingList declarationSelection declarationP
                     Just signature ->
                         Just signature.typeAnnotation
                 )
-                implementationPath
+                location
                 0
                 implementation.arguments
     in
     List.concat
         [ [ { name = implementation.name
             , kind = FunctionOrValueDeclarationKind
-            , scopePath = []
+            , scopePath = Path.WholeFile
             , isExposed = exposesFunction implementation.name exposingList
-            , declarationPath = declarationPath
-            , declarationSelection = declarationSelection
-            , namePaths = namePaths
-            , documentation = ValueDocumentation annotationPath
+            , occurrencePath = whole
+            , declarationSource = declarationSource
+            , documentationComment = documentationComment
+            , primaryName = primaryName
+            , nameSites = nameSites
+            , documentation =
+                ValueDocumentation
+                    (case annotationPath of
+                        Just context ->
+                            Just (typePathAt context Path.WholeAnnotation)
+
+                        Nothing ->
+                            Nothing
+                    )
             }
           ]
         , arguments
         , declarationOccurrencesInExpression
-            (ElmSyntax.Path.appendStep implementationPath StepBody)
+            (BodyOf location)
             implementation.expression
         ]
 
 
-{-| Path of the type annotation describing the argument at the given index,
-mirroring how a function type annotation is consumed from left to right.
--}
 declarationOccurrencesForChoiceTags :
-    Path
+    Int
     -> String
     -> Bool
     -> Int
     -> List ElmSyntax.Abstract.Declaration.ValueConstructor
     -> List DeclarationOccurrence
-declarationOccurrencesForChoiceTags declarationPath choiceTypeName isExposed constructorIndex constructors =
+declarationOccurrencesForChoiceTags declarationIndex choiceTypeName isExposed constructorIndex constructors =
     case constructors of
         constructor :: rest ->
+            let
+                whole =
+                    Path.AtDeclaration declarationIndex (Path.InChoiceConstructor constructorIndex Path.WholeConstructor)
+
+                primaryName =
+                    Path.AtDeclaration declarationIndex (Path.InChoiceConstructor constructorIndex Path.ConstructorName)
+            in
             { name = constructor.name
             , kind = ChoiceTypeTagDeclarationKind
-            , scopePath = []
+            , scopePath = Path.WholeFile
             , isExposed = isExposed
-            , declarationPath =
-                ElmSyntax.Path.appendStep
-                    declarationPath
-                    (StepConstructor constructorIndex)
-            , declarationSelection = SelectWhole
-            , namePaths =
-                [ ElmSyntax.Path.appendStep
-                    declarationPath
-                    (StepConstructor constructorIndex)
-                ]
+            , occurrencePath = whole
+            , declarationSource = whole
+            , documentationComment = Nothing
+            , primaryName = primaryName
+            , nameSites = [ { nodePath = whole, namePath = primaryName } ]
             , documentation =
-                ChoiceTypeTagDocumentation choiceTypeName declarationPath
+                ChoiceTypeTagDocumentation choiceTypeName (Path.AtDeclaration declarationIndex Path.ChoiceTypeCode)
             }
                 :: declarationOccurrencesForChoiceTags
-                    declarationPath
+                    declarationIndex
                     choiceTypeName
                     isExposed
                     (constructorIndex + 1)
@@ -360,28 +580,25 @@ declarationOccurrencesForChoiceTags declarationPath choiceTypeName isExposed con
 
 
 declarationOccurrencesForArguments :
-    Maybe Path
+    Maybe TypeContext
     -> Maybe ElmSyntax.Abstract.TypeAnnotation.TypeAnnotation
-    -> Path
+    -> FunctionLocation
     -> Int
     -> List ElmSyntax.Abstract.Pattern.Pattern
     -> List DeclarationOccurrence
-declarationOccurrencesForArguments annotationPath maybeTypeAnnotation implementationPath argumentIndex arguments =
+declarationOccurrencesForArguments annotationPath maybeTypeAnnotation location argumentIndex arguments =
     case arguments of
         argument :: rest ->
-            (declarationOccurrencesInPattern
-                (annotationPathForArgument argumentIndex annotationPath maybeTypeAnnotation)
-                (ElmSyntax.Path.appendStep
-                    implementationPath
-                    (StepArgument argumentIndex)
+            localizeDeclarationOccurrences (implementationPathAt location Path.WholeImplementation)
+                (declarationOccurrencesInPattern
+                    (annotationPathForArgument argumentIndex annotationPath maybeTypeAnnotation)
+                    (ParameterOf location argumentIndex)
+                    argument
                 )
-                argument
-                |> localizeDeclarationOccurrences implementationPath
-            )
                 ++ declarationOccurrencesForArguments
                     annotationPath
                     maybeTypeAnnotation
-                    implementationPath
+                    location
                     (argumentIndex + 1)
                     rest
 
@@ -391,26 +608,26 @@ declarationOccurrencesForArguments annotationPath maybeTypeAnnotation implementa
 
 annotationPathForArgument :
     Int
-    -> Maybe Path
+    -> Maybe TypeContext
     -> Maybe ElmSyntax.Abstract.TypeAnnotation.TypeAnnotation
-    -> Maybe Path
+    -> Maybe FilePath
 annotationPathForArgument argumentIndex maybeAnnotationPath maybeAnnotation =
     case ( maybeAnnotationPath, maybeAnnotation ) of
         ( Just annotationPath, Just annotation ) ->
             case annotation of
-                ElmSyntax.Abstract.TypeAnnotation.FunctionTypeAnnotation argumentType returnType ->
+                ElmSyntax.Abstract.TypeAnnotation.FunctionTypeAnnotation _ returnType ->
                     if argumentIndex < 1 then
-                        Just (ElmSyntax.Path.appendStep annotationPath (StepChild 0))
+                        Just (typePathAt annotationPath (Path.ArrowInput Path.WholeAnnotation))
 
                     else
                         annotationPathForArgument
                             (argumentIndex - 1)
-                            (Just (ElmSyntax.Path.appendStep annotationPath (StepChild 1)))
+                            (Just (InsideArrowOutput annotationPath))
                             (Just returnType)
 
                 _ ->
                     if argumentIndex < 1 then
-                        Just annotationPath
+                        Just (typePathAt annotationPath Path.WholeAnnotation)
 
                     else
                         Nothing
@@ -420,89 +637,96 @@ annotationPathForArgument argumentIndex maybeAnnotationPath maybeAnnotation =
 
 
 declarationOccurrencesInPattern :
-    Maybe Path
-    -> Path
+    Maybe FilePath
+    -> PatternContext
     -> ElmSyntax.Abstract.Pattern.Pattern
     -> List DeclarationOccurrence
 declarationOccurrencesInPattern annotationPath path pattern =
     case pattern of
         ElmSyntax.Abstract.Pattern.TuplePattern items ->
-            declarationOccurrencesInPatternList path items
+            declarationOccurrencesInPatternList TuplePatterns path 0 items
 
         ElmSyntax.Abstract.Pattern.UnConsPattern head tail ->
-            declarationOccurrencesInPatternList path [ head, tail ]
+            declarationOccurrencesInPattern Nothing (ConsHeadOf path) head
+                ++ declarationOccurrencesInPattern Nothing (ConsTailOf path) tail
 
         ElmSyntax.Abstract.Pattern.ListPattern items ->
-            declarationOccurrencesInPatternList path items
+            declarationOccurrencesInPatternList ListPatterns path 0 items
 
         ElmSyntax.Abstract.Pattern.VarPattern name ->
+            let
+                whole =
+                    patternPathAt path Path.WholePattern
+
+                primaryName =
+                    patternPathAt path Path.VariableName
+            in
             [ { name = name
               , kind = FunctionOrValueDeclarationKind
-              , scopePath = []
+              , scopePath = Path.WholeFile
               , isExposed = False
-              , declarationPath = path
-              , declarationSelection = SelectWhole
-              , namePaths = [ path ]
+              , occurrencePath = whole
+              , declarationSource = whole
+              , documentationComment = Nothing
+              , primaryName = primaryName
+              , nameSites = [ { nodePath = whole, namePath = primaryName } ]
               , documentation = ValueDocumentation annotationPath
               }
             ]
 
         ElmSyntax.Abstract.Pattern.NamedPattern _ arguments ->
-            declarationOccurrencesInPatternList path arguments
+            declarationOccurrencesInPatternList ConstructorPatterns path 0 arguments
 
         _ ->
             []
 
 
 declarationOccurrencesInPatternList :
-    Path
-    -> List ElmSyntax.Abstract.Pattern.Pattern
-    -> List DeclarationOccurrence
-declarationOccurrencesInPatternList path items =
-    declarationOccurrencesInPatternListHelp path 0 items
-
-
-declarationOccurrencesInPatternListHelp :
-    Path
+    PatternItems
+    -> PatternContext
     -> Int
     -> List ElmSyntax.Abstract.Pattern.Pattern
     -> List DeclarationOccurrence
-declarationOccurrencesInPatternListHelp path index items =
+declarationOccurrencesInPatternList kind path index items =
     case items of
         item :: rest ->
             declarationOccurrencesInPattern
                 Nothing
-                (ElmSyntax.Path.appendStep path (StepChild index))
+                (PatternItemOf kind index path)
                 item
-                ++ declarationOccurrencesInPatternListHelp path (index + 1) rest
+                ++ declarationOccurrencesInPatternList kind path (index + 1) rest
 
         [] ->
             []
 
 
 declarationOccurrencesInExpression :
-    Path
+    ExpressionContext
     -> ElmSyntax.Abstract.Expression.Expression
     -> List DeclarationOccurrence
 declarationOccurrencesInExpression path expression =
     case expression of
         ElmSyntax.Abstract.Expression.Application function arguments ->
-            declarationOccurrencesInExpressionList path (function :: arguments)
+            declarationOccurrencesInExpression (ApplicationFunctionOf path) function
+                ++ declarationOccurrencesInExpressionList ApplicationArguments path 0 arguments
 
         ElmSyntax.Abstract.Expression.OperatorApplication _ _ left right ->
-            declarationOccurrencesInExpressionList path [ left, right ]
+            declarationOccurrencesInExpression (OperatorLeftOf path) left
+                ++ declarationOccurrencesInExpression (OperatorRightOf path) right
 
         ElmSyntax.Abstract.Expression.IfBlock condition thenBranch elseBranch ->
-            declarationOccurrencesInExpressionList path [ condition, thenBranch, elseBranch ]
+            declarationOccurrencesInExpression (IfConditionOf path) condition
+                ++ declarationOccurrencesInExpression (IfThenOf path) thenBranch
+                ++ declarationOccurrencesInExpression (IfElseOf path) elseBranch
 
         ElmSyntax.Abstract.Expression.Negation inner ->
-            declarationOccurrencesInExpressionList path [ inner ]
+            declarationOccurrencesInExpression (NegatedOf path) inner
 
         ElmSyntax.Abstract.Expression.TupledExpression items ->
-            declarationOccurrencesInExpressionList path items
+            declarationOccurrencesInExpressionList TupleElements path 0 items
 
         ElmSyntax.Abstract.Expression.ListExpr items ->
-            declarationOccurrencesInExpressionList path items
+            declarationOccurrencesInExpressionList ListElements path 0 items
 
         ElmSyntax.Abstract.Expression.LetExpression declarations letBody ->
             {- All declarations found below a let block are visible in that
@@ -510,38 +734,38 @@ declarationOccurrencesInExpression path expression =
                enclosing block, matching the behavior before the migration to
                structural scopes.
             -}
-            localizeDeclarationOccurrences path
+            localizeDeclarationOccurrences (expressionPathAt path Path.WholeExpression)
                 (declarationOccurrencesInLetDeclarations path 0 declarations
                     ++ declarationOccurrencesInExpression
-                        (ElmSyntax.Path.appendStep path StepBody)
+                        (LetBodyOf path)
                         letBody
                 )
 
         ElmSyntax.Abstract.Expression.CaseExpression subject cases ->
             declarationOccurrencesInExpression
-                (ElmSyntax.Path.appendStep path (StepChild 0))
+                (CaseSubjectOf path)
                 subject
                 ++ declarationOccurrencesInCaseBranches path 0 cases
 
         ElmSyntax.Abstract.Expression.LambdaExpression _ lambdaBody ->
             declarationOccurrencesInExpression
-                (ElmSyntax.Path.appendStep path StepBody)
+                (LambdaBodyOf path)
                 lambdaBody
 
         ElmSyntax.Abstract.Expression.RecordExpr setters ->
-            declarationOccurrencesInRecordSetters path setters
+            declarationOccurrencesInRecordSetters RecordLiteral path [] setters
 
         ElmSyntax.Abstract.Expression.RecordUpdateExpression _ setters ->
-            declarationOccurrencesInRecordSetters path setters
+            declarationOccurrencesInRecordSetters RecordUpdate path [] setters
 
         ElmSyntax.Abstract.Expression.RecordAccess record _ ->
-            declarationOccurrencesInExpressionList path [ record ]
+            declarationOccurrencesInExpression (AccessedRecordOf path) record
 
         _ ->
             []
 
 
-localizeDeclarationOccurrences : Path -> List DeclarationOccurrence -> List DeclarationOccurrence
+localizeDeclarationOccurrences : FilePath -> List DeclarationOccurrence -> List DeclarationOccurrence
 localizeDeclarationOccurrences path occurrences =
     case occurrences of
         occurrence :: rest ->
@@ -553,7 +777,7 @@ localizeDeclarationOccurrences path occurrences =
 
 
 declarationOccurrencesInLetDeclarations :
-    Path
+    ExpressionContext
     -> Int
     -> List ElmSyntax.Abstract.Expression.LetDeclaration
     -> List DeclarationOccurrence
@@ -561,7 +785,8 @@ declarationOccurrencesInLetDeclarations path index declarations =
     case declarations of
         declaration :: rest ->
             declarationOccurrencesInLetDeclaration
-                (ElmSyntax.Path.appendStep path (StepLetDeclaration index))
+                path
+                index
                 declaration
                 ++ declarationOccurrencesInLetDeclarations path (index + 1) rest
 
@@ -570,7 +795,7 @@ declarationOccurrencesInLetDeclarations path index declarations =
 
 
 declarationOccurrencesInCaseBranches :
-    Path
+    ExpressionContext
     -> Int
     -> List ElmSyntax.Abstract.Expression.Case
     -> List DeclarationOccurrence
@@ -578,7 +803,7 @@ declarationOccurrencesInCaseBranches path index cases =
     case cases of
         caseBranch :: rest ->
             declarationOccurrencesInExpression
-                (path ++ [ StepCaseBranch index, StepBody ])
+                (BranchBodyOf path index)
                 caseBranch.expression
                 ++ declarationOccurrencesInCaseBranches path (index + 1) rest
 
@@ -587,69 +812,68 @@ declarationOccurrencesInCaseBranches path index cases =
 
 
 declarationOccurrencesInExpressionList :
-    Path
-    -> List ElmSyntax.Abstract.Expression.Expression
-    -> List DeclarationOccurrence
-declarationOccurrencesInExpressionList path items =
-    declarationOccurrencesInExpressionListHelp path 0 items
-
-
-declarationOccurrencesInExpressionListHelp :
-    Path
+    ExpressionItems
+    -> ExpressionContext
     -> Int
     -> List ElmSyntax.Abstract.Expression.Expression
     -> List DeclarationOccurrence
-declarationOccurrencesInExpressionListHelp path index items =
+declarationOccurrencesInExpressionList kind path index items =
     case items of
         item :: rest ->
             declarationOccurrencesInExpression
-                (ElmSyntax.Path.appendStep path (StepChild index))
+                (ExpressionItemOf kind index path)
                 item
-                ++ declarationOccurrencesInExpressionListHelp path (index + 1) rest
+                ++ declarationOccurrencesInExpressionList kind path (index + 1) rest
 
         [] ->
             []
 
 
 declarationOccurrencesInRecordSetters :
-    Path
+    SetterKind
+    -> ExpressionContext
+    -> List String
     -> List ElmSyntax.Abstract.Expression.RecordSetter
     -> List DeclarationOccurrence
-declarationOccurrencesInRecordSetters path setters =
-    declarationOccurrencesInRecordSettersHelp (recordSettersWithPaths path setters)
-
-
-declarationOccurrencesInRecordSettersHelp :
-    List ( ElmSyntax.Abstract.Expression.RecordSetter, Path )
-    -> List DeclarationOccurrence
-declarationOccurrencesInRecordSettersHelp settersWithPaths =
-    case settersWithPaths of
-        ( setter, setterPath ) :: rest ->
+declarationOccurrencesInRecordSetters kind path seen setters =
+    case setters of
+        setter :: rest ->
+            let
+                name =
+                    setter.fieldName
+            in
             declarationOccurrencesInExpression
-                (ElmSyntax.Path.appendStep setterPath (StepChild 0))
+                (SetterValueOf kind name (countMatchingNames name seen) path)
                 setter.value
-                ++ declarationOccurrencesInRecordSettersHelp rest
+                ++ declarationOccurrencesInRecordSetters kind path (name :: seen) rest
 
         [] ->
             []
 
 
 declarationOccurrencesInLetDeclaration :
-    Path
+    ExpressionContext
+    -> Int
     -> ElmSyntax.Abstract.Expression.LetDeclaration
     -> List DeclarationOccurrence
-declarationOccurrencesInLetDeclaration path letDeclaration =
+declarationOccurrencesInLetDeclaration path index letDeclaration =
     case letDeclaration of
         ElmSyntax.Abstract.Expression.LetFunction functionStruct ->
+            let
+                whole =
+                    expressionPathAt path (Path.LetBinding index Path.WholeLetBinding)
+            in
             declarationOccurrencesForFunction
                 (ElmSyntax.Abstract.Exposing.Explicit [])
-                SelectWhole
-                path
+                whole
+                whole
+                Nothing
+                (LetFunctionAt path index)
                 functionStruct
 
         ElmSyntax.Abstract.Expression.LetDestructuring _ destructured ->
             declarationOccurrencesInExpression
-                (ElmSyntax.Path.appendStep path StepBody)
+                (DestructuringBodyOf path index)
                 destructured
 
 
@@ -670,7 +894,7 @@ referencesInDeclarations :
 referencesInDeclarations index declarations =
     case declarations of
         declaration :: rest ->
-            referencesInDeclaration [ StepDeclaration index ] declaration
+            referencesInDeclaration index declaration
                 ++ referencesInDeclarations (index + 1) rest
 
         [] ->
@@ -694,51 +918,37 @@ referencesInModuleExposingEntries :
 referencesInModuleExposingEntries index entries =
     case entries of
         entry :: rest ->
-            let
-                entryPath : Path
-                entryPath =
-                    [ StepModuleDefinition, StepExposingEntry index ]
+            case entry of
+                ElmSyntax.Abstract.Exposing.InfixExpose _ ->
+                    referencesInModuleExposingEntries (index + 1) rest
 
-                referencesForEntry =
-                    case entry of
-                        ElmSyntax.Abstract.Exposing.InfixExpose _ ->
-                            []
-
-                        ElmSyntax.Abstract.Exposing.FunctionExpose name ->
-                            [ { moduleName = [], name = name, path = entryPath } ]
-
-                        ElmSyntax.Abstract.Exposing.TypeOrAliasExpose name ->
-                            [ { moduleName = [], name = name, path = entryPath } ]
-
-                        ElmSyntax.Abstract.Exposing.TypeExpose exposedType ->
-                            [ { moduleName = []
-                              , name = exposedType.name
-                              , path = entryPath
-                              }
-                            ]
-            in
-            referencesForEntry ++ referencesInModuleExposingEntries (index + 1) rest
+                _ ->
+                    unqualifiedReferenceAt
+                        (Path.AtModule (Path.ModuleExposingEntry index Path.WholeExposingEntry))
+                        (Path.AtModule (Path.ModuleExposingEntry index Path.ExposedName))
+                        (nameOfTopLevelExpose entry)
+                        :: referencesInModuleExposingEntries (index + 1) rest
 
         [] ->
             []
 
 
 referencesInDeclaration :
-    Path
+    Int
     -> ElmSyntax.Abstract.Declaration.Declaration
     -> List ReferenceOccurrence
-referencesInDeclaration declarationPath declaration =
+referencesInDeclaration declarationIndex declaration =
     case declaration of
         ElmSyntax.Abstract.Declaration.FunctionDeclaration functionStruct ->
-            referencesInFunction declarationPath functionStruct
+            referencesInFunction (ModuleFunction declarationIndex) functionStruct
 
         ElmSyntax.Abstract.Declaration.AliasDeclaration typeAlias ->
             referencesInTypeAnnotation
-                (ElmSyntax.Path.appendStep declarationPath StepTypeAnnotation)
+                (AliasType declarationIndex)
                 typeAlias.typeAnnotation
 
         ElmSyntax.Abstract.Declaration.ChoiceTypeDeclaration choiceType ->
-            referencesInChoiceTypeConstructors declarationPath 0 choiceType.constructors
+            referencesInChoiceTypeConstructors declarationIndex 0 choiceType.constructors
 
         ElmSyntax.Abstract.Declaration.PortDeclaration _ ->
             []
@@ -748,15 +958,11 @@ referencesInDeclaration declarationPath declaration =
 
 
 referencesInFunction :
-    Path
+    FunctionLocation
     -> ElmSyntax.Abstract.Expression.FunctionStruct
     -> List ReferenceOccurrence
-referencesInFunction declarationPath functionStruct =
+referencesInFunction location functionStruct =
     let
-        implementationPath : Path
-        implementationPath =
-            ElmSyntax.Path.appendStep declarationPath StepImplementation
-
         signatureReferences : List ReferenceOccurrence
         signatureReferences =
             case functionStruct.signature of
@@ -765,13 +971,13 @@ referencesInFunction declarationPath functionStruct =
 
                 Just signature ->
                     referencesInTypeAnnotation
-                        (declarationPath ++ [ StepSignature, StepTypeAnnotation ])
+                        (SignatureType location)
                         signature.typeAnnotation
 
         argumentReferences : List ReferenceOccurrence
         argumentReferences =
             referencesInFunctionArguments
-                implementationPath
+                location
                 0
                 functionStruct.declaration.arguments
     in
@@ -779,26 +985,26 @@ referencesInFunction declarationPath functionStruct =
         [ signatureReferences
         , argumentReferences
         , referencesInExpression
-            (ElmSyntax.Path.appendStep implementationPath StepBody)
+            (BodyOf location)
             functionStruct.declaration.expression
         ]
 
 
 referencesInChoiceTypeConstructors :
-    Path
+    Int
     -> Int
     -> List ElmSyntax.Abstract.Declaration.ValueConstructor
     -> List ReferenceOccurrence
-referencesInChoiceTypeConstructors declarationPath constructorIndex constructors =
+referencesInChoiceTypeConstructors declarationIndex constructorIndex constructors =
     case constructors of
         constructor :: rest ->
             referencesInChoiceTypeArguments
-                declarationPath
+                declarationIndex
                 constructorIndex
                 0
                 constructor.arguments
                 ++ referencesInChoiceTypeConstructors
-                    declarationPath
+                    declarationIndex
                     (constructorIndex + 1)
                     rest
 
@@ -807,23 +1013,19 @@ referencesInChoiceTypeConstructors declarationPath constructorIndex constructors
 
 
 referencesInChoiceTypeArguments :
-    Path
+    Int
     -> Int
     -> Int
     -> List ElmSyntax.Abstract.TypeAnnotation.TypeAnnotation
     -> List ReferenceOccurrence
-referencesInChoiceTypeArguments declarationPath constructorIndex argumentIndex arguments =
+referencesInChoiceTypeArguments declarationIndex constructorIndex argumentIndex arguments =
     case arguments of
         argument :: rest ->
             referencesInTypeAnnotation
-                (declarationPath
-                    ++ [ StepConstructor constructorIndex
-                       , StepArgument argumentIndex
-                       ]
-                )
+                (ConstructorArgumentType declarationIndex constructorIndex argumentIndex)
                 argument
                 ++ referencesInChoiceTypeArguments
-                    declarationPath
+                    declarationIndex
                     constructorIndex
                     (argumentIndex + 1)
                     rest
@@ -833,213 +1035,254 @@ referencesInChoiceTypeArguments declarationPath constructorIndex argumentIndex a
 
 
 referencesInFunctionArguments :
-    Path
+    FunctionLocation
     -> Int
     -> List ElmSyntax.Abstract.Pattern.Pattern
     -> List ReferenceOccurrence
-referencesInFunctionArguments implementationPath argumentIndex arguments =
+referencesInFunctionArguments location argumentIndex arguments =
     case arguments of
         argument :: rest ->
             referencesInPattern
-                (ElmSyntax.Path.appendStep
-                    implementationPath
-                    (StepArgument argumentIndex)
-                )
+                (ParameterOf location argumentIndex)
                 argument
-                ++ referencesInFunctionArguments implementationPath (argumentIndex + 1) rest
+                ++ referencesInFunctionArguments location (argumentIndex + 1) rest
 
         [] ->
             []
 
 
 referencesInTypeAnnotation :
-    Path
+    TypeContext
     -> ElmSyntax.Abstract.TypeAnnotation.TypeAnnotation
     -> List ReferenceOccurrence
-referencesInTypeAnnotation path typeAnnotation =
+referencesInTypeAnnotation context typeAnnotation =
     case typeAnnotation of
         ElmSyntax.Abstract.TypeAnnotation.GenericType _ ->
             []
 
         ElmSyntax.Abstract.TypeAnnotation.Typed moduleName name arguments ->
-            { moduleName = moduleName, name = name, path = path }
-                :: referencesInTypeAnnotationList path arguments
+            qualifiedReferenceAt
+                (typePathAt context Path.WholeAnnotation)
+                (typePathAt context (Path.TypeReferencePart Path.ReferenceName))
+                (case moduleName of
+                    [] ->
+                        Nothing
+
+                    _ :: _ ->
+                        Just (typePathAt context (Path.TypeReferencePart Path.ReferenceQualifier))
+                )
+                moduleName
+                name
+                :: referencesInTypeAnnotationList TypeArguments context 0 arguments
 
         ElmSyntax.Abstract.TypeAnnotation.Unit ->
             []
 
         ElmSyntax.Abstract.TypeAnnotation.Tupled items ->
-            referencesInTypeAnnotationList path items
+            referencesInTypeAnnotationList TupleTypes context 0 items
 
         ElmSyntax.Abstract.TypeAnnotation.Record fields ->
-            referencesInRecordFields path fields
+            referencesInRecordFields False context [] fields
 
         ElmSyntax.Abstract.TypeAnnotation.GenericRecord _ fields ->
-            referencesInRecordFields path fields
+            referencesInRecordFields True context [] fields
 
         ElmSyntax.Abstract.TypeAnnotation.FunctionTypeAnnotation input return ->
-            referencesInTypeAnnotationList path [ input, return ]
+            referencesInTypeAnnotation (InsideArrowInput context) input
+                ++ referencesInTypeAnnotation (InsideArrowOutput context) return
+
+
+type TypeList
+    = TypeArguments
+    | TupleTypes
 
 
 referencesInTypeAnnotationList :
-    Path
-    -> List ElmSyntax.Abstract.TypeAnnotation.TypeAnnotation
-    -> List ReferenceOccurrence
-referencesInTypeAnnotationList path items =
-    referencesInTypeAnnotationListHelp path 0 items
-
-
-referencesInTypeAnnotationListHelp :
-    Path
+    TypeList
+    -> TypeContext
     -> Int
     -> List ElmSyntax.Abstract.TypeAnnotation.TypeAnnotation
     -> List ReferenceOccurrence
-referencesInTypeAnnotationListHelp path index items =
+referencesInTypeAnnotationList kind context index items =
     case items of
         item :: rest ->
             referencesInTypeAnnotation
-                (ElmSyntax.Path.appendStep path (StepChild index))
+                (case kind of
+                    TypeArguments ->
+                        InsideTypeArgument index context
+
+                    TupleTypes ->
+                        InsideTupleType index context
+                )
                 item
-                ++ referencesInTypeAnnotationListHelp path (index + 1) rest
+                ++ referencesInTypeAnnotationList kind context (index + 1) rest
 
         [] ->
             []
 
 
 referencesInRecordFields :
-    Path
+    Bool
+    -> TypeContext
+    -> List String
     -> List ElmSyntax.Abstract.TypeAnnotation.RecordField
     -> List ReferenceOccurrence
-referencesInRecordFields path fields =
-    referencesInRecordFieldsHelp (recordFieldsWithPaths path fields)
+referencesInRecordFields extensible context seen fields =
+    case fields of
+        field :: rest ->
+            let
+                name =
+                    field.fieldName
 
-
-referencesInRecordFieldsHelp :
-    List ( ElmSyntax.Abstract.TypeAnnotation.RecordField, Path )
-    -> List ReferenceOccurrence
-referencesInRecordFieldsHelp fieldsWithPaths =
-    case fieldsWithPaths of
-        ( field, fieldPath ) :: rest ->
+                occurrence =
+                    countMatchingNames name seen
+            in
             referencesInTypeAnnotation
-                (ElmSyntax.Path.appendStep fieldPath (StepChild 0))
+                (if extensible then
+                    InsideExtensibleRecordField name occurrence context
+
+                 else
+                    InsideRecordField name occurrence context
+                )
                 field.fieldType
-                ++ referencesInRecordFieldsHelp rest
+                ++ referencesInRecordFields extensible context (name :: seen) rest
 
         [] ->
             []
 
 
 referencesInPattern :
-    Path
+    PatternContext
     -> ElmSyntax.Abstract.Pattern.Pattern
     -> List ReferenceOccurrence
 referencesInPattern path pattern =
     case pattern of
         ElmSyntax.Abstract.Pattern.TuplePattern items ->
-            referencesInPatternList path items
+            referencesInPatternList TuplePatterns path 0 items
 
         ElmSyntax.Abstract.Pattern.UnConsPattern head tail ->
-            referencesInPatternList path [ head, tail ]
+            referencesInPattern (ConsHeadOf path) head
+                ++ referencesInPattern (ConsTailOf path) tail
 
         ElmSyntax.Abstract.Pattern.ListPattern items ->
-            referencesInPatternList path items
+            referencesInPatternList ListPatterns path 0 items
 
         ElmSyntax.Abstract.Pattern.NamedPattern qualifiedNameRef arguments ->
-            { moduleName = qualifiedNameRef.moduleName
-            , name = qualifiedNameRef.name
-            , path = path
-            }
-                :: referencesInPatternList path arguments
+            qualifiedReferenceAt
+                (patternPathAt path Path.WholePattern)
+                (patternPathAt path (Path.ConstructorPatternPart Path.ReferenceName))
+                (case qualifiedNameRef.moduleName of
+                    [] ->
+                        Nothing
+
+                    _ :: _ ->
+                        Just (patternPathAt path (Path.ConstructorPatternPart Path.ReferenceQualifier))
+                )
+                qualifiedNameRef.moduleName
+                qualifiedNameRef.name
+                :: referencesInPatternList ConstructorPatterns path 0 arguments
 
         _ ->
             []
 
 
 referencesInPatternList :
-    Path
-    -> List ElmSyntax.Abstract.Pattern.Pattern
-    -> List ReferenceOccurrence
-referencesInPatternList path items =
-    referencesInPatternListHelp path 0 items
-
-
-referencesInPatternListHelp :
-    Path
+    PatternItems
+    -> PatternContext
     -> Int
     -> List ElmSyntax.Abstract.Pattern.Pattern
     -> List ReferenceOccurrence
-referencesInPatternListHelp path index items =
+referencesInPatternList kind path index items =
     case items of
         item :: rest ->
             referencesInPattern
-                (ElmSyntax.Path.appendStep path (StepChild index))
+                (PatternItemOf kind index path)
                 item
-                ++ referencesInPatternListHelp path (index + 1) rest
+                ++ referencesInPatternList kind path (index + 1) rest
 
         [] ->
             []
 
 
 referencesInExpression :
-    Path
+    ExpressionContext
     -> ElmSyntax.Abstract.Expression.Expression
     -> List ReferenceOccurrence
 referencesInExpression path expression =
     case expression of
         ElmSyntax.Abstract.Expression.Identifier moduleName name ->
-            [ { moduleName = moduleName, name = name, path = path } ]
+            [ qualifiedReferenceAt
+                (expressionPathAt path Path.WholeExpression)
+                (expressionPathAt path (Path.IdentifierPart Path.ReferenceName))
+                (case moduleName of
+                    [] ->
+                        Nothing
+
+                    _ :: _ ->
+                        Just (expressionPathAt path (Path.IdentifierPart Path.ReferenceQualifier))
+                )
+                moduleName
+                name
+            ]
 
         ElmSyntax.Abstract.Expression.Application function arguments ->
-            referencesInExpressionList path (function :: arguments)
+            referencesInExpression (ApplicationFunctionOf path) function
+                ++ referencesInExpressionList ApplicationArguments path 0 arguments
 
         ElmSyntax.Abstract.Expression.OperatorApplication _ _ left right ->
-            referencesInExpressionList path [ left, right ]
+            referencesInExpression (OperatorLeftOf path) left
+                ++ referencesInExpression (OperatorRightOf path) right
 
         ElmSyntax.Abstract.Expression.IfBlock condition thenBranch elseBranch ->
-            referencesInExpressionList path [ condition, thenBranch, elseBranch ]
+            referencesInExpression (IfConditionOf path) condition
+                ++ referencesInExpression (IfThenOf path) thenBranch
+                ++ referencesInExpression (IfElseOf path) elseBranch
 
         ElmSyntax.Abstract.Expression.Negation inner ->
-            referencesInExpressionList path [ inner ]
+            referencesInExpression (NegatedOf path) inner
 
         ElmSyntax.Abstract.Expression.TupledExpression items ->
-            referencesInExpressionList path items
+            referencesInExpressionList TupleElements path 0 items
 
         ElmSyntax.Abstract.Expression.ListExpr items ->
-            referencesInExpressionList path items
+            referencesInExpressionList ListElements path 0 items
 
         ElmSyntax.Abstract.Expression.LetExpression declarations letBody ->
             referencesInLetDeclarations path 0 declarations
                 ++ referencesInExpression
-                    (ElmSyntax.Path.appendStep path StepBody)
+                    (LetBodyOf path)
                     letBody
 
         ElmSyntax.Abstract.Expression.CaseExpression subject cases ->
             referencesInExpression
-                (ElmSyntax.Path.appendStep path (StepChild 0))
+                (CaseSubjectOf path)
                 subject
                 ++ referencesInCaseBranches path 0 cases
 
         ElmSyntax.Abstract.Expression.LambdaExpression _ lambdaBody ->
             referencesInExpression
-                (ElmSyntax.Path.appendStep path StepBody)
+                (LambdaBodyOf path)
                 lambdaBody
 
         ElmSyntax.Abstract.Expression.RecordExpr setters ->
-            referencesInRecordSetters path setters
+            referencesInRecordSetters RecordLiteral path [] setters
 
         ElmSyntax.Abstract.Expression.RecordUpdateExpression recordName setters ->
-            { moduleName = [], name = recordName, path = path }
-                :: referencesInRecordSetters path setters
+            unqualifiedReferenceAt
+                (expressionPathAt path Path.WholeExpression)
+                (expressionPathAt path Path.UpdateBaseName)
+                recordName
+                :: referencesInRecordSetters RecordUpdate path [] setters
 
         ElmSyntax.Abstract.Expression.RecordAccess record _ ->
-            referencesInExpressionList path [ record ]
+            referencesInExpression (AccessedRecordOf path) record
 
         _ ->
             []
 
 
 referencesInLetDeclarations :
-    Path
+    ExpressionContext
     -> Int
     -> List ElmSyntax.Abstract.Expression.LetDeclaration
     -> List ReferenceOccurrence
@@ -1047,7 +1290,8 @@ referencesInLetDeclarations path index declarations =
     case declarations of
         declaration :: rest ->
             referencesInLetDeclaration
-                (ElmSyntax.Path.appendStep path (StepLetDeclaration index))
+                path
+                index
                 declaration
                 ++ referencesInLetDeclarations path (index + 1) rest
 
@@ -1056,7 +1300,7 @@ referencesInLetDeclarations path index declarations =
 
 
 referencesInCaseBranches :
-    Path
+    ExpressionContext
     -> Int
     -> List ElmSyntax.Abstract.Expression.Case
     -> List ReferenceOccurrence
@@ -1064,10 +1308,10 @@ referencesInCaseBranches path index cases =
     case cases of
         caseBranch :: rest ->
             referencesInPattern
-                (path ++ [ StepCaseBranch index, StepPattern ])
+                (BranchPatternOf path index)
                 caseBranch.pattern
                 ++ referencesInExpression
-                    (path ++ [ StepCaseBranch index, StepBody ])
+                    (BranchBodyOf path index)
                     caseBranch.expression
                 ++ referencesInCaseBranches path (index + 1) rest
 
@@ -1076,65 +1320,58 @@ referencesInCaseBranches path index cases =
 
 
 referencesInExpressionList :
-    Path
-    -> List ElmSyntax.Abstract.Expression.Expression
-    -> List ReferenceOccurrence
-referencesInExpressionList path items =
-    referencesInExpressionListHelp path 0 items
-
-
-referencesInExpressionListHelp :
-    Path
+    ExpressionItems
+    -> ExpressionContext
     -> Int
     -> List ElmSyntax.Abstract.Expression.Expression
     -> List ReferenceOccurrence
-referencesInExpressionListHelp path index items =
+referencesInExpressionList kind path index items =
     case items of
         item :: rest ->
             referencesInExpression
-                (ElmSyntax.Path.appendStep path (StepChild index))
+                (ExpressionItemOf kind index path)
                 item
-                ++ referencesInExpressionListHelp path (index + 1) rest
+                ++ referencesInExpressionList kind path (index + 1) rest
 
         [] ->
             []
 
 
 referencesInRecordSetters :
-    Path
+    SetterKind
+    -> ExpressionContext
+    -> List String
     -> List ElmSyntax.Abstract.Expression.RecordSetter
     -> List ReferenceOccurrence
-referencesInRecordSetters path setters =
-    referencesInRecordSettersHelp (recordSettersWithPaths path setters)
-
-
-referencesInRecordSettersHelp :
-    List ( ElmSyntax.Abstract.Expression.RecordSetter, Path )
-    -> List ReferenceOccurrence
-referencesInRecordSettersHelp settersWithPaths =
-    case settersWithPaths of
-        ( setter, setterPath ) :: rest ->
+referencesInRecordSetters kind path seen setters =
+    case setters of
+        setter :: rest ->
+            let
+                name =
+                    setter.fieldName
+            in
             referencesInExpression
-                (ElmSyntax.Path.appendStep setterPath (StepChild 0))
+                (SetterValueOf kind name (countMatchingNames name seen) path)
                 setter.value
-                ++ referencesInRecordSettersHelp rest
+                ++ referencesInRecordSetters kind path (name :: seen) rest
 
         [] ->
             []
 
 
 referencesInLetDeclaration :
-    Path
+    ExpressionContext
+    -> Int
     -> ElmSyntax.Abstract.Expression.LetDeclaration
     -> List ReferenceOccurrence
-referencesInLetDeclaration path letDeclaration =
+referencesInLetDeclaration path index letDeclaration =
     case letDeclaration of
         ElmSyntax.Abstract.Expression.LetFunction functionStruct ->
-            referencesInFunction path functionStruct
+            referencesInFunction (LetFunctionAt path index) functionStruct
 
         ElmSyntax.Abstract.Expression.LetDestructuring _ destructured ->
             referencesInExpression
-                (ElmSyntax.Path.appendStep path StepBody)
+                (DestructuringBodyOf path index)
                 destructured
 
 
@@ -1142,69 +1379,13 @@ referencesInLetDeclaration path letDeclaration =
 -- Record field addressing
 
 
-{-| Record fields are reordered in the abstract model, so they are addressed by
-field name plus the occurrence index among fields of the same name.
+type SetterKind
+    = RecordLiteral
+    | RecordUpdate
+
+
+{-| Record fields use the name and its occurrence across reordered setters.
 -}
-recordSettersWithPaths :
-    Path
-    -> List ElmSyntax.Abstract.Expression.RecordSetter
-    -> List ( ElmSyntax.Abstract.Expression.RecordSetter, Path )
-recordSettersWithPaths path setters =
-    recordSettersWithPathsHelp path [] setters
-
-
-recordSettersWithPathsHelp :
-    Path
-    -> List String
-    -> List ElmSyntax.Abstract.Expression.RecordSetter
-    -> List ( ElmSyntax.Abstract.Expression.RecordSetter, Path )
-recordSettersWithPathsHelp path seen setters =
-    case setters of
-        setter :: rest ->
-            ( setter
-            , ElmSyntax.Path.appendStep
-                path
-                (StepRecordField
-                    setter.fieldName
-                    (countMatchingNames setter.fieldName seen)
-                )
-            )
-                :: recordSettersWithPathsHelp path (setter.fieldName :: seen) rest
-
-        [] ->
-            []
-
-
-recordFieldsWithPaths :
-    Path
-    -> List ElmSyntax.Abstract.TypeAnnotation.RecordField
-    -> List ( ElmSyntax.Abstract.TypeAnnotation.RecordField, Path )
-recordFieldsWithPaths path fields =
-    recordFieldsWithPathsHelp path [] fields
-
-
-recordFieldsWithPathsHelp :
-    Path
-    -> List String
-    -> List ElmSyntax.Abstract.TypeAnnotation.RecordField
-    -> List ( ElmSyntax.Abstract.TypeAnnotation.RecordField, Path )
-recordFieldsWithPathsHelp path seen fields =
-    case fields of
-        field :: rest ->
-            ( field
-            , ElmSyntax.Path.appendStep
-                path
-                (StepRecordField
-                    field.fieldName
-                    (countMatchingNames field.fieldName seen)
-                )
-            )
-                :: recordFieldsWithPathsHelp path (field.fieldName :: seen) rest
-
-        [] ->
-            []
-
-
 countMatchingNames : String -> List String -> Int
 countMatchingNames name names =
     case names of
