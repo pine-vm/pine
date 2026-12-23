@@ -247,6 +247,153 @@ public partial class StackInstructionTextFormatTests
     }
 
     [Fact]
+    public void Dynamic_membership_reads_the_member_list_from_a_slot_and_persists()
+    {
+        var frame =
+            RoundTripValueOperation(
+                StackInstruction.Equal_Any_Binary with { Slots = new([1, 0], [2]) },
+                StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+
+        var probe = PineValue.List([IntegerEncoding.EncodeSignedInteger(7)]);
+        var expression = Expression.EnvironmentInstance;
+
+        Execute(expression, frame, PineValue.List([PineValue.List([PineValue.EmptyBlob, probe, probe]), probe]))
+            .Should().Be(PineKernelValues.TrueValue);
+
+        Execute(
+            expression,
+            frame,
+            PineValue.List([PineValue.List([PineValue.List([PineValue.Blob([4, 0, 7])])]), probe]))
+            .Should().Be(PineKernelValues.FalseValue);
+
+        Execute(expression, frame, PineValue.List([PineValue.EmptyList, probe]))
+            .Should().Be(PineKernelValues.FalseValue);
+
+        Execute(expression, frame, PineValue.List([PineValue.Blob([4, 7]), probe]))
+            .Should().Be(PineKernelValues.FalseValue);
+    }
+
+    [Fact]
+    public void Constant_membership_persists_and_compares_complete_values()
+    {
+        var nested = PineValue.List([PineValue.Blob([9])]);
+        var members = PineValue.List([PineValue.Blob([1, 2]), nested, PineValue.EmptyList]);
+
+        var frame =
+            RoundTripValueOperation(
+                StackInstruction.Equal_Any_Const(members) with { Slots = new([0], [2]) },
+                StaticFunctionInterface.Generic);
+
+        var expression = Expression.EnvironmentInstance;
+
+        Execute(expression, frame, nested).Should().Be(PineKernelValues.TrueValue);
+        Execute(expression, frame, PineValue.EmptyList).Should().Be(PineKernelValues.TrueValue);
+        Execute(expression, frame, PineValue.EmptyBlob).Should().Be(PineKernelValues.FalseValue);
+        Execute(expression, frame, PineValue.Blob([1, 2, 3])).Should().Be(PineKernelValues.FalseValue);
+    }
+
+    [Fact]
+    public void Slice_membership_persists_the_multiplier_and_checks_a_complete_window()
+    {
+        var members = PineValue.List([PineValue.Blob([1, 2]), PineValue.Blob([3, 4])]);
+
+        var frame =
+            RoundTripValueOperation(
+                StackInstruction.Slice_Skip_Var_Equal_Any_Const(members, 2) with { Slots = new([0, 1], [2]) },
+                StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+
+        var expression = Expression.EnvironmentInstance;
+        var source = PineValue.Blob([1, 2, 0, 0, 3, 4, 1]);
+
+        Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(2)]))
+            .Should().Be(PineKernelValues.TrueValue);
+
+        Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(-1)]))
+            .Should().Be(PineKernelValues.TrueValue);
+
+        Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(1)]))
+            .Should().Be(PineKernelValues.FalseValue);
+
+        Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(3)]))
+            .Should().Be(PineKernelValues.FalseValue);
+
+        Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(int.MaxValue)]))
+            .Should().Be(PineKernelValues.FalseValue);
+
+        Execute(expression, frame, PineValue.List([source, PineValue.EmptyList]))
+            .Should().Be(PineKernelValues.FalseValue);
+    }
+
+    [Fact]
+    public void Slice_membership_matches_across_blob_segments_without_materializing_the_source()
+    {
+        var left = PineValueInProcess.Create(PineValue.Blob([1, 2]));
+        var right = PineValueInProcess.Create(PineValue.Blob([3, 4]));
+        var source = PineValueInProcess.ConcatManyRight([left, right]);
+        var members = PineValue.List([PineValue.Blob([2, 3])]);
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.Generic,
+                [
+                    new(StackInstructionKind.Load_Literal, Literal: source) { Slots = new([], [1]) },
+                    StackInstruction.Slice_Skip_Var_Equal_Any_Const(members, 1) with { Slots = new([1, 0], [1]) },
+                    StackInstruction.Return with { Slots = new([1], []) }
+                ],
+                slotCount: 2,
+                localSlotCount: 1,
+                logicalSlotCount: 2);
+
+        Execute(Expression.EnvironmentInstance, frame, IntegerEncoding.EncodeSignedInteger(1))
+            .Should().Be(PineKernelValues.TrueValue);
+
+        source.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void Slice_membership_rejects_empty_or_variable_width_keys()
+    {
+        foreach (var members in new[]
+        {
+            PineValue.List([]),
+            PineValue.List([PineValue.EmptyBlob]),
+            PineValue.List([PineValue.Blob([1]), PineValue.Blob([1, 2])])
+        })
+        {
+            var assemble =
+                () =>
+                RoundTripValueOperation(
+                    StackInstruction.Slice_Skip_Var_Equal_Any_Const(members, 1) with { Slots = new([0, 1], [2]) },
+                    StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+
+            assemble.Should().Throw<FormatException>().WithMessage("*non-empty membership keys of the same length*");
+        }
+    }
+
+    [Fact]
+    public void List_distinct_persists_and_keeps_first_occurrences_by_builtin_equality()
+    {
+        var frame =
+            RoundTripValueOperation(
+                StackInstruction.List_Distinct_Equal with { Slots = new([0], [2]) },
+                StaticFunctionInterface.Generic);
+
+        var expression = Expression.EnvironmentInstance;
+        var integer = IntegerEncoding.EncodeSignedInteger(7);
+        var otherEncoding = PineValue.Blob([4, 0, 7]);
+        var nested = PineValue.List([integer]);
+
+        var input =
+            PineValue.List([nested, otherEncoding, integer, nested, PineValue.EmptyList, integer, otherEncoding]);
+
+        Execute(expression, frame, input).Should().Be(
+            PineValue.List([nested, otherEncoding, integer, PineValue.EmptyList]));
+
+        Execute(expression, frame, PineValue.EmptyList).Should().Be(PineValue.EmptyList);
+        Execute(expression, frame, PineValue.Blob([1, 2, 1])).Should().Be(PineValue.EmptyList);
+    }
+
+    [Fact]
     public void Merge_reuses_the_existing_instance_only_for_equal_values()
     {
         var value = PineValue.List([PineValue.Blob([23]), PineValue.EmptyBlob]);
@@ -1130,6 +1277,29 @@ public partial class StackInstructionTextFormatTests
     private static StackInstructionTraceRenderer.RenderedInstructions Render(
         IReadOnlyList<StackInstruction> instructions) =>
         StackInstructionTraceRenderer.RenderInstructions(instructions, s_persistence);
+
+    private static StackFrameInstructions RoundTripValueOperation(
+        StackInstruction instruction,
+        StaticFunctionInterface parameters)
+    {
+        var frame =
+            new StackFrameInstructions(
+                parameters,
+                [instruction, StackInstruction.Return with { Slots = new([2], []) }],
+                slotCount: 3,
+                localSlotCount: parameters.ParamsPaths.Count,
+                logicalSlotCount: 3);
+
+        var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        AssertInstruction(instruction, restored.Instructions[0]);
+        return restored;
+    }
 
     private static PineValue Execute(Expression expression, StackFrameInstructions frame, PineValue environment) =>
         ExecuteReport(expression, frame, environment).ReturnValue.Evaluate();

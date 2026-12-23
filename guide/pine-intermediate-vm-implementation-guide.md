@@ -109,6 +109,19 @@ allocated destination. Other continuations use the normal edge schedule.
 Flattened returns borrow any already contiguous range. A successful `Select_Value_Const` defines
 its last output on the fall-through edge only.
 
+`Equal_Any_Binary` and `Equal_Any_Const` write whether a value equals any item
+in a slot-supplied or literal list, respectively. A non-list in the dynamic
+members slot counts as an empty list. `Slice_Skip_Var_Equal_Any_Const` uses
+non-empty literal keys of a common width to compare a window without
+materializing a slice. The window starts at the slot-supplied skip count
+times the literal multiplier, clamped to zero; invalid offsets and short
+windows do not match. `List_Distinct_Equal` keeps the first occurrence of
+each structurally equal item and returns an empty list for a non-list input.
+It scans small lists directly and hashes large lists with stack or pooled
+scratch space. It can read an unevaluated list directly, reuses the input
+when no items are removed, and keeps deferred children in the result.
+The compiler does not yet emit these four instructions.
+
 Record projections track demand per operation result. Two reads in one batch
 can therefore select different record layouts or leave one unknown source
 untouched. Within an allocation region, indexing a freshly built list can

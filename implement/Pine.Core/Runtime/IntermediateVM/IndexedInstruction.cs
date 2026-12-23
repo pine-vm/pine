@@ -159,6 +159,10 @@ internal sealed class InstructionOperands
 
     internal PineValueInProcess? Literal(int index) => _literals![index];
 
+    internal PineValue.ListValue MembershipKeys(int index) =>
+        Literal(index)?.EvaluatedOrNull as PineValue.ListValue ??
+        throw new InvalidOperationException("Missing constant membership list.");
+
     internal BigInteger? Integer(int index) => _integers![index];
 
     internal StackInstruction.InclusiveIntegerBounds IntegerRange(int index) => _integerRanges![index];
@@ -248,6 +252,21 @@ internal sealed class InstructionOperands
                 instruction.IntegerRange ??
                 throw new FormatException($"Missing bounds for {opcode}."))),
 
+            VmOpcode.Equal_Any_Const when instruction.Literal is { } literal && literal.EvaluateIfList() is not null =>
+            (null, Add(ref _literals, literal)),
+
+            VmOpcode.Equal_Any_Const =>
+            throw new FormatException($"Expected a constant membership list for {opcode}."),
+
+            VmOpcode.Slice_Skip_Var_Equal_Any_Const when instruction.Literal is { } literal && literal.EvaluateIfList() is { } members &&
+                instruction.IntegerLiteral is { } multiplier &&
+                HasFixedWidthKeys(members) =>
+            (Add(ref _integers, multiplier), Add(ref _literals, literal)),
+
+            VmOpcode.Slice_Skip_Var_Equal_Any_Const =>
+            throw new FormatException(
+                $"Expected a multiplier and non-empty membership keys of the same length for {opcode}."),
+
             VmOpcode.Load_Literal or VmOpcode.Equal_Binary_Const or
             VmOpcode.Not_Equal_Binary_Const or VmOpcode.Bit_And_Const or
             VmOpcode.Bit_Or_Const or VmOpcode.Slice_Skip_Var_Equal_Const =>
@@ -275,6 +294,27 @@ internal sealed class InstructionOperands
             _ =>
             (instruction.TakeCount, 0)
         };
+
+    private static bool HasFixedWidthKeys(PineValue.ListValue members)
+    {
+        var items = members.Items.Span;
+
+        if (items.IsEmpty)
+            return false;
+
+        var width = BuiltinFunctionSpecialized.length_as_int(items[0]);
+
+        if (width is 0)
+            return false;
+
+        foreach (var item in items[1..])
+        {
+            if (BuiltinFunctionSpecialized.length_as_int(item) != width)
+                return false;
+        }
+
+        return true;
+    }
 
     internal IndexedInstruction Assemble(StackInstruction instruction, int slotCount, int returns)
     {
@@ -529,7 +569,12 @@ internal sealed class InstructionOperands
             case VmOpcode.Bit_And_Const:
             case VmOpcode.Bit_Or_Const:
             case VmOpcode.Slice_Skip_Var_Equal_Const:
+            case VmOpcode.Equal_Any_Const:
                 descriptor = new(kind, Literal: Literal(data));
+                break;
+
+            case VmOpcode.Slice_Skip_Var_Equal_Any_Const:
+                descriptor = new(kind, Literal: Literal(data), IntegerLiteral: Integer(immediate!.Value));
                 break;
 
             case VmOpcode.Report_Malformed_Branch:

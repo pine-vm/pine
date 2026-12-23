@@ -17,6 +17,122 @@ namespace Pine.Core.Tests.Internal;
 
 public class PineValueInProcessTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(24)]
+    [InlineData(192)]
+    public void List_distinct_preserves_lazy_children_and_first_occurrence_order(int paddingCount)
+    {
+        var integer = new BigInteger(100_000);
+        var nestedValue = PineValue.List([IntegerEncoding.EncodeSignedInteger(integer)]);
+        var firstChild = PineValueInProcess.CreateInteger(integer);
+        var first = PineValueInProcess.CreateList1(firstChild);
+        var duplicate = PineValueInProcess.Create(nestedValue);
+
+        var padding =
+            Enumerable.Range(0, paddingCount).Select(index => PineValueInProcess.CreateInteger(index)).ToArray();
+
+        var otherEncoding = PineValueInProcess.Create(PineValue.List([PineValue.Blob([4, 0, 1, 134, 160])]));
+        var source = PineValueInProcess.CreateList([first, .. padding, duplicate, otherEncoding, first]);
+
+        var result = PineValueInProcess.ListDistinctEqual(source);
+
+        source.EvaluatedOrNull.Should().BeNull();
+        result.EvaluatedOrNull.Should().BeNull();
+        first.EvaluatedOrNull.Should().BeNull();
+        firstChild.EvaluatedOrNull.Should().BeNull();
+        result.ListItemsOrNull().Should().Equal([first, .. padding, otherEncoding], ReferenceEquals);
+    }
+
+    [Theory]
+    [InlineData(false, 8)]
+    [InlineData(false, 24)]
+    [InlineData(false, 192)]
+    [InlineData(true, 8)]
+    [InlineData(true, 24)]
+    [InlineData(true, 192)]
+    public void List_distinct_reuses_unique_input_without_allocating_after_warmup(bool deferred, int count)
+    {
+        var numbers = Enumerable.Range(100_000, count);
+
+        var source =
+            deferred
+            ?
+            PineValueInProcess.CreateList([.. numbers.Select(index => PineValueInProcess.CreateInteger(index))])
+            :
+            PineValueInProcess.Create(
+                PineValue.List([.. numbers.Select(index => IntegerEncoding.EncodeSignedInteger(index))]));
+
+        for (var index = 0; index < 32; ++index)
+            PineValueInProcess.ListDistinctEqual(source);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = PineValueInProcess.ListDistinctEqual(source);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        result.Should().BeSameAs(source);
+        allocated.Should().Be(0);
+
+        if (deferred)
+        {
+            source.EvaluatedOrNull.Should().BeNull();
+            source.ListItemsOrNull()!.Should().OnlyContain(item => item.EvaluatedOrNull == null);
+        }
+    }
+
+    [Fact]
+    public void Dynamic_membership_matches_a_concrete_probe_without_encoding_native_list_items()
+    {
+        var integer = new BigInteger(100_000);
+        var item = PineValueInProcess.CreateInteger(integer);
+        var probe = PineValueInProcess.Create(IntegerEncoding.EncodeSignedInteger(integer));
+
+        probe.EqualAny(PineValueInProcess.CreateList1(item)).Should().BeTrue();
+        item.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void Dynamic_membership_reads_sliced_and_concatenated_lists_without_materializing_them()
+    {
+        var left =
+            PineValueInProcess.Create(
+                PineValue.List(
+                    [
+                    .. Enumerable.Range(0, 20).Select(index => IntegerEncoding.EncodeSignedInteger(index))
+                    ]));
+
+        var right =
+            PineValueInProcess.Create(
+                PineValue.List(
+                    [
+                    .. Enumerable.Range(20, 20).Select(index => IntegerEncoding.EncodeSignedInteger(index))
+                    ]));
+
+        var concat = PineValueInProcess.ConcatBinary(left, right);
+        var slice = PineValueInProcess.Slice(2, 10, left);
+        var first = PineValueInProcess.CreateInteger(0);
+        var last = PineValueInProcess.CreateInteger(39);
+
+        last.EqualAny(concat).Should().BeTrue();
+        first.EqualAny(slice).Should().BeFalse();
+        PineValueInProcess.CreateInteger(11).EqualAny(slice).Should().BeTrue();
+        slice.EvaluatedOrNull.Should().BeNull();
+        concat.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void Slice_membership_clamps_negative_products_and_rejects_large_positive_products()
+    {
+        var source = PineValueInProcess.Create(PineValue.Blob([1, 2, 3]));
+        var keys = PineValue.List([PineValue.Blob([1, 2])]);
+        var huge = BigInteger.One << 256;
+
+        source.SliceSkipVarEqualAnyConst(-huge, huge, keys).Should().BeTrue();
+        source.SliceSkipVarEqualAnyConst(huge, BigInteger.Zero, keys).Should().BeTrue();
+        source.SliceSkipVarEqualAnyConst(-huge, -huge, keys).Should().BeFalse();
+        source.SliceSkipVarEqualAnyConst(-2, -1, keys).Should().BeFalse();
+    }
+
     [Fact]
     public void Constant_membership_does_not_materialize_deferred_lists_slices_or_concat_values()
     {

@@ -8,10 +8,85 @@ namespace Pine.Core.Internal;
 
 public partial class PineValueInProcess
 {
-    /// <summary>Compares this value to constant keys without materializing the probe.</summary>
-    public bool EqualAnyConst(PineValue.ListValue members)
+    /// <summary>Tests structural membership in a list of keys. A non-list has no members.</summary>
+    public bool EqualAny(PineValueInProcess members)
     {
-        foreach (var member in members.Items.Span)
+        while (members._evaluated is null && members.DeferredTemplateValueOrNull?.NonListView is { } view)
+            members = view;
+
+        if (members._evaluated is { } evaluated)
+            return evaluated is PineValue.ListValue list && EqualAnyConst(list);
+
+        if (members.DirectListOrNull is { } items)
+        {
+            var count = items.Count;
+
+            for (var index = 0; index < count; ++index)
+            {
+                if (EqualForMembership(this, items[index]))
+                    return true;
+            }
+
+            return false;
+        }
+
+        if (members.TryGetSliceListItems(out var slice))
+            return EqualAnyConcrete(slice);
+
+        if (members.ConcatBuilderOrNull is { } concat && concat.IsList())
+        {
+            var length = concat.PredictLength();
+
+            for (var index = 0; index < length;)
+            {
+                var (segment, offset) = FindConcatSegment(concat, index);
+                var segmentItems = ((PineValue.ListValue)segment).Items.Span[offset..];
+
+                if (EqualAnyConcrete(segmentItems))
+                    return true;
+
+                index += segmentItems.Length;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool EqualForMembership(PineValueInProcess left, PineValueInProcess right) =>
+        left._evaluated is { } leftValue
+        ?
+        right.MatchesConstantWindow(0, leftValue, whole: true)
+        :
+        right._evaluated is { } rightValue
+        ?
+        left.MatchesConstantWindow(0, rightValue, whole: true)
+        :
+        AreEqual(left, right);
+
+    private bool TryGetSliceListItems(out ReadOnlySpan<PineValue> items)
+    {
+        if (SliceBuilderOrNull is { } slice && (slice.FinalValue ?? slice.Original) is PineValue.ListValue list)
+        {
+            var length = slice.GetLength();
+            var start = slice.FinalValue is null ? slice.SkipCount : 0;
+            items = length is 0 ? default : list.Items.Span.Slice(start, length);
+            return true;
+        }
+
+        items = default;
+        return false;
+    }
+
+    /// <summary>Compares this value to constant keys without materializing the probe.</summary>
+    public bool EqualAnyConst(PineValue.ListValue members) =>
+        EqualAnyConcrete(members.Items.Span);
+
+    private bool EqualAnyConcrete(ReadOnlySpan<PineValue> members)
+    {
+        if (_evaluated is { } evaluated)
+            return members.Contains(evaluated);
+
+        foreach (var member in members)
         {
             if (MatchesConstantWindow(0, member, whole: true))
                 return true;
@@ -26,12 +101,23 @@ public partial class PineValueInProcess
         if (skipCount is not { } count)
             return false;
 
-        var scaled = count * multiplier;
+        var start = 0;
 
-        if (scaled > int.MaxValue)
-            return false;
+        if (count.Sign != 0 && count.Sign == multiplier.Sign)
+        {
+            if (count < -int.MaxValue || int.MaxValue < count || multiplier < -int.MaxValue ||
+                int.MaxValue < multiplier)
+            {
+                return false;
+            }
 
-        var start = scaled.Sign <= 0 ? 0 : (int)scaled;
+            var scaled = (long)(int)count * (int)multiplier;
+
+            if (scaled > int.MaxValue)
+                return false;
+
+            start = (int)scaled;
+        }
 
         foreach (var member in members.Items.Span)
         {

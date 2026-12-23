@@ -513,6 +513,21 @@ public enum StackInstructionKind
 
     /// <summary>Evaluate input 1 as Pine code once per item of input 0, with the item as its environment.</summary>
     List_Map,
+
+    /// <summary>Test whether input 0 equals any item in the list in input 1. A non-list has no members.</summary>
+    Equal_Any_Binary,
+
+    /// <summary>Test whether input 0 equals any item in the literal list.</summary>
+    Equal_Any_Const,
+
+    /// <summary>
+    /// Compare a window of input 0 against the literal list's fixed-width keys.
+    /// Input 1 supplies the skip count, scaled by the integer literal.
+    /// </summary>
+    Slice_Skip_Var_Equal_Any_Const,
+
+    /// <summary>Keep the first occurrence of each distinct item in input 0, using Pine equality.</summary>
+    List_Distinct_Equal,
 }
 
 /// <summary>
@@ -1247,6 +1262,14 @@ public record StackInstruction(
     public static readonly StackInstruction Equal_Binary =
         new(StackInstructionKind.Equal_Binary);
 
+    /// <summary>A pre-built <see cref="StackInstructionKind.Equal_Any_Binary"/> instruction.</summary>
+    public static readonly StackInstruction Equal_Any_Binary =
+        new(StackInstructionKind.Equal_Any_Binary);
+
+    /// <summary>Creates a membership test against a constant list.</summary>
+    public static StackInstruction Equal_Any_Const(PineValue.ListValue members) =>
+        new(StackInstructionKind.Equal_Any_Const, Literal: PineValueInProcess.Create(members));
+
     /// <summary>
     /// A pre-built <see cref="StackInstructionKind.Not_Equal_Binary"/> instruction.
     /// </summary>
@@ -1310,6 +1333,10 @@ public record StackInstruction(
     /// <summary>A pre-built <see cref="StackInstructionKind.List_Map"/> instruction.</summary>
     public static readonly StackInstruction List_Map =
         new(StackInstructionKind.List_Map);
+
+    /// <summary>A pre-built <see cref="StackInstructionKind.List_Distinct_Equal"/> instruction.</summary>
+    public static readonly StackInstruction List_Distinct_Equal =
+        new(StackInstructionKind.List_Distinct_Equal);
 
     /// <summary>
     /// Creates a fused multi-eval instruction.
@@ -1531,6 +1558,15 @@ public record StackInstruction(
         new(
             StackInstructionKind.Slice_Skip_Var_Equal_Const,
             Literal: PineValueInProcess.CreateFullyRepresented(literal));
+
+    /// <summary>Creates a window membership test against non-empty keys of one common length.</summary>
+    public static StackInstruction Slice_Skip_Var_Equal_Any_Const(
+        PineValue.ListValue members,
+        BigInteger skipCountMultiplier) =>
+        new(
+            StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,
+            Literal: PineValueInProcess.Create(members),
+            IntegerLiteral: skipCountMultiplier);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const"/>
@@ -1857,6 +1893,7 @@ public record StackInstruction(
             or StackInstructionKind.Head_Generic
             or StackInstructionKind.Reverse
             or StackInstructionKind.Equal_Binary_Const
+            or StackInstructionKind.Equal_Any_Const
             or StackInstructionKind.Not_Equal_Binary_Const
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value
@@ -1887,6 +1924,7 @@ public record StackInstruction(
             or StackInstructionKind.Bit_Shift_Right_Const
             or StackInstructionKind.Bit_Shift_Right_Generic
             or StackInstructionKind.Blob_Trim_Leading_Zeros
+            or StackInstructionKind.List_Distinct_Equal
             or StackInstructionKind.Select_Value_Const =>
             new(InputCount: 1, OutputCount: 1),
 
@@ -1896,6 +1934,7 @@ public record StackInstruction(
             or StackInstructionKind.Take_Binary
             or StackInstructionKind.Skip_Head_Binary
             or StackInstructionKind.Equal_Binary
+            or StackInstructionKind.Equal_Any_Binary
             or StackInstructionKind.Not_Equal_Binary
             or StackInstructionKind.Int_Less_Than_Binary
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
@@ -1910,6 +1949,7 @@ public record StackInstruction(
             or StackInstructionKind.Bit_Shift_Left_Binary
             or StackInstructionKind.Bit_Shift_Right_Binary
             or StackInstructionKind.Logical_And_Binary
+            or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
             new(InputCount: 2, OutputCount: 1),
 
@@ -2070,6 +2110,7 @@ public record StackInstruction(
             or StackInstructionKind.Head_Generic
             or StackInstructionKind.Reverse
             or StackInstructionKind.Equal_Binary
+            or StackInstructionKind.Equal_Any_Binary
             or StackInstructionKind.Not_Equal_Binary
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value
@@ -2080,6 +2121,7 @@ public record StackInstruction(
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
             or StackInstructionKind.Eval_Binary
             or StackInstructionKind.List_Map
+            or StackInstructionKind.List_Distinct_Equal
             or StackInstructionKind.Int_Add_Binary
             or StackInstructionKind.Int_Add_Generic
             or StackInstructionKind.Int_Mul_Binary
@@ -2395,14 +2437,24 @@ public record StackInstruction(
                     "Missing ShiftCount for BitShiftRightConst instruction")
                 ]),
 
-            StackInstructionKind.Slice_Skip_Var_Equal_Const =>
+            StackInstructionKind.Equal_Any_Const or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
             InstructionDisplay.WithoutDetailLines(
                 [
                 literalDisplayString(
                     instruction.Literal
                     ?.Evaluate()
                     ??
-                    throw new Exception("Missing Literal for Slice_Skip_Var_Equal_Const instruction"))
+                    throw new Exception($"Missing Literal for {instruction.Kind} instruction"))
+                ]),
+
+            StackInstructionKind.Slice_Skip_Var_Equal_Any_Const =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                literalDisplayString(
+                    instruction.Literal?.Evaluate()
+                    ?? throw new Exception("Missing Literal for Slice_Skip_Var_Equal_Any_Const instruction")),
+                RenderIntegerLiteral(instruction.IntegerLiteral, literalDisplayString)
+                ?? throw new Exception("Missing IntegerLiteral for Slice_Skip_Var_Equal_Any_Const instruction")
                 ]),
 
             StackInstructionKind.Switch_Jump_If_Equal_Const

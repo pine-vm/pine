@@ -2248,6 +2248,43 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.Equal_Any_Binary:
+                        {
+                            var found = currentFrame.Read(input0).EqualAny(currentFrame.Read(input1));
+                            currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
+                            continue;
+                        }
+
+                    case VmOpcode.Equal_Any_Const:
+                        {
+                            var members = operands.MembershipKeys(operation.Data);
+                            var found = currentFrame.Read(input0).EqualAnyConst(members);
+                            currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
+                            continue;
+                        }
+
+                    case VmOpcode.Slice_Skip_Var_Equal_Any_Const:
+                        {
+                            var members = operands.MembershipKeys(operation.Data);
+                            var multiplier = operands.Integer(operation.Immediate!.Value)!.Value;
+
+                            var found =
+                                currentFrame.Read(input0).SliceSkipVarEqualAnyConst(
+                                    currentFrame.Read(input1).AsInteger(),
+                                    multiplier,
+                                    members);
+
+                            currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
+                            continue;
+                        }
+
+                    case VmOpcode.List_Distinct_Equal:
+                        {
+                            var distinct = PineValueInProcess.ListDistinctEqual(currentFrame.Read(input0));
+                            currentFrame.WriteResult(output, distinct);
+                            continue;
+                        }
+
                     case VmOpcode.Equal_Binary_Const:
                         {
                             var right =
