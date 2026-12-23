@@ -118,7 +118,7 @@ public class ExpressionCompiledCallbackTests
                         [code] =
                         _ => Core.Internal.PineValueInProcess.Create(replacement)
                     },
-                    onCompiled: (in ExpressionCompiled entry) => compiled.Add(entry));
+                    onCompiled: (in entry) => compiled.Add(entry));
 
             vm.EvaluateExpression(root, input).IsOkOrNull().Should().Be(replacement);
         }
@@ -155,7 +155,7 @@ public class ExpressionCompiledCallbackTests
                 cache,
                 false,
                 classes: classes,
-                onCompiled: (in ExpressionCompiled entry) => compiled.Add(entry))
+                onCompiled: (in entry) => compiled.Add(entry))
                 .EvaluateExpression(parent, PineValue.EmptyList).IsOkOrNull().Should().Be(PineValue.EmptyBlob);
         }
 
@@ -334,7 +334,7 @@ public class ExpressionCompiledCallbackTests
         :
                 null,
                 tryGetExpressionCompilation:
-                (Retained expression, out ExpressionCompilationCacheEntry entry) =>
+                (expression, out entry) =>
                 compilations.TryGetValue(expression, out entry),
                 getOrAddExpressionCompilation:
                 (expression, build) =>

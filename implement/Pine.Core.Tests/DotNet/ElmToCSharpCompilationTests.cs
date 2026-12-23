@@ -45,7 +45,7 @@ public class ElmToCSharpCompilationTests
                 inlineCallRegionBudget: ScannerInliningBudget,
                 shared: shared,
                 onCompiled:
-                (in ExpressionCompiled entry) =>
+                (in entry) =>
                 {
                     if (entry.Expression.Equals(expression))
                         compiled.Add(entry.Compilation);
@@ -128,7 +128,7 @@ public class ElmToCSharpCompilationTests
                 optimizationParametersSerial: null,
                 cacheFileStore: null,
                 reportEvaluationEvent:
-                (in EvaluationEvent trace) =>
+                (in trace) =>
                 {
                     if (trace.Kind is EvaluationEventKind.FrameEntered &&
                         trace.Identity.InternalExpression.Equals(scannerIdentity))
@@ -218,7 +218,7 @@ public class ElmToCSharpCompilationTests
 
                 var vm =
                     CreateScannerVM(
-                        (in EvaluationEvent trace) =>
+                        (in trace) =>
                         {
                             if (scannerInput is null && trace.Kind == EvaluationEventKind.FrameEntered &&
                                 trace.Identity.EncodedValue.Equals(scannerCall.encodedExpr) &&

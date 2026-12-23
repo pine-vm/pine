@@ -285,7 +285,7 @@ public class SkipIdentifierStringSliceInliningTests
                     function,
                     ElmValue.StringInstance(source),
                     vm,
-                    reportEnteredStackFrame: (in EnteredStackFrame frame) => frames.Add(frame));
+                    reportEnteredStackFrame: (in frame) => frames.Add(frame));
 
             value.Should().Be(
                 ElmValue.ListInstance(
@@ -372,7 +372,7 @@ public class SkipIdentifierStringSliceInliningTests
                     function,
                     ElmValue.StringInstance(source),
                     vm,
-                    reportEnteredStackFrame: (in EnteredStackFrame frame) => frames.Add(frame));
+                    reportEnteredStackFrame: (in frame) => frames.Add(frame));
 
             value.Should().Be(
                 ElmValue.ListInstance([.. identifiers.Select(ElmValue.StringInstance)]),

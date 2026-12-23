@@ -215,7 +215,7 @@ public class ChoiceAllocationTests
                 expression,
                 input,
                 VM.EvaluationConfig.Default,
-                reportEnteredStackFrame: (in EnteredStackFrame frame) => frames.Add(frame.Instructions))
+                reportEnteredStackFrame: (in frame) => frames.Add(frame.Instructions))
             .Extract(error => throw new InvalidOperationException(error.ToString()));
 
         Evaluate();

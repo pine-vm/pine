@@ -31,7 +31,7 @@ public class EvaluationInstrumentationTests
             Create(
                 root,
                 child,
-                (in EvaluationEvent item) =>
+                (in item) =>
                 {
                     if (item.Kind is EvaluationEventKind.BackwardJump)
                     {

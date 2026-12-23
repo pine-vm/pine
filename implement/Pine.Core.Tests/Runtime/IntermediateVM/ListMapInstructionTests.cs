@@ -94,7 +94,7 @@ public class ListMapInstructionTests
                 s_root,
                 restored,
                 trace:
-                (in ExecutedStackInstruction step) =>
+                (in step) =>
                 {
                     if (step.Instruction.Kind is StackInstructionKind.List_Map)
                         ++dispatches;
@@ -158,7 +158,7 @@ public class ListMapInstructionTests
                 s_root,
                 frame,
                 trace:
-                (in ExecutedStackInstruction step) =>
+                (in step) =>
                 {
                     if (step.Instruction.Kind is StackInstructionKind.Length)
                         cancellation.Cancel();

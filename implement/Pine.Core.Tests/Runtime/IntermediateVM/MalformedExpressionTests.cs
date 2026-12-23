@@ -143,7 +143,7 @@ public class MalformedExpressionTests
         var second =
             vm.EvaluateExpressionOnCustomStack(
                 call, body, VM.EvaluationConfig.Unbounded, Enter,
-                reportMalformedExpression: (in MalformedExpression item) => reports.Add(item)).IsOkOrNull()!;
+                reportMalformedExpression: (in item) => reports.Add(item)).IsOkOrNull()!;
 
         frames.Should().HaveCount(4);
         frames[2].Should().BeSameAs(frames[0]);
@@ -165,7 +165,7 @@ public class MalformedExpressionTests
 
         foreach (var code in new[] { s_bad, Node("Litral", PineValue.EmptyList), otherBad })
         {
-            vm.EvaluateExpression(call, code, (in MalformedExpression item) => reports.Add(item))
+            vm.EvaluateExpression(call, code, (in item) => reports.Add(item))
                 .IsOkOrNull().Should().Be(PineValue.EmptyList);
         }
 
@@ -179,7 +179,7 @@ public class MalformedExpressionTests
         var root = Expression.ConditionalInst(s_failure, s_sevenLiteral, Eval(Node("Unknown"), s_sevenLiteral));
         var reports = new List<MalformedExpression>();
 
-        CreateVm().EvaluateExpression(root, s_seven, (in MalformedExpression item) => reports.Add(item))
+        CreateVm().EvaluateExpression(root, s_seven, (in item) => reports.Add(item))
             .IsOkOrNull().Should().Be(s_seven);
 
         var report = reports.Should().ContainSingle().Which;
@@ -233,7 +233,7 @@ public class MalformedExpressionTests
                 body,
                 VM.EvaluationConfig.Unbounded,
                 reportEnteredStackFrame:
-                (in EnteredStackFrame frame) =>
+                (in frame) =>
                 {
                     if (frame.FrameIndex > 0)
                     {
@@ -241,7 +241,7 @@ public class MalformedExpressionTests
                         calleeIdentity = frame.Identity;
                     }
                 },
-                reportMalformedExpression: (in MalformedExpression context) => reports.Add(context));
+                reportMalformedExpression: (in context) => reports.Add(context));
 
         result.IsOkOrNull()!.ReturnValue.Evaluate().Should().Be(PineValue.List([PineValue.EmptyList, s_seven]));
         reports.Select(item => item.LoadBranchExpression()).Should().Equal(inner, s_badList);
@@ -277,7 +277,7 @@ public class MalformedExpressionTests
             CreateVm().EvaluateExpression(
                 Eval(outer, Expression.EmptyList),
                 PineValue.EmptyBlob,
-                (in MalformedExpression item) => reports.Add(item));
+                (in item) => reports.Add(item));
 
         result.IsOkOrNull().Should().Be(
             PineValue.List(
@@ -301,7 +301,7 @@ public class MalformedExpressionTests
         var reports = new List<MalformedExpression>();
         var vm = CreateVm();
 
-        vm.EvaluateExpression(root, PineValue.EmptyList, (in MalformedExpression item) => reports.Add(item))
+        vm.EvaluateExpression(root, PineValue.EmptyList, (in item) => reports.Add(item))
             .IsOkOrNull().Should().Be(PineValue.List([PineValue.EmptyList, PineValue.EmptyList, PineValue.EmptyList]));
 
         vm.EvaluateExpression(root, PineValue.EmptyList).IsOk().Should().BeTrue();
@@ -323,7 +323,7 @@ public class MalformedExpressionTests
         var root = ExpressionEncoding2026.DecodeExpressionFromValue(rootValue);
         var reports = new List<MalformedExpression>();
 
-        CreateVm().EvaluateExpression(root, s_seven, (in MalformedExpression context) => reports.Add(context))
+        CreateVm().EvaluateExpression(root, s_seven, (in context) => reports.Add(context))
             .IsOkOrNull().Should().Be(PineValue.List([PineValue.EmptyList, s_seven]));
 
         var report = reports.Should().ContainSingle().Which;
@@ -408,7 +408,7 @@ public class MalformedExpressionTests
 
         var vm =
             CreateVm(
-                (in EvaluationEvent item) =>
+                (in item) =>
                 {
                     if (item.Kind is EvaluationEventKind.EvaluationStopped)
                         stops.Add(item.StopReason);

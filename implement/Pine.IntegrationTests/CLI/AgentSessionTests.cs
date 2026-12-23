@@ -763,7 +763,7 @@ public class AgentSessionTests
 
             remote.MapGet(
                 "/v1.44/containers/container/archive",
-                async (HttpContext context) =>
+                async context =>
                 {
                     var path = context.Request.Query["path"].ToString();
                     using var tar = new MemoryStream();

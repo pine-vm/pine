@@ -547,7 +547,7 @@ public partial class KernelJsonFunctionTests
                 function,
                 [String("4294967294")],
                 _profilingVm,
-                (in EnteredStackFrame frame) => frames.Add(frame.Instructions));
+                (in frame) => frames.Add(frame.Instructions));
 
         value.Should().Be(JustOf(Integer(4294967294)));
 

@@ -113,7 +113,7 @@ public class PineVMWorkProfileTests
             Elm.ElmCompilerInDotnet.ElmCompilerTestHelper.PineVMForProfiling(
                 _ => { },
                 reportExecutedStackInstruction:
-                (in ExecutedStackInstruction step) =>
+                (in step) =>
                 ranGenericConcat |= step.Instruction.Kind == StackInstructionKind.Concat_Generic,
                 workProfile: profile);
 

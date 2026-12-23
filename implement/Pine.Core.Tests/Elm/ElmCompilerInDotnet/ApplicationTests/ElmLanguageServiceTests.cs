@@ -594,7 +594,7 @@ public class ElmLanguageServiceTests
                 evalArgs.environment,
                 config: ElmCompilerTestHelper.DefaultTestEvaluationConfig,
                 reportEnteredStackFrame:
-                (in EnteredStackFrame frame) =>
+                (in frame) =>
                 {
                     invocationCountsBuilder.Add(in frame);
                     reportGenericRecordInvocation?.Invoke(in frame);
