@@ -95,7 +95,7 @@ public partial class PineValueInProcess
         return false;
     }
 
-    /// <summary>Tests a slice against constant, non-empty keys of the same length, without constructing the slice.</summary>
+    /// <summary>Tests a window of each key's length without constructing any slices.</summary>
     public bool SliceSkipVarEqualAnyConst(BigInteger? skipCount, BigInteger multiplier, PineValue.ListValue members)
     {
         if (skipCount is not { } count)
@@ -119,6 +119,11 @@ public partial class PineValueInProcess
             start = (int)scaled;
         }
 
+        return MatchesAnyWindow(start, members);
+    }
+
+    private bool MatchesAnyWindow(int start, PineValue.ListValue members)
+    {
         foreach (var member in members.Items.Span)
         {
             if (MatchesConstantWindow(start, member, whole: false))
@@ -163,7 +168,7 @@ public partial class PineValueInProcess
 
             var source = slice.FinalValue ?? slice.Original;
 
-            if (length == 0)
+            if (length is 0)
                 return (source is PineValue.BlobValue) == (key is PineValue.BlobValue);
 
             var offset = slice.FinalValue is null ? slice.SkipCount : 0;
@@ -243,7 +248,7 @@ public partial class PineValueInProcess
         if (key.IsEmpty)
             return true;
 
-        if (start == 0)
+        if (start is 0)
         {
             if (key[0] != (integer.Sign < 0 ? 2 : 4))
                 return false;
@@ -259,7 +264,7 @@ public partial class PineValueInProcess
         }
 
         byte[]? rented = null;
-        Span<byte> bytes = byteCount <= 64 ? stackalloc byte[64] : (rented = ArrayPool<byte>.Shared.Rent(byteCount));
+        var bytes = byteCount <= 64 ? stackalloc byte[64] : (rented = ArrayPool<byte>.Shared.Rent(byteCount));
 
         try
         {

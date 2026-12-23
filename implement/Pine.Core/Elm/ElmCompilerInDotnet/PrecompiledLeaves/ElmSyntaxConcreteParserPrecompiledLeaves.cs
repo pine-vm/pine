@@ -156,7 +156,7 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
 
     /// <summary>Skips inline whitespace from the current string offset.</summary>
     public static PineValueInProcess? SkipInlineWhitespaceLeafDelegate(PineValueInProcess environment) =>
-        ScanStringOffset(environment, "skipInlineWhitespace", codePoint => codePoint is ' ' or '\t');
+        ScanStringOffset(environment, "skipInlineWhitespace", ScanKeys.InlineWhitespace);
 
     /// <summary>
     /// Advances the parser state over whitespace while keeping the source location.
@@ -188,22 +188,15 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
         ScanStringOffset(
             environment,
             "skipToIdentifierEnd",
-            codePoint =>
-            codePoint is '_' ||
-            codePoint is >= '0' and <= '9' ||
-            codePoint is >= 'a' and <= 'z' ||
-            codePoint is >= 'A' and <= 'Z');
+            ScanKeys.Identifier);
 
     /// <summary>Scans from the current offset to an ASCII decimal number's end.</summary>
     public static PineValueInProcess? SkipToAsciiDecimalDigitEndLeafDelegate(PineValueInProcess environment) =>
-        ScanStringOffset(
-            environment,
-            "skipToAsciiDecimalDigitEnd",
-            codePoint => codePoint is >= '0' and <= '9');
+        ScanStringOffset(environment, "skipToAsciiDecimalDigitEnd", ScanKeys.Decimal);
 
     /// <summary>Scans from the current offset to an ASCII hexadecimal number's end.</summary>
     public static PineValueInProcess? SkipToAsciiHexDigitEndLeafDelegate(PineValueInProcess environment) =>
-        ScanStringOffset(environment, "skipToAsciiHexDigitEnd", IsAsciiHexDigit);
+        ScanStringOffset(environment, "skipToAsciiHexDigitEnd", ScanKeys.Hexadecimal);
 
     /// <summary>Scans a decimal number's fractional and exponent suffixes in one operation.</summary>
     public static PineValueInProcess? NumberEndDecimalLeafDelegate(PineValueInProcess environment)
@@ -328,16 +321,8 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
             return null;
         }
 
-        var sourceCodePointCount = source.Length / 4;
-
-        while (offset < offsetMax &&
-            offset < sourceCodePointCount &&
-            IsOperatorChar(ReadStringCodePoint(source, (int)offset)))
-        {
-            offset++;
-        }
-
-        return PineValueInProcess.CreateInteger(offset);
+        var bound = (int)BigInteger.Min(offsetMax, source.Length / 4);
+        return ScanStringOffset(source[..(bound * 4)], offset, ScanKeys.Operator);
     }
 
     /// <summary>Scans and decodes Unicode escape digits.</summary>
@@ -388,9 +373,16 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
         }
 
         var sourceCodePointCount = source.Length / 4;
+        var boundaries = termination is LiteralTermination.SingleQuote ? ScanKeys.SingleQuoted : ScanKeys.DoubleQuoted;
 
         while (offset < sourceCodePointCount)
         {
+            offset =
+                boundaries.ScanBlob(source.Span, (int)offset * 4, 4, whileMatching: false, int.MaxValue, out _) / 4;
+
+            if (sourceCodePointCount <= offset)
+                break;
+
             var index = (int)offset;
             var codePoint = ReadStringCodePoint(source, index);
 
@@ -437,7 +429,7 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
     private static PineValueInProcess? ScanStringOffset(
         PineValueInProcess environment,
         string functionName,
-        Func<uint, bool> continuePredicate)
+        PineValueInProcess.SliceScanPlan keys)
     {
         if (!EnvironmentMatches(environment, StringParsingModuleName, functionName) ||
             !TryGetStringBytes(environment.ValueFromPathOrEmptyList([1]), out var source) ||
@@ -446,15 +438,44 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
             return null;
         }
 
-        var sourceCodePointCount = source.Length / 4;
+        return ScanStringOffset(source, offset, keys);
+    }
 
-        while (offset < sourceCodePointCount &&
-            continuePredicate(ReadStringCodePoint(source, (int)offset)))
-        {
-            offset++;
-        }
+    private static PineValueInProcess ScanStringOffset(
+        ReadOnlyMemory<byte> source,
+        BigInteger offset,
+        PineValueInProcess.SliceScanPlan keys)
+    {
+        if (offset >= source.Length / 4)
+            return PineValueInProcess.CreateInteger(offset);
 
-        return PineValueInProcess.CreateInteger(offset);
+        var end = keys.ScanBlob(source.Span, (int)offset * 4, 4, whileMatching: true, int.MaxValue, out _);
+        return PineValueInProcess.CreateInteger(end / 4);
+    }
+
+    private static class ScanKeys
+    {
+        internal static readonly PineValueInProcess.SliceScanPlan InlineWhitespace = Create(" \t");
+
+        internal static readonly PineValueInProcess.SliceScanPlan Identifier =
+            Create("_0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
+
+        internal static readonly PineValueInProcess.SliceScanPlan Decimal = Create("0123456789");
+
+        internal static readonly PineValueInProcess.SliceScanPlan Hexadecimal = Create("0123456789abcdefABCDEF");
+
+        internal static readonly PineValueInProcess.SliceScanPlan Operator = Create("+-/*=.$<>:&|^?%#!");
+
+        internal static readonly PineValueInProcess.SliceScanPlan SingleQuoted = Create("'\\\n\r");
+
+        internal static readonly PineValueInProcess.SliceScanPlan DoubleQuoted = Create("\"\\\n\r");
+
+        private static PineValueInProcess.SliceScanPlan Create(string characters) =>
+            new(
+                PineValue.List(
+                    [
+                    .. characters.Select(character => StringEncoding.BlobValueFromString(character.ToString()))
+                    ]));
     }
 
     private static TriviaScan ScanWhitespace(
@@ -572,9 +593,6 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
         TripleQuote,
     }
 
-    private static bool IsAsciiHexDigit(uint codePoint) =>
-        codePoint is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
-
     private static bool TryHexDigitValue(uint codePoint, out int value)
     {
         if (codePoint is >= '0' and <= '9')
@@ -598,9 +616,6 @@ public static class ElmSyntaxConcreteParserPrecompiledLeaves
         value = 0;
         return false;
     }
-
-    private static bool IsOperatorChar(uint codePoint) =>
-        codePoint is '+' or '-' or '/' or '*' or '=' or '.' or '$' or '<' or '>' or ':' or '&' or '|' or '^' or '?' or '%' or '#' or '!';
 
     private static PineValueInProcess LiteralRunResult(BigInteger offset, string boundaryTag) =>
         PineValueInProcess.CreateList(

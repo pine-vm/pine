@@ -2285,6 +2285,79 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.List_Set_Index:
+                        {
+                            var source = currentFrame.Read(input0);
+                            var index = currentFrame.Read(operands.Input(operation, 1)).AsInteger();
+                            var replacement = currentFrame.Read(operands.Input(operation, 2));
+
+                            currentFrame.WriteResult(
+                                output,
+                                PineValueInProcess.ListSetIndex(source, index, replacement));
+
+                            continue;
+                        }
+
+                    case VmOpcode.Scan_Slice_While_Const:
+                    case VmOpcode.Scan_Slice_Until_Const:
+                        {
+                            var offset = currentFrame.Read(input1);
+
+                            if (offset.AsInteger() is not { } start)
+                            {
+                                currentFrame.WriteResult(output, PineValueInProcess.EmptyList);
+                                continue;
+                            }
+
+                            if (int.MaxValue < start)
+                            {
+                                currentFrame.WriteResult(output, offset);
+                                continue;
+                            }
+
+                            var source = currentFrame.Read(input0);
+                            var plan = operands.ScanPlan(operation.Data);
+                            var step = operation.Immediate!.Value;
+                            var whileMatching = operation.Opcode == VmOpcode.Scan_Slice_While_Const;
+                            long cursor = start.Sign < 0 ? 0 : (int)start;
+
+                            do
+                            {
+                                if (CheckCancellation() is { } cancellationError)
+                                    return cancellationError;
+
+                                const int chunkSize = 1024;
+
+                                var maxAdvances =
+                                    config.LoopIterationCountLimit is { } limit
+                                    ?
+                                    (int)Math.Clamp(limit - loopIterationCount + 1, 1, chunkSize)
+                                    :
+                                    chunkSize;
+
+                                cursor =
+                                    plan.Scan(source, (int)cursor, step, whileMatching, maxAdvances, out var advances);
+
+                                loopIterationCount += advances;
+                                currentFrame.LoopIterationCount += advances;
+                                instructionCount += advances;
+                                currentFrame.InstructionCount += advances;
+
+                                if (EnforceLoopIterationCountLimit() is { } loopError)
+                                    return loopError;
+
+                                if (advances < maxAdvances)
+                                    break;
+                            }
+                            while (cursor < source.GetLength());
+
+                            currentFrame.WriteResult(
+                                output,
+                                cursor == start ? offset : PineValueInProcess.CreateInteger(cursor));
+
+                            continue;
+                        }
+
                     case VmOpcode.Equal_Binary_Const:
                         {
                             var right =

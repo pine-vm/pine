@@ -1704,6 +1704,82 @@ public partial class PineValueInProcess
         return Create(BuiltinFunction.reverse(input.Evaluate()));
     }
 
+    /// <summary>Replaces one list item, leaving non-lists and invalid indices unchanged.</summary>
+    public static PineValueInProcess ListSetIndex(
+        PineValueInProcess source,
+        BigInteger? index,
+        PineValueInProcess replacement)
+    {
+        if (index is not { } parsed || parsed < 0 || int.MaxValue < parsed)
+            return source;
+
+        var target = (int)parsed;
+        var original = source;
+
+        while (source._evaluated is null && source.DeferredTemplateValueOrNull?.NonListView is { } view)
+            source = view;
+
+        if (source._evaluated is PineValue.ListValue list)
+            return SetConcrete(list.Items.Span);
+
+        if (source.DirectListOrNull is { } items)
+        {
+            var count = items.Count;
+
+            if (count <= target || ReferenceEquals(items[target], replacement))
+                return original;
+
+            if (count is 1)
+                return CreateList1(replacement);
+
+            if (count is 2)
+                return target is 0 ? CreateList2(replacement, items[1]) : CreateList2(items[0], replacement);
+
+            var updated = new PineValueInProcess[count];
+
+            for (var i = 0; i < updated.Length; ++i)
+                updated[i] = i == target ? replacement : items[i];
+
+            return CreateList(updated);
+        }
+
+        if (source.TryGetSliceListItems(out var slice))
+            return SetConcrete(slice);
+
+        if (source.ConcatBuilderOrNull is { } concat && concat.IsList() && target < concat.PredictLength())
+        {
+            var updated = new PineValue[concat.PredictLength()];
+
+            for (var offset = 0; offset < updated.Length;)
+            {
+                var (segment, skip) = FindConcatSegment(concat, offset);
+                var itemsInSegment = ((PineValue.ListValue)segment).Items.Span[skip..];
+                itemsInSegment.CopyTo(updated.AsSpan(offset));
+                offset += itemsInSegment.Length;
+            }
+
+            updated[target] = replacement.Evaluate();
+            return Create(PineValue.List(updated));
+        }
+
+        return original;
+
+        PineValueInProcess SetConcrete(ReadOnlySpan<PineValue> items)
+        {
+            if (items.Length <= target)
+                return original;
+
+            var value = replacement.Evaluate();
+
+            if (ReferenceEquals(items[target], value))
+                return original;
+
+            var updated = items.ToArray();
+            updated[target] = value;
+            return Create(PineValue.List(updated));
+        }
+    }
+
     /// <summary>
     /// Analog to <see cref="BuiltinFunction.head(PineValue)"/>.
     /// </summary>

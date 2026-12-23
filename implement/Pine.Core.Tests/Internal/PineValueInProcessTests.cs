@@ -17,6 +17,38 @@ namespace Pine.Core.Tests.Internal;
 
 public class PineValueInProcessTests
 {
+    [Fact]
+    public void Slice_scans_match_deferred_list_items_without_materializing_the_list()
+    {
+        var a = PineValue.Blob([1]);
+        var b = PineValue.Blob([2]);
+        var nested = PineValueInProcess.CreateList1(PineValueInProcess.Create(b));
+        var source = PineValueInProcess.CreateList2(PineValueInProcess.Create(a), nested);
+        var keys = PineValue.List([PineValue.List([PineValue.List([b])])]);
+        var plan = new PineValueInProcess.SliceScanPlan(keys);
+
+        plan.Scan(source, 0, 1, whileMatching: false, 10, out var advances).Should().Be(1);
+        advances.Should().Be(1);
+        source.EvaluatedOrNull.Should().BeNull();
+        nested.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void List_set_index_preserves_deferred_items_and_does_not_evaluate_the_input()
+    {
+        var first = PineValueInProcess.CreateList1(PineValueInProcess.EmptyBlob);
+        var other = PineValueInProcess.CreateList1(PineValueInProcess.EmptyList);
+        var source = PineValueInProcess.CreateList2(first, PineValueInProcess.EmptyBlob);
+
+        var updated = PineValueInProcess.ListSetIndex(source, BigInteger.One, other);
+
+        source.EvaluatedOrNull.Should().BeNull();
+        updated.EvaluatedOrNull.Should().BeNull();
+        updated.ListItemsOrNull().Should().Equal([first, other], ReferenceEquals);
+        PineValueInProcess.ListSetIndex(source, BigInteger.One << 60, other).Should().BeSameAs(source);
+        PineValueInProcess.ListSetIndex(source, null, other).Should().BeSameAs(source);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(24)]

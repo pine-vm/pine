@@ -99,6 +99,9 @@ internal enum VmOpcode
     Equal_Any_Const = (int)StackInstructionKind.Equal_Any_Const,
     Slice_Skip_Var_Equal_Any_Const = (int)StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,
     List_Distinct_Equal = (int)StackInstructionKind.List_Distinct_Equal,
+    List_Set_Index = (int)StackInstructionKind.List_Set_Index,
+    Scan_Slice_While_Const = (int)StackInstructionKind.Scan_Slice_While_Const,
+    Scan_Slice_Until_Const = (int)StackInstructionKind.Scan_Slice_Until_Const,
 }
 
 internal static class VmOpcodeExtensions

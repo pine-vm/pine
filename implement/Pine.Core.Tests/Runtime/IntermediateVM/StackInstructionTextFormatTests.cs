@@ -351,22 +351,127 @@ public partial class StackInstructionTextFormatTests
     }
 
     [Fact]
-    public void Slice_membership_rejects_empty_or_variable_width_keys()
+    public void Slice_membership_accepts_variable_width_keys_but_rejects_empty_ones()
     {
+        var parameters = StaticFunctionInterface.FromPathsSorted([[0], [1]]);
+        var keys = PineValue.List([PineValue.Blob([1]), PineValue.Blob([2, 3])]);
+
+        var frame =
+            RoundTripValueOperation(
+                StackInstruction.Slice_Skip_Var_Equal_Any_Const(keys, 1) with { Slots = new([0, 1], [2]) },
+                parameters);
+
+        Execute(
+            Expression.EnvironmentInstance,
+            frame,
+            PineValue.List([PineValue.Blob([1, 2, 3]), IntegerEncoding.EncodeSignedInteger(1)]))
+            .Should().Be(PineKernelValues.TrueValue);
+
+        Execute(
+            Expression.EnvironmentInstance,
+            frame,
+            PineValue.List([PineValue.Blob([1, 2]), IntegerEncoding.EncodeSignedInteger(1)]))
+            .Should().Be(PineKernelValues.FalseValue);
+
         foreach (var members in new[]
         {
             PineValue.List([]),
-            PineValue.List([PineValue.EmptyBlob]),
-            PineValue.List([PineValue.Blob([1]), PineValue.Blob([1, 2])])
+            PineValue.List([PineValue.EmptyBlob])
         })
         {
             var assemble =
                 () =>
                 RoundTripValueOperation(
                     StackInstruction.Slice_Skip_Var_Equal_Any_Const(members, 1) with { Slots = new([0, 1], [2]) },
-                    StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+                    parameters);
 
-            assemble.Should().Throw<FormatException>().WithMessage("*non-empty membership keys of the same length*");
+            assemble.Should().Throw<FormatException>().WithMessage("*non-empty membership keys*");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Slice_scans_persist_with_mixed_widths_and_step_for_blobs_and_lists(bool whileMatching)
+    {
+        var a = PineValue.Blob([1]);
+        var b = PineValue.Blob([2]);
+        var c = PineValue.Blob([3]);
+        var d = PineValue.Blob([4]);
+        var keys = PineValue.List([a, PineValue.Blob([2, 3]), PineValue.List([a]), PineValue.List([b, c])]);
+
+        var instruction =
+            whileMatching
+            ?
+            StackInstruction.Scan_Slice_While_Const(keys, 2)
+            :
+            StackInstruction.Scan_Slice_Until_Const(keys, 2);
+
+        var frame =
+            RoundTripValueOperation(
+                instruction with { Slots = new([0, 1], [2]) },
+                StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+
+        var start = IntegerEncoding.EncodeSignedInteger(1);
+        var expected = whileMatching ? 5 : 1;
+        var expression = Expression.EnvironmentInstance;
+
+        Execute(expression, frame, PineValue.List([PineValue.Blob([4, 1, 4, 2, 3, 4]), start]))
+            .Should().Be(IntegerEncoding.EncodeSignedInteger(expected));
+
+        Execute(expression, frame, PineValue.List([PineValue.List([d, a, d, b, c, d]), start]))
+            .Should().Be(IntegerEncoding.EncodeSignedInteger(expected));
+
+        var shortWindow = ExecuteReport(expression, frame, PineValue.List([PineValue.Blob([4, 2]), start]));
+        shortWindow.ReturnValue.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(whileMatching ? 1 : 3));
+        shortWindow.LoopIterationCount.Should().Be(whileMatching ? 0 : 1);
+
+        Execute(expression, frame, PineValue.List([PineValue.Blob([4, 2]), PineValue.EmptyList]))
+            .Should().Be(PineValue.EmptyList);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Slice_scan_rejects_non_positive_steps(int step)
+    {
+        var assemble =
+            () =>
+            RoundTripValueOperation(
+                StackInstruction.Scan_Slice_Until_Const(PineValue.List([PineValue.Blob([1])]), step)
+                with
+                { Slots = new([0, 1], [2]) },
+                StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+
+        assemble.Should().Throw<FormatException>().WithMessage("*positive scan step*");
+    }
+
+    [Fact]
+    public void List_set_index_persists_gathered_operands_and_preserves_input_on_a_miss()
+    {
+        var frame =
+            RoundTripValueOperation(
+                StackInstruction.List_Set_Index with { Slots = new([0, 2, 1], [2]) },
+                StaticFunctionInterface.FromPathsSorted([[0], [1], [2]]));
+
+        var one = PineValue.Blob([1]);
+        var two = PineValue.Blob([2]);
+        var three = PineValue.Blob([3]);
+        var source = PineValue.List([one, two]);
+        var expression = Expression.EnvironmentInstance;
+
+        Execute(expression, frame, PineValue.List([source, three, IntegerEncoding.EncodeSignedInteger(1)]))
+            .Should().Be(PineValue.List([one, three]));
+
+        foreach (var index in new[] { -1, 2, int.MaxValue })
+        {
+            var report =
+                ExecuteReport(
+                    expression,
+                    frame,
+                    PineValue.List([source, three, IntegerEncoding.EncodeSignedInteger(index)]));
+
+            report.ReturnValue.Should().BeSameAs(report.Input.Arguments[0]);
         }
     }
 

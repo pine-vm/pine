@@ -139,6 +139,48 @@ public class EvaluationCancellationTests
     }
 
     [Fact]
+    public void Slice_scan_enforces_the_loop_quota_at_the_first_excess_advance()
+    {
+        var expression = Expression.EnvironmentInstance;
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.FromPathsSorted([[0], [1]]),
+                [
+                    StackInstruction.Scan_Slice_While_Const(PineValue.List([PineValue.Blob([1])]), 1)
+                    with { Slots = new([0, 1], [1]) },
+                    StackInstruction.Return with { Slots = new([1], []) }
+                ],
+                2,
+                2,
+                2);
+
+        var environment =
+            PineValue.List(
+                [
+                PineValue.Blob([.. Enumerable.Repeat((byte)1, 2048)]),
+                IntegerEncoding.EncodeSignedInteger(0)
+                ]);
+
+        var error =
+            CreateVm(
+                expressionCompilationOverrides:
+                new Dictionary<Expression, ExpressionCompilation> { [expression] = new(frame, []) })
+            .EvaluateExpressionOnCustomStack(
+                expression,
+                environment,
+                s_unboundedConfig with { LoopIterationCountLimit = 1025 })
+            .IsErrOrNull();
+
+        error.Should().NotBeNull();
+
+        error!.Reason.Should().Be(
+            new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.LoopIterationCount, 1025));
+
+        error.Counters.LoopIterationCount.Should().Be(1026);
+    }
+
+    [Fact]
     public void Cancellation_is_checked_on_every_jump_instruction_kind()
     {
         StackInstruction[][] instructionVariants =

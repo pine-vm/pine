@@ -112,7 +112,7 @@ its last output on the fall-through edge only.
 `Equal_Any_Binary` and `Equal_Any_Const` write whether a value equals any item
 in a slot-supplied or literal list, respectively. A non-list in the dynamic
 members slot counts as an empty list. `Slice_Skip_Var_Equal_Any_Const` uses
-non-empty literal keys of a common width to compare a window without
+each non-empty literal key's width to compare a window without
 materializing a slice. The window starts at the slot-supplied skip count
 times the literal multiplier, clamped to zero; invalid offsets and short
 windows do not match. `List_Distinct_Equal` keeps the first occurrence of
@@ -120,7 +120,18 @@ each structurally equal item and returns an empty list for a non-list input.
 It scans small lists directly and hashes large lists with stack or pooled
 scratch space. It can read an unevaluated list directly, reuses the input
 when no items are removed, and keeps deferred children in the result.
-The compiler does not yet emit these four instructions.
+`List_Set_Index` replaces one list item without constructing a prefix and suffix.
+It returns the input unchanged for a non-list or invalid index.
+
+`Scan_Slice_While_Const` and `Scan_Slice_Until_Const` start at a slot-supplied
+byte or list-item offset and advance by an independent positive constant step.
+They return the first visited non-match or match, respectively, or the first
+visited offset at or beyond the sequence end. Negative starting offsets are
+clamped to zero; non-integer offsets return the empty list. Each key sets its
+own window width; shorter remaining windows do not match. Each advance counts
+as one loop iteration and one unit of logical work, and the VM checks
+cancellation between bounded chunks. The compiler does not yet emit these
+instructions; parser leaves can use the same scan implementation directly.
 
 Record projections track demand per operation result. Two reads in one batch
 can therefore select different record layouts or leave one unknown source

@@ -521,13 +521,22 @@ public enum StackInstructionKind
     Equal_Any_Const,
 
     /// <summary>
-    /// Compare a window of input 0 against the literal list's fixed-width keys.
+    /// Compare a window of input 0 against the literal list's keys, using each key's length.
     /// Input 1 supplies the skip count, scaled by the integer literal.
     /// </summary>
     Slice_Skip_Var_Equal_Any_Const,
 
     /// <summary>Keep the first occurrence of each distinct item in input 0, using Pine equality.</summary>
     List_Distinct_Equal,
+
+    /// <summary>Replace an item in input 0 at the index in input 1 with input 2.</summary>
+    List_Set_Index,
+
+    /// <summary>Advance by the constant step from input 1 while a window of input 0 matches a literal key.</summary>
+    Scan_Slice_While_Const,
+
+    /// <summary>Advance by the constant step from input 1 until a window of input 0 matches a literal key.</summary>
+    Scan_Slice_Until_Const,
 }
 
 /// <summary>
@@ -1338,6 +1347,10 @@ public record StackInstruction(
     public static readonly StackInstruction List_Distinct_Equal =
         new(StackInstructionKind.List_Distinct_Equal);
 
+    /// <summary>Replaces one item, leaving non-lists and invalid indices unchanged.</summary>
+    public static readonly StackInstruction List_Set_Index =
+        new(StackInstructionKind.List_Set_Index);
+
     /// <summary>
     /// Creates a fused multi-eval instruction.
     /// </summary>
@@ -1559,7 +1572,7 @@ public record StackInstruction(
             StackInstructionKind.Slice_Skip_Var_Equal_Const,
             Literal: PineValueInProcess.CreateFullyRepresented(literal));
 
-    /// <summary>Creates a window membership test against non-empty keys of one common length.</summary>
+    /// <summary>Creates a window membership test against non-empty keys.</summary>
     public static StackInstruction Slice_Skip_Var_Equal_Any_Const(
         PineValue.ListValue members,
         BigInteger skipCountMultiplier) =>
@@ -1567,6 +1580,14 @@ public record StackInstruction(
             StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,
             Literal: PineValueInProcess.Create(members),
             IntegerLiteral: skipCountMultiplier);
+
+    /// <summary>Finds the first non-matching cursor or the end of the sequence.</summary>
+    public static StackInstruction Scan_Slice_While_Const(PineValue.ListValue keys, int step) =>
+        new(StackInstructionKind.Scan_Slice_While_Const, Literal: PineValueInProcess.Create(keys), SkipCount: step);
+
+    /// <summary>Finds the first matching cursor or the end of the sequence.</summary>
+    public static StackInstruction Scan_Slice_Until_Const(PineValue.ListValue keys, int step) =>
+        new(StackInstructionKind.Scan_Slice_Until_Const, Literal: PineValueInProcess.Create(keys), SkipCount: step);
 
     /// <summary>
     /// Creates a <see cref="StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const"/>
@@ -1949,6 +1970,8 @@ public record StackInstruction(
             or StackInstructionKind.Bit_Shift_Left_Binary
             or StackInstructionKind.Bit_Shift_Right_Binary
             or StackInstructionKind.Logical_And_Binary
+            or StackInstructionKind.Scan_Slice_While_Const
+            or StackInstructionKind.Scan_Slice_Until_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
             new(InputCount: 2, OutputCount: 1),
@@ -1967,7 +1990,7 @@ public record StackInstruction(
                 1,
                 OutputCount: 1),
 
-            StackInstructionKind.Slice_Skip_Var_Take_Var =>
+            StackInstructionKind.Slice_Skip_Var_Take_Var or StackInstructionKind.List_Set_Index =>
             new(InputCount: 3, OutputCount: 1),
 
             StackInstructionKind.Build_List =>
@@ -2122,6 +2145,7 @@ public record StackInstruction(
             or StackInstructionKind.Eval_Binary
             or StackInstructionKind.List_Map
             or StackInstructionKind.List_Distinct_Equal
+            or StackInstructionKind.List_Set_Index
             or StackInstructionKind.Int_Add_Binary
             or StackInstructionKind.Int_Add_Generic
             or StackInstructionKind.Int_Mul_Binary
@@ -2455,6 +2479,16 @@ public record StackInstruction(
                     ?? throw new Exception("Missing Literal for Slice_Skip_Var_Equal_Any_Const instruction")),
                 RenderIntegerLiteral(instruction.IntegerLiteral, literalDisplayString)
                 ?? throw new Exception("Missing IntegerLiteral for Slice_Skip_Var_Equal_Any_Const instruction")
+                ]),
+
+            StackInstructionKind.Scan_Slice_While_Const or StackInstructionKind.Scan_Slice_Until_Const =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                literalDisplayString(
+                    instruction.Literal?.Evaluate()
+                    ?? throw new Exception($"Missing Literal for {instruction.Kind} instruction")),
+                instruction.SkipCount?.ToString(CultureInfo.InvariantCulture)
+                ?? throw new Exception($"Missing scan step for {instruction.Kind} instruction")
                 ]),
 
             StackInstructionKind.Switch_Jump_If_Equal_Const
