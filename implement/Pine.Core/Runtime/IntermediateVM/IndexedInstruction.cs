@@ -11,6 +11,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// <summary>
 /// Eight 32-bit words with no managed references. Inputs use source order.
 /// A negative Input1 on a wide operation selects a non-contiguous operand list.
+/// Cursor instructions use Data for the cursor slot and spare Input1 for direction or projection.
 /// </summary>
 internal readonly record struct IndexedInstruction(
     VmOpcode Opcode,
@@ -167,6 +168,29 @@ internal sealed class InstructionOperands
 
     internal PineValueInProcess.SliceScanPlan ScanPlan(int index) => _scanPlans![index];
 
+    private List<PineValueInProcess.ListFindPlan>? _findPlans;
+
+    internal PineValueInProcess.ListFindPlan FindPlan(int index) => _findPlans![index];
+
+    private Dictionary<int, int>? _cursorSlots;
+
+    private List<int>? _cursorIds;
+
+    internal int CursorSlotCount => _cursorIds?.Count ?? 0;
+
+    private int EncodeCursor(int id)
+    {
+        _cursorSlots ??= [];
+
+        if (!_cursorSlots.TryGetValue(id, out var slot))
+        {
+            slot = Add(ref _cursorIds, id);
+            _cursorSlots.Add(id, slot);
+        }
+
+        return slot;
+    }
+
     internal BigInteger? Integer(int index) => _integers![index];
 
     internal StackInstruction.InclusiveIntegerBounds IntegerRange(int index) => _integerRanges![index];
@@ -234,6 +258,12 @@ internal sealed class InstructionOperands
 
             VmOpcode.Select_Value_Const =>
             (instruction.JumpOffset, Add(ref _maps, (instruction.ValueMap, instruction.Literal))),
+
+            VmOpcode.List_Find when instruction.Find is { } find && instruction.Slots is { } addressing =>
+            (instruction.JumpOffset, Add(ref _findPlans, new PineValueInProcess.ListFindPlan(find, addressing.Inputs))),
+
+            VmOpcode.List_Cursor_Init or VmOpcode.List_Cursor_Next or VmOpcode.List_Cursor_Index when instruction.Cursor is { } cursor =>
+            (instruction.JumpOffset, EncodeCursor(cursor.Id)),
 
             VmOpcode.Jump_If_Equal_Const =>
             (instruction.JumpOffset, Add(ref _literals, instruction.Literal)),
@@ -342,7 +372,10 @@ internal sealed class InstructionOperands
 
         if (inputs.IsDefault || outputs.IsDefault || slots.Work < 0 || slots.Builds < 0 ||
             slots.Builds != 0 && opcode is not (VmOpcode.Build_List or VmOpcode.Build_List_With_Literals) ||
-            !instruction.LiteralItemIndices.IsDefaultOrEmpty && opcode != VmOpcode.Build_List_With_Literals)
+            !instruction.LiteralItemIndices.IsDefaultOrEmpty && opcode != VmOpcode.Build_List_With_Literals ||
+            instruction.Find is not null && opcode != VmOpcode.List_Find ||
+            instruction.Cursor is not null &&
+            opcode is not (VmOpcode.List_Cursor_Init or VmOpcode.List_Cursor_Next or VmOpcode.List_Cursor_Index))
         {
             throw new FormatException($"Invalid operands for {opcode}.");
         }
@@ -375,6 +408,21 @@ internal sealed class InstructionOperands
 
             VmOpcode.Select_Value_Const =>
             instruction.ValueMap is null || (instruction.Literal is null) == (instruction.JumpOffset is null),
+
+            VmOpcode.List_Find =>
+            instruction.Find is not { CaptureCount: >= 0 and < int.MaxValue } || instruction.JumpOffset is null,
+
+            VmOpcode.List_Cursor_Init =>
+            instruction.Cursor is not { Id: >= 0, Projection: null } ||
+            instruction.JumpOffset is not null,
+
+            VmOpcode.List_Cursor_Next =>
+            instruction.Cursor is not { Id: >= 0, Reverse: false, Projection: null or >= 0 } ||
+            instruction.JumpOffset is null,
+
+            VmOpcode.List_Cursor_Index =>
+            instruction.Cursor is not { Id: >= 0, Reverse: false, Projection: null } ||
+            instruction.JumpOffset is not null,
 
             VmOpcode.Build_List_With_Prefix =>
             instruction.TakeCount is not >= 0 || instruction.Literal?.ListItemsOrNull() is null,
@@ -462,7 +510,17 @@ internal sealed class InstructionOperands
             immediate = inputs[2];
 
         var input0 = inputs.Length > 0 ? inputs[0] : 0;
-        var input1 = inputs.Length > 1 ? inputs[1] : -1;
+
+        var input1 =
+            opcode switch
+            {
+                VmOpcode.List_Cursor_Init => instruction.Cursor!.Reverse ? 1 : 0,
+                VmOpcode.List_Cursor_Next => instruction.Cursor!.Projection ?? -1,
+
+                _ =>
+                inputs.Length > 1 ? inputs[1] : -1
+            };
+
         var destination = outputs.Length > 0 ? outputs[0] : 0;
 
         for (var i = 1; i < outputs.Length; ++i)
@@ -641,6 +699,30 @@ internal sealed class InstructionOperands
             case VmOpcode.Select_Value_Const:
                 var map = Map(data);
                 descriptor = new(kind, Literal: map.Fallback, ValueMap: map.Map, JumpOffset: immediate);
+                break;
+
+            case VmOpcode.List_Find:
+                descriptor = new(kind, JumpOffset: immediate) { Find = FindPlan(data).Options };
+                break;
+
+            case VmOpcode.List_Cursor_Init:
+            case VmOpcode.List_Cursor_Next:
+            case VmOpcode.List_Cursor_Index:
+                descriptor =
+                    new(kind, JumpOffset: immediate)
+                    {
+                        Cursor =
+                        new(
+                            _cursorIds![data],
+                            Reverse: opcode == VmOpcode.List_Cursor_Init && operation.Input1 is 1,
+                            Projection:
+                            opcode == VmOpcode.List_Cursor_Next && operation.Input1 >= 0
+                            ?
+                            operation.Input1
+                            :
+                            null)
+                    };
+
                 break;
 
             case VmOpcode.Length_Equal_Const:

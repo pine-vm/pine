@@ -139,6 +139,54 @@ public class EvaluationCancellationTests
     }
 
     [Fact]
+    public void List_find_counts_candidates_and_does_not_match_past_the_loop_quota()
+    {
+        var expression = Expression.EnvironmentInstance;
+        var key = PineValue.Blob([63]);
+
+        var predicate =
+            Expression.BuiltinInst(
+                nameof(BuiltinFunction.equal),
+                Expression.ListInst(
+                    [
+                    Expression.BuiltinInst(nameof(BuiltinFunction.head), expression),
+                    Expression.LitralInst(key)
+                    ]));
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.Generic,
+                [
+                    StackInstruction.List_Find(predicate, captureCount: 0, foundJumpOffset: 2)
+                    with { Slots = new([0], [1]) },
+                    StackInstruction.Return with { Slots = new([0], []) },
+                    StackInstruction.Return with { Slots = new([1], []) }
+                ],
+                2,
+                1,
+                2);
+
+        var source = PineValue.List([.. Enumerable.Repeat(PineValue.EmptyBlob, 1026), key]);
+
+        var error =
+            CreateVm(
+                expressionCompilationOverrides:
+                new Dictionary<Expression, ExpressionCompilation> { [expression] = new(frame, []) })
+            .EvaluateExpressionOnCustomStack(
+                expression,
+                source,
+                s_unboundedConfig with { LoopIterationCountLimit = 1025 })
+            .IsErrOrNull();
+
+        error.Should().NotBeNull();
+
+        error!.Reason.Should().Be(
+            new EvaluationErrorReason.QuotaExhausted(EvaluationQuotaKind.LoopIterationCount, 1025));
+
+        error.Counters.LoopIterationCount.Should().Be(1026);
+    }
+
+    [Fact]
     public void Slice_scan_enforces_the_loop_quota_at_the_first_excess_advance()
     {
         var expression = Expression.EnvironmentInstance;

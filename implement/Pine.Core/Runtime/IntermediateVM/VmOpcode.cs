@@ -102,6 +102,10 @@ internal enum VmOpcode
     List_Set_Index = (int)StackInstructionKind.List_Set_Index,
     Scan_Slice_While_Const = (int)StackInstructionKind.Scan_Slice_While_Const,
     Scan_Slice_Until_Const = (int)StackInstructionKind.Scan_Slice_Until_Const,
+    List_Find = (int)StackInstructionKind.List_Find,
+    List_Cursor_Init = (int)StackInstructionKind.List_Cursor_Init,
+    List_Cursor_Next = (int)StackInstructionKind.List_Cursor_Next,
+    List_Cursor_Index = (int)StackInstructionKind.List_Cursor_Index,
 }
 
 internal static class VmOpcodeExtensions

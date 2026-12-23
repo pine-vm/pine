@@ -92,7 +92,7 @@ derivations such as expression encoding and hashing only on demand.
 
 ## Instruction semantics and inspection
 
-`StackInstruction.GetArity` describes operand counts on normal fall-through.
+`StackInstruction.GetArity` describes operand counts on success.
 It does not determine placement. Only the compiler's fragment builder uses
 implicit operands. No executable opcode reads a stack pointer.
 
@@ -132,6 +132,30 @@ own window width; shorter remaining windows do not match. Each advance counts
 as one loop iteration and one unit of logical work, and the VM checks
 cancellation between bounded chunks. The compiler does not yet emit these
 instructions; parser leaves can use the same scan implementation directly.
+
+`List_Find` searches a list in the chosen direction and treats only Pine's
+true value as a match. Its Eval-free predicate sees `[item, capture0, ...]`,
+with captures supplied by caller slots. A match jumps and defines the whole
+item and, optionally, its zero-based index in the original list. A miss
+(including a non-list source) falls through without writing either slot.
+The VM prepares predicates once. A builtin `equal` between a projected
+item field and a captured slot uses a direct loop that does not wrap missed
+concrete items. Other predicates use a prepared evaluator with short-circuit
+conditionals and the ordinary Pine builtins. The VM charges one loop iteration
+per tested item and checks cancellation between chunks. This instruction is
+available to explicitly assembled frames; the compiler does not emit it.
+
+`List_Cursor_Init` captures a source list and direction in a frame-local
+cursor. `List_Cursor_Next` advances a native index and yields the item or a
+constant field projection on fall-through. Exhaustion (including a
+non-list source) jumps without writing the output. `List_Cursor_Index`
+separately reads the current item's original zero-based index as a Pine
+integer, even in reverse. Use it on the path that needs the index, such
+as after a search match. An index is unavailable before the first
+successful advance or after exhaustion. Reinitializing a cursor restarts it.
+Loop bodies use ordinary IR and ordinary back-edge accounting. The cursor
+does not materialize list slices or concatenate deferred segments.
+These instructions are available to explicitly assembled frames only.
 
 Record projections track demand per operation result. Two reads in one batch
 can therefore select different record layouts or leave one unknown source

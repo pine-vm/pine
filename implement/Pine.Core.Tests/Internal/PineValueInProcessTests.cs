@@ -17,6 +17,110 @@ namespace Pine.Core.Tests.Internal;
 
 public class PineValueInProcessTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void List_cursor_projects_across_lazy_concat_segments_without_allocating(bool reverse)
+    {
+        var key = PineValue.Blob([7]);
+        var pair = PineValue.List([key, PineValue.EmptyList]);
+        var list = PineValueInProcess.Create(PineValue.List([.. Enumerable.Repeat(pair, 20)]));
+        var source = PineValueInProcess.ConcatBinary(list, list);
+
+        for (var warmup = 0; warmup < 32; ++warmup)
+            Walk(source, reverse);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var (count, indexTotal, found) = Walk(source, reverse);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        count.Should().Be(40);
+        indexTotal.Should().Be(780);
+        found!.Evaluate().Should().Be(key);
+        bytes.Should().Be(0);
+        source.EvaluatedOrNull.Should().BeNull();
+
+        static (int Count, int IndexTotal, PineValueInProcess? Last) Walk(PineValueInProcess source, bool reverse)
+        {
+            var cursor = new PineValueInProcess.ListCursor(source, reverse);
+            var count = 0;
+            var indexTotal = 0;
+            PineValueInProcess? last = null;
+
+            while (cursor.Next(0) is { } item)
+            {
+                ++count;
+                indexTotal += cursor.CurrentIndex;
+                last = item;
+            }
+
+            return (count, indexTotal, last);
+        }
+    }
+
+    [Fact]
+    public void List_cursor_index_requires_a_successful_advance_before_exhaustion()
+    {
+        var source = PineValueInProcess.CreateList1(PineValueInProcess.EmptyBlob);
+        var cursor = new PineValueInProcess.ListCursor(source, reverse: true);
+        Action read = () => _ = cursor.CurrentIndex;
+
+        read.Should().Throw<InvalidOperationException>().WithMessage("*requires a current item*");
+        cursor.Next().Should().BeSameAs(PineValueInProcess.EmptyBlob);
+        cursor.CurrentIndex.Should().Be(0);
+        cursor.Next().Should().BeNull();
+        read.Should().Throw<InvalidOperationException>().WithMessage("*requires a current item*");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void List_find_projected_equality_scans_lazy_segments_without_allocating_or_materializing(bool reverse)
+    {
+        var key = PineValue.Blob([4, 7]);
+        var differentEncoding = PineValue.Blob([4, 0, 7]);
+        var hit = PineValue.List([key, PineValue.EmptyList]);
+        var miss = PineValue.List([differentEncoding, PineValue.EmptyBlob]);
+        var left = PineValueInProcess.Create(PineValue.List([.. Enumerable.Repeat(miss, 19), hit]));
+        var right = PineValueInProcess.Create(PineValue.List([.. Enumerable.Repeat(miss, 20)]));
+        var concat = PineValueInProcess.ConcatBinary(left, right);
+        var view = new PineValueInProcess.ListTraversalSource(concat);
+        var environment = Expression.EnvironmentInstance;
+        var item = Expression.BuiltinInst(nameof(BuiltinFunction.head), environment);
+        var projected = Expression.BuiltinInst(nameof(BuiltinFunction.head), item);
+
+        var capture =
+            Expression.BuiltinInst(
+                nameof(BuiltinFunction.head),
+                Expression.BuiltinInst(
+                    nameof(BuiltinFunction.skip),
+                    Expression.ListInst([Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(1)), environment])));
+
+        var predicate =
+            Expression.BuiltinInst(nameof(BuiltinFunction.equal), Expression.ListInst([projected, capture]));
+
+        var plan = new PineValueInProcess.ListFindPlan(new(predicate, 1, reverse, IncludeIndex: false), [0, 1]);
+        PineValueInProcess[] slots = [concat, PineValueInProcess.Create(PineValue.Blob([9]))];
+        var start = reverse ? view.Count - 1 : 0;
+        var step = reverse ? -1 : 1;
+
+        for (var index = 0; index < 32; ++index)
+            plan.Find(view, start, step, view.Count, slots, out _);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = plan.Find(view, start, step, view.Count, slots, out var tested);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        result.Should().BeNull();
+        tested.Should().Be(40);
+        allocated.Should().Be(0);
+
+        slots[1] = PineValueInProcess.Create(key);
+        plan.Find(view, start, step, view.Count, slots, out tested)!.Evaluate().Should().Be(hit);
+        tested.Should().Be(reverse ? 21 : 20);
+        concat.EvaluatedOrNull.Should().BeNull();
+    }
+
     [Fact]
     public void Slice_scans_match_deferred_list_items_without_materializing_the_list()
     {

@@ -65,11 +65,18 @@ public partial class PineValueInProcess
 
     private bool TryGetSliceListItems(out ReadOnlySpan<PineValue> items)
     {
+        var found = TryGetSliceListMemory(out var memory);
+        items = memory.Span;
+        return found;
+    }
+
+    private bool TryGetSliceListMemory(out ReadOnlyMemory<PineValue> items)
+    {
         if (SliceBuilderOrNull is { } slice && (slice.FinalValue ?? slice.Original) is PineValue.ListValue list)
         {
             var length = slice.GetLength();
             var start = slice.FinalValue is null ? slice.SkipCount : 0;
-            items = length is 0 ? default : list.Items.Span.Slice(start, length);
+            items = length is 0 ? default : list.Items.Slice(start, length);
             return true;
         }
 

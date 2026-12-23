@@ -237,6 +237,23 @@ public static class StackInstructionTextFormat
             if (instruction.JumpOffset is { } offset)
                 fields.Add("JumpOffset: " + Number(offset) + " (to " + Number(unchecked(index + offset)) + ")");
 
+            if (instruction.Find is { } find)
+            {
+                fields.Add("FindPredicate: " + ExpressionReference(find.Predicate));
+                IntField("FindCaptures", find.CaptureCount);
+                fields.Add("FindDirection: " + (find.Reverse ? "reverse" : "forward"));
+                fields.Add("FindResult: " + (find.IncludeIndex ? "item-index" : "item"));
+            }
+
+            if (instruction.Cursor is { } cursor)
+            {
+                IntField("CursorId", cursor.Id);
+                IntField("CursorProjection", cursor.Projection);
+
+                if (cursor.Reverse)
+                    fields.Add("CursorReverse: true");
+            }
+
             if (instruction.OptimizedInvocation is { } invocation)
             {
                 fields.Add("InvocationExpression: " + ExpressionReference(invocation.Expression));
@@ -522,6 +539,52 @@ public static class StackInstructionTextFormat
                 var take = OptionalInt(fields, "TakeCount");
                 var shift = OptionalInt(fields, "ShiftCount");
                 var jump = OptionalInt(fields, "JumpOffset");
+
+                var cursor =
+                    OptionalInt(fields, "CursorId") is { } cursorId
+                    ?
+                    new StackInstruction.ListCursorOptions(
+                        cursorId,
+                        OptionalFlag(fields, "CursorReverse"),
+                        OptionalInt(fields, "CursorProjection"))
+                    :
+                    null;
+
+                var findPredicate = OptionalValue(fields, "FindPredicate");
+                StackInstruction.ListFindOptions? find = null;
+
+                if (findPredicate is not null)
+                {
+                    var captures = OptionalInt(fields, "FindCaptures") ?? throw Error("Missing FindCaptures.");
+
+                    var reverse =
+                        Required(fields, "FindDirection") switch
+                        {
+                            "forward" => false,
+                            "reverse" => true,
+
+                            _ =>
+                            throw Error("Invalid FindDirection.")
+                        };
+
+                    var includeIndex =
+                        Required(fields, "FindResult") switch
+                        {
+                            "item" => false,
+                            "item-index" => true,
+
+                            _ =>
+                            throw Error("Invalid FindResult.")
+                        };
+
+                    find =
+                        new(
+                            StackInstructionMetadataEncoding.DecodeExpression(findPredicate),
+                            captures,
+                            reverse,
+                            includeIndex);
+                }
+
                 DirectInvocation? invocation = null;
 
                 if (fields.Remove("InvocationExpression", out var expressionText))
@@ -632,6 +695,8 @@ public static class StackInstructionTextFormat
                         ValueMap: valueMap)
                     {
                         Slots = addressing,
+                        Find = find,
+                        Cursor = cursor,
                         LiteralItemIndices = literalItemIndices,
                         IntegerRange =
                         lowerBound is { } lower && upperBound is { } upper ? new(lower, upper) : null,
@@ -646,6 +711,10 @@ public static class StackInstructionTextFormat
 
         private PineValue? OptionalValue(Dictionary<string, string> fields, string name) =>
             fields.Remove(name, out var text) ? Value(text) : null;
+
+        private bool OptionalFlag(Dictionary<string, string> fields, string name) =>
+            fields.Remove(name, out var text) &&
+            (text is "true" ? true : throw Error($"Expected {name}: true."));
 
         private BigInteger? OptionalInteger(Dictionary<string, string> fields, string name) =>
             fields.Remove(name, out var text) ? ParseInteger(text) : null;

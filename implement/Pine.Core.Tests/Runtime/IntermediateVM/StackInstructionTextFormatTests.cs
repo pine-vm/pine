@@ -72,6 +72,18 @@ public partial class StackInstructionTextFormatTests
             {
                 Slots = new([3, 0, 3, int.MaxValue], [4, 2, 17], Work: 0, Builds: 2),
                 IntegerRange = new(-(BigInteger.One << 380), BigInteger.One << 350),
+                Find =
+                kind is StackInstructionKind.List_Find ? new(expression, 2, Reverse: true, IncludeIndex: true) : null,
+                Cursor =
+                kind switch
+                {
+                    StackInstructionKind.List_Cursor_Init => new(5, Reverse: true),
+                    StackInstructionKind.List_Cursor_Next => new(5, Projection: 2),
+                    StackInstructionKind.List_Cursor_Index => new(5),
+
+                    _ =>
+                    null
+                },
                 TemplatePlan = PlanWithEveryRecipeVariant(),
                 TemplateProducer = true
             };
@@ -474,6 +486,320 @@ public partial class StackInstructionTextFormatTests
             report.ReturnValue.Should().BeSameAs(report.Input.Arguments[0]);
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void List_cursor_persists_and_yields_projected_items_and_original_indices(bool reverse)
+    {
+        var frame =
+            RoundTripCursorFrame(
+                [
+                    Load(PineValue.EmptyList) with { Slots = new([], [3]) },
+                    StackInstruction.List_Cursor_Init(12, reverse) with { Slots = new([0], []) },
+                    StackInstruction.List_Cursor_Next(12, 5, projection: 1) with { Slots = new([], [1]) },
+                    StackInstruction.List_Cursor_Index(12) with { Slots = new([], [2]) },
+                    StackInstruction.Build_List(2) with { Slots = new([1, 2], [4]) },
+                    StackInstruction.Append_List_Items(1) with { Slots = new([3, 4], [3]) },
+                    StackInstruction.Jump_Unconditional(-4) with { Slots = new([], []) },
+                    StackInstruction.Build_List(3) with { Slots = new([3, 1, 2], [5]) },
+                    StackInstruction.Return with { Slots = new([5], []) }
+                ],
+                StaticFunctionInterface.FromPathsSorted([[0], [1], [2]]),
+                6);
+
+        var first = PineValue.Blob([7]);
+        var last = PineValue.Blob([8]);
+        var zero = IntegerEncoding.EncodeSignedInteger(0);
+        var one = IntegerEncoding.EncodeSignedInteger(1);
+        var two = IntegerEncoding.EncodeSignedInteger(2);
+        var firstPair = PineValue.List([first, zero]);
+        var middlePair = PineValue.List([PineValue.EmptyBlob, one]);
+        var lastPair = PineValue.List([last, two]);
+        var seed = PineValue.Blob([9]);
+        var source = PineValue.List([PineValue.List([seed, first]), PineValue.Blob([1]), PineValue.List([seed, last])]);
+
+        var report = ExecuteReport(Expression.EnvironmentInstance, frame, PineValue.List([source, seed, seed]));
+
+        var ordered =
+            reverse
+            ?
+            PineValue.List([lastPair, middlePair, firstPair])
+            :
+            PineValue.List([firstPair, middlePair, lastPair]);
+
+        report.ReturnValue.Evaluate().Should().Be(
+            PineValue.List([ordered, reverse ? first : last, reverse ? zero : two]));
+
+        report.LoopIterationCount.Should().Be(3);
+
+        foreach (var empty in new PineValue[] { PineValue.EmptyList, PineValue.Blob([1, 2]) })
+        {
+            Execute(Expression.EnvironmentInstance, frame, PineValue.List([empty, seed, seed]))
+                .Should().Be(PineValue.List([PineValue.EmptyList, seed, seed]));
+        }
+    }
+
+    [Fact]
+    public void List_cursor_search_allocates_no_index_values_on_large_misses()
+    {
+        const int hitIndex = 65_536;
+        var miss = PineValue.Blob([7]);
+        var hit = PineValue.Blob([8]);
+        var beforeHit = Enumerable.Repeat(miss, hitIndex);
+
+        var frame =
+            RoundTripCursorFrame(
+                [
+                    StackInstruction.List_Cursor_Init(12) with { Slots = new([0], []) },
+                    StackInstruction.List_Cursor_Next(12, 3) with { Slots = new([], [1]) },
+                    StackInstruction.Jump_If_Equal(4, hit) with { Slots = new([1], []) },
+                    StackInstruction.Jump_Unconditional(-2) with { Slots = new([], []) },
+                    Load(PineValue.EmptyList) with { Slots = new([], [1]) },
+                    StackInstruction.Return with { Slots = new([1], []) },
+                    StackInstruction.List_Cursor_Index(12) with { Slots = new([], [1]) },
+                    StackInstruction.Return with { Slots = new([1], []) }
+                ],
+                StaticFunctionInterface.Generic,
+                2);
+
+        var expr = Expression.EnvironmentInstance;
+        var vm = CreateFrameVm(expr, frame);
+        var config = new Core.Runtime.IntermediateVM.PineVM.EvaluationConfig(null, null, null);
+        var shortMiss = PineValue.List([miss, miss]);
+        var longMiss = PineValue.List([.. beforeHit]);
+        var lateHit = PineValue.List([.. beforeHit, hit]);
+
+        for (var warmup = 0; warmup < 4; ++warmup)
+        {
+            Run(shortMiss);
+            Run(longMiss);
+        }
+
+        var (shortResult, shortBytes) = Measure(shortMiss);
+        var (longResult, longBytes) = Measure(longMiss);
+
+        shortResult.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
+        longResult.ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
+        longResult.LoopIterationCount.Should().Be(hitIndex);
+        longBytes.Should().Be(shortBytes);
+        Run(lateHit).ReturnValue.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(hitIndex));
+
+        EvaluationReport Run(PineValue source) =>
+            vm.EvaluateExpressionOnCustomStack(expr, source, config)
+            .Extract(error => throw new InvalidOperationException("Failed eval: " + error));
+
+        (EvaluationReport Result, long Bytes) Measure(PineValue source)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = Run(source);
+            return (result, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
+    [Fact]
+    public void List_cursors_advance_independently_and_reinitialization_restarts_traversal()
+    {
+        var frame =
+            RoundTripCursorFrame(
+                [
+                    StackInstruction.List_Cursor_Init(12) with { Slots = new([0], []) },
+                    StackInstruction.List_Cursor_Init(int.MaxValue, reverse: true) with { Slots = new([0], []) },
+                    StackInstruction.List_Cursor_Next(12, 7) with { Slots = new([], [1]) },
+                    StackInstruction.List_Cursor_Next(int.MaxValue, 6) with { Slots = new([], [2]) },
+                    StackInstruction.List_Cursor_Next(12, 5) with { Slots = new([], [3]) },
+                    StackInstruction.List_Cursor_Init(12, reverse: true) with { Slots = new([0], []) },
+                    StackInstruction.List_Cursor_Next(12, 3) with { Slots = new([], [4]) },
+                    StackInstruction.Build_List(4) with { Slots = new([1, 2, 3, 4], [1]) },
+                    StackInstruction.Return with { Slots = new([1], []) },
+                    StackInstruction.Return with { Slots = new([0], []) }
+                ],
+                StaticFunctionInterface.Generic,
+                5);
+
+        var first = PineValue.Blob([1]);
+        var second = PineValue.Blob([2]);
+        var last = PineValue.Blob([3]);
+
+        Execute(Expression.EnvironmentInstance, frame, PineValue.List([first, second, last]))
+            .Should().Be(PineValue.List([first, last, second, last]));
+    }
+
+    private static StackFrameInstructions RoundTripCursorFrame(
+        StackInstruction[] instructions,
+        StaticFunctionInterface parameters,
+        int slots)
+    {
+        var frame = new StackFrameInstructions(parameters, instructions, slots, parameters.ParamsPaths.Count, slots);
+        var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        restored.Instructions.Should().Equal(instructions);
+        return restored;
+    }
+
+    [Fact]
+    public void List_find_jumps_with_the_whole_item_and_original_index_in_either_direction()
+    {
+        var predicate = BuiltinFunctionApplication(nameof(BuiltinFunction.equal), FindInput(1), Head(FindInput(0)));
+        var key = PineValue.Blob([7]);
+        var first = PineValue.List([key, PineValue.EmptyList]);
+        var last = PineValue.List([key, PineValue.EmptyBlob]);
+        var middle = PineValue.List([PineValue.Blob([8]), PineKernelValues.TrueValue]);
+        var list = PineValue.List([first, middle, last]);
+        var expression = Expression.EnvironmentInstance;
+
+        foreach (var reverse in new[] { false, true })
+        {
+            var frame = RoundTripFind(predicate, reverse, includeIndex: true);
+            var hit = ExecuteReport(expression, frame, PineValue.List([key, list]));
+
+            hit.ReturnValue.Evaluate().Should().Be(
+                PineValue.List([reverse ? last : first, IntegerEncoding.EncodeSignedInteger(reverse ? 2 : 0)]));
+
+            hit.LoopIterationCount.Should().Be(1);
+
+            var absent = PineValue.Blob([9]);
+            var miss = ExecuteReport(expression, frame, PineValue.List([absent, list]));
+            miss.ReturnValue.Evaluate().Should().Be(PineValue.List([absent, list]));
+            miss.LoopIterationCount.Should().Be(3);
+
+            Execute(expression, frame, PineValue.List([key, PineValue.EmptyBlob]))
+                .Should().Be(PineValue.List([key, PineValue.EmptyBlob]));
+        }
+    }
+
+    [Fact]
+    public void List_find_handles_arbitrary_eval_free_builtins_conditionals_and_captured_slots()
+    {
+        var item = FindInput(0);
+
+        var masked =
+            BuiltinFunctionApplication(nameof(BuiltinFunction.bit_and), item, FindInput(1));
+
+        var predicate =
+            new Expression.Conditional(
+                condition: BuiltinFunctionApplication(nameof(BuiltinFunction.equal), masked, FindInput(2)),
+                falseBranch: Expression.LitralInst(PineValue.EmptyList),
+                trueBranch: Expression.LitralInst(PineKernelValues.TrueValue));
+
+        var find =
+            StackInstruction.List_Find(predicate, captureCount: 2, foundJumpOffset: 2)
+            with
+            { Slots = new([1, 2, 0], [1]) };
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.FromPathsSorted([[0], [1], [2]]),
+                [
+                find,
+                StackInstruction.Return with
+                {
+                    Slots =
+                    new([0], [])
+                },
+                StackInstruction.Return with { Slots = new([1], []) }
+                ],
+                3,
+                3,
+                3);
+
+        var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        AssertInstruction(find, restored.Instructions[0]);
+        restored.Instructions[0].Slots!.Outputs.Should().Equal(1);
+
+        var input =
+            PineValue.List(
+                [
+                PineValue.Blob([2]),
+                PineValue.List([PineValue.Blob([1]), PineValue.Blob([6]), PineValue.Blob([7])]),
+                PineValue.Blob([3])
+                ]);
+
+        var report = ExecuteReport(Expression.EnvironmentInstance, restored, input);
+
+        report.ReturnValue.Evaluate().Should().Be(PineValue.Blob([6]));
+        report.LoopIterationCount.Should().Be(2);
+    }
+
+    [Fact]
+    public void List_find_rejects_eval_even_in_an_untaken_branch()
+    {
+        var eval = new Expression.Eval(Expression.LitralInst(PineValue.EmptyList), Expression.EnvironmentInstance);
+
+        var predicate =
+            new Expression.Conditional(
+                condition: Expression.LitralInst(PineKernelValues.FalseValue),
+                falseBranch: Expression.LitralInst(PineKernelValues.TrueValue),
+                trueBranch: eval);
+
+        var assemble = () => RoundTripFind(predicate, reverse: false, includeIndex: false);
+        assemble.Should().Throw<FormatException>().WithMessage("*free of Eval nodes*");
+    }
+
+    private static StackFrameInstructions RoundTripFind(Expression predicate, bool reverse, bool includeIndex)
+    {
+        var find =
+            StackInstruction.List_Find(predicate, captureCount: 1, foundJumpOffset: 3, reverse, includeIndex)
+            with
+            { Slots = new([1, 0], includeIndex ? [0, 1] : [0]) };
+
+        var frame =
+            new StackFrameInstructions(
+                StaticFunctionInterface.FromPathsSorted([[0], [1]]),
+                [
+                    find,
+                    StackInstruction.Build_List(2) with { Slots = new([0, 1], [2]) },
+                    StackInstruction.Return with { Slots = new([2], []) },
+                    .. (includeIndex
+                    ?
+                    new[] { StackInstruction.Build_List(2) with { Slots = new([0, 1], [0]) } }
+                    :
+                    []),
+                    StackInstruction.Return with { Slots = new([0], []) }
+                ],
+                3,
+                2,
+                3);
+
+        var rendered = StackInstructionTraceRenderer.RenderStackFrameInstructions(frame, s_persistence);
+        rendered.Text.Should().Contain("jumps_arriving_from 1 (0)");
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendered.Text,
+                hash => rendered.ObservedValues[hash]);
+
+        AssertInstruction(find, restored.Instructions[0]);
+        return restored;
+    }
+
+    private static Expression FindInput(int index) =>
+        index is 0
+        ?
+        Head(Expression.EnvironmentInstance)
+        :
+        Head(
+            BuiltinFunctionApplication(
+                nameof(BuiltinFunction.skip),
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(index)),
+                Expression.EnvironmentInstance));
+
+    private static Expression Head(Expression source) =>
+        Expression.BuiltinInst(nameof(BuiltinFunction.head), source);
+
+    private static Expression BuiltinFunctionApplication(string name, params Expression[] inputs) =>
+        Expression.BuiltinInst(name, Expression.ListInst(inputs));
 
     [Fact]
     public void List_distinct_persists_and_keeps_first_occurrences_by_builtin_equality()
@@ -1415,30 +1741,7 @@ public partial class StackInstructionTextFormatTests
         PineValue environment)
     {
         var trace = new List<ExecutedStackInstruction>();
-
-        var vm =
-            Core.Runtime.IntermediateVM.PineVM.CreateCustom(
-                evalCache: null,
-                evaluationConfigDefault: null,
-                reportFunctionApplication: null,
-                compilationEnvClasses: null,
-                disableReductionInCompilation: true,
-                selectPrecompiled: null,
-                skipInlineForExpression: _ => false,
-                enableTailRecursionOptimization: false,
-                parseCache: null,
-                precompiledLeaves: null,
-                reportEnterPrecompiledLeaf: null,
-                reportExitPrecompiledLeaf: null,
-                optimizationParametersSerial: null,
-                cacheFileStore: null,
-                reportExecutedStackInstruction: (in item) => trace.Add(item),
-                expressionCompilationOverrides:
-                new Dictionary<Core.Runtime.InternalExpression.Expression, ExpressionCompilation>
-                {
-                    [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(expression)] =
-                    new(frame, [])
-                });
+        var vm = CreateFrameVm(expression, frame, (in item) => trace.Add(item));
 
         var result =
             vm.EvaluateExpressionOnCustomStack(
@@ -1453,6 +1756,33 @@ public partial class StackInstructionTextFormatTests
         trace.Should().Contain(item => ReferenceEquals(item.Instruction, frame.Instructions[0]));
         return result;
     }
+
+    private static Core.Runtime.IntermediateVM.PineVM CreateFrameVm(
+        Expression expression,
+        StackFrameInstructions frame,
+        ReportExecutedStackInstruction? onInstruction = null) =>
+        Core.Runtime.IntermediateVM.PineVM.CreateCustom(
+            evalCache: null,
+            evaluationConfigDefault: null,
+            reportFunctionApplication: null,
+            compilationEnvClasses: null,
+            disableReductionInCompilation: true,
+            selectPrecompiled: null,
+            skipInlineForExpression: _ => false,
+            enableTailRecursionOptimization: false,
+            parseCache: null,
+            precompiledLeaves: null,
+            reportEnterPrecompiledLeaf: null,
+            reportExitPrecompiledLeaf: null,
+            optimizationParametersSerial: null,
+            cacheFileStore: null,
+            reportExecutedStackInstruction: onInstruction,
+            expressionCompilationOverrides:
+            new Dictionary<Core.Runtime.InternalExpression.Expression, ExpressionCompilation>
+            {
+                [Core.Runtime.InternalExpression.ExpressionConversion.FromCanonicalCached(expression)] =
+                new(frame, [])
+            });
 
     private static string Hash(PineValue value) =>
         Convert.ToHexStringLower(PineValueHashTree.ComputeHash(value).Span);
@@ -1484,6 +1814,8 @@ public partial class StackInstructionTextFormatTests
         actual.JumpOffset.Should().Be(expected.JumpOffset);
         actual.ShiftCount.Should().Be(expected.ShiftCount);
         actual.Slots.Should().Be(expected.Slots);
+        actual.Find.Should().Be(expected.Find);
+        actual.Cursor.Should().Be(expected.Cursor);
 
         actual.TemplateProducer.Should().Be(expected.TemplateProducer);
         (actual.TemplatePlan is null).Should().Be(expected.TemplatePlan is null);

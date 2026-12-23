@@ -511,6 +511,8 @@ public static class StackInstructionTraceRenderer
                     StackInstructionKind.Jump_Const or
                     StackInstructionKind.Jump_If_Equal_Const or
                     StackInstructionKind.Jump_If_Length_Equal_Const or
+                    StackInstructionKind.List_Find or
+                    StackInstructionKind.List_Cursor_Next or
                     StackInstructionKind.Select_Value_Const =>
                     instruction.JumpOffset is { } jumpOffset ? [jumpOffset] : [],
 

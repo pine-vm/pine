@@ -70,6 +70,22 @@ public record StackFrame
 
     internal ListMapOperation? PendingListMap { get; set; }
 
+    private PineValueInProcess.ListCursor[]? _listCursors;
+
+    internal void InitListCursor(int slot, PineValueInProcess source, bool reverse)
+    {
+        _listCursors ??= new PineValueInProcess.ListCursor[Instructions!.Operands.CursorSlotCount];
+        _listCursors[slot] = new(source, reverse);
+    }
+
+    internal ref PineValueInProcess.ListCursor ReadListCursor(int slot)
+    {
+        if (_listCursors is null)
+            throw new InvalidOperationException("List cursor used before List_Cursor_Init.");
+
+        return ref _listCursors[slot];
+    }
+
     internal sealed class ListMapOperation(PineValueInProcess source, int length)
     {
         internal PineValueInProcess Source { get; } = source;

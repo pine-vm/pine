@@ -537,6 +537,18 @@ public enum StackInstructionKind
 
     /// <summary>Advance by the constant step from input 1 until a window of input 0 matches a literal key.</summary>
     Scan_Slice_Until_Const,
+
+    /// <summary>Finds one matching list item and writes results only on the jump edge.</summary>
+    List_Find,
+
+    /// <summary>Initializes a frame-local list cursor from the source slot.</summary>
+    List_Cursor_Init,
+
+    /// <summary>Yields the next item or jumps on exhaustion without writing any output slots.</summary>
+    List_Cursor_Next,
+
+    /// <summary>Writes the current list cursor index as a Pine integer.</summary>
+    List_Cursor_Index,
 }
 
 /// <summary>
@@ -745,6 +757,18 @@ public record StackInstruction(
     /// </summary>
     public ImmutableArray<int> LiteralItemIndices { get; init; }
 
+    /// <summary>Predicate environment is [item, capture0, ...]; captures follow the source slot.</summary>
+    public sealed record ListFindOptions(Expression Predicate, int CaptureCount, bool Reverse, bool IncludeIndex);
+
+    /// <summary>Constant predicate and execution options for <see cref="StackInstructionKind.List_Find"/>.</summary>
+    public ListFindOptions? Find { get; init; }
+
+    /// <summary>Frame-local cursor ID, initialization direction, and optional result selection.</summary>
+    public sealed record ListCursorOptions(int Id, bool Reverse = false, int? Projection = null);
+
+    /// <summary>Metadata for a list cursor instruction.</summary>
+    public ListCursorOptions? Cursor { get; init; }
+
     /// <summary>Two constant bounds of a closed integer interval.</summary>
     public sealed record InclusiveIntegerBounds(BigInteger Lower, BigInteger Upper);
 
@@ -784,6 +808,8 @@ public record StackInstruction(
             Slots != other.Slots ||
             IntegerLiteral != other.IntegerLiteral ||
             IntegerRange != other.IntegerRange ||
+            Find != other.Find ||
+            Cursor != other.Cursor ||
             !LocalIndices.AsSpan().SequenceEqual(other.LocalIndices.AsSpan()) ||
             !LiteralItemIndices.AsSpan().SequenceEqual(other.LiteralItemIndices.AsSpan()) ||
             PopCount != other.PopCount ||
@@ -822,6 +848,12 @@ public record StackInstruction(
 
         if (IntegerRange is not null)
             hashCode.Add(IntegerRange);
+
+        if (Find is not null)
+            hashCode.Add(Find);
+
+        if (Cursor is not null)
+            hashCode.Add(Cursor);
 
         if (!LocalIndices.IsDefault)
         {
@@ -1590,6 +1622,42 @@ public record StackInstruction(
         new(StackInstructionKind.Scan_Slice_Until_Const, Literal: PineValueInProcess.Create(keys), SkipCount: step);
 
     /// <summary>
+    /// Jumps on a match and writes the item and, optionally, its zero-based index in the original list.
+    /// A miss falls through without writing either slot.
+    /// </summary>
+    public static StackInstruction List_Find(
+        Expression predicate,
+        int captureCount,
+        int foundJumpOffset,
+        bool reverse = false,
+        bool includeIndex = false) =>
+        new(StackInstructionKind.List_Find, JumpOffset: foundJumpOffset)
+        {
+            Find = new(predicate, captureCount, reverse, includeIndex)
+        };
+
+    /// <summary>Starts or restarts a cursor over the list in the input slot.</summary>
+    public static StackInstruction List_Cursor_Init(int cursorId, bool reverse = false) =>
+        new(StackInstructionKind.List_Cursor_Init) { Cursor = new(cursorId, reverse) };
+
+    /// <summary>
+    /// Advances a cursor and yields the item (or the selected field).
+    /// On exhaustion, jumps by <paramref name="exhaustedJumpOffset"/> without writing the output.
+    /// </summary>
+    public static StackInstruction List_Cursor_Next(
+        int cursorId,
+        int exhaustedJumpOffset,
+        int? projection = null) =>
+        new(StackInstructionKind.List_Cursor_Next, JumpOffset: exhaustedJumpOffset)
+        {
+            Cursor = new(cursorId, Projection: projection)
+        };
+
+    /// <summary>Reads the original zero-based index of the last successful advance before exhaustion.</summary>
+    public static StackInstruction List_Cursor_Index(int cursorId) =>
+        new(StackInstructionKind.List_Cursor_Index) { Cursor = new(cursorId) };
+
+    /// <summary>
     /// Creates a <see cref="StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const"/>
     /// instruction using the given cases, relative jump offsets, and skip-count multiplier.
     /// </summary>
@@ -1809,6 +1877,7 @@ public record StackInstruction(
     /// Describes the operand counts and display arguments of a single instruction.
     /// For <see cref="StackInstructionKind.Select_Value_Const"/>, the output count describes
     /// fall-through; its missing-key jump produces no value.
+    /// For <see cref="StackInstructionKind.List_Find"/>, outputs are on the match jump only.
     /// </summary>
     public record struct InstructionDetails(
         int InputCount,
@@ -1842,8 +1911,9 @@ public record StackInstruction(
     }
 
     /// <summary>
-    /// Operand counts on normal fall-through. A missing-key jump from
-    /// <see cref="StackInstructionKind.Select_Value_Const"/> consumes its key without defining a result.
+    /// Operand counts on success. A miss in <see cref="StackInstructionKind.Select_Value_Const"/>
+    /// or <see cref="StackInstructionKind.List_Find"/>, or exhaustion in
+    /// <see cref="StackInstructionKind.List_Cursor_Next"/>, does not define a result.
     /// </summary>
     public readonly record struct OperandArity(int InputCount, int OutputCount);
 
@@ -1859,6 +1929,12 @@ public record StackInstruction(
 
             StackInstructionKind.Copy_Slot => new(1, 1),
             StackInstructionKind.Merge_Equal => new(2, 1),
+
+            StackInstructionKind.List_Find =>
+            new(checked(1 + (instruction.Find?.CaptureCount ?? 0)), instruction.Find?.IncludeIndex is true ? 2 : 1),
+
+            StackInstructionKind.List_Cursor_Init => new(1, 0),
+            StackInstructionKind.List_Cursor_Next or StackInstructionKind.List_Cursor_Index => new(0, 1),
 
             StackInstructionKind.Build_List_Or_Reuse =>
             new(checked((instruction.TakeCount ?? throw new FormatException("Missing item count.")) + 1), 1),
@@ -2490,6 +2566,36 @@ public record StackInstruction(
                 instruction.SkipCount?.ToString(CultureInfo.InvariantCulture)
                 ?? throw new Exception($"Missing scan step for {instruction.Kind} instruction")
                 ]),
+
+            StackInstructionKind.List_Find when instruction.Find is { } find =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                    find.Reverse ? "reverse" : "forward",
+                    $"{find.CaptureCount.ToString(CultureInfo.InvariantCulture)} captures",
+                    find.IncludeIndex ? "item and index" : "item",
+                    literalDisplayString(ExpressionEncoding.EncodeExpressionAsValue(find.Predicate)),
+                    RenderJumpOffset(
+                        instruction.JumpOffset ?? throw new FormatException("Missing match jump for List_Find."),
+                        instructionIndex)
+                ]),
+
+            StackInstructionKind.List_Cursor_Init when instruction.Cursor is { } cursor =>
+            InstructionDisplay.WithoutDetailLines(
+                [cursor.Id.ToString(CultureInfo.InvariantCulture), cursor.Reverse ? "reverse" : "forward"]),
+
+            StackInstructionKind.List_Cursor_Next when instruction.Cursor is { } cursor =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                    cursor.Id.ToString(CultureInfo.InvariantCulture),
+                    cursor.Projection is { } field ? "field " + field.ToString(CultureInfo.InvariantCulture) : "item",
+                    RenderJumpOffset(
+                        instruction.JumpOffset ??
+                        throw new FormatException("Missing exhausted jump for List_Cursor_Next."),
+                        instructionIndex)
+                ]),
+
+            StackInstructionKind.List_Cursor_Index when instruction.Cursor is { } cursor =>
+            InstructionDisplay.WithoutDetailLines([cursor.Id.ToString(CultureInfo.InvariantCulture)]),
 
             StackInstructionKind.Switch_Jump_If_Equal_Const
             or StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>

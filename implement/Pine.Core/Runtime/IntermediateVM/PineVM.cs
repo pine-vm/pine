@@ -2298,6 +2298,111 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.List_Cursor_Init:
+                        {
+                            currentFrame.InitListCursor(
+                                operation.Data,
+                                currentFrame.Read(input0),
+                                reverse: input1 is 1);
+
+                            ++currentFrame.InstructionPointer;
+                            continue;
+                        }
+
+                    case VmOpcode.List_Cursor_Next:
+                        {
+                            if (CheckCancellation() is { } cancellationError)
+                                return cancellationError;
+
+                            var item = currentFrame.ReadListCursor(operation.Data).Next(input1);
+
+                            if (item is not null)
+                            {
+                                currentFrame.WriteResult(output, item);
+                                continue;
+                            }
+
+                            var jump = operation.Immediate!.Value;
+                            currentFrame.InstructionPointer += jump;
+
+                            if (jump < 0 &&
+                                IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } jumpError)
+                            {
+                                return jumpError;
+                            }
+
+                            continue;
+                        }
+
+                    case VmOpcode.List_Cursor_Index:
+                        {
+                            var index = currentFrame.ReadListCursor(operation.Data).CurrentIndex;
+                            currentFrame.WriteResult(output, PineValueInProcess.CreateInteger(index));
+                            continue;
+                        }
+
+                    case VmOpcode.List_Find:
+                        {
+                            var source = new PineValueInProcess.ListTraversalSource(currentFrame.Read(input0));
+                            var plan = operands.FindPlan(operation.Data);
+                            var step = plan.Options.Reverse ? -1 : 1;
+                            var index = plan.Options.Reverse ? source.Count - 1 : 0;
+                            var remaining = source.Count;
+                            PineValueInProcess? matched = null;
+
+                            while (remaining > 0)
+                            {
+                                if (CheckCancellation() is { } cancellationError)
+                                    return cancellationError;
+
+                                const int chunkSize = 1024;
+                                var count = Math.Min(remaining, chunkSize);
+
+                                if (config.LoopIterationCountLimit is { } limit)
+                                    count = (int)Math.Clamp(limit - loopIterationCount + 1, 1, count);
+
+                                matched = plan.Find(source, index, step, count, currentFrame.Slots, out var tested);
+                                loopIterationCount += tested;
+                                currentFrame.LoopIterationCount += tested;
+                                instructionCount += tested;
+                                currentFrame.InstructionCount += tested;
+
+                                if (EnforceLoopIterationCountLimit() is { } loopError)
+                                    return loopError;
+
+                                if (matched is not null)
+                                {
+                                    index += step * (tested - 1);
+                                    break;
+                                }
+
+                                index += step * tested;
+                                remaining -= tested;
+                            }
+
+                            if (matched is null)
+                            {
+                                ++currentFrame.InstructionPointer;
+                                continue;
+                            }
+
+                            currentFrame.Slots[output] = matched;
+
+                            if (plan.Options.IncludeIndex)
+                                currentFrame.Slots[output + 1] = PineValueInProcess.CreateInteger(index);
+
+                            var jump = operation.Immediate!.Value;
+                            currentFrame.InstructionPointer += jump;
+
+                            if (jump < 0 &&
+                                IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } jumpError)
+                            {
+                                return jumpError;
+                            }
+
+                            continue;
+                        }
+
                     case VmOpcode.Scan_Slice_While_Const:
                     case VmOpcode.Scan_Slice_Until_Const:
                         {
