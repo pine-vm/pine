@@ -1012,8 +1012,8 @@ public class ReturnInterfaceTests
     [Fact]
     public void Return_shape_work_bound_covers_shared_literal_expansion()
     {
-        PineValue left = Number(3);
-        PineValue right = Number(4);
+        var left = Number(3);
+        var right = Number(4);
 
         for (var i = 0; i < 12; ++i)
         {

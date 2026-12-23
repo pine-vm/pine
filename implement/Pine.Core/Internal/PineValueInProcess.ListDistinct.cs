@@ -66,7 +66,7 @@ public partial class PineValueInProcess
         var scratchLength = checked(bucketCount + count);
         int[]? rented = null;
 
-        Span<int> scratch =
+        var scratch =
             count <= DistinctStackBufferLimit
             ?
             stackalloc int[scratchLength]
@@ -86,7 +86,7 @@ public partial class PineValueInProcess
                 var bucket = items.Hash(index) & mask;
                 var entry = buckets[bucket];
 
-                while (entry != 0 && !items.Equal(index, entry - 1))
+                while (entry is not 0 && !items.Equal(index, entry - 1))
                 {
                     bucket = (bucket + 1) & mask;
                     entry = buckets[bucket];

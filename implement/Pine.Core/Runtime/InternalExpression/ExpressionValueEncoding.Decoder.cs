@@ -129,7 +129,7 @@ public static partial class ExpressionValueEncoding
             return new(ImmutableCollectionsMarshal.AsImmutableArray(items));
         }
 
-        Expression executable =
+        var executable =
             shape.Kind switch
             {
                 Kind.Literal => new Expression.Literal(shape.Payload!),

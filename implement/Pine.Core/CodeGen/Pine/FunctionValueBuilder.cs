@@ -912,7 +912,7 @@ public static class FunctionValueBuilder
         var innermostExpr = BuildInnermostExpression(innerExpression, envFunctions, encodeExprCache);
 
         // Build outer levels from N-2 down to 0
-        PineValue currentEncoded = EncodeExpressionAsValue2026(innermostExpr, encodeExprCache);
+        var currentEncoded = EncodeExpressionAsValue2026(innermostExpr, encodeExprCache);
 
         for (var level = parameterCount - 2; level >= 0; level--)
         {
