@@ -1735,11 +1735,14 @@ public class PineValueInProcess
     /// When the inputs are lists, the concatenation is built structurally over the in-process
     /// child items so that specialized child instances that lack a concrete
     /// <see cref="PineValue"/> encoding (for example interpreter closures) are preserved rather
-    /// than being forced through <see cref="Evaluate"/>. The blob path keeps the previous lazy
-    /// behavior because blobs cannot embed such specialized children.
+    /// than being forced through <see cref="Evaluate"/>. Blob concatenation reads the parts'
+    /// bytes without materializing the enclosing list.
     /// </remarks>
     public static PineValueInProcess Concat(PineValueInProcess input)
     {
+        if (input.EvaluatedOrNull is { } evaluated)
+            return Create(BuiltinFunction.concat(evaluated));
+
         if (!input.IsList())
             return EmptyList;
 
@@ -1829,13 +1832,27 @@ public class PineValueInProcess
             return CreateList(items);
         }
 
-        // Blob path: keep the existing lazy behavior. Blobs cannot embed specialized children.
         if (length is 2)
         {
             return ConcatBinary(input.GetElementAt(0), input.GetElementAt(1));
         }
 
-        return Create(BuiltinFunction.concat(input.Evaluate()));
+        var blobs = new List<ReadOnlyMemory<byte>>(length - firstNonEmptyIndex);
+
+        for (var i = firstNonEmptyIndex; i < length; ++i)
+        {
+            var part = input.GetElementAt(i);
+
+            if (part.IsList() && part.GetLength() is 0)
+                continue;
+
+            if (part.EvaluateIfBlob() is not { } blob)
+                return EmptyList;
+
+            blobs.Add(blob.Bytes);
+        }
+
+        return Create(PineValue.Blob(BytesConversions.Concat(blobs)));
     }
 
     private const int PrependMaxFrontLength = 8;

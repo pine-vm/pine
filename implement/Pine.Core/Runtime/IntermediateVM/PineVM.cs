@@ -2726,11 +2726,7 @@ public partial class PineVM : ICancellablePineVM
 
                     case VmOpcode.Concat_Generic:
                         {
-                            var listValue = currentFrame.Read(input0).Evaluate();
-
-                            var concatenated = BuiltinFunction.concat(listValue);
-
-                            currentFrame.WriteResult(output, PineValueInProcess.Create(concatenated));
+                            currentFrame.WriteResult(output, PineValueInProcess.Concat(currentFrame.Read(input0)));
 
                             continue;
                         }
