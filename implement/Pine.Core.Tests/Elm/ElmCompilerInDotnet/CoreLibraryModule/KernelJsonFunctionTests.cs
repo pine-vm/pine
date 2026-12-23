@@ -1883,26 +1883,26 @@ public partial class KernelJsonFunctionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 77
-            BuildListCount: 108
-            BuildListItemCount: 332
-            LoopIterationCount: 14
-            InstructionCount: 2_230
-            PhysicalDispatchCount: 1_433
-            SlotCopyCount: 165
+            BuildListCount: 104
+            BuildListItemCount: 316
+            LoopIterationCount: 22
+            InstructionCount: 2_294
+            PhysicalDispatchCount: 1_453
+            SlotCopyCount: 173
             FrameCount: 67
-            FrameSlotCount: 1_333
-            LogicalFrameSlotCount: 2_042
-            ArgumentSlotCount: 160
-            PhysicalListBuildCount: 96
+            FrameSlotCount: 1_293
+            LogicalFrameSlotCount: 2_026
+            ArgumentSlotCount: 152
+            PhysicalListBuildCount: 92
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 16
+            TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 16
+            TemplateConsolidatedEvalCount: 24
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -1928,26 +1928,26 @@ public partial class KernelJsonFunctionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 46
-            BuildListCount: 57
-            BuildListItemCount: 173
-            LoopIterationCount: 9
-            InstructionCount: 1_435
-            PhysicalDispatchCount: 927
-            SlotCopyCount: 128
+            BuildListCount: 55
+            BuildListItemCount: 165
+            LoopIterationCount: 13
+            InstructionCount: 1_467
+            PhysicalDispatchCount: 937
+            SlotCopyCount: 132
             FrameCount: 41
-            FrameSlotCount: 829
-            LogicalFrameSlotCount: 1_281
-            ArgumentSlotCount: 103
-            PhysicalListBuildCount: 51
+            FrameSlotCount: 809
+            LogicalFrameSlotCount: 1_273
+            ArgumentSlotCount: 99
+            PhysicalListBuildCount: 49
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 7
+            TemplateDirectInvocationCount: 9
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 7
+            TemplateConsolidatedEvalCount: 11
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0
@@ -2070,27 +2070,27 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 30
-            BuildListCount: 31
-            BuildListItemCount: 91
-            LoopIterationCount: 8
-            InstructionCount: 1_360
-            PhysicalDispatchCount: 888
-            SlotCopyCount: 129
-            FrameCount: 30
-            FrameSlotCount: 811
-            LogicalFrameSlotCount: 1_285
-            ArgumentSlotCount: 78
-            PhysicalListBuildCount: 30
+            InvocationCount: 28
+            BuildListCount: 30
+            BuildListItemCount: 87
+            LoopIterationCount: 11
+            InstructionCount: 1_380
+            PhysicalDispatchCount: 895
+            SlotCopyCount: 133
+            FrameCount: 28
+            FrameSlotCount: 777
+            LogicalFrameSlotCount: 1_259
+            ArgumentSlotCount: 74
+            PhysicalListBuildCount: 29
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 3
+            TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 3
+            TemplateConsolidatedEvalCount: 5
             DirectInterpreterInvocationCount: 0
             DirectInterpreterExpressionCount: 0
             DirectInterpreterLiteralCount: 0

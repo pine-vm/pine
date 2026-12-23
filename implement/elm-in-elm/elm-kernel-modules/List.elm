@@ -274,12 +274,7 @@ concat lists =
 
 concatMap : (a -> List b) -> List a -> List b
 concatMap f list =
-    case list of
-        x :: xs ->
-            Pine_builtin.concat [ f x, concatMap f xs ]
-
-        _ ->
-            []
+    concat (map f list)
 
 
 intersperse : a -> List a -> List a
@@ -307,57 +302,77 @@ intersperseHelp acc offset sep xs =
 
 map2 : (a -> b -> result) -> List a -> List b -> List result
 map2 mapItems listA listB =
+    Pine_builtin.reverse (map2Help mapItems listA listB [])
+
+
+map2Help : (a -> b -> result) -> List a -> List b -> List result -> List result
+map2Help mapItems listA listB acc =
     case ( listA, listB ) of
         ( x :: xs, y :: ys ) ->
-            cons (mapItems x y) (map2 mapItems xs ys)
+            map2Help mapItems xs ys (cons (mapItems x y) acc)
 
         _ ->
-            []
+            acc
 
 
 map3 : (a -> b -> c -> result) -> List a -> List b -> List c -> List result
 map3 mapItems listA listB listC =
+    Pine_builtin.reverse (map3Help mapItems listA listB listC [])
+
+
+map3Help : (a -> b -> c -> result) -> List a -> List b -> List c -> List result -> List result
+map3Help mapItems listA listB listC acc =
     case ( listA, listB, listC ) of
         ( x :: xs, y :: ys, z :: zs ) ->
-            cons (mapItems x y z) (map3 mapItems xs ys zs)
+            map3Help mapItems xs ys zs (cons (mapItems x y z) acc)
 
         _ ->
-            []
+            acc
 
 
 map4 : (a -> b -> c -> d -> result) -> List a -> List b -> List c -> List d -> List result
 map4 mapItems listA listB listC listD =
+    Pine_builtin.reverse (map4Help mapItems listA listB listC listD [])
+
+
+map4Help : (a -> b -> c -> d -> result) -> List a -> List b -> List c -> List d -> List result -> List result
+map4Help mapItems listA listB listC listD acc =
     case ( listA, listB ) of
         ( x :: xs, y :: ys ) ->
             case ( listC, listD ) of
                 ( z :: zs, w :: ws ) ->
-                    cons (mapItems x y z w) (map4 mapItems xs ys zs ws)
+                    map4Help mapItems xs ys zs ws (cons (mapItems x y z w) acc)
 
                 _ ->
-                    []
+                    acc
 
         _ ->
-            []
+            acc
 
 
 map5 : (a -> b -> c -> d -> e -> result) -> List a -> List b -> List c -> List d -> List e -> List result
 map5 mapItems listA listB listC listD listE =
+    Pine_builtin.reverse (map5Help mapItems listA listB listC listD listE [])
+
+
+map5Help : (a -> b -> c -> d -> e -> result) -> List a -> List b -> List c -> List d -> List e -> List result -> List result
+map5Help mapItems listA listB listC listD listE acc =
     case ( listA, listB ) of
         ( x :: xs, y :: ys ) ->
             case ( listC, listD ) of
                 ( z :: zs, w :: ws ) ->
                     case listE of
                         v :: vs ->
-                            cons (mapItems x y z w v) (map5 mapItems xs ys zs ws vs)
+                            map5Help mapItems xs ys zs ws vs (cons (mapItems x y z w v) acc)
 
                         _ ->
-                            []
+                            acc
 
                 _ ->
-                    []
+                    acc
 
         _ ->
-            []
+            acc
 
 
 isEmpty : List a -> Bool
@@ -468,17 +483,22 @@ sortWithSplit list =
 
 sortWithMerge : List a -> List a -> (a -> a -> Order) -> List a
 sortWithMerge left right compareFunc =
+    sortWithMergeHelp left right compareFunc []
+
+
+sortWithMergeHelp : List a -> List a -> (a -> a -> Order) -> List a -> List a
+sortWithMergeHelp left right compareFunc acc =
     case ( left, right ) of
         ( [], _ ) ->
-            right
+            foldl cons right acc
 
         ( _, [] ) ->
-            left
+            foldl cons left acc
 
         ( x :: xs, y :: ys ) ->
             case compareFunc x y of
                 GT ->
-                    Pine_builtin.concat [ [ y ], sortWithMerge left ys compareFunc ]
+                    sortWithMergeHelp left ys compareFunc (cons y acc)
 
                 _ ->
-                    Pine_builtin.concat [ [ x ], sortWithMerge xs right compareFunc ]
+                    sortWithMergeHelp xs right compareFunc (cons x acc)

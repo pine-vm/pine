@@ -86,6 +86,46 @@ public class PineVMWorkProfileTests
         PineVMWorkProfile.Current.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Concat_generic_does_not_materialize_the_list_of_parts(bool blobs, bool mixedKinds)
+    {
+        var first = PineValue.Blob([42]);
+        var last = PineValue.Blob([43]);
+
+        var parts =
+            PineValue.List(
+                [
+                blobs ? first : PineValue.List([first]),
+                PineValue.EmptyList,
+                blobs && !mixedKinds ? last : PineValue.List([last]),
+                ]);
+
+        var expression =
+            Expression.BuiltinInst("concat", Expression.BuiltinInst("reverse", Expression.EnvironmentInstance));
+
+        using var profile = new PineVMWorkProfile();
+        var ranGenericConcat = false;
+
+        var vm =
+            Elm.ElmCompilerInDotnet.ElmCompilerTestHelper.PineVMForProfiling(
+                _ => { },
+                reportExecutedStackInstruction:
+                (in ExecutedStackInstruction step) =>
+                ranGenericConcat |= step.Instruction.Kind == StackInstructionKind.Concat_Generic,
+                workProfile: profile);
+
+        var report =
+            vm.EvaluateExpressionOnCustomStack(expression, parts, ProfiledVM.EvaluationConfig.Default)
+            .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+        ranGenericConcat.Should().BeTrue();
+        profile[PineVMWorkProfile.Metric.MaterializedListCalls].Should().Be(0);
+        report.ReturnValue.Evaluate().Should().Be(BuiltinFunction.concat(BuiltinFunction.reverse(parts)));
+    }
+
     [Fact]
     public void Work_profile_reference_cap_and_numeric_snapshot_do_not_capture_values()
     {

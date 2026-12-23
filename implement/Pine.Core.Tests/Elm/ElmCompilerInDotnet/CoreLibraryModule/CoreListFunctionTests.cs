@@ -477,4 +477,97 @@ public class CoreListFunctionTests
 
         result.Should().Be(ElmList(Integer(1), Integer(2), Integer(3)));
     }
+
+    private static readonly Lazy<ElmInteractiveEnvironment.ParsedInteractiveEnvironment> s_traversalEnv =
+        new(
+            () => ElmCompilerTestHelper.CompileElmModules(
+                [
+                """
+                module Test exposing (..)
+
+                expand offset xs =
+                    List.concatMap (\x -> if modBy 2 x == 0 then [ x, x + offset ] else []) xs
+
+                zip2 xs =
+                    List.map2 (\a b -> a - b) (0 :: xs) xs
+
+                zip3 xs =
+                    List.map3 (\a b c -> a - b - c) (0 :: xs) xs (0 :: xs)
+
+                zip4 xs =
+                    List.map4 (\a b c d -> a - b - c - d) (0 :: xs) (0 :: xs) (0 :: xs) xs
+
+                zip5 xs =
+                    List.map5 (\a b c d e -> a - b - c - d - e) (0 :: xs) (0 :: xs) (0 :: xs) (0 :: xs) xs
+
+                stableSort xs =
+                    List.sortBy (\x -> modBy 3 x) xs
+                """
+                ],
+                disableInlining: false).parsedEnv);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(256)]
+    public void ConcatMap_preserves_chunk_order_on_a_bounded_stack(int length)
+    {
+        const int Offset = 1_000;
+        var input = Enumerable.Range(1, length).ToArray();
+
+        var result = ApplyWithBoundedStack("expand", Integer(Offset), ElmList([.. input.Select(x => Integer(x))]));
+
+        result.Should().Be(
+            ElmList([.. input.Where(x => x % 2 == 0).SelectMany(x => new[] { Integer(x), Integer(x + Offset) })]));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void Zip_maps_stop_at_the_shortest_input_on_a_bounded_stack(int arity)
+    {
+        var input = Enumerable.Range(1, 256).ToArray();
+
+        var result = ApplyWithBoundedStack("zip" + arity, ElmList([.. input.Select(x => Integer(x))]));
+
+        result.Should().Be(ElmList([.. input.Select(x => Integer((3 - arity) * (x - 1) - x))]));
+    }
+
+    [Fact]
+    public void Sort_merges_stably_on_a_bounded_stack()
+    {
+        var input = Enumerable.Range(1, 256).Reverse().ToArray();
+
+        var result = ApplyWithBoundedStack("stableSort", ElmList([.. input.Select(x => Integer(x))]));
+
+        result.Should().Be(ElmList([.. input.OrderBy(x => x % 3).Select(x => Integer(x))]));
+    }
+
+    private static ElmValue ApplyWithBoundedStack(string name, params ElmValue[] arguments)
+    {
+        var function =
+            s_traversalEnv.Value.Modules.Single(module => module.moduleName is "Test")
+            .moduleContent.FunctionDeclarations[name];
+
+        var vm = ElmCompilerTestHelper.PineVMForProfiling(_ => { }, enableTailRecursionOptimization: true);
+
+        var composed =
+            ElmInteractiveEnvironment.ApplyFunctionArgumentsForEvalExpr(
+                FunctionRecord.ParseFunctionRecordTagged(function, vm.ParseCache)
+                .Extract(error => throw new InvalidOperationException(error)),
+                appendArguments: [.. arguments.Select(ToPine)])
+            .Extract(error => throw new InvalidOperationException(error));
+
+        var report =
+            vm.EvaluateExpressionOnCustomStack(
+                composed.expression,
+                composed.environment,
+                ElmCompilerTestHelper.DefaultTestEvaluationConfig with { StackDepthLimit = 48 })
+            .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+        return
+            ElmValueEncoding.PineValueAsElmValue(report.ReturnValue.Evaluate(), null, null)
+            .Extract(error => throw new InvalidOperationException(error));
+    }
 }
