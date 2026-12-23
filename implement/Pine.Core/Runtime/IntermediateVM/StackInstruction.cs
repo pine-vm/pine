@@ -510,6 +510,9 @@ public enum StackInstructionKind
 
     /// <summary>Test an unsigned integer against two inclusive constant bounds.</summary>
     Int_Unsigned_In_Range_Const,
+
+    /// <summary>Evaluate input 1 as Pine code once per item of input 0, with the item as its environment.</summary>
+    List_Map,
 }
 
 /// <summary>
@@ -1304,6 +1307,10 @@ public record StackInstruction(
     public static readonly StackInstruction Eval_Binary =
         new(StackInstructionKind.Eval_Binary);
 
+    /// <summary>A pre-built <see cref="StackInstructionKind.List_Map"/> instruction.</summary>
+    public static readonly StackInstruction List_Map =
+        new(StackInstructionKind.List_Map);
+
     /// <summary>
     /// Creates a fused multi-eval instruction.
     /// </summary>
@@ -1893,6 +1900,7 @@ public record StackInstruction(
             or StackInstructionKind.Int_Less_Than_Binary
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
             or StackInstructionKind.Eval_Binary
+            or StackInstructionKind.List_Map
             or StackInstructionKind.Int_Add_Binary
             or StackInstructionKind.Int_Mul_Const_Add_Binary
             or StackInstructionKind.Int_Mul_Binary
@@ -2071,6 +2079,7 @@ public record StackInstruction(
             or StackInstructionKind.Int_Less_Than_Binary
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
             or StackInstructionKind.Eval_Binary
+            or StackInstructionKind.List_Map
             or StackInstructionKind.Int_Add_Binary
             or StackInstructionKind.Int_Add_Generic
             or StackInstructionKind.Int_Mul_Binary

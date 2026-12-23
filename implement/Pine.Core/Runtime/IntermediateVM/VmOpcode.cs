@@ -94,6 +94,7 @@ internal enum VmOpcode
     Merge_Equal = (int)StackInstructionKind.Merge_Equal,
     Build_List_Or_Reuse = (int)StackInstructionKind.Build_List_Or_Reuse,
     Build_List_With_Literals = (int)StackInstructionKind.Build_List_With_Literals,
+    List_Map = (int)StackInstructionKind.List_Map,
 }
 
 internal static class VmOpcodeExtensions

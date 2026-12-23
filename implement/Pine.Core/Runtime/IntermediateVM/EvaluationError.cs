@@ -20,7 +20,7 @@ public enum EvaluationQuotaKind
     InvocationCount,
 
     /// <summary>
-    /// The number of loop iterations, counted as backward jumps.
+    /// The number of loop iterations, including internal traversal steps.
     /// </summary>
     LoopIterationCount,
 

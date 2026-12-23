@@ -804,7 +804,8 @@ public partial class PineVM : ICancellablePineVM
     /// before the evaluation returns an error. When <c>null</c>, no invocation limit is enforced.
     /// </param>
     /// <param name="LoopIterationCountLimit">
-    /// Maximum number of loop iterations (backward jumps) allowed before the evaluation returns an error.
+    /// Maximum number of loop iterations (including backward jumps and internal traversal steps)
+    /// allowed before the evaluation returns an error.
     /// When <c>null</c>, no loop iteration limit is enforced.
     /// </param>
     /// <param name="StackDepthLimit">
@@ -1048,11 +1049,15 @@ public partial class PineVM : ICancellablePineVM
             return EnforceInvocationCountLimit();
         }
 
-        EvaluationError? IncrementLoopIterationCountAndEnforceLimits(StackFrame frame, StackFrameInput frameInput)
+        void CountLoopIteration(StackFrame frame)
         {
             loopIterationCount++;
             frame.LoopIterationCount++;
+        }
 
+        EvaluationError? IncrementLoopIterationCountAndEnforceLimits(StackFrame frame, StackFrameInput frameInput)
+        {
+            CountLoopIteration(frame);
             FireEvaluationEvent(EvaluationEventKind.BackwardJump, frame);
             FireTailLoopIteration(TailLoopIterationKind.BackwardJump, frame.Identity, frameInput);
 
@@ -1457,10 +1462,19 @@ public partial class PineVM : ICancellablePineVM
 
             evaluated = true;
 
+            return EvaluateResolvedTemplate(plan!, existingEnvironments, environment, replaceCurrentFrame);
+        }
+
+        EvaluationError? EvaluateResolvedTemplate(
+            ExpressionTemplatePlan plan,
+            CollectedTemplateEnvironments existingEnvironments,
+            PineValueInProcess environment,
+            bool replaceCurrentFrame)
+        {
             var combinedEnvironments =
                 AppendEnvironment(existingEnvironments, environment);
 
-            if (combinedEnvironments.Count < plan!.EnvironmentCount)
+            if (combinedEnvironments.Count < plan.EnvironmentCount)
             {
                 ++templateConsolidatedEvalCount;
 
@@ -1477,6 +1491,26 @@ public partial class PineVM : ICancellablePineVM
                 ++templateConsolidatedEvalCount;
 
             return InvokeTemplateDirectly(plan, combinedEnvironments, replaceCurrentFrame);
+        }
+
+        EvaluationError? InvokeListMapItem(StackFrame.ListMapOperation map)
+        {
+            ++evalCount;
+
+            var item = map.Source.GetElementAt(map.Index);
+
+            if (map.Template is { } template)
+                return EvaluateResolvedTemplate(template, map.TemplateEnvironments, item, replaceCurrentFrame: false);
+
+            if (IncrementInvocationCountAndEnforceLimits() is { } limitError)
+                return limitError;
+
+            return
+                InvokePrecompiledOrBuildStackFrame(
+                    map.EncodedCallback,
+                    map.Callback!,
+                    item,
+                    replaceCurrentFrame: false);
         }
 
         (StackFrameInstructions instructions, StackFrameInput input) ProjectTemplateInput(
@@ -2058,6 +2092,36 @@ public partial class PineVM : ICancellablePineVM
                     currentFrame.InputValues is not { } frameInput)
                 {
                     throw new InvalidOperationException("An instruction frame must have both instructions and inputs.");
+                }
+
+                if (currentFrame.PendingListMap is { } pendingMap)
+                {
+                    if (CheckCancellation() is { } cancellationError)
+                        return cancellationError;
+
+                    CountLoopIteration(currentFrame);
+
+                    if (EnforceLoopIterationCountLimit() is { } loopError)
+                        return loopError;
+
+                    if (pendingMap.Index < pendingMap.Results.Length)
+                    {
+                        if (InvokeListMapItem(pendingMap) is { } invocationError)
+                            return invocationError;
+                    }
+                    else
+                    {
+                        currentFrame.PendingListMap = null;
+                        ++physicalListBuildCount;
+                        ++buildListCount;
+                        buildListItemCount += pendingMap.Results.Length;
+
+                        currentFrame.WriteResult(
+                            frameInstructions.Code[currentFrame.InstructionPointer].Destination,
+                            PineValueInProcess.CreateList(pendingMap.Results));
+                    }
+
+                    continue;
                 }
 
                 if (frameInstructions.Code.Length <= currentFrame.InstructionPointer)
@@ -3234,6 +3298,54 @@ public partial class PineVM : ICancellablePineVM
                             {
                                 return error;
                             }
+
+                            continue;
+                        }
+
+                    case VmOpcode.List_Map:
+                        {
+                            if (CheckCancellation() is { } cancellationError)
+                                return cancellationError;
+
+                            var source = currentFrame.Read(input0);
+                            var length = source.IsList() ? source.GetLength() : 0;
+
+                            if (length is 0)
+                            {
+                                currentFrame.WriteResult(output, PineValueInProcess.EmptyList);
+                                continue;
+                            }
+
+                            var callback = currentFrame.Read(input1);
+
+                            StackFrame.ListMapOperation state;
+
+                            if (TryResolveExpressionTemplate(callback, out var template, out var capturedEnvironments))
+                            {
+                                state =
+                                    new(source, length)
+                                    {
+                                        Template = template,
+                                        TemplateEnvironments = capturedEnvironments,
+                                    };
+                            }
+                            else
+                            {
+                                var encoded = callback.Evaluate();
+
+                                state =
+                                    new(source, length)
+                                    {
+                                        EncodedCallback = encoded,
+                                        Callback = DecodeExpression(encoded),
+                                    };
+                            }
+
+                            _workProfile?.ChildArray(state.Results.Length);
+                            currentFrame.PendingListMap = state;
+
+                            if (InvokeListMapItem(state) is { } invocationError)
+                                return invocationError;
 
                             continue;
                         }

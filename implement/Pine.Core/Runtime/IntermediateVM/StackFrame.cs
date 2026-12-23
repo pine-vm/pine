@@ -58,11 +58,34 @@ public record StackFrame
 
     internal void CompleteCall(PineValueInProcess value)
     {
-        if (Specialization is not null)
+        if (PendingListMap is { } map)
+            map.Results[map.Index++] = value;
+
+        else if (Specialization is not null)
             Specialization.ReturningFromChildFrame(value);
 
         else
             WriteResult(Instructions!.Code[InstructionPointer].Destination, value);
+    }
+
+    internal ListMapOperation? PendingListMap { get; set; }
+
+    internal sealed class ListMapOperation(PineValueInProcess source, int length)
+    {
+        internal PineValueInProcess Source { get; } = source;
+
+        internal PineValueInProcess[] Results { get; } = new PineValueInProcess[length];
+
+        internal int Index { get; set; }
+
+        internal ExpressionTemplatePlan? Template { get; init; }
+
+        internal CollectedTemplateEnvironments TemplateEnvironments { get; init; } =
+            CollectedTemplateEnvironments.Empty;
+
+        internal PineValue? EncodedCallback { get; init; }
+
+        internal InternalExpression.Expression? Callback { get; init; }
     }
 
     /// <summary>Counters at entry.</summary>

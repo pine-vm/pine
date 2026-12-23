@@ -478,6 +478,7 @@ public sealed partial record PineControlFlowGraph(
         StackInstructionKind.Eval_Binary or
         StackInstructionKind.Eval_Multi or
         StackInstructionKind.Eval_Const or
+        StackInstructionKind.List_Map or
         StackInstructionKind.Invoke_StackFrame_Const;
 
     /// <summary>
