@@ -23,7 +23,7 @@ namespace Pine.Core.Internal;
 /// we expect the majority of representations to be learned by profiling on training workloads (similar to Maps/Hidden Classes in V8)
 /// </para>
 /// </summary>
-public class PineValueInProcess
+public partial class PineValueInProcess
 {
     private const int ShortBlobLengthThreshold = 8;
 
@@ -224,7 +224,8 @@ public class PineValueInProcess
         CollectedTemplateEnvironments Environments,
         Func<IReadOnlyList<PineValueInProcess>, PineValue> Materialize,
         Action? ReportMaterialization,
-        IReadOnlyList<PineValueInProcess>? ListItems = null);
+        IReadOnlyList<PineValueInProcess>? ListItems,
+        PineValueInProcess? NonListView);
 
     // Bindings share descendant nodes, never a parent or the root-binding lookup.
     private sealed class BoundTemplateRecipe(
@@ -740,6 +741,8 @@ public class PineValueInProcess
             :
             CreateFromTemplateRecipe(recipe, environments);
 
+        var items = value.DirectListOrNull;
+
         // The representation is private to this intermediate: never attach a plan to a
         // shared constant or collected slot returned by recipe instantiation.
         var result =
@@ -753,7 +756,8 @@ public class PineValueInProcess
                     environments,
                     materialize,
                     reportMaterialization,
-                    value.DirectListOrNull),
+                    items,
+                    items is null && value._evaluated is null ? value : null),
                 _kind = (byte)PayloadKind.DeferredTemplate,
             };
 
@@ -2854,94 +2858,7 @@ public class PineValueInProcess
     /// </remarks>
     public bool SliceSkipVarEqualConst(int skipCount, PineValue literal)
     {
-        // Check blob case
-        if (literal is PineValue.BlobValue literalBlob)
-        {
-            // Ensure this value is also a blob
-            if (!IsBlob())
-            {
-                return false;
-            }
-
-            // For optimization, check length without full evaluation if possible
-            var thisLength = GetLength();
-
-            var sliceLength = thisLength - skipCount;
-
-            if (sliceLength < literalBlob.Bytes.Length)
-            {
-                return false;
-            }
-
-            if (sliceLength is 0)
-                return true;
-
-            // Now we need to check the actual bytes
-            var evaluated = Evaluate();
-
-            if (evaluated is PineValue.BlobValue thisBlob)
-            {
-                var valueBytes = thisBlob.Bytes.Span;
-
-                if (valueBytes
-                    .Slice(start: skipCount, length: literalBlob.Bytes.Length)
-                    .SequenceEqual(literalBlob.Bytes.Span))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // Check list case
-        if (literal is PineValue.ListValue literalList)
-        {
-            // Ensure this value is also a list
-            if (!IsList())
-            {
-                return false;
-            }
-
-            // For optimization, check length without full evaluation if possible
-            var thisLength = GetLength();
-
-            var sliceLength = thisLength - skipCount;
-
-            if (sliceLength < literalList.Items.Length)
-            {
-                return false;
-            }
-
-            if (sliceLength is 0)
-                return true;
-
-            // Now we need to check the actual items
-            var evaluated = Evaluate();
-
-            if (evaluated is PineValue.ListValue thisList)
-            {
-                var allItemsMatch = true;
-
-                for (var i = 0; i < literalList.Items.Length; i++)
-                {
-                    if (thisList.Items.Span[i + skipCount] != literalList.Items.Span[i])
-                    {
-                        allItemsMatch = false;
-                        break;
-                    }
-                }
-
-                if (allItemsMatch)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        throw new NotImplementedException(
-            "Unsupported literal type in SliceSkipVarEqualConst: " + literal.GetType().FullName);
+        ArgumentOutOfRangeException.ThrowIfNegative(skipCount);
+        return MatchesConstantWindow(skipCount, literal, whole: false);
     }
 }
