@@ -1,4 +1,4 @@
-module ElmMake.EmissionMode exposing (field, prepare, tag)
+module ElmMake.EmissionMode exposing (field, forDeclarations, prepare, tag)
 
 import Dict exposing (Dict)
 import ElmMake.JavaScriptLiterals as Literals
@@ -11,6 +11,18 @@ import ElmSyntax.Abstract.Expression exposing (Expression(..), LetDeclaration(..
 import ElmSyntax.Abstract.Pattern exposing (Pattern(..))
 import ElmSyntax.Abstract.TypeAnnotation as Type
 import Set
+
+
+{-| Debug and development use the same declaration representation. The runtime,
+kernel imports, and debugger metadata still use the requested flavor.
+-}
+forDeclarations : Mode -> Mode
+forDeclarations mode =
+    if mode.flavor == Debug then
+        { mode | flavor = Development }
+
+    else
+        mode
 
 
 field : Mode -> String -> String

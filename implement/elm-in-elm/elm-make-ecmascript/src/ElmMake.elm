@@ -78,7 +78,7 @@ make request =
                                                                 Dict.update root
                                                                     (Maybe.map (\node -> { node | dependencies = Graph.order (Set.fromList (dependencies ++ node.dependencies)) }))
                                                                     nodes
-                                                                    |> CyclicDeclarations.allocate mode environment
+                                                                    |> CyclicDeclarations.allocate (EmissionMode.forDeclarations mode) environment
                                                                     |> Result.andThen (\graph -> Graph.emit graph root)
                                                             )
                                                         |> Result.map (Tuple.pair initialization.initializer)
@@ -499,7 +499,7 @@ visit mode environment requested nodes =
                                                                     scope =
                                                                         Canonicalize.definitionScope environment module_ name
                                                                 in
-                                                                JavaScript.compileDefinition { scope | mode = mode } name definition_ |> Result.map ordinary
+                                                                JavaScript.compileDefinition { scope | mode = EmissionMode.forDeclarations mode } name definition_ |> Result.map ordinary
                                                     )
                     in
                     compiled
