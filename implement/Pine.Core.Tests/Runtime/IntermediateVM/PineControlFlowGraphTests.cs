@@ -114,14 +114,13 @@ public class PineControlFlowGraphTests
                 StackInstruction.Push_Literal(value)
             }
             :
-            new[]
-            {
+            [
                 StackInstruction.Local_Get(2),
                 StackInstruction.Local_Set_Descending(2, 1),
                 StackInstruction.Pop,
                 StackInstruction.Local_Set_Literal(2, value),
                 StackInstruction.Push_Literal(value)
-            };
+            ];
 
         var graph = PineControlFlowGraph.FromFragment(Ops(instructions));
         var optimized = graph.EliminateRedundantLocalWrites(0);
@@ -4199,7 +4198,7 @@ public class PineControlFlowGraphTests
                 StackInstruction.Build_List(2)
             }
             :
-            new[] { StackInstruction.Local_Get(0), StackInstruction.Build_List(1) };
+            [StackInstruction.Local_Get(0), StackInstruction.Build_List(1)];
 
         PineValue[] leafItems = withLiteral ? [PineValue.EmptyBlob, item] : [item];
 

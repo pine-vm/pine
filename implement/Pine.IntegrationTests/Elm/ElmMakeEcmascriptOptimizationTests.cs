@@ -29,7 +29,7 @@ public partial class ElmMakeEcmascriptCoverageTests
                 expectation.SourcePath == "src/Main.elm");
 
         scenario.Expectations.Select(expectation => expectation.Flavor).Distinct()
-            .Should().BeEquivalentTo(new[] { ElmMakeFlavor.Development, ElmMakeFlavor.Optimize });
+            .Should().BeEquivalentTo([ElmMakeFlavor.Development, ElmMakeFlavor.Optimize]);
 
         foreach (var expectation in scenario.Expectations)
         {

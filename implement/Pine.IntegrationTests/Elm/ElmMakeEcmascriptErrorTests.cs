@@ -716,7 +716,7 @@ public class ElmMakeEcmascriptErrorTests
         var prepared = await snapshots.PrepareAsync(scenario, expectation);
         prepared.Packages.Keys.Should().Contain(new ElmPackageIdentity("elm/html", new(1, 0, 0)));
         var path = snapshots.ArchivePath(new("elm/html", new(1, 0, 0)));
-        await File.WriteAllBytesAsync(path, new byte[] { 1, 2, 3 });
+        await File.WriteAllBytesAsync(path, [1, 2, 3]);
         var corrupt = () => snapshots.PrepareAsync(scenario, expectation, acquireMissing: true);
         await corrupt.Should().ThrowAsync<InvalidDataException>().WithMessage("*elm/html@1.0.0*");
         File.ReadAllBytes(path).Should().Equal(1, 2, 3);

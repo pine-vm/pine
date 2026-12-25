@@ -241,14 +241,13 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
 
                     var tree =
                         FileTree.FromSetOfFilesWithStringPath(
-                            new[]
-                            {
+                            [
                                 ((IReadOnlyList<string>)[
                                 .. prefix,
                                 "elm.json"
                                 ],
                                 (ReadOnlyMemory<byte>)File.ReadAllBytes(manifest))
-                            });
+                            ]);
 
                     var entry =
                         (IReadOnlyList<string>)[

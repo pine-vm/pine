@@ -147,10 +147,10 @@ public sealed class GitBranchResolutionCacheTests : IDisposable
         var files =
             new Dictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>
             {
-                [new[] { "elm.json" }] =
+                [["elm.json"]] =
                 Encoding.UTF8.GetBytes(
                     """{"type":"application","source-directories":["src"],"elm-version":"0.19.1","dependencies":{"direct":{"elm/core":"1.0.5"},"indirect":{}},"test-dependencies":{"direct":{},"indirect":{}}}"""),
-                [new[] { "src", "Main.elm" }] =
+                [["src", "Main.elm"]] =
                 Encoding.UTF8.GetBytes(
                     "module Main exposing (main)\n\nmain : String -> Int\nmain text = String.length text\n")
             };

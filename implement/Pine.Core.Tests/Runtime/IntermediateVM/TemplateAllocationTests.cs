@@ -127,7 +127,7 @@ public class TemplateAllocationTests
         var environments = new[] { PineValueInProcess.EmptyBlob, PineValueInProcess.EmptyList };
 
         Func<StackFrameInput> original =
-            () => StackFrameInput.FromArguments(parameters, new[] { recipe.Instantiate(environments) });
+            () => StackFrameInput.FromArguments(parameters, [recipe.Instantiate(environments)]);
 
         Func<StackFrameInput> optimized = () => prepared.Instantiate(environments);
 
@@ -237,7 +237,7 @@ public class TemplateAllocationTests
     {
         var parameters = StaticFunctionInterface.Generic;
         var original = PineValueInProcess.CreateInteger(37);
-        var input = StackFrameInput.FromArguments(parameters, new[] { original });
+        var input = StackFrameInput.FromArguments(parameters, [original]);
 
         var instructions =
             TestFrame.Create(parameters, [StackInstruction.Local_Get(0), StackInstruction.Return]);

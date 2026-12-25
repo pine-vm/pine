@@ -339,7 +339,7 @@ public class RemoteTestCommandTests
             Directory.GetDirectories(Path.GetTempPath(), "pine-elm-test-source-*").ToHashSet(StringComparer.Ordinal);
 
         var files = FixtureFiles();
-        var manifestPath = files.Keys.Single(path => path.SequenceEqual(new[] { "elm.json" }));
+        var manifestPath = files.Keys.Single(path => path.SequenceEqual(["elm.json"]));
 
         var escapedManifest =
             Encoding.UTF8.GetString(files[manifestPath].Span)
@@ -369,7 +369,7 @@ public class RemoteTestCommandTests
     {
         var (console, output) = CreateConsole();
         var files = FixtureFiles();
-        var manifestPath = files.Keys.Single(path => path.SequenceEqual(new[] { "elm.json" }));
+        var manifestPath = files.Keys.Single(path => path.SequenceEqual(["elm.json"]));
         var manifest = files[manifestPath];
         files.Remove(manifestPath);
 
@@ -399,7 +399,7 @@ public class RemoteTestCommandTests
     {
         var (console, output) = CreateConsole();
         var files = FixtureFiles();
-        var manifestPath = files.Keys.Single(path => path.SequenceEqual(new[] { "elm.json" }));
+        var manifestPath = files.Keys.Single(path => path.SequenceEqual(["elm.json"]));
         var manifest = Encoding.UTF8.GetString(files[manifestPath].Span);
 
         files[manifestPath] =
@@ -429,7 +429,7 @@ public class RemoteTestCommandTests
         var (console, output) = CreateConsole();
         var materializedDirectory = CaptureMaterializedDirectory(output);
         var files = FixtureFiles();
-        var testsPath = files.Keys.Single(path => path.SequenceEqual(new[] { "tests", "Tests.elm" }));
+        var testsPath = files.Keys.Single(path => path.SequenceEqual(["tests", "Tests.elm"]));
 
         files[testsPath] =
             Encoding.UTF8.GetBytes(
@@ -463,7 +463,7 @@ public class RemoteTestCommandTests
         var (console, output) = CreateConsole();
         var materializedDirectory = CaptureMaterializedDirectory(output);
         var files = FixtureFiles();
-        var testsPath = files.Keys.Single(path => path.SequenceEqual(new[] { "tests", "Tests.elm" }));
+        var testsPath = files.Keys.Single(path => path.SequenceEqual(["tests", "Tests.elm"]));
 
         files[testsPath] =
             Encoding.UTF8.GetBytes(
@@ -539,7 +539,7 @@ public class RemoteTestCommandTests
         var (console, output) = CreateConsole();
         var materializedDirectory = CaptureMaterializedDirectory(output);
         var files = FixtureFiles();
-        files.Remove(files.Keys.Single(path => path.SequenceEqual(new[] { "tests", "Tests.elm" })));
+        files.Remove(files.Keys.Single(path => path.SequenceEqual(["tests", "Tests.elm"])));
 
         TestCommand.Execute(
             PinnedProjectUrl,

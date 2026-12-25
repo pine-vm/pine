@@ -673,11 +673,11 @@ public class AgentSessionTests
                                 "10",
                                 "docker-init"
                             },
-                            new[] { "11", "sleep" },
-                            new[] { "42", "background-writer" }
+                            ["11", "sleep"],
+                            ["42", "background-writer"]
                         }
                         :
-                        new[] { new[] { "10", "docker-init" }, new[] { "11", "sleep" } }
+                        [new[] { "10", "docker-init" }, ["11", "sleep"]]
                     }));
 
             remote.MapPost("/v1.44/containers/container/pause", () => { paused = true; return Results.NoContent(); });

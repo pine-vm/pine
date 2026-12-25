@@ -205,9 +205,9 @@ public class PineCSharpCompilerTests
 
         declarations.Should().HaveCount(leaves.Length + 6);
         declarations.Take(leaves.Length).Should().Equal(leaves);
-        declarations.Skip(leaves.Length).Take(2).Should().Contain(new[] { shortList, otherShortList });
+        declarations.Skip(leaves.Length).Take(2).Should().Contain([shortList, otherShortList]);
         declarations.Skip(leaves.Length + 2).Take(2).Should().Equal(longList, nestedList);
-        declarations.TakeLast(2).Should().Contain(new[] { forward, backward });
+        declarations.TakeLast(2).Should().Contain([forward, backward]);
         loaded.Evaluate(PineValueInProcess.KernelTrueValue)!.Evaluate().Should().Be(forward);
         loaded.Evaluate(PineValueInProcess.KernelFalseValue)!.Evaluate().Should().Be(backward);
     }
@@ -1548,11 +1548,10 @@ public class PineCSharpCompilerTests
         var malformed = PineValue.List([NumberValue(99), PineValue.Blob([4, 0, 1]), NumberValue(100)]);
 
         foreach (var input in literals.Concat(
-            new[]
-            {
+            [
                 PineValue.EmptyList, PineValue.EmptyBlob, PineValue.Blob([0, 1]), PineValue.Blob([0, 1, 0, 0]),
                 PineValue.List([NumberValue(99), NumberValue(1)]), malformed
-            }))
+            ]))
         {
             assembly.Evaluate(PineValueInProcess.Create(input))!.Evaluate().Should().Be(EvaluateGraph(graph, input));
         }

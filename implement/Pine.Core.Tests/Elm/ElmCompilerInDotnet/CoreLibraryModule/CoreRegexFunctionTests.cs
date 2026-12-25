@@ -305,7 +305,7 @@ public class CoreRegexFunctionTests
                 var compiled =
                     ElmCompilerTestHelper.CompileInteractiveEnvironmentFromFiles(
                         tree,
-                        rootFilePaths: [new[] { "RegexScenarios.elm" }],
+                        rootFilePaths: [["RegexScenarios.elm"]],
                         syntaxOptimization: new ElmSyntaxOptimizationConfig.SyntaxOptimizationDisabled())
                     .Extract(error => throw new InvalidOperationException(error));
 
@@ -413,7 +413,7 @@ public class CoreRegexFunctionTests
         var compiled =
             ElmCompilerTestHelper.CompileInteractiveEnvironmentFromFiles(
                 tree,
-                rootFilePaths: [new[] { "RegexScenarios.elm" }])
+                rootFilePaths: [["RegexScenarios.elm"]])
             .Extract(error => throw new InvalidOperationException(error));
 
         var environment =
@@ -458,7 +458,7 @@ public class CoreRegexFunctionTests
             await ElmResolvedBuildPreparation.PrepareAsync(
                 tree,
                 ["elm.json"],
-                [new[] { "src", "RegexScenarios.elm" }],
+                [["src", "RegexScenarios.elm"]],
                 ElmPackageSubstitutions.DefaultBuild.Value with { Offline = true });
 
         var compiled =

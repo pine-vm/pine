@@ -66,7 +66,7 @@ public class CollectedTemplateEnvironmentsTests
         snapshotField.GetValue(prefix).Should().BeNull();
 
         prefix.ToArray().Should().Equal(
-            new[] { PineValueInProcess.EmptyBlob, PineValueInProcess.EmptyList },
+            [PineValueInProcess.EmptyBlob, PineValueInProcess.EmptyList],
             (actual, expected) => ReferenceEquals(actual, expected));
 
         var snapshot = snapshotField.GetValue(prefix);
@@ -83,7 +83,7 @@ public class CollectedTemplateEnvironmentsTests
         extendedSnapshot.Should().NotBeSameAs(snapshot);
 
         extended.ToArray().Should().Equal(
-            new[] { PineValueInProcess.EmptyBlob, PineValueInProcess.EmptyList, PineValueInProcess.CreateInteger(37) },
+            [PineValueInProcess.EmptyBlob, PineValueInProcess.EmptyList, PineValueInProcess.CreateInteger(37)],
             (actual, expected) => ReferenceEquals(actual, expected));
 
         snapshotField.GetValue(extended).Should().BeSameAs(extendedSnapshot);

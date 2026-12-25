@@ -849,11 +849,10 @@ public sealed partial class RunCommandTests : IDisposable
 
         var tree =
             FileTree.FromSetOfFilesWithStringPath(
-                new[]
-                {
+                [
                     (["src", "Batch.elm"], (ReadOnlyMemory<byte>)File.ReadAllBytes(Module)),
                     ((IReadOnlyList<string>)["input.txt"], (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("hello"))
-                });
+                ]);
 
         var fixture = new GitRepositoryFixture(tree);
         var commit = fixture.Commit;
@@ -974,7 +973,7 @@ public sealed partial class RunCommandTests : IDisposable
         var fixture =
             new GitRepositoryFixture(
                 FileTree.FromSetOfFilesWithStringPath(
-                    new[] { ((IReadOnlyList<string>)["Batch.elm"], (ReadOnlyMemory<byte>)File.ReadAllBytes(Module)) }));
+                    [((IReadOnlyList<string>)["Batch.elm"], (ReadOnlyMemory<byte>)File.ReadAllBytes(Module))]));
 
         var loader =
             new RunSource.Loader(

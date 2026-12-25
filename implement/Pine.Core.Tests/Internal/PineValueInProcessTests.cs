@@ -1189,14 +1189,14 @@ public class PineValueInProcessTests
         var blob = PineValue.Blob([4, 0, 1]);
 
         Func<PineValueInProcess>[] factories =
-            {
+            [
                 () => PineValueInProcess.Create(blob),
                 () => PineValueInProcess.EmptyBlob,
                 () => PineValueInProcess.EmptyList,
                 () => PineValueInProcess.Slice(1, 1, PineValueInProcess.Create(blob)),
                 () => PineValueInProcess.ConcatBinary(PineValueInProcess.Create(blob), PineValueInProcess.Create(blob)),
                 () => CreateDeferredTemplateFixture(PineValue.List([blob]), [], _ => PineValue.List([blob]))
-            };
+            ];
 
         foreach (var create in factories)
         {

@@ -443,11 +443,10 @@ public sealed partial class RunWatchCommandTests : IDisposable
     private GitRepositoryFixture RemoteFixture() =>
         new(
             FileTree.FromSetOfFilesWithStringPath(
-                new[]
-                {
+                [
                     (["Batch.elm"], (ReadOnlyMemory<byte>)File.ReadAllBytes(Module)),
                     ((IReadOnlyList<string>)["input.txt"], (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("value"))
-                }));
+                ]));
 
     [Theory]
     [InlineData("text")]
