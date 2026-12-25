@@ -137,6 +137,9 @@ public static class StackInstructionTextFormat
                         "LogicalSlots: " + Number(current.LogicalSlotCount)
                     };
 
+                if (current.WordSlotCount != 0)
+                    fields.Add("WordSlots: " + Number(current.WordSlotCount));
+
                 if (current.TrackEnvConstraint is { } constraint)
                 {
                     fields.Add(
@@ -223,6 +226,8 @@ public static class StackInstructionTextFormat
 
             if (instruction.IntegerLiteral is { } integer)
                 fields.Add("IntegerLiteral: " + Integer(integer));
+
+            IntField("WordWidth", instruction.WordWidth);
 
             if (instruction.IntegerRange is { } range)
             {
@@ -404,6 +409,7 @@ public static class StackInstructionTextFormat
                     var slotCount = Int(Required(fields, "Slots"));
                     var bindings = Int(Required(fields, "Bindings"));
                     var logicalSlots = Int(Required(fields, "LogicalSlots"));
+                    var wordSlots = OptionalInt(fields, "WordSlots") ?? 0;
 
                     var constraint =
                         fields.Remove("TrackEnvConstraint", out var encodedConstraint)
@@ -433,7 +439,8 @@ public static class StackInstructionTextFormat
                             bindings,
                             logicalSlots,
                             constraint,
-                            returnLayout);
+                            returnLayout,
+                            wordSlots);
 
                     if (id < 0 || !_frames.TryAdd(id, frame))
                         throw Error("Invalid or duplicate frame identifier.");
@@ -529,6 +536,7 @@ public static class StackInstructionTextFormat
                 var literalItemIndices = Slots("LiteralItemIndices");
 
                 var integer = OptionalInteger(fields, "IntegerLiteral");
+                var wordWidth = OptionalInt(fields, "WordWidth");
                 var lowerBound = OptionalInteger(fields, "LowerBound");
                 var upperBound = OptionalInteger(fields, "UpperBound");
 
@@ -697,6 +705,7 @@ public static class StackInstructionTextFormat
                         Slots = addressing,
                         Find = find,
                         Cursor = cursor,
+                        WordWidth = wordWidth,
                         LiteralItemIndices = literalItemIndices,
                         IntegerRange =
                         lowerBound is { } lower && upperBound is { } upper ? new(lower, upper) : null,

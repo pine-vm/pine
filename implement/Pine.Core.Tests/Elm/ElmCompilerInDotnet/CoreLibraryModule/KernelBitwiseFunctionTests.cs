@@ -2,7 +2,9 @@ using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm;
 using Pine.Core.Elm.ElmInElm;
+using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
+using Pine.Core.Runtime.IntermediateVM;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,6 +14,73 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.CoreLibraryModule;
 
 public class KernelBitwiseFunctionTests
 {
+    [Fact]
+    public void Compiled_bitwise_chain_keeps_fixed_width_intermediates_in_word_slots()
+    {
+        var (environment, _) =
+            ElmCompilerTestHelper.CompileElmModules(
+                [
+                    """
+                    module WordChain exposing (dynamic, dynamicSigned, run, signed)
+
+                    import Bitwise
+
+                    run a b =
+                        Bitwise.shiftRightZfBy 32 (Bitwise.xor (Bitwise.complement a) b)
+
+                    signed a b =
+                        Bitwise.shiftRightBy 17 (Bitwise.or a (Bitwise.shiftLeftBy -1 b))
+
+                    dynamic offset value =
+                        Bitwise.shiftRightZfBy offset (Bitwise.complement value)
+
+                    dynamicSigned offset value =
+                        Bitwise.shiftRightBy offset (Bitwise.complement value)
+                    """
+                ],
+                disableInlining: false);
+
+        var functions =
+            environment.Modules.Single(module => module.moduleName is "WordChain").moduleContent.FunctionDeclarations;
+
+        var observed = new HashSet<StackInstructionKind>();
+
+        var vm =
+            ElmCompilerTestHelper.PineVMForProfiling(
+                _ => { },
+                reportExecutedStackInstruction: (in step) => observed.Add(step.Instruction.Kind));
+
+        Evaluate("run", 4294967297, -1).Should().Be(IntegerEncoding.EncodeSignedInteger(1));
+
+        observed.Should().Contain([StackInstructionKind.Word_Not, StackInstructionKind.Word_Xor]);
+        Evaluate("run", 0, 0).Should().Be(IntegerEncoding.EncodeSignedInteger(uint.MaxValue));
+        Evaluate("signed", 0, 1).Should().Be(IntegerEncoding.EncodeSignedInteger(int.MinValue >> 17));
+
+        observed.Clear();
+        Evaluate("dynamic", -1, 0).Should().Be(IntegerEncoding.EncodeSignedInteger(1));
+        Evaluate("dynamic", 32, 0).Should().Be(IntegerEncoding.EncodeSignedInteger(uint.MaxValue));
+        observed.Should().Contain(StackInstructionKind.Word_Shift_Right_Unsigned);
+        observed.Should().Contain(StackInstructionKind.Word_To_Integer_Unsigned);
+        Evaluate("dynamicSigned", -1, 0).Should().Be(IntegerEncoding.EncodeSignedInteger(-1));
+
+        PineValue Evaluate(string name, long first, long second)
+        {
+            var function =
+                FunctionRecord.ParseFunctionRecordTagged(functions[name], new PineVMParseCache())
+                .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+            var (expression, input) =
+                ElmInteractiveEnvironment.ApplyFunctionArgumentsForEvalExpr(
+                    function,
+                    [IntegerEncoding.EncodeSignedInteger(first), IntegerEncoding.EncodeSignedInteger(second)])
+                .Extract(error => throw new InvalidOperationException(error));
+
+            return
+                vm.EvaluateExpression(expression, input)
+                .Extract(error => throw new InvalidOperationException(error));
+        }
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]

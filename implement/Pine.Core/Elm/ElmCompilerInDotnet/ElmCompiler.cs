@@ -629,7 +629,12 @@ public partial class ElmCompiler
                 throw new InvalidOperationException("Missing compiler-owned lowering result."),
                 pipelineStageResults,
                 disableGenericApplicationChainConsolidation,
-                canonicalizationCache.Semantic);
+                canonicalizationCache.Semantic,
+                ElmBitwiseLowering.FindBundledOperations(
+                    appCodeTree,
+                    pipelineStageResults,
+                    includeBundledKernelModules,
+                    parsedSources));
     }
 
     /// <summary>Compiles sources prepared with project-scoped resolution and import visibility validation.</summary>

@@ -549,6 +549,33 @@ public enum StackInstructionKind
 
     /// <summary>Writes the current list cursor index as a Pine integer.</summary>
     List_Cursor_Index,
+
+    /// <summary>Loads a constant bit pattern into a word slot.</summary>
+    Word_Load_Const,
+    /// <summary>Converts a signed-magnitude Pine integer to a fixed-width two's-complement word.</summary>
+    Word_From_Integer,
+    /// <summary>Loads the low bytes of a big-endian blob, padding with zeros.</summary>
+    Word_From_Blob,
+    /// <summary>Interprets a word as a signed two's-complement Pine integer.</summary>
+    Word_To_Integer_Signed,
+    /// <summary>Interprets a word as an unsigned Pine integer.</summary>
+    Word_To_Integer_Unsigned,
+    /// <summary>Writes an exact-width big-endian Pine blob.</summary>
+    Word_To_Blob,
+    /// <summary>Computes fixed-width bitwise conjunction.</summary>
+    Word_And,
+    /// <summary>Computes fixed-width bitwise disjunction.</summary>
+    Word_Or,
+    /// <summary>Computes fixed-width bitwise exclusive disjunction.</summary>
+    Word_Xor,
+    /// <summary>Complements all bits within the word width.</summary>
+    Word_Not,
+    /// <summary>Shifts left, discarding overflow and zero-filling vacated bits.</summary>
+    Word_Shift_Left,
+    /// <summary>Shifts right and zero-fills vacated bits.</summary>
+    Word_Shift_Right_Unsigned,
+    /// <summary>Shifts right and fills vacated bits with the sign bit.</summary>
+    Word_Shift_Right_Signed,
 }
 
 /// <summary>
@@ -769,6 +796,9 @@ public record StackInstruction(
     /// <summary>Metadata for a list cursor instruction.</summary>
     public ListCursorOptions? Cursor { get; init; }
 
+    /// <summary>Width in bits of a word opcode: 16, 32, or 64.</summary>
+    public int? WordWidth { get; init; }
+
     /// <summary>Two constant bounds of a closed integer interval.</summary>
     public sealed record InclusiveIntegerBounds(BigInteger Lower, BigInteger Upper);
 
@@ -810,6 +840,7 @@ public record StackInstruction(
             IntegerRange != other.IntegerRange ||
             Find != other.Find ||
             Cursor != other.Cursor ||
+            WordWidth != other.WordWidth ||
             !LocalIndices.AsSpan().SequenceEqual(other.LocalIndices.AsSpan()) ||
             !LiteralItemIndices.AsSpan().SequenceEqual(other.LiteralItemIndices.AsSpan()) ||
             PopCount != other.PopCount ||
@@ -854,6 +885,9 @@ public record StackInstruction(
 
         if (Cursor is not null)
             hashCode.Add(Cursor);
+
+        if (WordWidth is not null)
+            hashCode.Add(WordWidth);
 
         if (!LocalIndices.IsDefault)
         {
@@ -1936,6 +1970,18 @@ public record StackInstruction(
             StackInstructionKind.List_Cursor_Init => new(1, 0),
             StackInstructionKind.List_Cursor_Next or StackInstructionKind.List_Cursor_Index => new(0, 1),
 
+            StackInstructionKind.Word_Load_Const => new(0, 1),
+
+            StackInstructionKind.Word_From_Integer or StackInstructionKind.Word_From_Blob or
+            StackInstructionKind.Word_To_Integer_Signed or StackInstructionKind.Word_To_Integer_Unsigned or
+            StackInstructionKind.Word_To_Blob or StackInstructionKind.Word_Not =>
+            new(1, 1),
+
+            StackInstructionKind.Word_And or StackInstructionKind.Word_Or or StackInstructionKind.Word_Xor or
+            StackInstructionKind.Word_Shift_Left or StackInstructionKind.Word_Shift_Right_Unsigned or
+            StackInstructionKind.Word_Shift_Right_Signed =>
+            new(2, 1),
+
             StackInstructionKind.Build_List_Or_Reuse =>
             new(checked((instruction.TakeCount ?? throw new FormatException("Missing item count.")) + 1), 1),
 
@@ -2596,6 +2642,23 @@ public record StackInstruction(
 
             StackInstructionKind.List_Cursor_Index when instruction.Cursor is { } cursor =>
             InstructionDisplay.WithoutDetailLines([cursor.Id.ToString(CultureInfo.InvariantCulture)]),
+
+            var word when word.IsWordInstruction() =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                    instruction.WordWidth?.ToString(CultureInfo.InvariantCulture) ??
+                    throw new FormatException($"Missing width for {word}."),
+                    .. (instruction.IntegerLiteral is { } bits
+                    ?
+                    new[] { RenderIntegerLiteral(bits, literalDisplayString) }
+                    :
+                    []),
+                    .. (instruction.JumpOffset is { } invalid
+                    ?
+                    new[] { RenderJumpOffset(invalid, instructionIndex) }
+                    :
+                    [])
+                ]),
 
             StackInstructionKind.Switch_Jump_If_Equal_Const
             or StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const =>

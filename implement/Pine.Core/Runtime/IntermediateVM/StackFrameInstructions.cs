@@ -30,6 +30,9 @@ public record StackFrameInstructions
     /// <summary>Number of reference slots allocated by this program.</summary>
     public int SlotCount { get; }
 
+    /// <summary>Number of unboxed bit-pattern slots allocated by this program.</summary>
+    public int WordSlotCount { get; }
+
     /// <summary>Number of slots for block-spanning bindings and arguments.</summary>
     public int LocalSlotCount { get; }
 
@@ -58,7 +61,8 @@ public record StackFrameInstructions
         int localSlotCount,
         int slotCount,
         IndexedInstruction[] code,
-        InstructionOperands operands)
+        InstructionOperands operands,
+        int wordSlotCount = 0)
     {
         Parameters = parameters;
         TrackEnvConstraint = constraint;
@@ -66,6 +70,7 @@ public record StackFrameInstructions
         LogicalSlotCount = logicalSlotCount;
         LocalSlotCount = localSlotCount;
         SlotCount = slotCount;
+        WordSlotCount = wordSlotCount;
         Code = code;
         Operands = operands;
     }
@@ -78,17 +83,21 @@ public record StackFrameInstructions
         int localSlotCount,
         int logicalSlotCount,
         PineValueClass? trackEnvConstraint = null,
-        ReturnValueLayout? returnLayout = null)
+        ReturnValueLayout? returnLayout = null,
+        int wordSlotCount = 0)
         : this(parameters, trackEnvConstraint, returnLayout ?? ReturnValueLayout.Canonical, logicalSlotCount,
-            localSlotCount, slotCount, new IndexedInstruction[instructions.Count], new())
+            localSlotCount, slotCount, new IndexedInstruction[instructions.Count], new(), wordSlotCount)
     {
-        if (localSlotCount < parameters.ParamsPaths.Count || slotCount < localSlotCount || logicalSlotCount < 0)
+        if (localSlotCount < parameters.ParamsPaths.Count || slotCount < localSlotCount ||
+            logicalSlotCount < 0 || wordSlotCount < 0)
+        {
             throw new FormatException("Invalid frame slot counts.");
+        }
 
         for (var pc = 0; pc < instructions.Count; ++pc)
         {
             var instruction = instructions[pc];
-            Code[pc] = Operands.Assemble(instruction, slotCount, ReturnLayout.SlotCount);
+            Code[pc] = Operands.Assemble(instruction, slotCount, ReturnLayout.SlotCount, wordSlotCount);
 
             if (instruction.JumpOffset is { } offset)
                 CheckTarget(pc, offset);
@@ -160,6 +169,7 @@ public record StackFrameInstructions
             return false;
 
         if (!other.Parameters.Equals(Parameters) || other.SlotCount != SlotCount ||
+            other.WordSlotCount != WordSlotCount ||
             other.LocalSlotCount != LocalSlotCount || other.LogicalSlotCount != LogicalSlotCount ||
             !other.ReturnLayout.Equals(ReturnLayout) || !Equals(other.TrackEnvConstraint, TrackEnvConstraint))
         {
@@ -178,6 +188,10 @@ public record StackFrameInstructions
 
         hashCode.Add(Parameters);
         hashCode.Add(SlotCount);
+
+        if (WordSlotCount != 0)
+            hashCode.Add(WordSlotCount);
+
         hashCode.Add(LocalSlotCount);
         hashCode.Add(LogicalSlotCount);
         hashCode.Add(ReturnLayout);

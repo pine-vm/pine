@@ -72,6 +72,7 @@ public partial class StackInstructionTextFormatTests
             {
                 Slots = new([3, 0, 3, int.MaxValue], [4, 2, 17], Work: 0, Builds: 2),
                 IntegerRange = new(-(BigInteger.One << 380), BigInteger.One << 350),
+                WordWidth = kind.IsWordInstruction() ? 32 : null,
                 Find =
                 kind is StackInstructionKind.List_Find ? new(expression, 2, Reverse: true, IncludeIndex: true) : null,
                 Cursor =
@@ -1816,6 +1817,7 @@ public partial class StackInstructionTextFormatTests
         actual.Slots.Should().Be(expected.Slots);
         actual.Find.Should().Be(expected.Find);
         actual.Cursor.Should().Be(expected.Cursor);
+        actual.WordWidth.Should().Be(expected.WordWidth);
 
         actual.TemplateProducer.Should().Be(expected.TemplateProducer);
         (actual.TemplatePlan is null).Should().Be(expected.TemplatePlan is null);

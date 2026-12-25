@@ -4110,6 +4110,107 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.Word_Load_Const:
+                        currentFrame.WordSlots[output] = operands.WordConstant(operation.Data);
+                        ++currentFrame.InstructionPointer;
+                        continue;
+
+                    case VmOpcode.Word_From_Integer:
+                        currentFrame.WordSlots[output] =
+                            FixedWidthWord.FromInteger(currentFrame.Read(input0), operation.Immediate!.Value);
+
+                        ++currentFrame.InstructionPointer;
+                        continue;
+
+                    case VmOpcode.Word_From_Blob:
+                        {
+                            if (currentFrame.Read(input0).EvaluateIfBlob() is not { } blob)
+                            {
+                                var jump = operation.Data;
+
+                                if (jump is 0)
+                                    throw new InvalidOperationException("Word_From_Blob requires a Pine blob.");
+
+                                currentFrame.InstructionPointer += jump;
+
+                                if (jump < 0 &&
+                                    IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } jumpError)
+                                {
+                                    return jumpError;
+                                }
+
+                                continue;
+                            }
+
+                            currentFrame.WordSlots[output] =
+                                FixedWidthWord.ReadBlob(blob.Bytes.Span, operation.Immediate!.Value);
+
+                            ++currentFrame.InstructionPointer;
+                            continue;
+                        }
+
+                    case VmOpcode.Word_To_Integer_Signed:
+                    case VmOpcode.Word_To_Integer_Unsigned:
+                        currentFrame.WriteResult(
+                            output,
+                            FixedWidthWord.ToInteger(
+                                currentFrame.WordSlots[input0],
+                                operation.Immediate!.Value,
+                                signed: operation.Opcode == VmOpcode.Word_To_Integer_Signed));
+
+                        continue;
+
+                    case VmOpcode.Word_To_Blob:
+                        currentFrame.WriteResult(
+                            output,
+                            FixedWidthWord.ToBlob(currentFrame.WordSlots[input0], operation.Immediate!.Value));
+
+                        continue;
+
+                    case VmOpcode.Word_Not:
+                        currentFrame.WordSlots[output] =
+                            ~currentFrame.WordSlots[input0] & FixedWidthWord.Mask(operation.Immediate!.Value);
+
+                        ++currentFrame.InstructionPointer;
+                        continue;
+
+                    case VmOpcode.Word_And:
+                    case VmOpcode.Word_Or:
+                    case VmOpcode.Word_Xor:
+                    case VmOpcode.Word_Shift_Left:
+                    case VmOpcode.Word_Shift_Right_Unsigned:
+                    case VmOpcode.Word_Shift_Right_Signed:
+                        {
+                            var words = currentFrame.WordSlots;
+                            var width = operation.Immediate!.Value;
+                            var mask = FixedWidthWord.Mask(width);
+                            var left = words[input0];
+                            var right = words[input1];
+
+                            words[output] =
+                                (operation.Opcode switch
+                                {
+                                    VmOpcode.Word_And => left & right,
+                                    VmOpcode.Word_Or => left | right,
+                                    VmOpcode.Word_Xor => left ^ right,
+
+                                    VmOpcode.Word_Shift_Left =>
+                                    right >= (ulong)width ? 0 : left << (int)right,
+
+                                    VmOpcode.Word_Shift_Right_Unsigned =>
+                                    right >= (ulong)width ? 0 : (left & mask) >> (int)right,
+
+                                    VmOpcode.Word_Shift_Right_Signed =>
+                                    FixedWidthWord.ShiftRightSigned(left, right, width),
+
+                                    _ =>
+                                    throw new InvalidOperationException("Expected a binary word opcode.")
+                                }) & mask;
+
+                            ++currentFrame.InstructionPointer;
+                            continue;
+                        }
+
                     case VmOpcode.Bit_And_Generic:
                     case VmOpcode.Bit_Or_Generic:
                     case VmOpcode.Bit_Xor_Generic:

@@ -106,6 +106,19 @@ internal enum VmOpcode
     List_Cursor_Init = (int)StackInstructionKind.List_Cursor_Init,
     List_Cursor_Next = (int)StackInstructionKind.List_Cursor_Next,
     List_Cursor_Index = (int)StackInstructionKind.List_Cursor_Index,
+    Word_Load_Const = (int)StackInstructionKind.Word_Load_Const,
+    Word_From_Integer = (int)StackInstructionKind.Word_From_Integer,
+    Word_From_Blob = (int)StackInstructionKind.Word_From_Blob,
+    Word_To_Integer_Signed = (int)StackInstructionKind.Word_To_Integer_Signed,
+    Word_To_Integer_Unsigned = (int)StackInstructionKind.Word_To_Integer_Unsigned,
+    Word_To_Blob = (int)StackInstructionKind.Word_To_Blob,
+    Word_And = (int)StackInstructionKind.Word_And,
+    Word_Or = (int)StackInstructionKind.Word_Or,
+    Word_Xor = (int)StackInstructionKind.Word_Xor,
+    Word_Not = (int)StackInstructionKind.Word_Not,
+    Word_Shift_Left = (int)StackInstructionKind.Word_Shift_Left,
+    Word_Shift_Right_Unsigned = (int)StackInstructionKind.Word_Shift_Right_Unsigned,
+    Word_Shift_Right_Signed = (int)StackInstructionKind.Word_Shift_Right_Signed,
 }
 
 internal static class VmOpcodeExtensions

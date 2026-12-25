@@ -2481,6 +2481,9 @@ internal static class ExpressionReduction
         if (parseCache.ParseInternalExpressionWithoutResultAllocation(encodedExprValue).Expression is not { } innerExpr)
             return null;
 
+        if (IntermediateVM.WordInliningCost.PreferCall(innerExpr, evalExpr.Environment, parseCache))
+            return null;
+
         var evalCountBefore = evalExpr.Environment.EvalCount;
 
         if (innerExpr.EvalCount > 0)

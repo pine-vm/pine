@@ -106,7 +106,8 @@ public sealed partial record PineControlFlowGraph
                 homes.Count,
                 program.SlotCount,
                 program.Link(),
-                program.Operands);
+                program.Operands,
+                program.WordSlotCount);
     }
 
     private static StackInstruction? LowerTerminator(PineBasicBlock block, BigInteger? length)
@@ -164,6 +165,8 @@ public sealed partial record PineControlFlowGraph
         public int Builds;
 
         public bool Elided;
+
+        public WordRegion? Word;
 
         public int Slot = slot;
 
@@ -409,6 +412,9 @@ public sealed partial record PineControlFlowGraph
                 if (value.Elided || value.LastUse < 0 && IsDiscardable(value.Producer!))
                     continue;
 
+                if (value.LastUse >= 0)
+                    value.Word = WordRegion.TryCreate(value);
+
                 if (value.Builds > 1 && value.LastUse >= 0)
                     ReifyFixedList(value);
 
@@ -528,7 +534,7 @@ public sealed partial record PineControlFlowGraph
         }
     }
 
-    private sealed class ValueProgram(int locals, int blockCount)
+    private sealed partial class ValueProgram(int locals, int blockCount)
     {
         private readonly List<IndexedInstruction> _code = [];
 
@@ -596,7 +602,8 @@ public sealed partial record PineControlFlowGraph
                 var producer = node.Producer!;
 
                 if (literalPc >= 0 &&
-                    producer.Kind is Kind.Eval_Const or Kind.Eval_Binary or Kind.Eval_Multi or Kind.Invoke_StackFrame_Const)
+                    (node.Word is not null ||
+                    producer.Kind is Kind.Eval_Const or Kind.Eval_Binary or Kind.Eval_Multi or Kind.Invoke_StackFrame_Const))
                 {
                     FinishLiteralRun();
                 }
@@ -633,7 +640,11 @@ public sealed partial record PineControlFlowGraph
 
                 var weight = node.Position + 1 - accounted;
 
-                if (producer.Kind == Kind.Push_Literal)
+                if (node.Word is { } word)
+                {
+                    EmitWordRegion(word, node, weight);
+                }
+                else if (producer.Kind == Kind.Push_Literal)
                 {
                     if (literalPc < 0 || _slotsTouchedSinceLiteralRun.Contains(node.Slot))
                     {
@@ -864,6 +875,9 @@ public sealed partial record PineControlFlowGraph
             for (var pc = 0; pc < _code.Count; pc++)
             {
                 var operation = _code[pc];
+
+                if (_relativeWordJumps?.Contains(pc) is true)
+                    continue;
 
                 if (operation.Opcode is VmOpcode.Jump_Const or VmOpcode.Jump_If_Equal_Const or
                     VmOpcode.Jump_If_Length_Equal_Const or VmOpcode.Select_Value_Const &&

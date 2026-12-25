@@ -47,6 +47,10 @@ public record StackFrame
     /// <summary>All arguments, block bindings and temporary values.</summary>
     public PineValueInProcess[] Slots { get; }
 
+    private readonly ulong[]? _wordSlots;
+
+    internal ulong[] WordSlots => _wordSlots!;
+
     internal PineValueInProcess Read(int index) =>
         Slots[index] ?? throw new InvalidOperationException($"Uninitialized frame slot {index}.");
 
@@ -125,6 +129,7 @@ public record StackFrame
         Instructions = instructions;
         InputValues = inputValues;
         Slots = slots;
+        _wordSlots = instructions.WordSlotCount is > 0 ? new ulong[instructions.WordSlotCount] : null;
         ProfilingBaseline = profilingBaseline;
         Specialization = specialization;
     }
@@ -144,6 +149,7 @@ public record StackFrame
         Instructions = instructions;
         InputValues = inputValues;
         Slots = slots;
+        _wordSlots = instructions is { WordSlotCount: > 0 } ? new ulong[instructions.WordSlotCount] : null;
         ProfilingBaseline = profilingBaseline;
         Specialization = specialization;
     }

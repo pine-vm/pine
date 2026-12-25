@@ -157,6 +157,29 @@ Loop bodies use ordinary IR and ordinary back-edge accounting. The cursor
 does not materialize list slices or concatenate deferred segments.
 These instructions are available to explicitly assembled frames only.
 
+Fixed-width word opcodes address a separate `ulong[]` bank; frames with no
+word slots allocate no word array. Slots start at zero. The opcode determines
+the bank for each operand and `WordWidth` selects 16, 32, or 64 bits. Narrow
+results are zero-extended in storage. `Word_From_Integer` truncates a Pine
+integer to its low two's-complement bits; signed and unsigned `Word_To_Integer`
+opcodes select the interpretation at the exit. The blob conversions instead
+read the low big-endian bytes or write an exact-width blob, including leading
+zeros. Shifts use an unsigned count without wrapping it; a count at or above
+the width fills the result with zeros, or with the sign bit for signed right
+shift. Frontends such as Elm that mask shift counts must do so explicitly.
+
+VM lowering can keep a single-use Pine bitwise chain in the word bank when
+`bit_or [bit_and [input, ones], zeros]` establishes a common supported width.
+It preserves non-blob inputs' empty-list result and converts the surviving
+output back once. Calls and returns still use ordinary Pine value slots.
+The Elm frontend combines nested, saturated calls to the verified bundled
+`Bitwise` definitions into a 32-bit region. It normalizes the inputs at
+entry and chooses signed or unsigned integer interpretation at the exit.
+The region remains an ordinary Pine expression for any backend. The expression
+inliner compares the estimated cost of a call with the cost of splitting
+a fixed-width chain when substituting branch-producing arguments. CFG
+inlining can still pass already computed argument slots into the chain.
+
 Record projections track demand per operation result. Two reads in one batch
 can therefore select different record layouts or leave one unknown source
 untouched. Within an allocation region, indexing a freshly built list can

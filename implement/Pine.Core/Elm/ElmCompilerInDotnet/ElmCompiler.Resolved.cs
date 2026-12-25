@@ -16,7 +16,8 @@ public partial class ElmCompiler
         CompilerModel.Program program,
         CompilationPipelineStageResults pipeline,
         bool disableGenericApplicationChainConsolidation,
-        DeclarationUnits.DeclarationUnitCache storage)
+        DeclarationUnits.DeclarationUnitCache storage,
+        IReadOnlyDictionary<CompilerModel.FunctionId, ElmBitwiseLowering.Operation> coreBitwiseOperations)
     {
         var compilation =
             CompilerModel.Compilation.Compile(
@@ -24,12 +25,22 @@ public partial class ElmCompiler
                 disableGenericApplicationChainConsolidation,
                 input =>
                 {
-                    if (storage.Emission.TryGetValue(input, out var cached))
-                        return cached;
+                    if (!storage.Emission.TryGetValue(input, out var result))
+                    {
+                        result = CompilerModel.Compilation.CompileScc(input);
+                        storage.Emission.Set(input, result);
+                    }
 
-                    var result = CompilerModel.Compilation.CompileScc(input);
-                    storage.Emission.Set(input, result);
-                    return result;
+                    if (coreBitwiseOperations.Count is 0 || result.IsOkOrNull() is not { } artifacts)
+                        return result;
+
+                    foreach (var (id, _) in input.Members)
+                    {
+                        if (coreBitwiseOperations.TryGetValue(id, out var operation))
+                            artifacts = artifacts.SetItem(id, artifacts[id] with { CoreBitwiseOperation = operation });
+                    }
+
+                    return artifacts;
                 });
 
         if (compilation.IsErrOrNull() is { } error)

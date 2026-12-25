@@ -30,6 +30,8 @@ public sealed record CompiledCallable(
 
     internal DebugResultMode DebugMode { get; init; }
 
+    internal ElmBitwiseLowering.Operation? CoreBitwiseOperation { get; init; }
+
     private CompiledCallable(CompiledCallable original)
     {
         CompiledValue = original.CompiledValue;
@@ -37,13 +39,15 @@ public sealed record CompiledCallable(
         ParameterCount = original.ParameterCount;
         EnvFunctions = original.EnvFunctions;
         DebugMode = original.DebugMode;
+        CoreBitwiseOperation = original.CoreBitwiseOperation;
     }
 
     /// <inheritdoc/>
     public bool Equals(CompiledCallable? other) =>
         ReferenceEquals(this, other) ||
         other is not null &&
-        DebugMode == other.DebugMode && ParameterCount == other.ParameterCount &&
+        DebugMode == other.DebugMode && CoreBitwiseOperation == other.CoreBitwiseOperation &&
+        ParameterCount == other.ParameterCount &&
         Equals(CompiledValue, other.CompiledValue) && Equals(EncodedBody, other.EncodedBody) &&
         Equals(EnvFunctions, other.EnvFunctions);
 
@@ -54,7 +58,7 @@ public sealed record CompiledCallable(
             typeof(CompiledCallable),
             CompiledValue,
             EncodedBody,
-            (ParameterCount, DebugMode),
+            (ParameterCount, DebugMode, CoreBitwiseOperation),
             EnvFunctions);
 }
 

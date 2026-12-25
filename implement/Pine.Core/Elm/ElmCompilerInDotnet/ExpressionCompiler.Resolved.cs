@@ -113,6 +113,18 @@ public partial class ExpressionCompiler
         FunctionId id, IReadOnlyList<IR.Expression> arguments, ExpressionCompilationContext context)
     {
         var functions = context.ResolvedFunctions;
+
+        if (functions.ExternalFunctions.TryGetValue(id, out var bitwise) && bitwise.CoreBitwiseOperation is not null &&
+            ElmBitwiseLowering.TryLower(
+                id,
+                arguments,
+                functions.ExternalFunctions,
+                argument => Compile(argument, context))
+                is { } wordChain)
+        {
+            return wordChain;
+        }
+
         var compiled = new List<PineExpression>();
 
         foreach (var argument in arguments)

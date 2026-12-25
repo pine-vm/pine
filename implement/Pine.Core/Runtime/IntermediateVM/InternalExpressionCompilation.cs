@@ -517,7 +517,7 @@ internal static partial class InternalExpressionCompilation
                 return null;
             }
 
-            if (skipInlining(parseOk))
+            if (skipInlining(parseOk) || WordInliningCost.PreferCall(parseOk, evalExpr.Environment, parseCache))
             {
                 return null;
             }
@@ -583,7 +583,7 @@ internal static partial class InternalExpressionCompilation
                     return false;
                 }
 
-                if (skipInlining(peParsed))
+                if (skipInlining(peParsed) || WordInliningCost.PreferCall(peParsed, pe.Environment, parseCache))
                 {
                     return false;
                 }
@@ -1184,7 +1184,8 @@ internal static partial class InternalExpressionCompilation
                     return null;
                 }
 
-                if (skipInlining(parseOk, envConstraintId))
+                if (skipInlining(parseOk, envConstraintId) ||
+                    WordInliningCost.PreferCall(parseOk, evalExpr.Environment, parseCache))
                 {
                     return null;
                 }
@@ -1251,7 +1252,8 @@ internal static partial class InternalExpressionCompilation
                         return false;
                     }
 
-                    if (skipInlining(peParsed, envConstraintId))
+                    if (skipInlining(peParsed, envConstraintId) ||
+                        WordInliningCost.PreferCall(peParsed, pe.Environment, parseCache))
                     {
                         return false;
                     }

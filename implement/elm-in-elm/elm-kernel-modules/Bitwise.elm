@@ -79,15 +79,18 @@ toBytes value =
 
 padLow32 : Int -> Int
 padLow32 bytes =
-    Pine_builtin.reverse
-        (Pine_builtin.take
-            [ 4
-            , Pine_builtin.concat
-                [ Pine_builtin.reverse bytes
-                , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                ]
+    let
+        zeros =
+            Pine_builtin.skip [ 2, 0x0000000100000000 ]
+    in
+    if Pine_builtin.equal [ bytes, [] ] then
+        zeros
+
+    else
+        Pine_builtin.bit_or
+            [ Pine_builtin.bit_and [ bytes, Pine_builtin.skip [ 1, 0xFFFFFFFF ] ]
+            , zeros
             ]
-        )
 
 
 hasSignBit : Int -> Bool

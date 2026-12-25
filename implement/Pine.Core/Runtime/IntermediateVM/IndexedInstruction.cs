@@ -122,6 +122,12 @@ internal sealed class InstructionOperands
 
     private List<BigInteger?>? _integers;
 
+    private List<ulong>? _wordConstants;
+
+    internal ulong WordConstant(int index) => _wordConstants![index];
+
+    internal int AddWordConstant(ulong bits) => Add(ref _wordConstants, bits);
+
     private List<StackInstruction.InclusiveIntegerBounds>? _integerRanges;
 
     internal readonly record struct Move(int Source, int Destination);
@@ -351,7 +357,11 @@ internal sealed class InstructionOperands
         return true;
     }
 
-    internal IndexedInstruction Assemble(StackInstruction instruction, int slotCount, int returns)
+    internal IndexedInstruction Assemble(
+        StackInstruction instruction,
+        int slotCount,
+        int returns,
+        int wordSlotCount = 0)
     {
         var slots = instruction.Slots ?? throw new FormatException("Missing slot operands.");
         var inputs = slots.Inputs;
@@ -361,6 +371,26 @@ internal sealed class InstructionOperands
             instruction.PopCount is not null)
         {
             throw new FormatException($"Instruction {instruction.Kind} is not an executable VM instruction.");
+        }
+
+        if (instruction.Kind.IsWordInstruction())
+        {
+            if (instruction.WordWidth is not (16 or 32 or 64) ||
+                instruction.JumpOffset is not null &&
+                (opcode != VmOpcode.Word_From_Blob || instruction.JumpOffset is 0) ||
+                (opcode == VmOpcode.Word_Load_Const
+                ?
+                instruction.IntegerLiteral is not { } bits || bits < 0 ||
+                FixedWidthWord.Mask(instruction.WordWidth.Value) < bits
+                :
+                instruction.IntegerLiteral is not null))
+            {
+                throw new FormatException($"Invalid width or constant for {opcode}.");
+            }
+        }
+        else if (instruction.WordWidth is not null)
+        {
+            throw new FormatException($"Unexpected word width for {opcode}.");
         }
 
         if (opcode is VmOpcode.Load_Literals or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals or
@@ -459,16 +489,36 @@ internal sealed class InstructionOperands
             throw new FormatException($"Operand arity does not match {opcode}.");
         }
 
+        var inputSlotCount = instruction.Kind.ReadsWords() ? wordSlotCount : slotCount;
+        var outputSlotCount = instruction.Kind.WritesWord() ? wordSlotCount : slotCount;
+
         foreach (var index in inputs)
         {
-            if ((uint)index >= (uint)slotCount)
+            if ((uint)index >= (uint)inputSlotCount)
                 throw new FormatException($"Input slot {index} outside frame.");
         }
 
         foreach (var index in outputs)
         {
-            if ((uint)index >= (uint)slotCount)
+            if ((uint)index >= (uint)outputSlotCount)
                 throw new FormatException($"Output slot {index} outside frame.");
+        }
+
+        if (instruction.Kind.IsWordInstruction())
+        {
+            return
+                new(
+                    opcode,
+                    outputs[0],
+                    inputs.Length > 0 ? inputs[0] : -1,
+                    inputs.Length > 1 ? inputs[1] : -1,
+                    slots.Work,
+                    instruction.WordWidth,
+                    opcode == VmOpcode.Word_Load_Const
+                    ?
+                    AddWordConstant((ulong)instruction.IntegerLiteral!.Value)
+                    :
+                    instruction.JumpOffset ?? 0);
         }
 
         if (opcode == VmOpcode.Build_List_With_Literals)
@@ -563,6 +613,18 @@ internal sealed class InstructionOperands
 
         switch (opcode)
         {
+            case var word when kind.IsWordInstruction():
+                descriptor =
+                    new(
+                        kind,
+                        IntegerLiteral: word == VmOpcode.Word_Load_Const ? WordConstant(data) : null,
+                        JumpOffset: word == VmOpcode.Word_From_Blob && data != 0 ? data : null)
+                    {
+                        WordWidth = immediate
+                    };
+
+                break;
+
             case VmOpcode.Build_List_With_Literals:
                 var listItems = ListItems(operation);
                 var literalIndices = ImmutableArray.CreateBuilder<int>();
