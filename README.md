@@ -2,8 +2,6 @@
 
 Pine is an Elm development toolchain and runtime built on .NET. It combines editor tooling, compilation and testing tools, and hosting for Elm web services.
 
-At its core is the [Pine language](./guide/pine-language.md), a side-effect-free compilation target designed for meta-programming. Frontend compilers translate Elm into Pine expressions, which the .NET runtime evaluates. Hosting infrastructure manages external interactions and persistence of application state.
-
 The repository includes:
 
 + Elm language server and [VS Code extension](https://marketplace.visualstudio.com/items?itemName=Pine.pine).
