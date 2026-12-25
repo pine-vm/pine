@@ -54,7 +54,8 @@ public class GitPartialForCommitServer
                     cloneUrls
                     .Where(
                         c =>
-                        gitCloneUrlPrefixes.Any(prefix => c.ToLowerInvariant().StartsWith(prefix.ToLowerInvariant())))
+                        gitCloneUrlPrefixes.Any(
+                            prefix => c.StartsWith(prefix, System.StringComparison.InvariantCultureIgnoreCase)))
                     .ToImmutableList();
 
                 if (!cloneUrls.Any())
