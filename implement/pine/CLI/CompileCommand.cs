@@ -41,7 +41,7 @@ public static class CompileCommand
                         PineCliCommand.ReportJsonSerializerOptions),
                     reportKind: "compile.json");
 
-                return 0;
+                return compileReport.compiledCompositionId is null ? 1 : 0;
             });
 
         return command;

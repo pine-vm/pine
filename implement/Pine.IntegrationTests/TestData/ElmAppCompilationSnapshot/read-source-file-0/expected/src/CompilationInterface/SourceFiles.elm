@@ -1,9 +1,9 @@
 module CompilationInterface.SourceFiles exposing (..)
-import CompilerGenerated.EncodeBytes as EncodeBytes
-import CompilationInterface.SourceFiles.Generated_SourceFiles
 
 {-| For documentation of the compilation interface, see <https://github.com/pine-vm/pine/blob/main/guide/customizing-elm-app-builds-with-compilation-interfaces.md#compilationinterfacesourcefiles-elm-module>
 -}
+import CompilerGenerated.EncodeBytes as EncodeBytes
+import CompilationInterface.SourceFiles.Generated_SourceFiles
 
 
 type alias Base64AndUtf8 =

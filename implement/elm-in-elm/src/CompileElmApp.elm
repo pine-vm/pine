@@ -1852,7 +1852,7 @@ exposeAllInElmModule moduleText =
                     moduleText
 
                 Elm.Syntax.Exposing.Explicit _ ->
-                    replaceRangeInText exposingListRange "exposing (..)" moduleText
+                    replaceRangeInText exposingListRange (always "exposing (..)") moduleText
 
 
 appendLineAndStringInLogFile : String -> AppFiles -> AppFiles
@@ -4150,17 +4150,8 @@ prepareReplaceFunctionInSourceFilesModuleText sourceDirs sourceFiles currentModu
                                                                     ++ ")"
                                                                 ]
                                                                     |> String.join "\n|>"
-
-                                                    buildNewFunctionLines : List String -> List String
-                                                    buildNewFunctionLines previousFunctionLines =
-                                                        List.take 2 previousFunctionLines
-                                                            ++ [ indentElmCodeLines 1 fileExpression ]
                                                 in
-                                                addOrUpdateFunctionInElmModuleText
-                                                    { functionName = functionName
-                                                    , mapFunctionLines = Maybe.withDefault [] >> buildNewFunctionLines
-                                                    }
-                                                    moduleText
+                                                replaceFunctionBodyInElmModuleText functionName fileExpression moduleText
                                         }
                                     )
 
@@ -4332,14 +4323,8 @@ prepareReplaceFunctionInElmMakeModuleText dependencies outputUses sourceDirs sou
                                                     { sourceExpression = String.join "." generatedModuleName ++ "." ++ leaf.valueFunctionName }
                                             )
                                             mappedTree
-
-                                    buildNewFunctionLines previousFunctionLines =
-                                        List.take 2 previousFunctionLines
-                                            ++ [ indentElmCodeLines 1 fileExpression ]
                                 in
-                                addOrUpdateFunctionInElmModuleText
-                                    { functionName = functionName, mapFunctionLines = Maybe.withDefault [] >> buildNewFunctionLines }
-                                    moduleText
+                                replaceFunctionBodyInElmModuleText functionName fileExpression moduleText
                     in
                     Ok
                         { valueFunctionsTexts = List.map .functionText valueFunctions
@@ -4891,25 +4876,7 @@ addOrUpdateFunctionInElmModuleText { functionName, mapFunctionLines } moduleText
     moduleText
         |> parseAndMapElmModuleText
             (\parsedModule ->
-                case
-                    parsedModule.declarations
-                        |> Common.listFind
-                            (\(Elm.Syntax.Node.Node _ declaration) ->
-                                case declaration of
-                                    Elm.Syntax.Declaration.FunctionDeclaration functionDeclaration ->
-                                        let
-                                            (Elm.Syntax.Node.Node _ functionDeclarationValue) =
-                                                functionDeclaration.declaration
-
-                                            (Elm.Syntax.Node.Node _ candidateFunctionName) =
-                                                functionDeclarationValue.name
-                                        in
-                                        functionName == candidateFunctionName
-
-                                    _ ->
-                                        False
-                            )
-                of
+                case findFunctionDeclaration functionName parsedModule of
                     Nothing ->
                         Ok (String.join "\n\n\n" [ moduleText, String.join "\n" (mapFunctionLines Nothing) ])
 
@@ -4921,14 +4888,60 @@ addOrUpdateFunctionInElmModuleText { functionName, mapFunctionLines } moduleText
                         in
                         Ok
                             (replaceRangeInText declarationRange
-                                (String.join "\n" (mapFunctionLines (Just originalFunctionLines)))
+                                (always (String.join "\n" (mapFunctionLines (Just originalFunctionLines))))
                                 moduleText
                             )
             )
 
 
-replaceRangeInText : Elm.Syntax.Range.Range -> String -> String -> String
-replaceRangeInText range rangeReplacement originalText =
+findFunctionDeclaration : String -> Elm.Syntax.File.File -> Maybe (Elm.Syntax.Node.Node Elm.Syntax.Expression.Function)
+findFunctionDeclaration functionName parsedModule =
+    parsedModule.declarations
+        |> List.filterMap declarationWithRangeAsFunctionDeclaration
+        |> Common.listFind
+            (Elm.Syntax.Node.value
+                >> .declaration
+                >> Elm.Syntax.Node.value
+                >> .name
+                >> Elm.Syntax.Node.value
+                >> (==) functionName
+            )
+
+
+replaceFunctionBodyInElmModuleText : String -> String -> String -> Result String String
+replaceFunctionBodyInElmModuleText functionName body moduleText =
+    moduleText
+        |> parseAndMapElmModuleText
+            (\parsedModule ->
+                case findFunctionDeclaration functionName parsedModule of
+                    Nothing ->
+                        Err ("Did not find function '" ++ functionName ++ "' to replace its body.")
+
+                    Just (Elm.Syntax.Node.Node _ function) ->
+                        let
+                            expressionRange =
+                                function.declaration
+                                    |> Elm.Syntax.Node.value
+                                    |> .expression
+                                    |> Elm.Syntax.Node.range
+
+                            formatBody linePrefix =
+                                let
+                                    indentation =
+                                        if String.trim linePrefix == "" then
+                                            linePrefix
+
+                                        else
+                                            "    "
+                                in
+                                String.join ("\n" ++ indentation) (String.lines body)
+                        in
+                        Ok (replaceRangeInText expressionRange formatBody moduleText)
+            )
+
+
+replaceRangeInText : Elm.Syntax.Range.Range -> (String -> String) -> String -> String
+replaceRangeInText range formatReplacement originalText =
     let
         rangeStart =
             range.start
@@ -4953,16 +4966,23 @@ replaceRangeInText range rangeReplacement originalText =
 
         lineStart : String
         lineStart =
-            case List.take 1 (List.drop (List.length startLines) originalTextLines) of
-                [] ->
-                    ""
+            originalTextLines
+                |> List.drop (rangeStartRow - 1)
+                |> List.head
+                |> Maybe.withDefault ""
+                |> String.left (rangeStartColumn - 1)
 
-                line :: _ ->
-                    String.left (rangeStartColumn - 1) line
+        lineEnd : String
+        lineEnd =
+            originalTextLines
+                |> List.drop (range.end.row - 1)
+                |> List.head
+                |> Maybe.withDefault ""
+                |> String.dropLeft (range.end.column - 1)
     in
     String.join "\n"
         (startLines
-            ++ [ lineStart ++ rangeReplacement ]
+            ++ [ lineStart ++ formatReplacement lineStart ++ lineEnd ]
             ++ (originalTextLines |> List.drop range.end.row)
         )
 
@@ -4982,7 +5002,7 @@ addImportsInElmModuleText imports moduleText =
                         parsedModule.imports
                             |> List.map (Elm.Syntax.Node.range >> .end >> .row)
                             |> List.maximum
-                            |> Maybe.withDefault (Elm.Syntax.Node.range parsedModule.moduleDefinition).end.row
+                            |> Maybe.withDefault (moduleDocumentationEndRow parsedModule)
 
                     existingImports : List ( List String, Maybe String )
                     existingImports =
@@ -5010,6 +5030,34 @@ addImportsInElmModuleText imports moduleText =
                     |> String.join "\n"
                     |> Ok
             )
+
+
+moduleDocumentationEndRow : Elm.Syntax.File.File -> Int
+moduleDocumentationEndRow parsedModule =
+    let
+        moduleEndRow =
+            (Elm.Syntax.Node.range parsedModule.moduleDefinition).end.row
+
+        firstDeclarationRow =
+            parsedModule.declarations
+                |> List.head
+                |> Maybe.map (Elm.Syntax.Node.range >> .start >> .row)
+    in
+    parsedModule.comments
+        |> List.filterMap
+            (\(Elm.Syntax.Node.Node range comment) ->
+                if
+                    String.startsWith "{-|" comment
+                        && (range.start.row > moduleEndRow)
+                        && (firstDeclarationRow |> Maybe.map ((<) range.end.row) |> Maybe.withDefault True)
+                then
+                    Just range.end.row
+
+                else
+                    Nothing
+            )
+        |> List.maximum
+        |> Maybe.withDefault moduleEndRow
 
 
 parseAndMapElmModuleText : (Elm.Syntax.File.File -> Result String ok) -> String -> Result String ok

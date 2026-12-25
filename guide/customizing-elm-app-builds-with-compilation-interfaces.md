@@ -53,6 +53,8 @@ In addition to individual files, this module also supports reading whole directo
 
 Adding a declaration to this module lets us pick a source file and read its contents. The compilation step for this module happens before the one for the `ElmMake` module. Therefore, the values of embedded source files are available for both frontend and backend apps.
 
+`SourceFiles` and `ElmMake` replace the placeholder expression, leaving module documentation, type annotations, and declaration headers intact.
+
 ```Elm
 module CompilationInterface.SourceFiles exposing (..)
 
@@ -101,9 +103,11 @@ In the example module linked above, we use this interface to get the contents of
 ### `CompilationInterface.ElmMake` Module
 
 The `ElmMake` module provides an interface to run the `elm make` command and use the output file value in our Elm app.
-For each function declaration in this module, the compiler replaces the declaration with the output(s) from `elm  make`.
+For each function declaration in this module, the compiler replaces the placeholder expression with the output(s) from `elm make`.
 When `pine elm make` builds an entry point that does not directly or transitively import an `ElmMake` interface, it skips the nested builds. This lets you build a frontend directly from the same source tree as its packaging entry point.
 For qualified uses that access only a subfield, `pine elm make` generates only the corresponding outputs. Imports with `exposing` and uses that pass the whole value still generate all applicable outputs.
+
+If compilation fails, `pine compile` writes a compilation report and exits with a nonzero status without producing a composition.
 
 Using the name of the declaration, we specify the source file name.
 Using a type signature on the function declaration, we select the flags for elm make and the encoding of the output file. This signature must always be a record type or an alias of a record type declared in the same module. Using the record field names, we select:
