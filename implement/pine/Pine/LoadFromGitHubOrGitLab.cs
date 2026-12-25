@@ -1,44 +1,19 @@
+using GitCore;
 using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.IO;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
+using System.Net.Http;
 
 namespace Pine;
 
 public static class LoadFromGitHubOrGitLab
 {
     public static CacheByFileName? RepositoryFilesPartialForCommitCacheDefault = null;
-
-    /// <summary>
-    /// Sample address to a tree:
-    /// https://github.com/pine-vm/pine/tree/2fe621f492eced8a6f0da6e89e0aa90d01d6a04c/guide
-    /// 
-    /// Sample address to a blob:
-    /// https://github.com/pine-vm/pine/blob/2fe621f492eced8a6f0da6e89e0aa90d01d6a04c/guide/persistence-in-elm-time.md
-    /// 
-    /// Support loading from the root tree:
-    /// https://github.com/pine-vm/pine/tree/02dd3ba746a020d011b3e7da69b245fe63933350/
-    /// https://github.com/pine-vm/pine/tree/02dd3ba746a020d011b3e7da69b245fe63933350
-    ///
-    /// Blob on GitLab:
-    /// https://gitlab.com/gilmi/strema/-/blob/de9f6a401f89215cb6cebbbbf2eed0252aeef1d1/overview.org
-    ///
-    /// Tree on GitLab:
-    /// https://gitlab.com/gilmi/strema/-/tree/de9f6a401f89215cb6cebbbbf2eed0252aeef1d1/src/Strema
-    /// </summary>
-    private static string GitHubOrGitLabRegexPattern(
-        string repositoryGroupName,
-        string typeGroupName,
-        string refGroupName,
-        string pathGroupName) =>
-        "(?<" + repositoryGroupName + ">" +
-        "https?://(github\\.com|gitlab\\.com)/" +
-        "[^/]+/[^/]+)(/(?:-/)?(?<" + typeGroupName + ">blob|tree)/" +
-        "(?<" + refGroupName + ">[^/]+)($|/(?<" + pathGroupName + ">.*))|)";
 
     public record ParsedUrl(
         string repository,
@@ -61,39 +36,28 @@ public static class LoadFromGitHubOrGitLab
 
     public static ParsedUrl? ParseUrl(string objectUrl)
     {
-        const string RepositoryGroupName = "repo";
-        const string TypeGroupName = "type";
-        const string RefGroupName = "ref";
-        const string PathGroupName = "path";
+        GitSourceRequest request;
 
-        var regexMatch =
-            Regex.Match(
-                objectUrl,
-                "^" +
-                GitHubOrGitLabRegexPattern(
-                    repositoryGroupName: RepositoryGroupName,
-                    typeGroupName: TypeGroupName,
-                    refGroupName: RefGroupName,
-                    pathGroupName: PathGroupName) +
-                "$");
-
-        if (!regexMatch.Success)
+        try
+        {
+            request = GitSourceRequest.ParseBrowseUrl(objectUrl);
+        }
+        catch (ArgumentException)
+        {
             return null;
+        }
 
         var inRepository =
-            regexMatch.Groups[TypeGroupName].Success
+            request.BrowseRevisionAndPath.IsEmpty
             ?
-            new ParsedUrlInRepository(
-                objectType: Enum.Parse<GitObjectType>(regexMatch.Groups[TypeGroupName].Value),
-                @ref: regexMatch.Groups[RefGroupName].Value,
-                path: regexMatch.Groups[PathGroupName].Value)
+            null
             :
-            null;
+            new ParsedUrlInRepository(
+                request.Kind is GitSourceKind.Blob ? GitObjectType.blob : GitObjectType.tree,
+                request.BrowseRevisionAndPath[0],
+                string.Join("/", request.BrowseRevisionAndPath[1..]));
 
-        return
-            new ParsedUrl(
-                repository: regexMatch.Groups[RepositoryGroupName].Value,
-                inRepository: inRepository);
+        return new ParsedUrl(request.RepositoryUri.AbsoluteUri[..^4], inRepository);
     }
 
     public static string BackToUrl(ParsedUrl parsedUrl) =>
@@ -102,7 +66,8 @@ public static class LoadFromGitHubOrGitLab
         ?
         ""
         :
-        "/" + parsedUrl.inRepository.objectType + "/" + parsedUrl.inRepository.@ref + "/" +
+        (new Uri(parsedUrl.repository).Host is "gitlab.com" ? "/-/" : "/") +
+        parsedUrl.inRepository.objectType + "/" + parsedUrl.inRepository.@ref + "/" +
         parsedUrl.inRepository.path);
 
     public static Result<string, LoadFromUrlSuccess> LoadFromUrl(string sourceUrl) =>
@@ -126,228 +91,108 @@ public static class LoadFromGitHubOrGitLab
         if (parsedUrl is null)
             return "Failed to parse string '" + sourceUrl + "' as GitHub or GitLab URL.";
 
-        var cloneUrl = parsedUrl.repository.TrimEnd('/') + ".git";
+        var cloneUrl = parsedUrl.repository + ".git";
 
         var refName =
             RefCanonicalNameFromPathComponentInGitHubRepository(
                 parsedUrl.inRepository is { } location ? Uri.UnescapeDataString(location.@ref) : null);
 
-        var resolvedCommit =
-            GetCommitFromReference(cloneUrl, refName)
-            .MapError(err => "Failed to resolve ref '" + refName + "': " + err);
-
         getRepositoryFilesPartialForCommit ??= GetRepositoryFilesPartialForCommitDefault;
 
-        var repositoryFilesResult =
-            resolvedCommit.AndThen(
-                commit =>
-                getRepositoryFilesPartialForCommit(
-                    new GetRepositoryFilesPartialForCommitRequest(
-                        commit: commit,
-                        cloneUrlCandidates: [cloneUrl])));
-
         return
-            repositoryFilesResult
+            GetCommitFromReference(cloneUrl, refName)
             .AndThen(
-                repositoryFilesPartial =>
-                {
-                    try
-                    {
-                        return
-                            resolvedCommit
-                            .AndThen(
-                                commitSha =>
-                                {
-                                    var remote =
-                                        openRepository is null
-                                        ?
-                                        GitRemoteRepository.Open(
-                                            cloneUrl,
-                                            commitSha,
-                                            depth: null,
-                                            cachedFiles: repositoryFilesPartial)
-                                        :
-                                        openRepository(cloneUrl, commitSha, repositoryFilesPartial);
-
-                                    var repository = remote.Objects;
-                                    var commit = remote.Commit;
-
-                                    ParsedUrlInRepository PartInRepositoryWithCommit(string replacementCommitSha) =>
-                                        parsedUrl.inRepository is null
-                                        ?
-                                        new ParsedUrlInRepository(
-                                            GitObjectType.tree,
-                                            @ref: replacementCommitSha,
-                                            path: "")
-                                        :
-                                        parsedUrl.inRepository with { @ref = replacementCommitSha };
-
-                                    var urlInCommit =
-                                        BackToUrl(
-                                            parsedUrl with { inRepository = PartInRepositoryWithCommit(commitSha) });
-
-                                    var rootCommit = GetCommitHashAndContentFromGitCore(commitSha, commit);
-
-                                    var parsedUrlPath =
-                                        parsedUrl.inRepository is null ? "" : parsedUrl.inRepository.path;
-
-                                    var pathNodesNames =
-                                        parsedUrlPath.Split('/', StringSplitOptions.RemoveEmptyEntries)
-                                        .Select(Uri.UnescapeDataString).ToArray();
-
-                                    // Get the tree or blob at the specified path
-                                    var treeHash = commit.TreeHash;
-                                    var currentPath = new List<string>();
-
-                                    // Navigate to the specified path
-                                    foreach (var pathComponent in pathNodesNames)
-                                    {
-                                        var treeObj = repository.GetObject(treeHash);
-
-                                        if (treeObj is null || treeObj.Type is not GitCore.PackFile.ObjectType.Tree)
-                                            return "Path not found: " + string.Join("/", currentPath);
-
-                                        var tree = GitCore.GitObjects.ParseTree(treeObj.Data);
-                                        var entry = tree.Entries.FirstOrDefault(e => e.Name == pathComponent);
-
-                                        if (entry is null)
-                                        {
-                                            return
-                                                "Path not found: " +
-                                                string.Join("/", currentPath.Append(pathComponent));
-                                        }
-
-                                        treeHash = entry.HashBase16;
-                                        currentPath.Add(pathComponent);
-                                    }
-
-                                    // Trace back to find first parent with same tree at this path
-                                    (string hash, CommitContent content) TraceBackToFirstParentWithSameTree()
-                                    {
-                                        var visited = new HashSet<string>();
-                                        var queue = new Queue<string>();
-                                        queue.Enqueue(commitSha);
-
-                                        (string hash, CommitContent content)? earliestCommit = null;
-                                        var earliestTime = DateTimeOffset.MaxValue;
-
-                                        while (queue.Count > 0)
-                                        {
-                                            var currentCommitSha = queue.Dequeue();
-
-                                            if (!visited.Add(currentCommitSha))
-                                                continue;
-
-                                            var currentCommitObj = repository.GetObject(currentCommitSha);
-
-                                            if (currentCommitObj is null ||
-                                                currentCommitObj.Type is not GitCore.PackFile.ObjectType.Commit)
-                                            {
-                                                continue;
-                                            }
-
-                                            var currentCommit = GitCore.GitObjects.ParseCommit(currentCommitObj.Data);
-
-                                            // Check if this commit has the same tree at the specified path
-                                            var currentTreeHash = currentCommit.TreeHash;
-
-                                            foreach (var pathComponent in pathNodesNames)
-                                            {
-                                                var treeObj = repository.GetObject(currentTreeHash);
-
-                                                if (treeObj is null ||
-                                                    treeObj.Type is not GitCore.PackFile.ObjectType.Tree)
-                                                {
-                                                    currentTreeHash = string.Empty;
-                                                    break;
-                                                }
-
-                                                var tree = GitCore.GitObjects.ParseTree(treeObj.Data);
-                                                var entry = tree.Entries.FirstOrDefault(e => e.Name == pathComponent);
-
-                                                if (entry is null)
-                                                {
-                                                    currentTreeHash = string.Empty;
-                                                    break;
-                                                }
-
-                                                currentTreeHash = entry.HashBase16;
-                                            }
-
-                                            if (currentTreeHash == treeHash)
-                                            {
-                                                var commitTime = currentCommit.Author.Timestamp;
-
-                                                if (commitTime < earliestTime)
-                                                {
-                                                    earliestTime = commitTime;
-
-                                                    earliestCommit =
-                                                        GetCommitHashAndContentFromGitCore(
-                                                            currentCommitSha,
-                                                            currentCommit);
-                                                }
-
-                                                // Continue tracing through parents
-                                                foreach (var parentHash in currentCommit.ParentHashes)
-                                                {
-                                                    queue.Enqueue(parentHash);
-                                                }
-                                            }
-                                        }
-
-                                        return earliestCommit ?? rootCommit;
-                                    }
-
-                                    var firstParentCommitWithSameTree = TraceBackToFirstParentWithSameTree();
-
-                                    var urlInFirstParentCommitWithSameValueAtThisPath =
-                                        BackToUrl(
-                                            parsedUrl with
-                                            {
-                                                inRepository =
-                                                PartInRepositoryWithCommit(firstParentCommitWithSameTree.hash)
-                                            });
-
-                                    var literalNodeObject = remote.ReadPath(pathNodesNames);
-
-                                    return
-                                        Result<string, LoadFromUrlSuccess>.ok(
-                                            new LoadFromUrlSuccess(
-                                                tree: literalNodeObject,
-                                                urlInCommit: urlInCommit,
-                                                urlInFirstParentCommitWithSameValueAtThisPath:
-                                                urlInFirstParentCommitWithSameValueAtThisPath,
-                                                rootCommit: rootCommit,
-                                                firstParentCommitWithSameTree: firstParentCommitWithSameTree)
-                                            );
-                                });
-                    }
-                    catch (Exception e)
-                    {
-                        return "Failed to load from git repository:\n" + e;
-                    }
-                });
+                commit => getRepositoryFilesPartialForCommit(new(commit, [cloneUrl]))
+                .AndThen(cached => LoadPinnedSource(parsedUrl, cloneUrl, commit, cached, openRepository)));
     }
 
-    private static (string hash, CommitContent content) GetCommitHashAndContentFromGitCore(
+    private static Result<string, LoadFromUrlSuccess> LoadPinnedSource(
+        ParsedUrl parsedUrl,
+        string cloneUrl,
         string commitSha,
-        GitCore.GitObjects.CommitObject commit)
+        IReadOnlyDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> cached,
+        Func<string, string, IReadOnlyDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>, GitRemoteRepository>? openRepository)
     {
-        // GitCore trims trailing newlines, but the original implementation kept them
-        // Add back a single trailing newline to match expected behavior
-        var message = commit.Message;
+        try
+        {
+            // Older Pine links could use /blob/<commit>/ to select the root tree.
+            var location =
+                parsedUrl.inRepository is { path.Length: > 0 } inRepository
+                ?
+                inRepository
+                :
+                new ParsedUrlInRepository(GitObjectType.tree, commitSha, "");
 
-        if (!string.IsNullOrEmpty(message) && !message.EndsWith('\n'))
-            message += "\n";
+            string UrlAt(string id) => BackToUrl(parsedUrl with { inRepository = location with { @ref = id } });
 
-        return
-            (commitSha,
-            new CommitContent(
-                message: message,
-                author: new GitParticipantSignature(name: commit.Author.Name, email: commit.Author.Email),
-                committer: new GitParticipantSignature(name: commit.Committer.Name, email: commit.Committer.Email)));
+            var path = DecodePath(location);
+
+            var remote =
+                openRepository is null
+                ?
+                GitRemoteRepository.Open(cloneUrl, commitSha, cachedFiles: cached)
+                :
+                openRepository(cloneUrl, commitSha, cached);
+
+            var selected = remote.Find(path);
+
+            if (selected is null)
+                return "Git path not found: " + string.Join("/", path);
+
+            if (location.objectType is GitObjectType.blob ? !selected.IsBlob : !selected.IsDirectory)
+                return "Git path is not a " + location.objectType + ": " + string.Join("/", path);
+
+            var tree = remote.ReadPath(path);
+            var earliest = (Id: commitSha, Commit: remote.Commit);
+            var visited = new HashSet<string> { commitSha };
+            var pending = new Queue<string>(remote.Commit.ParentHashes);
+
+            while (pending.TryDequeue(out var id))
+            {
+                if (!visited.Add(id))
+                    continue;
+
+                var commit = remote.ReadCommit(id);
+
+                if (remote.Find(path, commit)?.Hash != selected.Hash)
+                    continue;
+
+                if (commit.Author.Timestamp < earliest.Commit.Author.Timestamp)
+                    earliest = (id, commit);
+
+                foreach (var parent in commit.ParentHashes)
+                    pending.Enqueue(parent);
+            }
+
+            (string hash, CommitContent content) CommitAt(string id, GitObjects.CommitObject commit) =>
+                (id,
+                new CommitContent(
+                    message: remote.ReadCommitMessage(id),
+                    author: new GitParticipantSignature(commit.Author.Name, commit.Author.Email),
+                    committer: new GitParticipantSignature(commit.Committer.Name, commit.Committer.Email)));
+
+            var root = CommitAt(commitSha, remote.Commit);
+
+            return
+                new LoadFromUrlSuccess(
+                    tree,
+                    UrlAt(commitSha),
+                    UrlAt(earliest.Id),
+                    root,
+                    earliest.Id == commitSha ? root : CommitAt(earliest.Id, earliest.Commit));
+        }
+        catch (Exception e) when (IsGitLoadError(e))
+        {
+            return "Failed to load from Git repository at " + commitSha + ": " + e.Message;
+        }
     }
+
+    internal static string[] DecodePath(ParsedUrlInRepository location) =>
+        location.path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
+
+    private static bool IsGitLoadError(Exception error) =>
+        error is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
+            HttpRequestException or OperationCanceledException or IGitContextException;
 
     private static Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>> GetRepositoryFilesPartialForCommitDefault(
         GetRepositoryFilesPartialForCommitRequest request)
@@ -383,19 +228,11 @@ public static class LoadFromGitHubOrGitLab
     {
         try
         {
-            // Use GitCore to load the tree contents
-            var treeContents =
-                GitCore.LoadFromUrl.LoadTreeContentsFromGitUrl(
-                    gitUrl: cloneUrl,
-                    commitSha: commit);
-
-            // Convert from GitCore's IReadOnlyList<string> path format to the expected format
             return
                 Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>>.ok(
-                    FileTreeExtensions.ToFlatDictionaryWithPathComparer(
-                        treeContents.Select(kvp => (path: kvp.Key, blobContent: kvp.Value))));
+                    GitRemoteRepository.Open(cloneUrl, commit).ReadPath([]).ToFlatDictionaryWithPathComparer());
         }
-        catch (Exception e)
+        catch (Exception e) when (IsGitLoadError(e))
         {
             return
                 "Failed to load from '" + cloneUrl + "' at commit " + commit + ": " + e.Message;
@@ -405,15 +242,8 @@ public static class LoadFromGitHubOrGitLab
     // This method name is kept for backwards compatibility but now uses GitCore
     public static Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>> GetRepositoryFilesPartialForBranchViaLibGitSharpCheckout(
         string cloneUrl,
-        string? branchName)
-    {
-        var refName = RefCanonicalNameFromPathComponentInGitHubRepository(branchName);
-
-        return
-            GetCommitFromReference(cloneUrl, refName)
-            .MapError(err => "Failed to get commit from ref '" + refName + "': " + err)
-            .AndThen(commitId => GetRepositoryFilesPartialForCommitViaGitCore(cloneUrl, commitId));
-    }
+        string? branchName) =>
+        GetRepositoryFilesPartialForBranchViaGitCore(cloneUrl, branchName);
 
     public static string RefCanonicalNameFromPathComponentInGitHubRepository(string? refPathComponent)
     {
@@ -431,45 +261,25 @@ public static class LoadFromGitHubOrGitLab
         string referenceCanonicalName)
     {
         if (RefLooksLikeCommit(referenceCanonicalName))
-            return Result<string, string>.ok(referenceCanonicalName);
+            return Result<string, string>.ok(referenceCanonicalName.ToLowerInvariant());
 
         try
         {
-            // Extract branch name from canonical name (e.g., "refs/heads/main" -> "main")
-            var branchName =
-                referenceCanonicalName.StartsWith("refs/heads/")
-                ?
-                referenceCanonicalName["refs/heads/".Length..]
-                :
-                referenceCanonicalName;
-
-            if (branchName == "HEAD")
-            {
-                // Try common default branch names
-                foreach (var defaultBranch in new[] { "main", "master" })
-                {
-                    try
-                    {
-                        var commitSha =
-                            GitBranchResolutionCache.Current.Pin(cloneUrl, defaultBranch);
-
-                        return Result<string, string>.ok(commitSha);
-                    }
-                    catch
-                    {
-                        // Try next default branch name
-                    }
-                }
-
-                return Result<string, string>.err("Failed to resolve HEAD to common default branches (main, master)");
-            }
-
-            var commitShaResult =
-                GitBranchResolutionCache.Current.Pin(cloneUrl, branchName);
-
-            return Result<string, string>.ok(commitShaResult);
+            return
+                Result<string, string>.ok(
+                    referenceCanonicalName is "HEAD"
+                    ?
+                    GitBranchResolutionCache.Current.PinHead(cloneUrl)
+                    :
+                    GitBranchResolutionCache.Current.Pin(
+                        cloneUrl,
+                        referenceCanonicalName.StartsWith("refs/heads/", StringComparison.Ordinal)
+                        ?
+                        referenceCanonicalName["refs/heads/".Length..]
+                        :
+                        referenceCanonicalName));
         }
-        catch (Exception e)
+        catch (Exception e) when (IsGitLoadError(e))
         {
             return
                 Result<string, string>.err(

@@ -1,3 +1,4 @@
+using GitCore;
 using Pine.Core.IO;
 using System;
 using System.Collections.Generic;
@@ -54,26 +55,27 @@ internal sealed class GitBranchResolutionCache(
 
         var commit = Pin(parsed.repository, Uri.UnescapeDataString(location.@ref), token, diagnostics);
 
-        var pinned =
+        return
             LoadFromGitHubOrGitLab.BackToUrl(
                 parsed with { inRepository = location with { @ref = commit } });
-
-        return
-            source.Contains("/-/" + location.objectType + "/", StringComparison.Ordinal)
-            ?
-            pinned.Replace(
-                "/" + location.objectType + "/",
-                "/-/" + location.objectType + "/",
-                StringComparison.Ordinal)
-            :
-            pinned;
     }
 
     public string Pin(
         string repository,
         string reference,
         CancellationToken token = default,
-        TextWriter? diagnostics = null)
+        TextWriter? diagnostics = null) =>
+        Pin(repository, reference, isHead: false, token, diagnostics);
+
+    internal string PinHead(string repository) =>
+        Pin(repository, "HEAD", isHead: true, CancellationToken.None, diagnostics: null);
+
+    private string Pin(
+        string repository,
+        string reference,
+        bool isHead,
+        CancellationToken token,
+        TextWriter? diagnostics)
     {
         lock (_lock)
         {
@@ -87,29 +89,33 @@ internal sealed class GitBranchResolutionCache(
             if (repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
                 repository = repository[..^4];
 
-            var commit = PinBranch(repository, reference, token);
+            var commit = PinReference(repository, reference, isHead, token);
 
             (diagnostics ?? defaultDiagnostics ?? Console.Error).WriteLine(
-                "Resolved Git branch '" + reference + "' in " + repository + " to commit " + commit + ".");
+                "Resolved Git " + (isHead ? "HEAD" : "branch '" + reference + "'") +
+                " in " + repository + " to commit " + commit + ".");
 
             return commit;
         }
     }
 
-    private string PinBranch(string repository, string reference, CancellationToken token)
+    private string PinReference(string repository, string reference, bool isHead, CancellationToken token)
     {
-        if (_resolved.TryGetValue((repository, reference), out var pinned))
+        var exactRef = isHead ? "HEAD" : "refs/heads/" + reference;
+
+        if (_resolved.TryGetValue((repository, exactRef), out var pinned))
             return pinned;
 
         var uri = new Uri(repository);
 
+        // Legacy cache entries may have been resolved by matching a branch-name prefix.
         var directory =
             Path.Combine(
                 cacheDirectory,
                 uri.Host,
                 uri.AbsolutePath.Trim('/').Replace('/', Path.DirectorySeparatorChar),
-                "branch-by-time",
-                Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(reference))));
+                "exact-ref-by-time",
+                Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(exactRef))));
 
         var now = (clock ?? (() => DateTimeOffset.UtcNow))();
 
@@ -135,13 +141,19 @@ internal sealed class GitBranchResolutionCache(
 
             if (commit is not null && IsCommit(commit))
             {
-                _resolved.Add((repository, reference), commit);
+                _resolved.Add((repository, exactRef), commit);
                 return commit;
             }
         }
 
         // An expired mapping is never used after failed verification.
-        var verified = (resolve ?? ResolveBranch)(repository, reference);
+        var verified =
+            resolve is null
+            ?
+            ResolveReference(new GitRemoteClient(), repository + ".git", exactRef, token)
+            :
+            resolve(repository, reference);
+
         token.ThrowIfCancellationRequested();
 
         if (!IsCommit(verified))
@@ -162,25 +174,20 @@ internal sealed class GitBranchResolutionCache(
             File.Delete(entry.Path);
         }
 
-        _resolved.Add((repository, reference), verified.ToLowerInvariant());
+        _resolved.Add((repository, exactRef), verified.ToLowerInvariant());
         return verified.ToLowerInvariant();
     }
 
-    private static string ResolveBranch(string repository, string branch)
-    {
-        var uri = new Uri(repository);
-        var parts = uri.AbsolutePath.Trim('/').Split('/');
-
-        if (parts.Length is not 2)
-            throw new ArgumentException("Expected a GitHub or GitLab owner/repository URL.");
-
-        return
-            GitCore.GitSmartHttp.FetchBranchCommitShaAsync(
-                uri.GetLeftPart(UriPartial.Authority),
-                parts[0],
-                parts[1],
-                branch).GetAwaiter().GetResult();
-    }
+    internal static string ResolveReference(
+        GitRemoteClient client,
+        string cloneUrl,
+        string exactRef,
+        CancellationToken token) =>
+        client.ResolveAsync(
+            new GitSourceRequest(
+                GitRemoteRepository.TransportUri(cloneUrl),
+                exactRef is "HEAD" ? new GitRevision.Head() : new GitRevision.Reference(exactRef)),
+            token).GetAwaiter().GetResult().CommitId;
 
     private static string? ReadCommit(string path)
     {

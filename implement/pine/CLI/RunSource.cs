@@ -49,9 +49,8 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
                 GitRemoteRepository.Open(
                     pinned.repository + ".git",
                     commit,
-                    depth: 1,
                     token,
-                    blobCacheDirectory: Path.Combine(cacheDirectory, "git", "blobs"));
+                    cacheDirectory: cacheDirectory);
 
             token.ThrowIfCancellationRequested();
             _repositories.Add((pinned.repository, commit), repository);
@@ -107,7 +106,7 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
             var path = DecodePath(pinned);
             var repository = Repository(pinned, token);
 
-            if (repository.Find(path) is not { IsDirectory: false })
+            if (repository.Find(path, token) is not { IsBlob: true })
                 throw new IOException("The input URL must select a file.");
 
             return ((FileTree.FileNode)repository.ReadPath(path, token)).Bytes;
@@ -273,9 +272,7 @@ internal sealed partial record RunSource(FileTree Tree, string[] FilePath, strin
 
         private static string[] DecodePath(LoadFromGitHubOrGitLab.ParsedUrl pinned)
         {
-            var path =
-                pinned.inRepository!.path.Split('/', StringSplitOptions.RemoveEmptyEntries)
-                .Select(Uri.UnescapeDataString).ToArray();
+            var path = LoadFromGitHubOrGitLab.DecodePath(pinned.inRepository!);
 
             if (path.Any(part => part is "." or ".." || part.IndexOfAny(['/', '\\']) >= 0))
                 throw new ArgumentException("Invalid remote file path.");

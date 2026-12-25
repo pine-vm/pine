@@ -1,4 +1,5 @@
 using Pine.Core.Elm.Elm019;
+using Pine.Core.Files;
 using Spectre.Console;
 using System;
 using System.Collections.Generic;
@@ -47,11 +48,8 @@ internal sealed class ElmTestProjectSource(string directory, bool ownsDirectory,
                 "Remote Elm projects require an HTTP(S) GitHub or GitLab tree URL without credentials, query, or fragment.");
         }
 
-        try
-        {
-            _ = GitCore.GitSmartHttp.ParseTreeUrl(source);
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
+        if (LoadFromGitHubOrGitLab.ParseUrl(source)?.inRepository is not
+            { objectType: LoadFromGitHubOrGitLab.GitObjectType.tree })
         {
             throw new IOException("Invalid GitHub or GitLab project tree URL.");
         }
@@ -80,7 +78,7 @@ internal sealed class ElmTestProjectSource(string directory, bool ownsDirectory,
                 ?
                 loadRemote(pinnedSource)
                 :
-                GitCore.LoadFromUrl.LoadTreeContentsFromUrlAsync(pinnedSource).GetAwaiter().GetResult();
+                LoadProjectTree(pinnedSource, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -90,7 +88,7 @@ internal sealed class ElmTestProjectSource(string directory, bool ownsDirectory,
         }
         catch (Exception exception) when (
             exception.GetType() == typeof(Exception) ||
-            exception is HttpRequestException or IOException or UnauthorizedAccessException or
+            exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or
             ArgumentException or InvalidOperationException or NotSupportedException or OperationCanceledException or
             GitCore.IGitContextException)
         {
@@ -195,6 +193,23 @@ internal sealed class ElmTestProjectSource(string directory, bool ownsDirectory,
             resolved.Dispose();
             throw;
         }
+    }
+
+    private static IReadOnlyDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> LoadProjectTree(
+        string pinnedSource, CancellationToken token)
+    {
+        var parsed = LoadFromGitHubOrGitLab.ParseUrl(pinnedSource);
+
+        if (parsed?.inRepository is not { } location)
+            throw new ArgumentException("Invalid pinned Git project URL.", nameof(pinnedSource));
+
+        var repository = GitRemoteRepository.Open(parsed.repository + ".git", location.@ref, token);
+        var path = LoadFromGitHubOrGitLab.DecodePath(location);
+
+        if (repository.Find(path, token) is not { IsDirectory: true })
+            throw new IOException("The selected Git project path is not a directory.");
+
+        return repository.ReadPath(path, token).ToFlatDictionaryWithPathComparer();
     }
 
     private static bool IsReservedFileName(string segment)

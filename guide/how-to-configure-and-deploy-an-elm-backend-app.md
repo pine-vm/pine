@@ -32,6 +32,10 @@ The compiler requires the program code to contain the entry point for a web serv
 
 Here is an example app containing backend and frontend: <https://github.com/pine-vm/pine/tree/3a5c9d0052ab344984bafa5094d2debc3ad1ecb7/implement/example-apps/docker-image-default-app>
 
+For GitHub and GitLab sources, a repository URL without a revision uses the remote's advertised `HEAD`. Branch URLs resolve exact branch names; use a full commit ID to reproduce a load. Pine can reuse cached Git objects and ancestry for commit-pinned URLs without contacting the remote when all required objects are cached.
+
+Pine source compositions preserve file bytes and empty directories from Git. A symlink contributes its stored target text, not the contents of the file it points to. Git submodules are not loaded, and executable bits are not part of a Pine source composition.
+
 We can use this command to run a server and deploy this app:
 
 ```cmd

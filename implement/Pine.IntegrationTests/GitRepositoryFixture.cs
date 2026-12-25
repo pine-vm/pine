@@ -19,6 +19,8 @@ internal sealed class GitRepositoryFixture
 
     public string Commit { get; }
 
+    public IReadOnlyList<string> CommitIds { get; }
+
     public GitCore.Repository Metadata { get; }
 
     public List<string> RequestedPaths { get; } = [];
@@ -32,16 +34,30 @@ internal sealed class GitRepositoryFixture
     public int OpenCount { get; private set; }
 
     public GitRepositoryFixture(FileTree tree)
+        : this((tree, [], 1760000000, "Fixture\n"))
     {
-        var root = AddTree(tree, []);
+    }
 
-        Commit =
-            AddObject(
-                GitCore.PackFile.ObjectType.Commit,
-                Encoding.UTF8.GetBytes(
-                    "tree " + root + "\nauthor Fixture <fixture@example.com> 1760000000 +0000\n" +
-                    "committer Fixture <fixture@example.com> 1760000000 +0000\n\nFixture\n"));
+    public GitRepositoryFixture(params (FileTree Tree, int[] Parents, long Timestamp, string Message)[] commits)
+    {
+        var ids = new List<string>();
 
+        foreach (var (tree, parents, timestamp, message) in commits)
+        {
+            var root = AddTree(tree, []);
+            var parentHeaders = string.Concat(parents.Select(index => "parent " + ids[index] + "\n"));
+
+            ids.Add(
+                AddObject(
+                    GitCore.PackFile.ObjectType.Commit,
+                    Encoding.UTF8.GetBytes(
+                        "tree " + root + "\n" + parentHeaders +
+                        "author Fixture <fixture@example.com> " + timestamp + " +0000\n" +
+                        "committer Fixture <fixture@example.com> " + timestamp + " +0000\n\n" + message)));
+        }
+
+        CommitIds = ids;
+        Commit = ids[^1];
         Metadata = new(_objects.ToImmutableDictionary());
     }
 
@@ -50,12 +66,13 @@ internal sealed class GitRepositoryFixture
         string? blobCacheDirectory = null)
     {
         ++OpenCount;
+        var objects = Metadata;
 
         return
             new(
                 Metadata,
                 Commit,
-                hashes =>
+                (hashes, _, _) =>
                 {
                     BeforeFetch?.Invoke();
                     Requests.Add([.. hashes]);
@@ -66,11 +83,20 @@ internal sealed class GitRepositoryFixture
                         DownloadedBytes += _blobs[hash].Length;
                     }
 
-                    return hashes.ToDictionary(hash => hash, hash => _blobs[hash]);
+                    return objects = objects.WithObjects(hashes.ToImmutableDictionary(hash => hash, BlobObject));
                 },
                 cachedFiles,
                 blobCacheDirectory);
     }
+
+    public GitCore.PackFile.PackObject BlobObject(string hash)
+    {
+        var bytes = _blobs[hash];
+        return new(GitCore.PackFile.ObjectType.Blob, bytes.Length, bytes, hash);
+    }
+
+    public IEnumerable<GitCore.PackFile.PackObject> AllObjects =>
+        Metadata.Objects.Values.Concat(_blobs.Keys.Select(BlobObject));
 
     private string AddTree(FileTree node, IReadOnlyList<string> path)
     {

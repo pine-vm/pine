@@ -1,15 +1,22 @@
 using AwesomeAssertions;
+using GitCore;
 using Pine.CLI;
 using Pine.Core.CLI;
 using Pine.Core.Files;
 using Pine.Core.Functional;
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Pine.IntegrationTests;
@@ -83,6 +90,202 @@ public sealed class GitSourceLoadingTests : IDisposable
         fixture.RequestedPaths.Should().Equal("selected.txt");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Git_repository_url_uses_advertised_head_and_never_matches_a_branch_prefix(bool symbolic)
+    {
+        var fixture = new GitRepositoryFixture(Tree(("selected.txt", "selected")));
+        var other = new string('a', 40);
+
+        using var http =
+            new HttpClient(
+                new GitHttpFixture(
+                    (request, _) =>
+                    {
+                        request.RequestUri!.AbsoluteUri.Should().Be(
+                            "https://gitlab.com/group/subgroup/project.git/info/refs?service=git-upload-pack");
+
+                        return
+                            Advertise(
+                                fixture.Commit,
+                                symbolic ? "symref=HEAD:refs/heads/release" : "",
+                                $"{fixture.Commit} refs/heads/release\n",
+                                $"{other} refs/heads/main-more\n");
+                    }));
+
+        var client = new GitRemoteClient(http);
+
+        using var scope =
+            GitBranchResolutionCache.BeginScope(
+                new(
+                    _directory,
+                    (repo, name) => GitBranchResolutionCache.ResolveReference(client, repo + ".git", name, default)));
+
+        var scheme = symbolic ? "https" : "http";
+
+        var result =
+            LoadFromGitHubOrGitLab.LoadFromUrl(
+                scheme + "://gitlab.com/group/subgroup/project/",
+                getRepositoryFilesPartialForCommit: null,
+                openRepository:
+                (_, commit, files) =>
+                {
+                    commit.Should().Be(fixture.Commit);
+                    return fixture.Open(files);
+                }).Extract(error => throw new Exception(error));
+
+        result.urlInCommit.Should().Be(
+            scheme + "://gitlab.com/group/subgroup/project/-/tree/" + fixture.Commit + "/");
+
+        var missing =
+            () => GitBranchResolutionCache.ResolveReference(
+                client,
+                "https://gitlab.com/group/subgroup/project.git",
+                "refs/heads/main",
+                default);
+
+        missing.Should().Throw<GitRemoteException>().Which.Kind.Should().Be(GitRemoteErrorKind.RefNotFound);
+    }
+
+    [Fact]
+    public void Git_provenance_walks_all_matching_merge_parents_and_preserves_exact_messages()
+    {
+        var same = Tree(("selected.txt", "same"));
+        var changed = Tree(("selected.txt", "different"));
+
+        var fixture =
+            new GitRepositoryFixture(
+                (same, [], 1760000000, "Not reachable through unchanged parents"),
+                (changed, [0], 1760000100, "This change stops the traversal"),
+                (same, [1], 1760000300, "First merge parent"),
+                (same, [], 1760000200, "Second merge parent\n\n"),
+                (same, [2, 3], 1760000400, "Merge with no final newline"));
+
+        var result =
+            Load(
+                fixture,
+                "blob",
+                "selected.txt",
+                ImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>.Empty)
+            .Extract(error => throw new Exception(error));
+
+        result.rootCommit.content.message.Should().Be("Merge with no final newline");
+        result.firstParentCommitWithSameTree.hash.Should().Be(fixture.CommitIds[3]);
+        result.firstParentCommitWithSameTree.content.message.Should().Be("Second merge parent\n\n");
+        result.urlInFirstParentCommitWithSameValueAtThisPath.Should().Contain("/blob/" + fixture.CommitIds[3] + "/");
+    }
+
+    [Fact]
+    public void Git_tree_preserves_empty_directories_and_blob_urls_require_a_file()
+    {
+        var expected = Tree(("src/a file.txt", "document")).SetNodeAtPathSorted(["src", "empty"], FileTree.EmptyTree);
+        var fixture = new GitRepositoryFixture(expected);
+        var cache = ImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>.Empty;
+
+        Load(fixture, "tree", "src", cache).Extract(error => throw new Exception(error)).tree
+            .Should().Be(expected.GetNodeAtPath(["src"]));
+
+        Load(fixture, "blob", "src/a%20file.txt", cache).Extract(error => throw new Exception(error)).AsBlob!.Value
+            .ToArray()
+            .Should().Equal("document"u8.ToArray());
+
+        Load(fixture, "blob", "src", cache).IsErrOrNull().Should().Contain("not a blob");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Git_fetch_preserves_the_pin_and_a_fresh_loader_reopens_cached_provenance_offline(bool fallback)
+    {
+        var tree = Tree(("selected.txt", "pinned file"));
+
+        var fixture =
+            new GitRepositoryFixture(
+                (tree, [], 1760000000, "Original selected file\n"),
+                (tree, [0], 1760000100, "Pinned commit\n"),
+                (Tree(("selected.txt", "new tip file")), [1], 1760000200, "Advertised tip\n"));
+
+        var pin = fixture.CommitIds[1];
+        var tip = fixture.Commit;
+        var blob = GitRemoteRepository.BlobHash("pinned file"u8.ToArray());
+        var wants = new List<string>();
+
+        using var http =
+            new HttpClient(
+                new GitHttpFixture(
+                    (request, body) =>
+                    {
+                        if (request.Method == HttpMethod.Get)
+                            return Advertise(tip, "filter shallow", $"{tip} refs/heads/main\n");
+
+                        wants.Add(body.Split('\n')[0][4..]);
+
+                        if (fallback)
+                        {
+                            return
+                                wants.Count is 3
+                                ?
+                                PackResponse(fixture.AllObjects)
+                                :
+                                Packet("ERR request rejected\n");
+                        }
+
+                        return wants.Count switch
+                        {
+                            1 =>
+                            PackResponse(
+                                fixture.Metadata.Objects.Values.Where(
+                                    obj => obj.Type is PackFile.ObjectType.Tree || obj.SHA1base16 == pin)),
+
+                            2 => PackResponse([fixture.BlobObject(blob)]),
+                            3 => PackResponse(fixture.Metadata.Objects.Values),
+
+                            _ =>
+                            throw new InvalidOperationException("Unexpected Git fetch."),
+                        };
+                    }));
+
+        var url = "https://github.com/owner/repo/blob/" + pin + "/selected.txt";
+
+        LoadFromGitHubOrGitLab.LoadFromUrl(
+            url,
+            getRepositoryFilesPartialForCommit: null,
+            openRepository: (clone, commit, cached) =>
+                GitRemoteRepository.Open(clone, commit, cachedFiles: cached, cacheDirectory: _directory, httpClient: http))
+            .Extract(error => throw new Exception(error)).AsBlob!.Value.ToArray().Should().Equal(
+            "pinned file"u8.ToArray());
+
+        wants.Should().Equal(
+            "want " + pin + " filter shallow",
+            fallback ? "want " + tip + " filter" : "want " + blob,
+            fallback ? "want " + tip : "want " + pin + " filter");
+
+        using var offlineHttp =
+            new HttpClient(
+                new GitHttpFixture(
+                    (_, _) => throw new InvalidOperationException("A fully cached pin must not contact the server.")));
+
+        var loaded =
+            LoadFromGitHubOrGitLab.LoadFromUrl(
+                url,
+                getRepositoryFilesPartialForCommit: null,
+                openRepository:
+                (clone, commit, cached) =>
+                GitRemoteRepository.Open(
+                    clone,
+                    commit,
+                    cachedFiles: cached,
+                    cacheDirectory: _directory,
+                    httpClient: offlineHttp))
+            .Extract(error => throw new Exception(error));
+
+        loaded.urlInCommit.Should().Be(url);
+        loaded.AsBlob!.Value.ToArray().Should().Equal("pinned file"u8.ToArray());
+        loaded.firstParentCommitWithSameTree.hash.Should().Be(fixture.CommitIds[0]);
+        loaded.firstParentCommitWithSameTree.content.message.Should().Be("Original selected file\n");
+    }
+
     [Fact]
     public void Git_blob_disk_cache_is_reused_by_a_fresh_repository_session()
     {
@@ -120,8 +323,11 @@ public sealed class GitSourceLoadingTests : IDisposable
             new GitRemoteRepository(
                 fixture.Metadata,
                 fixture.Commit,
-                hashes =>
-                hashes.ToDictionary(hash => hash, _ => (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("corrupt")),
+                (hashes, _, _) =>
+                fixture.Metadata.WithObjects(
+                    hashes.ToImmutableDictionary(
+                        hash => hash,
+                        hash => new PackFile.PackObject(PackFile.ObjectType.Blob, 7, "corrupt"u8.ToArray(), hash))),
                 blobCacheDirectory: _directory);
 
         var read = () => reader.ReadPath(["selected.txt"]);
@@ -263,6 +469,62 @@ public sealed class GitSourceLoadingTests : IDisposable
             "https://github.com/owner/repo/" + kind + "/" + fixture.Commit + "/" + path,
             _ => Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>>.ok(cached),
             (_, _, files) => fixture.Open(files, blobCacheDirectory));
+
+    private static byte[] Packet(string line)
+    {
+        var bytes = Encoding.UTF8.GetBytes(line);
+        return [.. Encoding.ASCII.GetBytes((bytes.Length + 4).ToString("x4")), .. bytes];
+    }
+
+    private static byte[] Advertise(string head, string capabilities, params string[] refs) =>
+        [
+        .. Packet("# service=git-upload-pack\n"), .. "0000"u8,
+        .. Packet($"{head} HEAD\0{capabilities}\n"), .. refs.SelectMany(Packet), .. "0000"u8
+        ];
+
+    private static byte[] PackResponse(IEnumerable<PackFile.PackObject> gitObjects)
+    {
+        var objects = gitObjects.ToArray();
+        using var pack = new MemoryStream();
+        pack.Write("PACK\0\0\0\u0002"u8);
+        Span<byte> count = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(count, objects.Length);
+        pack.Write(count);
+
+        foreach (var obj in objects)
+        {
+            var size = obj.Data.Length;
+            var header = ((int)obj.Type << 4) | (size & 15);
+            size >>= 4;
+
+            while (size is not 0)
+            {
+                pack.WriteByte((byte)(header | 128));
+                header = size & 127;
+                size >>= 7;
+            }
+
+            pack.WriteByte((byte)header);
+
+            using var contents = new ZLibStream(pack, CompressionLevel.Fastest, leaveOpen: true);
+            contents.Write(obj.Data.Span);
+        }
+
+        pack.Write(SHA1.HashData(pack.GetBuffer().AsSpan(0, (int)pack.Length)));
+        return [.. Packet("NAK\n"), .. pack.ToArray()];
+    }
+
+    private sealed class GitHttpFixture(Func<HttpRequestMessage, string, byte[]> respond) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is { } content ? await content.ReadAsStringAsync(cancellationToken) : "";
+
+            return
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(respond(request, body)) };
+        }
+    }
 
     public void Dispose()
     {
