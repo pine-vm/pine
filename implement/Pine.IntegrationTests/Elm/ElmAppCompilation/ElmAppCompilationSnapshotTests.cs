@@ -23,6 +23,64 @@ public class ElmAppCompilationSnapshotTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ElmAppCompilation_ElmMake_skips_unreferenced_interface_but_reports_transitive_dependency(
+        bool referenced)
+    {
+        var files =
+            FileTreeExtensions.ToFlatDictionaryWithPathComparer(
+                new (IReadOnlyList<string> path, string content)[]
+                {
+                    (["elm.json"], """{"source-directories":["src"]}"""),
+                    (["src", "Main.elm"],
+                    referenced
+                    ?
+                    "module Main exposing (main)\nimport Bridge\nmain = Bridge.value"
+                    :
+                    "module Main exposing (main)\nmain = 1"),
+                    (["src", "Bridge.elm"],
+                    """
+                    module Bridge exposing (value)
+                    import CompilationInterface.ElmMake as Assets
+                    value = Assets.elm_make____Missing_elm.javascript.utf8
+                    """),
+                    (["src", "CompilationInterface", "ElmMake.elm"],
+                    """
+                    module CompilationInterface.ElmMake exposing (..)
+                    elm_make____Missing_elm : { javascript : { utf8 : String } }
+                    elm_make____Missing_elm =
+                        { javascript = { utf8 = "placeholder" } }
+                    """),
+                }
+                .Select(file => (file.path, (ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes(file.content))));
+
+        var result =
+            ElmTime.ElmAppCompilation.AsCompletelyLoweredElmApp(
+                files,
+                workingDirectoryRelative: [],
+                new ElmAppInterfaceConfig(["src", "Main.elm"], SkipUnreferencedElmMake: true));
+
+        if (referenced)
+        {
+            var error = result.IsErrOrNull().Should().ContainSingle().Which;
+            error.location!.FilePath.Should().Equal("src", "CompilationInterface", "ElmMake.elm");
+            error.error.OtherError.Should().Contain("Failed to identify file");
+        }
+        else
+        {
+            var lowered =
+                result.Extract(
+                    errors => throw new Exception(ElmTime.ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
+
+            lowered.IterationsReports.Should().ContainSingle().Which.DependenciesReports.Should().BeNull();
+
+            lowered.Result.CompiledFiles.Keys.Should().Contain(
+                path => path.SequenceEqual(new[] { "src", "CompilationInterface", "ElmMake.elm" }));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ElmAppCompilation_ElmMake_preserves_working_directory_with_sibling_sources(bool frontendOutsideProject)
     {
         var result =

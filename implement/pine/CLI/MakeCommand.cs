@@ -418,7 +418,10 @@ public static class MakeCommand
             ElmAppCompilation.AsCompletelyLoweredElmApp(
                 sourceFiles: sourceFiles.ToImmutableDictionary(),
                 workingDirectoryRelative: workingDirectoryRelative,
-                interfaceConfig: new ElmAppInterfaceConfig(CompilationRootFilePath: pathToFileWithElmEntryPoint));
+                interfaceConfig:
+                new ElmAppInterfaceConfig(
+                    CompilationRootFilePath: pathToFileWithElmEntryPoint,
+                    SkipUnreferencedElmMake: true));
 
         var entryPointSourceFile =
             sourceFiles[pathToFileWithElmEntryPoint];

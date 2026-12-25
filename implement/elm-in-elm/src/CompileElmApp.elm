@@ -312,7 +312,16 @@ asCompletelyLoweredElmApp :
     List EntryPointClass
     -> CompilationArguments
     -> Result (List LocatedCompilationError) CompilationIterationSuccess
-asCompletelyLoweredElmApp entryPointClasses arguments =
+asCompletelyLoweredElmApp =
+    asCompletelyLoweredElmAppWithOptions False
+
+
+asCompletelyLoweredElmAppWithOptions :
+    Bool
+    -> List EntryPointClass
+    -> CompilationArguments
+    -> Result (List LocatedCompilationError) CompilationIterationSuccess
+asCompletelyLoweredElmAppWithOptions skipUnreferencedElmMake entryPointClasses arguments =
     case findSourceDirectories arguments of
         Err err ->
             Err
@@ -419,18 +428,22 @@ asCompletelyLoweredElmApp entryPointClasses arguments =
 
                         Ok loweredJsonConverters ->
                             case
-                                applyLoweringUnderPrefixes
-                                    (mapElmMakeModuleText sourceDirs arguments.dependencies)
-                                    { prefixes = List.map (String.split ".") arguments.compilationInterfaceElmModuleNamePrefixes
-                                    , moduleNameEnd = [ "ElmMake" ]
-                                    }
-                                    (\context ->
-                                        OtherCompilationError
-                                            >> locatedInSourceFilesFromJustFilePath context
-                                            >> List.singleton
-                                    )
-                                    sourceDirs
-                                    loweredJsonConverters
+                                if skipUnreferencedElmMake && not (entryPointImportsElmMake arguments sourceModules) then
+                                    Ok loweredJsonConverters
+
+                                else
+                                    applyLoweringUnderPrefixes
+                                        (mapElmMakeModuleText sourceDirs arguments.dependencies)
+                                        { prefixes = List.map (String.split ".") arguments.compilationInterfaceElmModuleNamePrefixes
+                                        , moduleNameEnd = [ "ElmMake" ]
+                                        }
+                                        (\context ->
+                                            OtherCompilationError
+                                                >> locatedInSourceFilesFromJustFilePath context
+                                                >> List.singleton
+                                        )
+                                        sourceDirs
+                                        loweredJsonConverters
                             of
                                 Err err ->
                                     Err err
@@ -443,6 +456,56 @@ asCompletelyLoweredElmApp entryPointClasses arguments =
                                         , interfaceToHostRootModuleName = arguments.interfaceToHostRootModuleName
                                         }
                                         loweredElmMakeFiles
+
+
+entryPointImportsElmMake : CompilationArguments -> List ( List String, SourceParsedElmModule ) -> Bool
+entryPointImportsElmMake arguments sourceModules =
+    case Common.assocListGet arguments.compilationRootFilePath sourceModules of
+        Nothing ->
+            True
+
+        Just root ->
+            let
+                prefixes =
+                    List.map (String.split ".") arguments.compilationInterfaceElmModuleNamePrefixes
+
+                importsByModule =
+                    List.foldl
+                        (\( _, parsed ) ->
+                            Dict.update parsed.moduleName
+                                (\previous ->
+                                    Just
+                                        (List.map
+                                            (Elm.Syntax.Node.value >> .moduleName >> Elm.Syntax.Node.value)
+                                            parsed.parsedSyntax.imports
+                                            ++ Maybe.withDefault [] previous
+                                        )
+                                )
+                        )
+                        Dict.empty
+                        sourceModules
+
+                visit seen pending =
+                    case pending of
+                        [] ->
+                            False
+
+                        name :: rest ->
+                            if Set.member name seen then
+                                visit seen rest
+
+                            else if
+                                CompileElmAppListExtra.isSuffixOf [ "ElmMake" ] name
+                                    && List.any (\prefix -> CompileElmAppListExtra.isPrefixOf prefix name) prefixes
+                            then
+                                True
+
+                            else
+                                visit
+                                    (Set.insert name seen)
+                                    (Maybe.withDefault [] (Dict.get name importsByModule) ++ rest)
+            in
+            visit Set.empty [ root.moduleName ]
 
 
 compilationInterfaceModuleDependencies : List ( String, List String )

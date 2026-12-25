@@ -28,7 +28,9 @@ using CompilationResult =
 
 namespace ElmTime
 {
-    public record ElmAppInterfaceConfig(IReadOnlyList<string> CompilationRootFilePath)
+    public record ElmAppInterfaceConfig(
+        IReadOnlyList<string> CompilationRootFilePath,
+        bool SkipUnreferencedElmMake = false)
     {
         public static ElmAppInterfaceConfig Default =>
             new(
@@ -105,6 +107,7 @@ namespace ElmTime
                     workingDirectoryRelative: workingDirectoryRelative,
                     compilationRootFilePath: interfaceConfig.CompilationRootFilePath,
                     interfaceToHostRootModuleName: [.. InterfaceToHostRootModuleName.Split('.')],
+                    skipUnreferencedElmMake: interfaceConfig.SkipUnreferencedElmMake,
                     elmCompilerCache,
                     elmMakeCompilationCache);
 
@@ -145,6 +148,7 @@ namespace ElmTime
             IReadOnlyList<string> workingDirectoryRelative,
             IReadOnlyList<string> compilationRootFilePath,
             IReadOnlyList<string> interfaceToHostRootModuleName,
+            bool skipUnreferencedElmMake,
             ElmCompilerCache2024 elmCompilerCache,
             ElmMakeCompilationCache elmMakeCompilationCache) =>
             AsCompletelyLoweredElmApp(
@@ -152,6 +156,7 @@ namespace ElmTime
                 workingDirectoryRelative: workingDirectoryRelative,
                 compilationRootFilePath: compilationRootFilePath,
                 interfaceToHostRootModuleName,
+                skipUnreferencedElmMake,
                 ImmutableStack<StackFrame>.Empty,
                 elmCompilerCache,
                 elmMakeCompilationCache);
@@ -161,6 +166,7 @@ namespace ElmTime
             IReadOnlyList<string> workingDirectoryRelative,
             IReadOnlyList<string> compilationRootFilePath,
             IReadOnlyList<string> interfaceToHostRootModuleName,
+            bool skipUnreferencedElmMake,
             IImmutableStack<StackFrame> stack,
             ElmCompilerCache2024 elmCompilerCache,
             ElmMakeCompilationCache elmMakeCompilationCache)
@@ -184,6 +190,7 @@ namespace ElmTime
                     sourceFiles: sourceFiles,
                     compilationRootFilePath: compilationRootFilePath,
                     interfaceToHostRootModuleName: interfaceToHostRootModuleName,
+                    skipUnreferencedElmMake: skipUnreferencedElmMake,
                     dependencies: dependencies,
                     elmCompilerCache)
                 .Extract(error => throw new Exception(error));
@@ -360,6 +367,7 @@ namespace ElmTime
                                 workingDirectoryRelative: workingDirectoryRelative,
                                 compilationRootFilePath: compilationRootFilePath,
                                 interfaceToHostRootModuleName: interfaceToHostRootModuleName,
+                                skipUnreferencedElmMake: skipUnreferencedElmMake,
                                 stack: stack.Push(newStackFrame),
                                 elmCompilerCache,
                                 elmMakeCompilationCache);
@@ -371,6 +379,7 @@ namespace ElmTime
             IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> sourceFiles,
             IReadOnlyList<string> compilationRootFilePath,
             IReadOnlyList<string> interfaceToHostRootModuleName,
+            bool skipUnreferencedElmMake,
             IReadOnlyList<(CompilerSerialInterface.DependencyKey key, ReadOnlyMemory<byte> value)> dependencies,
             ElmCompilerCache2024 elmCompilerCache)
         {
@@ -518,6 +527,8 @@ namespace ElmTime
                         .. ElmAppInterfaceConvention.CompilationInterfaceModuleNamePrefixes.Select(
                             ElmValueEncoding.StringAsPineValue)
                         ]),
+
+                    skipUnreferencedElmMake ? PineKernelValues.TrueValue : PineKernelValues.FalseValue,
                 ];
 
             var argumentsInProcess =

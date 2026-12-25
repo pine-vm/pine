@@ -22,10 +22,12 @@ asCompletelyLoweredElmApp :
     -> List String
     -> List String
     -> List String
+    -> Bool
     -> Result (List LocatedCompilationError) CompilationIterationSuccess
-asCompletelyLoweredElmApp sourceFiles dependencies compilationRootFilePath interfaceToHostRootModuleName interfaceElmModuleNamePrefixes =
+asCompletelyLoweredElmApp sourceFiles dependencies compilationRootFilePath interfaceToHostRootModuleName interfaceElmModuleNamePrefixes skipUnreferencedElmMake =
     case
-        CompileElmApp.asCompletelyLoweredElmApp
+        CompileElmApp.asCompletelyLoweredElmAppWithOptions
+            skipUnreferencedElmMake
             defaultEntryPoints
             { sourceFiles = sourceFiles
             , dependencies = dependencies

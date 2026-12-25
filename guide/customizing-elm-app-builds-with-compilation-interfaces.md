@@ -102,6 +102,7 @@ In the example module linked above, we use this interface to get the contents of
 
 The `ElmMake` module provides an interface to run the `elm make` command and use the output file value in our Elm app.
 For each function declaration in this module, the compiler replaces the declaration with the output(s) from `elm  make`.
+When `pine elm make` builds an entry point that does not directly or transitively import an `ElmMake` interface, it skips the nested builds. This lets you build a frontend directly from the same source tree as its packaging entry point.
 
 Using the name of the declaration, we specify the source file name.
 Using a type signature on the function declaration, we select the flags for elm make and the encoding of the output file. This signature must always be a record type or an alias of a record type declared in the same module. Using the record field names, we select:
