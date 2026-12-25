@@ -334,10 +334,12 @@ asCompletelyLoweredElmAppWithOptions skipUnreferencedElmMake entryPointClasses a
 
         Ok sourceDirs ->
             let
+                sourceModuleResults =
+                    elmModulesDictFromAppFiles arguments.sourceFiles
+
                 sourceModules : List ( List String, SourceParsedElmModule )
                 sourceModules =
-                    arguments.sourceFiles
-                        |> elmModulesDictFromAppFiles
+                    sourceModuleResults
                         |> List.filterMap
                             (\( filePath, moduleResult ) ->
                                 case moduleResult of
@@ -433,7 +435,15 @@ asCompletelyLoweredElmAppWithOptions skipUnreferencedElmMake entryPointClasses a
 
                                 else
                                     applyLoweringUnderPrefixes
-                                        (mapElmMakeModuleText sourceDirs arguments.dependencies)
+                                        (mapElmMakeModuleText sourceDirs
+                                            arguments.dependencies
+                                            (if skipUnreferencedElmMake && List.length sourceModules == List.length sourceModuleResults then
+                                                Just (List.map Tuple.second sourceModules)
+
+                                             else
+                                                Nothing
+                                            )
+                                        )
                                         { prefixes = List.map (String.split ".") arguments.compilationInterfaceElmModuleNamePrefixes
                                         , moduleNameEnd = [ "ElmMake" ]
                                         }
@@ -1519,12 +1529,153 @@ type FileTreeNode blobStructure
                 |> Result.mapError (locatedInSourceFilesFromRange moduleFilePath)
 
 
+{-| An empty projection means the whole value can escape. For exposing imports,
+leave all outputs available instead of trying to resolve unqualified bindings.
+-}
+elmMakeOutputUses : List String -> List SourceParsedElmModule -> Maybe (Dict.Dict String (List (List String)))
+elmMakeOutputUses moduleName sourceModules =
+    let
+        usesFromModule sourceModule accumulated =
+            let
+                imports =
+                    sourceModule.parsedSyntax.imports
+                        |> List.map Elm.Syntax.Node.value
+                        |> List.filter (\item -> Elm.Syntax.Node.value item.moduleName == moduleName)
+
+                qualifiers =
+                    List.map
+                        (\item -> Elm.Syntax.Node.value (Maybe.withDefault item.moduleName item.moduleAlias))
+                        imports
+                        ++ (if sourceModule.moduleName == moduleName then
+                                [ [], moduleName ]
+
+                            else
+                                []
+                           )
+
+                scan expression uses =
+                    collectElmMakeUses qualifiers [] expression uses
+
+                scanDeclaration declaration uses =
+                    case Elm.Syntax.Node.value declaration of
+                        Elm.Syntax.Declaration.FunctionDeclaration function ->
+                            scan (Elm.Syntax.Node.value function.declaration).expression uses
+
+                        Elm.Syntax.Declaration.Destructuring _ expression ->
+                            scan expression uses
+
+                        _ ->
+                            uses
+            in
+            if List.any (\item -> item.exposingList /= Nothing) imports then
+                Nothing
+
+            else if List.isEmpty qualifiers then
+                accumulated
+
+            else
+                Maybe.map
+                    (\uses -> List.foldl scanDeclaration uses sourceModule.parsedSyntax.declarations)
+                    accumulated
+    in
+    List.foldl usesFromModule (Just Dict.empty) sourceModules
+
+
+collectElmMakeUses :
+    List (List String)
+    -> List String
+    -> Elm.Syntax.Node.Node Elm.Syntax.Expression.Expression
+    -> Dict.Dict String (List (List String))
+    -> Dict.Dict String (List (List String))
+collectElmMakeUses qualifiers projection expression uses =
+    let
+        scan =
+            collectElmMakeUses qualifiers []
+
+        scanList children =
+            List.foldl scan uses children
+
+        implementation function =
+            (Elm.Syntax.Node.value function.declaration).expression
+    in
+    case Elm.Syntax.Node.value expression of
+        Elm.Syntax.Expression.FunctionOrValue qualifier name ->
+            if List.member qualifier qualifiers then
+                Dict.update name (\paths -> Just (projection :: Maybe.withDefault [] paths)) uses
+
+            else
+                uses
+
+        Elm.Syntax.Expression.RecordAccess record field ->
+            collectElmMakeUses qualifiers (Elm.Syntax.Node.value field :: projection) record uses
+
+        Elm.Syntax.Expression.ParenthesizedExpression inner ->
+            collectElmMakeUses qualifiers projection inner uses
+
+        Elm.Syntax.Expression.Application items ->
+            scanList items
+
+        Elm.Syntax.Expression.OperatorApplication _ _ left right ->
+            scanList [ left, right ]
+
+        Elm.Syntax.Expression.IfBlock condition yes no ->
+            scanList [ condition, yes, no ]
+
+        Elm.Syntax.Expression.Negation inner ->
+            scan inner uses
+
+        Elm.Syntax.Expression.TupledExpression items ->
+            scanList items
+
+        Elm.Syntax.Expression.ListExpr items ->
+            scanList items
+
+        Elm.Syntax.Expression.LambdaExpression lambda ->
+            scan lambda.expression uses
+
+        Elm.Syntax.Expression.CaseExpression case_ ->
+            scanList (case_.expression :: List.map Tuple.second case_.cases)
+
+        Elm.Syntax.Expression.LetExpression let_ ->
+            scanList
+                (let_.expression
+                    :: List.map
+                        (\declaration ->
+                            case Elm.Syntax.Node.value declaration of
+                                Elm.Syntax.Expression.LetFunction function ->
+                                    implementation function
+
+                                Elm.Syntax.Expression.LetDestructuring _ item ->
+                                    item
+                        )
+                        let_.declarations
+                )
+
+        Elm.Syntax.Expression.RecordExpr setters ->
+            scanList (List.map (Elm.Syntax.Node.value >> Tuple.second) setters)
+
+        Elm.Syntax.Expression.RecordUpdateExpression base setters ->
+            let
+                updatedUses =
+                    scanList (List.map (Elm.Syntax.Node.value >> Tuple.second) setters)
+            in
+            if List.member [] qualifiers then
+                Dict.update (Elm.Syntax.Node.value base) (\paths -> Just ([] :: Maybe.withDefault [] paths)) updatedUses
+
+            else
+                updatedUses
+
+        _ ->
+            uses
+
+
 mapElmMakeModuleText :
     SourceDirectories
     -> List ( DependencyKey, Bytes.Bytes )
+    -> Maybe (List SourceParsedElmModule)
     -> ( AppFiles, List String, String )
     -> Result (List LocatedCompilationError) ( AppFiles, String )
-mapElmMakeModuleText sourceDirs dependencies ( sourceFiles, moduleFilePath, moduleText ) =
+mapElmMakeModuleText sourceDirs dependencies consumers ( sourceFiles, moduleFilePath, moduleText ) =
     case parseElmModuleText moduleText of
         Err err ->
             Err
@@ -1537,6 +1688,13 @@ mapElmMakeModuleText sourceDirs dependencies ( sourceFiles, moduleFilePath, modu
                 ]
 
         Ok parsedModule ->
+            let
+                interfaceModuleName =
+                    Elm.Syntax.Module.moduleName (Elm.Syntax.Node.value parsedModule.moduleDefinition)
+
+                outputUses =
+                    consumers |> Maybe.andThen (elmMakeOutputUses interfaceModuleName)
+            in
             (case
                 parsedModule.declarations
                     -- TODO: Also share the 'map all functions' part with `mapJsonConvertersModuleText`
@@ -1550,6 +1708,7 @@ mapElmMakeModuleText sourceDirs dependencies ( sourceFiles, moduleFilePath, modu
                                     case
                                         prepareReplaceFunctionInElmMakeModuleText
                                             dependencies
+                                            outputUses
                                             sourceDirs
                                             sourceFiles
                                             ( moduleFilePath, parsedModule )
@@ -1568,13 +1727,6 @@ mapElmMakeModuleText sourceDirs dependencies ( sourceFiles, moduleFilePath, modu
 
                 Ok functionsToReplaceFunction ->
                     let
-                        (Elm.Syntax.Node.Node _ moduleDefinition) =
-                            parsedModule.moduleDefinition
-
-                        interfaceModuleName : Elm.Syntax.ModuleName.ModuleName
-                        interfaceModuleName =
-                            Elm.Syntax.Module.moduleName moduleDefinition
-
                         generatedModuleTextWithoutModuleDeclaration : String
                         generatedModuleTextWithoutModuleDeclaration =
                             functionsToReplaceFunction
@@ -4060,6 +4212,7 @@ mapBlobs mapBlob node =
 
 prepareReplaceFunctionInElmMakeModuleText :
     List ( DependencyKey, Bytes.Bytes )
+    -> Maybe (Dict.Dict String (List (List String)))
     -> SourceDirectories
     -> AppFiles
     -> ( List String, Elm.Syntax.File.File )
@@ -4070,7 +4223,7 @@ prepareReplaceFunctionInElmMakeModuleText :
             { valueFunctionsTexts : List String
             , updateInterfaceModuleText : { generatedModuleName : List String } -> String -> Result String String
             }
-prepareReplaceFunctionInElmMakeModuleText dependencies sourceDirs sourceFiles currentModule originalFunctionDeclaration =
+prepareReplaceFunctionInElmMakeModuleText dependencies outputUses sourceDirs sourceFiles currentModule originalFunctionDeclaration =
     let
         (Elm.Syntax.Node.Node _ originalFunctionDeclarationDecl) =
             originalFunctionDeclaration.declaration
@@ -4099,15 +4252,31 @@ prepareReplaceFunctionInElmMakeModuleText dependencies sourceDirs sourceFiles cu
                             Err err
 
                 mapTreeLeaf :
-                    InterfaceElmMakeFunctionLeafConfig
+                    List String
+                    -> InterfaceElmMakeFunctionLeafConfig
                     -> Result CompilationError { emitBlob : RecordTreeEmitElmMake, valueFunctionName : String }
-                mapTreeLeaf leafConfig =
+                mapTreeLeaf fieldPath leafConfig =
+                    let
+                        needed =
+                            case outputUses of
+                                Nothing ->
+                                    True
+
+                                Just knownUses ->
+                                    Dict.get functionName knownUses
+                                        |> Maybe.withDefault []
+                                        |> List.any
+                                            (\usedPath ->
+                                                CompileElmAppListExtra.isPrefixOf fieldPath usedPath
+                                                    || CompileElmAppListExtra.isPrefixOf usedPath fieldPath
+                                            )
+                    in
                     case
                         prepareElmMakeFunctionForEmit
                             sourceDirs
                             sourceFiles
                             dependencies
-                            { filePathRepresentation = filePathRepresentation }
+                            { filePathRepresentation = filePathRepresentation, needed = needed }
                             leafConfig
                     of
                         Err err ->
@@ -4124,7 +4293,7 @@ prepareReplaceFunctionInElmMakeModuleText dependencies sourceDirs sourceFiles cu
             case
                 attemptMapRecordTreeLeaves
                     []
-                    (always mapTreeLeaf)
+                    mapTreeLeaf
                     elmMakeTree
             of
                 Err err ->
@@ -4182,10 +4351,10 @@ prepareElmMakeFunctionForEmit :
     SourceDirectories
     -> AppFiles
     -> List ( DependencyKey, Bytes.Bytes )
-    -> { filePathRepresentation : String }
+    -> { filePathRepresentation : String, needed : Bool }
     -> InterfaceElmMakeFunctionLeafConfig
     -> Result CompilationError ElmMakeRecordTreeLeafEmit
-prepareElmMakeFunctionForEmit sourceDirs sourceFiles dependencies { filePathRepresentation } config =
+prepareElmMakeFunctionForEmit sourceDirs sourceFiles dependencies { filePathRepresentation, needed } config =
     case findFileWithPathMatchingRepresentationInFunctionName sourceDirs sourceFiles filePathRepresentation of
         Err error ->
             Err (OtherCompilationError ("Failed to identify file for '" ++ filePathRepresentation ++ "': " ++ error))
@@ -4242,13 +4411,18 @@ prepareElmMakeFunctionForEmit sourceDirs sourceFiles dependencies { filePathRepr
                         |> List.concat
             in
             case
-                dependencies
-                    |> Common.listFind (\( candidateKey, _ ) -> dependencyKeysAreEqual dependencyKey candidateKey)
+                if needed then
+                    dependencies
+                        |> Common.listFind (\( candidateKey, _ ) -> dependencyKeysAreEqual dependencyKey candidateKey)
+                        |> Maybe.map Tuple.second
+
+                else
+                    Just (Bytes.Encode.encode (Bytes.Encode.sequence []))
             of
                 Nothing ->
                     Err (MissingDependencyError dependencyKey)
 
-                Just ( _, dependencyValue ) ->
+                Just dependencyValue ->
                     let
                         variantName : String
                         variantName =

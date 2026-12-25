@@ -108,6 +108,34 @@ public class ElmAppCompilationSnapshotTests
         Encoding.UTF8.GetString(generated.Span).Should().Contain("nested project with sibling sources");
     }
 
+    [Theory]
+    [InlineData("FrontendAssets.elm_make____Frontend_elm.javascript.utf8", 1)]
+    [InlineData("(FrontendAssets.elm_make____Frontend_elm).debug.javascript.utf8", 1)]
+    [InlineData("let assets = FrontendAssets.elm_make____Frontend_elm in assets.javascript.utf8", 2)]
+    public void ElmAppCompilation_ElmMake_generates_only_proven_used_flavors(string access, int expectedDependencies)
+    {
+        var result =
+            LowerAppWithElmMakeDependency(
+                frontendOutsideProject: false,
+                """
+                module Frontend exposing (main)
+                import Html
+                main = Html.text "demanded output"
+                """,
+                access);
+
+        var lowered =
+            result.Extract(
+                errors => throw new Exception(ElmTime.ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
+
+        lowered.IterationsReports
+            .SelectMany(report => report.DependenciesReports ?? [])
+            .Should().HaveCount(expectedDependencies);
+
+        var generated = lowered.Result.CompiledFiles.Single(item => item.Key[^1] == "Generated_ElmMake.elm");
+        Encoding.UTF8.GetString(generated.Value.Span).Should().Contain("demanded output");
+    }
+
     [Fact]
     public void ElmAppCompilation_ElmMake_reports_request_site_and_preserves_nested_diagnostics()
     {
@@ -196,8 +224,25 @@ public class ElmAppCompilationSnapshotTests
         IReadOnlyList<ElmTime.ElmAppCompilation.LocatedCompilationError>,
         ElmTime.ElmAppCompilation.CompilationSuccess> LowerAppWithElmMakeDependency(
         bool frontendOutsideProject,
-        string frontendSource)
+        string frontendSource,
+        string? demandTestAccess = null)
     {
+        var access = demandTestAccess ?? "FrontendAssets.elm_make____Frontend_elm.javascript.utf8";
+
+        var type =
+            demandTestAccess is null
+            ?
+            "{ javascript : { utf8 : String } }"
+            :
+            "{ debug : { javascript : { utf8 : String } }, javascript : { utf8 : String } }";
+
+        var placeholder =
+            demandTestAccess is null
+            ?
+            "{ javascript = { utf8 = \"placeholder\" } }"
+            :
+            "{ debug = { javascript = { utf8 = \"placeholder\" } }, javascript = { utf8 = \"placeholder\" } }";
+
         var files =
             new (IReadOnlyList<string> path, string content)[]
             {
@@ -215,20 +260,20 @@ public class ElmAppCompilationSnapshotTests
                 }
                 """),
                 (["apps", "teacher", "src", "Build.elm"],
-                """
+                $$"""
                 module Build exposing (blobMain)
                 import Bytes.Encode
-                import CompilationInterface.ElmMake
+                import CompilationInterface.ElmMake as FrontendAssets
                 blobMain () =
                     Bytes.Encode.encode
-                        (Bytes.Encode.string CompilationInterface.ElmMake.elm_make____Frontend_elm.javascript.utf8)
+                        (Bytes.Encode.string ({{access}}))
                 """),
                 (["apps", "teacher", "src", "CompilationInterface", "ElmMake.elm"],
-                """
+                $$"""
                 module CompilationInterface.ElmMake exposing (elm_make____Frontend_elm)
-                elm_make____Frontend_elm : { javascript : { utf8 : String } }
+                elm_make____Frontend_elm : {{type}}
                 elm_make____Frontend_elm =
-                    { javascript = { utf8 = "The compiler replaces this declaration." } }
+                    {{placeholder}}
                 """),
                 (frontendOutsideProject ? ["shared", "Frontend.elm"] : ["apps", "teacher", "src", "Frontend.elm"],
                 frontendSource),
@@ -247,7 +292,9 @@ public class ElmAppCompilationSnapshotTests
             ElmTime.ElmAppCompilation.AsCompletelyLoweredElmApp(
                 sourceFiles,
                 workingDirectoryRelative: ["apps", "teacher"],
-                new ElmAppInterfaceConfig(["apps", "teacher", "src", "Build.elm"]));
+                new ElmAppInterfaceConfig(
+                    ["apps", "teacher", "src", "Build.elm"],
+                    SkipUnreferencedElmMake: demandTestAccess is not null));
     }
 
     /*
