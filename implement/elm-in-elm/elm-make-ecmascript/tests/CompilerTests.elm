@@ -949,6 +949,16 @@ tests =
             \_ ->
                 compileDefinition "module Main exposing (..)\nvalue = \"\\u{03BB} and \\u{1F642}\"" "value"
                     |> Expect.equal (Ok "var $author$project$Main$value = '\\u03BB and \\uD83D\\uDE42';\n")
+        , test "source literal escapes retain their order across a long plain prefix" <|
+            \_ ->
+                let
+                    prefix =
+                        String.repeat 1024 "ab"
+                in
+                compileDefinition
+                    ("module Main exposing (..)\nvalue = \"" ++ prefix ++ "\\n'\\\\\\u{1F642}tail\"")
+                    "value"
+                    |> Expect.equal (Ok ("var $author$project$Main$value = '" ++ prefix ++ "\\n\\'\\\\\\uD83D\\uDE42tail';\n"))
         , test "equivalent literal values retain their own source spellings" <|
             \_ ->
                 compileDefinition ("module Main exposing (..)\nvalue = (\"" ++ String.fromChar (Char.fromCode 0x03BB) ++ "\", \"\\u{03BB}\")") "value"

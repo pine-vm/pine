@@ -118,52 +118,72 @@ separated values =
 
 stringContent : String -> String
 stringContent source =
-    case String.uncons source of
-        Nothing ->
-            ""
+    let
+        chars =
+            String.toList source
 
-        Just ( '\\', rest ) ->
-            if String.startsWith "u{" rest then
-                case String.indexes "}" rest |> List.head of
-                    Just end ->
-                        let
-                            digits =
-                                String.slice 2 end rest
+        needsEscape char =
+            char == '\\' || char == '\'' || char == '\n' || char == '\u{000D}'
+    in
+    if List.any needsEscape chars then
+        escapeChars chars [] |> List.reverse |> String.concat
 
-                            code =
-                                String.foldl (\char value -> value * 16 + hexValue char) 0 digits
+    else
+        source
 
-                            escaped =
-                                if code < 0x10000 then
-                                    unicode code
 
-                                else
-                                    unicode (0xD800 + ((code - 0x10000) // 0x0400)) ++ unicode (0xDC00 + modBy 0x0400 (code - 0x10000))
-                        in
-                        escaped ++ stringContent (String.dropLeft (end + 1) rest)
+escapeChars : List Char -> List String -> List String
+escapeChars chars chunks =
+    case chars of
+        [] ->
+            chunks
 
-                    Nothing ->
-                        "\\u" ++ stringContent (String.dropLeft 1 rest)
+        '\\' :: 'u' :: '{' :: rest ->
+            case unicodeDigits rest 0 of
+                Just ( code, remaining ) ->
+                    let
+                        escaped =
+                            if code < 0x10000 then
+                                unicode code
 
-            else
-                case String.uncons rest of
-                    Just ( escaped, remaining ) ->
-                        "\\" ++ String.fromChar escaped ++ stringContent remaining
+                            else
+                                unicode (0xD800 + ((code - 0x10000) // 0x0400)) ++ unicode (0xDC00 + modBy 0x0400 (code - 0x10000))
+                    in
+                    escapeChars remaining (escaped :: chunks)
 
-                    Nothing ->
-                        "\\\\"
+                Nothing ->
+                    escapeChars ('{' :: rest) ("\\u" :: chunks)
 
-        Just ( '\'', rest ) ->
-            "\\'" ++ stringContent rest
+        '\\' :: escaped :: rest ->
+            escapeChars rest (("\\" ++ String.fromChar escaped) :: chunks)
 
-        Just ( '\n', rest ) ->
-            "\\n" ++ stringContent rest
+        [ '\\' ] ->
+            "\\\\" :: chunks
 
-        Just ( '\u{000D}', rest ) ->
-            "\\r" ++ stringContent rest
+        '\'' :: rest ->
+            escapeChars rest ("\\'" :: chunks)
 
-        Just ( char, rest ) ->
-            String.fromChar char ++ stringContent rest
+        '\n' :: rest ->
+            escapeChars rest ("\\n" :: chunks)
+
+        '\u{000D}' :: rest ->
+            escapeChars rest ("\\r" :: chunks)
+
+        char :: rest ->
+            escapeChars rest (String.fromChar char :: chunks)
+
+
+unicodeDigits : List Char -> Int -> Maybe ( Int, List Char )
+unicodeDigits chars code =
+    case chars of
+        [] ->
+            Nothing
+
+        '}' :: rest ->
+            Just ( code, rest )
+
+        digit :: rest ->
+            unicodeDigits rest (code * 16 + hexValue digit)
 
 
 hexValue : Char -> Int
