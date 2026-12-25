@@ -66,8 +66,9 @@ skipped tests. Unknown IDs throw. Source locations address the
 innermost observed construction expression: a generated test normally navigates to its
 factory body, so several IDs can share one location.
 
-Discovery preserves range-free AST node paths and projects them onto the corresponding CST,
-following [`ElmSyntax.Path`](../implement/elm-in-elm/pine-elm-syntax/src/ElmSyntax/Path.elm).
+Discovery preserves range-free AST node paths and projects them onto the corresponding CST.
+It shares the C# `ElmSyntaxPath.ExpressionPath` model with declaration provenance; its
+recursive roles match [`ElmSyntax.Path`](../implement/elm-in-elm/pine-elm-syntax/src/ElmSyntax/Path.elm).
 Parentheses are transparent; record fields are addressed by name and occurrence, not their
 sorted AST positions. Results refer to the source set used for discovery, not live documents.
 IDs identify a project-relative root and structural leaf/group ordinal, not a persistent

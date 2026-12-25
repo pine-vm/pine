@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
 using Engine = Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter;
+using ExpressionPath = Pine.Core.Elm.Syntax.ElmSyntaxPath.ExpressionPath;
 
 namespace Pine.Core.Elm.Syntax.Interpreter;
 
@@ -114,9 +115,9 @@ public sealed class PreparedSourceDeclaration
     /// <summary>Pure interpreter preparation preserving the source expression shape.</summary>
     public Engine.PreparedDeclaration Prepared { get; }
 
-    private readonly Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ElmSyntaxExpressionPath Path)>> _paths;
+    private readonly Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ExpressionPath Path)>> _paths;
 
-    private static Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ElmSyntaxExpressionPath Path)>> CreateLazyPaths(
+    private static Lazy<IReadOnlyList<(Engine.PreparedExpression Expression, ExpressionPath Path)>> CreateLazyPaths(
         Engine.PreparedDeclaration prepared) =>
         new(
             () => prepared is Engine.PreparedDeclaration.FunctionDeclaration function
@@ -127,7 +128,7 @@ public sealed class PreparedSourceDeclaration
 
     /// <summary>Range-free paths; each run projects these onto its own current CST.</summary>
     [JsonIgnore]
-    public IReadOnlyList<(Engine.PreparedExpression Expression, ElmSyntaxExpressionPath Path)> ExpressionPaths =>
+    public IReadOnlyList<(Engine.PreparedExpression Expression, ExpressionPath Path)> ExpressionPaths =>
         _paths.Value;
 
     /// <summary>Converts and prepares once, without lowering or contextual closed-expression reduction.</summary>

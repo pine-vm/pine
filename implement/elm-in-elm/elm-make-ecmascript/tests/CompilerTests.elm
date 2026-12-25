@@ -26,6 +26,7 @@ import ElmSyntax.Abstract.Expression exposing (Expression(..))
 import ElmSyntax.Abstract.Infix exposing (InfixDirection(..))
 import ElmSyntax.Abstract.Pattern exposing (Pattern(..))
 import ElmSyntax.Concrete.Parser.FromString as Parser
+import ElmSyntax.Path as Path
 import Expect
 import Set
 import Test exposing (Test, describe, test)
@@ -963,6 +964,27 @@ tests =
             \_ ->
                 compileDefinition ("module Main exposing (..)\nvalue = (\"" ++ String.fromChar (Char.fromCode 0x03BB) ++ "\", \"\\u{03BB}\")") "value"
                     |> Expect.equal (Ok ("var $author$project$Main$value = _Utils_Tuple2('" ++ String.fromChar (Char.fromCode 0x03BB) ++ "', '\\u03BB');\n"))
+        , test "record update origins distinguish setter roles and same-name occurrences" <|
+            \_ ->
+                case Canonicalize.parseSourceModule "module Main exposing (..)\nvalue base = ({ base | z = 6.25e2, a = \"\\u{03BB}\", z = 1.0E3 })" of
+                    Err ( problem, _ ) ->
+                        Expect.fail problem.message
+
+                    Ok parsed ->
+                        let
+                            setter =
+                                Path.SetterValue Path.WholeExpression
+
+                            origin =
+                                Dict.get "value" parsed.origins |> Maybe.withDefault emptyOrigin
+                        in
+                        [ Path.UpdatedField "a" 0 setter
+                        , Path.UpdatedField "z" 0 setter
+                        , Path.UpdatedField "z" 1 setter
+                        , Path.RecordSetter "z" 0 setter
+                        ]
+                            |> List.map (\path -> childOrigin path origin |> literalSpelling)
+                            |> Expect.equal [ Just "'\\u03BB'", Just "6.25e2", Just "1.0e3", Nothing ]
         , test "source origins follow let definitions after dependency reordering" <|
             \_ ->
                 compileDefinition "module Main exposing (..)\nvalue = let\n    alpha = \"\\u{03BB}\"\n    zeta = 6.25e2\n  in (alpha, zeta)" "value"

@@ -7,6 +7,7 @@ import ElmSyntax.Abstract.File exposing (File)
 import ElmSyntax.Abstract.Pattern exposing (Pattern)
 import ElmSyntax.Concrete.File as Concrete
 import ElmSyntax.Concrete.Range as Range
+import ElmSyntax.Path exposing (ExprPath(..), SetterPath(..))
 import Set exposing (Set)
 
 
@@ -179,7 +180,7 @@ type alias Scope =
 
 
 type SourceOrigin
-    = SourceOrigin (Maybe String) (List SourceOrigin) (Maybe Range.Range)
+    = SourceOrigin (Maybe String) (List ( ExprPath, SourceOrigin )) (Maybe Range.Range)
 
 
 emptyOrigin : SourceOrigin
@@ -187,9 +188,46 @@ emptyOrigin =
     SourceOrigin Nothing [] Nothing
 
 
-childOrigin : Int -> SourceOrigin -> SourceOrigin
-childOrigin index (SourceOrigin _ children _) =
-    List.drop index children |> List.head |> Maybe.withDefault emptyOrigin
+{-| Resolve a child of the current origin. Synthetic expressions may have no source origin.
+-}
+childOrigin : ExprPath -> SourceOrigin -> SourceOrigin
+childOrigin path (SourceOrigin _ children _) =
+    let
+        find entries =
+            case entries of
+                ( candidate, origin ) :: rest ->
+                    if candidate == path then
+                        origin
+
+                    else
+                        find rest
+
+                [] ->
+                    emptyOrigin
+    in
+    find children
+
+
+setterValuePaths : (String -> Int -> SetterPath -> ExprPath) -> (a -> String) -> List a -> List ( ExprPath, a )
+setterValuePaths setter name =
+    let
+        indexed seen values =
+            case values of
+                field :: rest ->
+                    let
+                        fieldName =
+                            name field
+
+                        occurrence =
+                            Dict.get fieldName seen |> Maybe.withDefault 0
+                    in
+                    ( setter fieldName occurrence (SetterValue WholeExpression), field )
+                        :: indexed (Dict.insert fieldName (occurrence + 1) seen) rest
+
+                [] ->
+                    []
+    in
+    indexed Dict.empty
 
 
 literalSpelling : SourceOrigin -> Maybe String

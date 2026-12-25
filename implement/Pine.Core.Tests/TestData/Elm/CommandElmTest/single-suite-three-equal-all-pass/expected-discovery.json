@@ -29,7 +29,7 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": []
+          "WholeExpression": []
         },
         "Range": {
           "Start": {
@@ -75,15 +75,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                0
+              "ListElement": [
+                0,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -132,15 +131,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                1
+              "ListElement": [
+                1,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -189,15 +187,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                2
+              "ListElement": [
+                2,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]

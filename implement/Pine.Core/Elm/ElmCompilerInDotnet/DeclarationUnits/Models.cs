@@ -8,54 +8,9 @@ using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 
+using static Pine.Core.Elm.Syntax.ElmSyntaxPath;
+
 namespace Pine.Core.Elm.ElmCompilerInDotnet.DeclarationUnits;
-
-/// <summary>Structural addressing relative to a declaration, not a source location.</summary>
-public sealed record SyntaxPath(ValueList<SyntaxStep> Steps)
-{
-    /// <summary>The declaration itself.</summary>
-    public static SyntaxPath Root { get; } = new([]);
-
-    /// <summary>Descends into a structural child.</summary>
-    public SyntaxPath Append(SyntaxStepKind kind, int index = 0, string name = "", int occurrence = 0)
-    {
-        var source = Steps.Items;
-        var next = new SyntaxStep[source.Length + 1];
-        source.AsSpan().CopyTo(next);
-        next[source.Length] = new(kind, index, name, occurrence);
-        return new(ValueList<SyntaxStep>.FromOwnedArray(next));
-    }
-}
-
-/// <summary>One edge in the range-free syntax tree, following ElmSyntax.Path.</summary>
-public readonly record struct SyntaxStep(SyntaxStepKind Kind, int Index, string Name, int Occurrence);
-
-/// <summary>Declaration-local structural edges.</summary>
-public enum SyntaxStepKind
-{
-    /// <summary>Declared signature.</summary>
-    Signature,
-    /// <summary>Function implementation.</summary>
-    Implementation,
-    /// <summary>Attached type annotation.</summary>
-    TypeAnnotation,
-    /// <summary>Indexed choice constructor.</summary>
-    Constructor,
-    /// <summary>Indexed argument.</summary>
-    Argument,
-    /// <summary>Expression body.</summary>
-    Body,
-    /// <summary>Indexed local declaration.</summary>
-    LetDeclaration,
-    /// <summary>Indexed case branch.</summary>
-    CaseBranch,
-    /// <summary>Binding pattern.</summary>
-    Pattern,
-    /// <summary>Indexed expression or type child.</summary>
-    Child,
-    /// <summary>Record field identified by name and occurrence.</summary>
-    RecordField
-}
 
 /// <summary>The namespace consulted by a lexical query.</summary>
 public enum QueryKind
@@ -120,13 +75,13 @@ public sealed record CanonicalizationInput(
     bool PreserveOperators);
 
 /// <summary>A source-free reference edge, addressed from the owning declaration.</summary>
-public sealed record ReferenceUse(int Slot, string Symbol, bool IsType, bool IsTypeOnly, SyntaxPath Path);
+public sealed record ReferenceUse(int Slot, string Symbol, bool IsType, bool IsTypeOnly, DeclarationPath Path);
 
 /// <summary>A diagnostic is a failed structural operation; presentation follows the caller's path.</summary>
-public sealed record SyntaxDiagnostic(SyntaxPath Path, NameQuery Query, ResolutionKind Kind);
+public sealed record SyntaxDiagnostic(DeclarationPath Path, NameQuery Query, ResolutionKind Kind);
 
 /// <summary>An output subtree corresponds to an input subtree even when lowering changes its shape.</summary>
-public sealed record PathProjection(SyntaxPath Output, SyntaxPath Input);
+public sealed record PathProjection(DeclarationPath Output, DeclarationPath Input);
 
 /// <summary>Reusable canonical syntax and path-based observations.</summary>
 public sealed record CanonicalDeclaration(

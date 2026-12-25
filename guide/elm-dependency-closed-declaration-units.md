@@ -325,16 +325,16 @@ A particular source use is identified by an entry point, the sequence of
 resolved reference edges leading from it, and a **structural path** within the
 declaration being processed.
 
-A structural path describes syntax children, including signatures, function
-arguments and bodies, type annotations, constructors, patterns, case branches,
-and local declarations. Expression and pattern parentheses are transparent to
-semantic paths. Record fields are selected by name and occurrence so paths do
-not depend on differing field orders in semantic and source representations.
+A structural path uses the shared C# `ElmSyntaxPath` variants, whose roles match
+`ElmSyntax.Path`. Each edge takes the path type for its child: for example, a
+function parameter takes a pattern path, and its body takes an expression path.
+Expression and pattern parentheses are transparent. Record fields are selected
+by name and occurrence, not by their position in a reordered representation.
 
 When a transformation changes tree structure, its result includes
 output-to-input path correspondences. A generated expression for a record
 update, for example, points back to the original update and its fields. These
-correspondences contain structural steps, never source coordinates.
+correspondences contain typed paths, never source coordinates.
 
 Diagnostic presentation follows the current caller's reference path and
 structural path to retrieve files, imports, package origins, and source ranges.

@@ -29,7 +29,7 @@
         },
         "DeclarationName": "firstTest",
         "ExpressionPath": {
-          "Steps": []
+          "WholeExpression": []
         },
         "Range": {
           "Start": {
@@ -73,7 +73,7 @@
         },
         "DeclarationName": "secondGroup",
         "ExpressionPath": {
-          "Steps": []
+          "WholeExpression": []
         },
         "Range": {
           "Start": {
@@ -119,15 +119,14 @@
         },
         "DeclarationName": "secondGroup",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                0
+              "ListElement": [
+                0,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]

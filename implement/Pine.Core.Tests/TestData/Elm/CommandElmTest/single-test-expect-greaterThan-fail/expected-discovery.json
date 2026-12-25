@@ -29,7 +29,7 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": []
+          "WholeExpression": []
         },
         "Range": {
           "Start": {

@@ -29,7 +29,7 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": []
+          "WholeExpression": []
         },
         "Range": {
           "Start": {
@@ -75,15 +75,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                0
+              "ListElement": [
+                0,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -132,15 +131,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                1
+              "ListElement": [
+                1,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -189,15 +187,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                2
+              "ListElement": [
+                2,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -246,15 +243,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                3
+              "ListElement": [
+                3,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -303,15 +299,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                4
+              "ListElement": [
+                4,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -360,15 +355,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                5
+              "ListElement": [
+                5,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -417,15 +411,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                6
+              "ListElement": [
+                6,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -474,15 +467,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                7
+              "ListElement": [
+                7,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -531,15 +523,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                8
+              "ListElement": [
+                8,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -588,15 +579,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                9
+              "ListElement": [
+                9,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -645,15 +635,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                10
+              "ListElement": [
+                10,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]
@@ -702,15 +691,14 @@
         },
         "DeclarationName": "suite",
         "ExpressionPath": {
-          "Steps": [
+          "ApplicationArgument": [
+            1,
             {
-              "Child": [
-                2
-              ]
-            },
-            {
-              "Child": [
-                11
+              "ListElement": [
+                11,
+                {
+                  "WholeExpression": []
+                }
               ]
             }
           ]

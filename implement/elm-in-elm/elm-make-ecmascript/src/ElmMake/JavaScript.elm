@@ -15,6 +15,7 @@ import ElmMake.Patterns as Patterns
 import ElmMake.SourceLocation as Location
 import ElmSyntax.Abstract.Expression exposing (Expression(..), LetDeclaration(..))
 import ElmSyntax.Abstract.Pattern exposing (Pattern(..))
+import ElmSyntax.Path as Path exposing (ExprPath(..))
 import Set exposing (Set)
 
 
@@ -45,14 +46,18 @@ quote =
     Literals.string
 
 
-child : Int -> Scope -> Scope
-child index scope =
-    { scope | origin = childOrigin index scope.origin }
+child : ExprPath -> Scope -> Scope
+child path scope =
+    { scope | origin = childOrigin path scope.origin }
 
 
 applicationOrigin : SourceOrigin -> SourceOrigin -> SourceOrigin
 applicationOrigin function argument =
-    SourceOrigin Nothing [ function, argument ] Nothing
+    SourceOrigin Nothing
+        [ ( ApplicationFunction WholeExpression, function )
+        , ( ApplicationArgument 0 WholeExpression, argument )
+        ]
+        Nothing
 
 
 asExpr : Body -> JS.Expr
@@ -187,7 +192,7 @@ lower scope tail expr state =
             Ok ( Value (JS.Literal text), state )
 
         unary op value =
-            lower (child 0 scope) Nothing value state |> Result.map (\( body, next ) -> ( Value (JS.Unary op (asExpr body)), next ))
+            lower (child (Negated WholeExpression) scope) Nothing value state |> Result.map (\( body, next ) -> ( Value (JS.Unary op (asExpr body)), next ))
     in
     case expr of
         UnitExpr ->
@@ -240,26 +245,34 @@ lower scope tail expr state =
         Application function arguments ->
             case function of
                 PrefixOperator operator ->
-                    applyOperator scope operator 1 arguments state
+                    applyOperator scope operator (List.indexedMap (\index value -> ( ApplicationArgument index WholeExpression, value )) arguments) state
 
                 _ ->
                     apply scope tail function arguments state
 
         OperatorApplication operator _ left right ->
             if operator == "<|" then
-                applyFlattened False scope left right (dependency ( "elm/core", "Basics", "apL" ) state)
+                applyFlattened False
+                    { scope | origin = applicationOrigin (childOrigin (OperatorLeft WholeExpression) scope.origin) (childOrigin (OperatorRight WholeExpression) scope.origin) }
+                    left
+                    right
+                    (dependency ( "elm/core", "Basics", "apL" ) state)
 
             else if operator == "|>" then
-                applyFlattened True { scope | origin = applicationOrigin (childOrigin 1 scope.origin) (childOrigin 0 scope.origin) } right left (dependency ( "elm/core", "Basics", "apR" ) state)
+                applyFlattened True
+                    { scope | origin = applicationOrigin (childOrigin (OperatorRight WholeExpression) scope.origin) (childOrigin (OperatorLeft WholeExpression) scope.origin) }
+                    right
+                    left
+                    (dependency ( "elm/core", "Basics", "apR" ) state)
 
             else
-                applyOperator scope operator 0 [ left, right ] state
+                applyOperator scope operator [ ( OperatorLeft WholeExpression, left ), ( OperatorRight WholeExpression, right ) ] state
 
         IfBlock _ _ _ ->
             lowerIf scope tail expr state
 
         ListExpr entries ->
-            lowerArguments scope 0 entries (kernel "List" state)
+            lowerArguments scope ListElement entries (kernel "List" state)
                 |> Result.map
                     (\( values, next ) ->
                         ( Value
@@ -278,20 +291,15 @@ lower scope tail expr state =
                 Err (Errors.unsupported (Location.File scope.module_.file) (TupleArity (List.length entries)))
 
             else
-                lowerArguments scope 0 entries (kernel "Utils" state)
+                lowerArguments scope TupleElement entries (kernel "Utils" state)
                     |> Result.map (\( values, next ) -> ( Value (JS.Call (JS.Ref ("_Utils_Tuple" ++ String.fromInt (List.length values))) values), next ))
 
         RecordExpr fields ->
-            runList
-                (\( index, field ) current ->
-                    lower (child index scope) Nothing field.value current |> Result.map (\( value, next ) -> ( ( EmissionMode.field scope.mode field.fieldName, asExpr value ), next ))
-                )
-                (List.sortBy .fieldName fields |> List.indexedMap Tuple.pair)
-                state
+            lowerFields scope RecordSetter fields state
                 |> Result.map (\( values, next ) -> ( Value (JS.Object values), next ))
 
         RecordAccess value field ->
-            lower (child 0 scope) Nothing value state |> Result.map (\( body, next ) -> ( Value (JS.Access (asExpr body) (EmissionMode.field scope.mode field)), next ))
+            lower (child (AccessedRecord WholeExpression) scope) Nothing value state |> Result.map (\( body, next ) -> ( Value (JS.Access (asExpr body) (EmissionMode.field scope.mode field)), next ))
 
         RecordAccessFunction field ->
             Ok ( Value (JS.Function [ "$" ] [ JS.Return (JS.Access (JS.Ref "$") (EmissionMode.field scope.mode field)) ]), state )
@@ -300,12 +308,12 @@ lower scope tail expr state =
             reference scope [] name (kernel "Utils" state)
                 |> Result.andThen
                     (\( target, next ) ->
-                        lower scope Nothing (RecordExpr fields) next
-                            |> Result.map (\( updates, final ) -> ( Value (JS.Call (JS.Ref "_Utils_update") [ target, asExpr updates ]), final ))
+                        lowerFields scope UpdatedField fields next
+                            |> Result.map (\( updates, final ) -> ( Value (JS.Call (JS.Ref "_Utils_update") [ target, JS.Object updates ]), final ))
                     )
 
         LambdaExpression parameters body ->
-            lowerFunction (child 0 scope) Nothing parameters body state |> Result.map (\( function, next ) -> ( Value function, next ))
+            lowerFunction (child (LambdaBody WholeExpression) scope) Nothing parameters body state |> Result.map (\( function, next ) -> ( Value function, next ))
 
         LetExpression declarations body ->
             lowerLet scope tail declarations body state
@@ -317,6 +325,16 @@ lower scope tail expr state =
             Err (Errors.unsupported (Location.File scope.module_.file) Glsl)
 
 
+lowerFields : Scope -> (String -> Int -> Path.SetterPath -> ExprPath) -> List ElmSyntax.Abstract.Expression.RecordSetter -> State -> Result MakeError ( List ( String, JS.Expr ), State )
+lowerFields scope role fields =
+    runList
+        (\( path, field ) current ->
+            lowerArgument (child path scope) field.value current
+                |> Result.map (\( value, next ) -> ( ( EmissionMode.field scope.mode field.fieldName, value ), next ))
+        )
+        (List.sortBy .fieldName fields |> setterValuePaths role .fieldName)
+
+
 lowerIf : Scope -> Maybe Tail -> Expression -> State -> Result MakeError ( Body, State )
 lowerIf scope tail expr state =
     let
@@ -325,7 +343,7 @@ lowerIf scope tail expr state =
                 IfBlock condition yes no ->
                     let
                         ( remainingBranches, final ) =
-                            flatten (child 2 current) no
+                            flatten (child (IfElse WholeExpression) current) no
                     in
                     ( ( current, condition, yes ) :: remainingBranches, final )
 
@@ -345,10 +363,10 @@ lowerIf scope tail expr state =
     in
     runList
         (\( current, condition, yes ) next ->
-            lower (child 0 current) Nothing condition next
+            lower (child (IfCondition WholeExpression) current) Nothing condition next
                 |> Result.andThen
                     (\( test, afterTest ) ->
-                        lower (child 1 current) tail yes afterTest
+                        lower (child (IfThen WholeExpression) current) tail yes afterTest
                             |> Result.map (\( body, afterBody ) -> ( ( asExpr test, body ), afterBody ))
                     )
         )
@@ -370,10 +388,10 @@ lowerIf scope tail expr state =
             )
 
 
-lowerArguments : Scope -> Int -> List Expression -> State -> Result MakeError ( List JS.Expr, State )
-lowerArguments scope offset arguments =
+lowerArguments : Scope -> (Int -> ExprPath -> ExprPath) -> List Expression -> State -> Result MakeError ( List JS.Expr, State )
+lowerArguments scope role arguments =
     runList
-        (\( index, expr ) -> lowerArgument (child (offset + index) scope) expr)
+        (\( index, expr ) -> lowerArgument (child (role index WholeExpression) scope) expr)
         (List.indexedMap Tuple.pair arguments)
 
 
@@ -382,10 +400,10 @@ lowerArgument scope expr =
     lower scope Nothing expr >> Result.map (\( body, next ) -> ( asExpr body, next ))
 
 
-lowerIndexedArguments : Scope -> Int -> List ( Int, Expression ) -> State -> Result MakeError ( List JS.Expr, State )
-lowerIndexedArguments scope offset arguments =
+lowerIndexedArguments : Scope -> List ( Int, Expression ) -> State -> Result MakeError ( List JS.Expr, State )
+lowerIndexedArguments scope arguments =
     runList
-        (\( index, expr ) state -> lowerArgument (child (offset + index) scope) expr state |> Result.map (\( value, next ) -> ( ( index, value ), next )))
+        (\( index, expr ) state -> lowerArgument (child (ApplicationArgument index WholeExpression) scope) expr state |> Result.map (\( value, next ) -> ( ( index, value ), next )))
         arguments
         >> Result.map (\( values, final ) -> ( List.sortBy Tuple.first values |> List.map Tuple.second, final ))
 
@@ -402,13 +420,13 @@ applyOrdered pipelineInputFirst scope tail function arguments state =
             if pipelineInputFirst then
                 case List.reverse (List.indexedMap Tuple.pair arguments) of
                     last :: reversed ->
-                        lowerIndexedArguments scope 1 (last :: List.reverse reversed)
+                        lowerIndexedArguments scope (last :: List.reverse reversed)
 
                     [] ->
-                        lowerArguments scope 1 arguments
+                        lowerArguments scope ApplicationArgument arguments
 
             else
-                lowerArguments scope 1 arguments
+                lowerArguments scope ApplicationArgument arguments
 
         resolved =
             case function of
@@ -447,7 +465,7 @@ applyOrdered pipelineInputFirst scope tail function arguments state =
     if unboxed then
         case ( arguments, resolved ) of
             ( [ argument ], Just global ) ->
-                lower (child 1 scope) Nothing argument (dependency ( "elm/core", "Basics", "identity" ) (dependency global state))
+                lower (child (ApplicationArgument 0 WholeExpression) scope) Nothing argument (dependency ( "elm/core", "Basics", "identity" ) (dependency global state))
 
             _ ->
                 Err (Errors.internal CompilerInvariant "Unboxed constructor calls require one argument and a canonical identity.")
@@ -474,16 +492,24 @@ applyOrdered pipelineInputFirst scope tail function arguments state =
             Nothing ->
                 case ( resolved, arguments ) of
                     ( Just ( "elm/core", "Basics", "apL" ), [ fn, arg ] ) ->
-                        applyFlattened False { scope | origin = applicationOrigin (childOrigin 1 scope.origin) (childOrigin 2 scope.origin) } fn arg (dependency ( "elm/core", "Basics", "apL" ) state)
+                        applyFlattened False
+                            { scope | origin = applicationOrigin (childOrigin (ApplicationArgument 0 WholeExpression) scope.origin) (childOrigin (ApplicationArgument 1 WholeExpression) scope.origin) }
+                            fn
+                            arg
+                            (dependency ( "elm/core", "Basics", "apL" ) state)
 
                     ( Just ( "elm/core", "Basics", "apR" ), [ arg, fn ] ) ->
-                        applyFlattened True { scope | origin = applicationOrigin (childOrigin 2 scope.origin) (childOrigin 1 scope.origin) } fn arg (dependency ( "elm/core", "Basics", "apR" ) state)
+                        applyFlattened True
+                            { scope | origin = applicationOrigin (childOrigin (ApplicationArgument 1 WholeExpression) scope.origin) (childOrigin (ApplicationArgument 0 WholeExpression) scope.origin) }
+                            fn
+                            arg
+                            (dependency ( "elm/core", "Basics", "apR" ) state)
 
                     _ ->
                         compileArguments state
                             |> Result.andThen
                                 (\( values, afterArguments ) ->
-                                    lower (child 0 scope) Nothing function afterArguments
+                                    lower (child (ApplicationFunction WholeExpression) scope) Nothing function afterArguments
                                         |> Result.map
                                             (\( target, final ) ->
                                                 ( Value
@@ -507,12 +533,23 @@ applyFlattened : Bool -> Scope -> Expression -> Expression -> State -> Result Ma
 applyFlattened pipelineInputFirst scope function argument state =
     case function of
         Application target arguments ->
-            case childOrigin 0 scope.origin of
+            case childOrigin (ApplicationFunction WholeExpression) scope.origin of
                 SourceOrigin _ original _ ->
-                    applyOrdered pipelineInputFirst { scope | origin = SourceOrigin Nothing (original ++ [ childOrigin 1 scope.origin ]) Nothing } Nothing target (arguments ++ [ argument ]) state
+                    let
+                        path =
+                            ApplicationArgument (List.length arguments) WholeExpression
+
+                        origin =
+                            SourceOrigin Nothing (( path, childOrigin (ApplicationArgument 0 WholeExpression) scope.origin ) :: original) Nothing
+                    in
+                    applyOrdered pipelineInputFirst { scope | origin = origin } Nothing target (arguments ++ [ argument ]) state
 
         RecordAccessFunction field ->
-            lower { scope | origin = SourceOrigin Nothing [ childOrigin 1 scope.origin ] Nothing } Nothing (RecordAccess argument field) state
+            lower
+                { scope | origin = SourceOrigin Nothing [ ( AccessedRecord WholeExpression, childOrigin (ApplicationArgument 0 WholeExpression) scope.origin ) ] Nothing }
+                Nothing
+                (RecordAccess argument field)
+                state
 
         _ ->
             apply scope Nothing function [ argument ] state
@@ -528,12 +565,12 @@ resolveOperator scope operator =
             Canonicalize.resolveOperator scope operator
 
 
-applyOperator : Scope -> String -> Int -> List Expression -> State -> Result MakeError ( Body, State )
-applyOperator scope operator offset arguments state =
+applyOperator : Scope -> String -> List ( ExprPath, Expression ) -> State -> Result MakeError ( Body, State )
+applyOperator scope operator arguments state =
     resolveOperator scope operator
         |> Result.andThen
             (\global ->
-                lowerArguments scope offset arguments (dependency global state)
+                runList (\( path, expr ) -> lowerArgument (child path scope) expr) arguments (dependency global state)
                     |> Result.map
                         (\( args, next ) ->
                             ( Value
@@ -745,13 +782,12 @@ lowerLet scope tail declarations body state =
             { scope | locals = locals }
 
         compile indexed current =
-            let
-                sourceScope =
-                    child indexed.index inner
-            in
             case indexed.declaration of
                 LetFunction function ->
                     let
+                        sourceScope =
+                            child (LetBinding indexed.index (Path.InLetImplementation (Path.FunctionBody WholeExpression))) inner
+
                         implementation =
                             function.declaration
                     in
@@ -786,7 +822,11 @@ lowerLet scope tail declarations body state =
                                     Err (Errors.unsupported (Location.File scope.module_.file) RefutableLetPattern)
 
                                 else
-                                    lower sourceScope Nothing value { afterName | next = match.next }
+                                    lower
+                                        (child (LetBinding indexed.index (Path.DestructuringBody WholeExpression)) inner)
+                                        Nothing
+                                        value
+                                        { afterName | next = match.next }
                                         |> Result.map
                                             (\( code, next ) ->
                                                 ( JS.Var temporary (asExpr code) :: List.map (\( name, target ) -> JS.Var name target) match.variables, next )
@@ -796,7 +836,7 @@ lowerLet scope tail declarations body state =
         declarationsBody ordered current =
             case ordered of
                 [] ->
-                    lower (child (List.length declarations) inner) tail body current
+                    lower (child (LetBody WholeExpression) inner) tail body current
 
                 first :: rest ->
                     let
@@ -835,7 +875,7 @@ lowerCase scope tail subject cases state =
         ( temporary, afterName ) =
             fresh state
     in
-    lower (child 0 scope) Nothing subject afterName
+    lower (child (CaseSubject WholeExpression) scope) Nothing subject afterName
         |> Result.andThen
             (\( value, afterValue ) ->
                 let
@@ -860,7 +900,11 @@ lowerCase scope tail subject cases state =
                                         locals =
                                             List.foldl (\name -> Dict.insert name (Names.local name)) scope.locals (Patterns.names case_.pattern)
                                     in
-                                    lower (child (index + 1) { scope | locals = locals }) tail case_.expression { current | next = match.next }
+                                    lower
+                                        (child (CaseBranch index (Path.BranchBody WholeExpression)) { scope | locals = locals })
+                                        tail
+                                        case_.expression
+                                        { current | next = match.next }
                                         |> Result.map
                                             (\( code, next ) ->
                                                 ( { tests = match.tests

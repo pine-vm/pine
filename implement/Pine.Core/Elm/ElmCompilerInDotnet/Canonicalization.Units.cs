@@ -10,6 +10,8 @@ using Abstract = Pine.Core.Elm.Syntax.Abstract;
 using Range = Pine.Core.Elm.Syntax.Concrete.Range;
 using UnitCanonicalization = Pine.Core.Elm.ElmCompilerInDotnet.DeclarationUnits.Canonicalize;
 
+using static Pine.Core.Elm.Syntax.ElmSyntaxPath;
+
 namespace Pine.Core.Elm.ElmCompilerInDotnet;
 
 public partial class Canonicalization
@@ -135,7 +137,7 @@ public partial class Canonicalization
             .ToImmutableDictionary(
                 group => group.Key,
                 group => new ShadowingLocation(
-                    RequiredRange(group.First().Path, true),
+                    RequiredNameRange(group.First().Path),
                     [GetDeclarationName(declaration.Value)]),
                 StringComparer.Ordinal);
 
@@ -314,14 +316,14 @@ public partial class Canonicalization
             return index;
         }
 
-        Range RequiredRange(SyntaxPath path, bool name = false) =>
-            SourceLookup.RangeAtPath(declaration, path, name) ??
+        Range RequiredNameRange(DeclarationPath path) =>
+            SourceLookup.NameRangeAtNodePath(declaration, path) ??
             throw new InvalidOperationException("A canonicalization diagnostic has no matching source path.");
 
         CanonicalizationError PresentError(SyntaxDiagnostic diagnostic)
         {
             var query = diagnostic.Query;
-            var range = RequiredRange(diagnostic.Path, true);
+            var range = RequiredNameRange(diagnostic.Path);
 
             if (diagnostic.Kind is ResolutionKind.Present)
                 return new CanonicalizationError.NamingClash(range, query.Name);

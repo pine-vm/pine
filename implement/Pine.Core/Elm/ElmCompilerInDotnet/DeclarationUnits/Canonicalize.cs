@@ -9,6 +9,8 @@ using System.Linq;
 using Expression = Pine.Core.Elm.Syntax.Abstract.Expression;
 using Pattern = Pine.Core.Elm.Syntax.Abstract.Pattern;
 
+using static Pine.Core.Elm.Syntax.ElmSyntaxPath;
+
 namespace Pine.Core.Elm.ElmCompilerInDotnet.DeclarationUnits;
 
 /// <summary>Pure declaration-local syntax processing over explicit, anonymous resolution answers.</summary>
@@ -26,7 +28,7 @@ public static class Canonicalize
     public static CanonicalDeclaration Apply(CanonicalizationInput input)
     {
         var worker = new Worker(input.Answers, input.PreserveOperators);
-        var syntax = worker.RewriteDeclaration(input.Syntax, SyntaxPath.Root, SyntaxPath.Root, []);
+        var syntax = worker.RewriteDeclaration(input.Syntax);
         return new(syntax, new(worker.References), new(worker.Diagnostics), new(worker.Projections));
     }
 
@@ -1407,7 +1409,7 @@ public static class Canonicalize
 
         public List<PathProjection> Projections { get; } = [];
 
-        private void Project(SyntaxPath input, SyntaxPath output) => Projections.Add(new(output, input));
+        private void Project(DeclarationPath input, DeclarationPath output) => Projections.Add(new(output, input));
 
         private ResolutionAnswer Ask(NameQuery query) =>
             _answers.TryGetValue(query, out var answer)
@@ -1416,7 +1418,7 @@ public static class Canonicalize
             :
             throw new InvalidOperationException("Missing explicit resolution answer for " + query);
 
-        private DeclQualifiedName Resolve(NameQuery query, SyntaxPath path)
+        private DeclQualifiedName Resolve(NameQuery query, DeclarationPath path)
         {
             var answer = Ask(query);
 
@@ -1459,7 +1461,7 @@ public static class Canonicalize
             }
         }
 
-        private void Bind(string name, SyntaxPath path, HashSet<string> bound, ImmutableHashSet<string> outer)
+        private void Bind(string name, DeclarationPath path, HashSet<string> bound, ImmutableHashSet<string> outer)
         {
             if (name is "_")
                 return;
@@ -1473,48 +1475,83 @@ public static class Canonicalize
 
         private void BindPattern(
             Pattern pattern,
-            SyntaxPath path,
+            Func<PatternPath, DeclarationPath> path,
             HashSet<string> bound,
             ImmutableHashSet<string> outer)
         {
             switch (pattern)
             {
                 case Pattern.VarPattern variable:
-                    Bind(variable.Name, path, bound, outer);
+                    Bind(variable.Name, path(PatternPath.Whole), bound, outer);
                     break;
 
                 case Pattern.RecordPattern record:
                     foreach (var (field, index) in record.Fields.Select((field, index) => (field, index)))
-                        Bind(field.FieldName, path.Append(SyntaxStepKind.Child, index), bound, outer);
+                    {
+                        Bind(field.FieldName, path(new PatternPath.RecordPatternField(index)), bound, outer);
+                    }
 
                     break;
 
                 case Pattern.TuplePattern tuple:
                     for (var index = 0; index < tuple.Elements.Count; index++)
-                        BindPattern(tuple.Elements[index], path.Append(SyntaxStepKind.Child, index), bound, outer);
+                    {
+                        BindPattern(
+                            tuple.Elements[index],
+                            path.Below((PatternPath child) => new PatternPath.TuplePatternElement(index, child)),
+                            bound,
+                            outer);
+                    }
 
                     break;
 
                 case Pattern.ListPattern list:
                     for (var index = 0; index < list.Elements.Count; index++)
-                        BindPattern(list.Elements[index], path.Append(SyntaxStepKind.Child, index), bound, outer);
+                    {
+                        BindPattern(
+                            list.Elements[index],
+                            path.Below((PatternPath child) => new PatternPath.ListPatternElement(index, child)),
+                            bound,
+                            outer);
+                    }
 
                     break;
 
                 case Pattern.UnConsPattern cons:
-                    BindPattern(cons.Head, path.Append(SyntaxStepKind.Child), bound, outer);
-                    BindPattern(cons.Tail, path.Append(SyntaxStepKind.Child, 1), bound, outer);
+                    BindPattern(
+                        cons.Head,
+                        path.Below(static (PatternPath child) => new PatternPath.ConsHead(child)),
+                        bound,
+                        outer);
+
+                    BindPattern(
+                        cons.Tail,
+                        path.Below(static (PatternPath child) => new PatternPath.ConsTail(child)),
+                        bound,
+                        outer);
+
                     break;
 
                 case Pattern.NamedPattern named:
                     for (var index = 0; index < named.Arguments.Count; index++)
-                        BindPattern(named.Arguments[index], path.Append(SyntaxStepKind.Argument, index), bound, outer);
+                    {
+                        BindPattern(
+                            named.Arguments[index],
+                            path.Below((PatternPath child) => new PatternPath.PatternArgument(index, child)),
+                            bound,
+                            outer);
+                    }
 
                     break;
 
                 case Pattern.AsPattern alias:
-                    BindPattern(alias.Pattern, path.Append(SyntaxStepKind.Child), bound, outer);
-                    Bind(alias.Name, path, bound, outer);
+                    BindPattern(
+                        alias.Pattern,
+                        path.Below(static (PatternPath child) => new PatternPath.AliasedPattern(child)),
+                        bound,
+                        outer);
+
+                    Bind(alias.Name, path(PatternPath.Whole), bound, outer);
                     break;
 
                 case Pattern.AllPattern:
@@ -1531,18 +1568,22 @@ public static class Canonicalize
             }
         }
 
-        public Declaration RewriteDeclaration(
-            Declaration declaration,
-            SyntaxPath input,
-            SyntaxPath output,
-            ImmutableHashSet<string> scope)
+        public Declaration RewriteDeclaration(Declaration declaration)
         {
-            Project(input, output);
+            Project(DeclarationPath.Whole, DeclarationPath.Whole);
 
             switch (declaration)
             {
                 case Declaration.FunctionDeclaration function:
-                    return new Declaration.FunctionDeclaration(Function(function.Function, input, output, scope));
+                    return
+                        new Declaration.FunctionDeclaration(
+                            Function(
+                                function.Function,
+                                static child => new DeclarationPath.InFunction(new FunctionPath.InSignature(child)),
+                                static child => new DeclarationPath.InFunction(new FunctionPath.InSignature(child)),
+                                static child => new DeclarationPath.InFunction(new FunctionPath.InImplementation(child)),
+                                static child => new DeclarationPath.InFunction(new FunctionPath.InImplementation(child)),
+                                []));
 
                 case Declaration.AliasDeclaration alias:
                     return
@@ -1552,8 +1593,8 @@ public static class Canonicalize
                                 alias.TypeAlias.Generics,
                                 Type(
                                     alias.TypeAlias.TypeAnnotation,
-                                    input.Append(SyntaxStepKind.TypeAnnotation),
-                                    output.Append(SyntaxStepKind.TypeAnnotation))
+                                    static child => new DeclarationPath.InAliasAnnotation(child),
+                                    static child => new DeclarationPath.InAliasAnnotation(child))
                                 ));
 
                 case Declaration.ChoiceTypeDeclaration choice:
@@ -1566,9 +1607,11 @@ public static class Canonicalize
                                     .. choice.TypeDeclaration.Constructors.Select(
                                         (constructor, index) =>
                                         {
-                                            var from = input.Append(SyntaxStepKind.Constructor, index);
-                                            var to = output.Append(SyntaxStepKind.Constructor, index);
-                                            Project(from, to);
+                                            Func<ConstructorPath, DeclarationPath> constructorPath =
+                                                child => new DeclarationPath.InChoiceConstructor(index, child);
+
+                                            var whole = constructorPath(ConstructorPath.Whole);
+                                            Project(whole, whole);
 
                                             return
                                                 ValueConstructor.Create(
@@ -1577,10 +1620,16 @@ public static class Canonicalize
                                                         .. constructor.Arguments
                                                         .Select(
                                                             (argument, argumentIndex) =>
-                                                            Type(
-                                                                argument,
-                                                                from.Append(SyntaxStepKind.Argument, argumentIndex),
-                                                                to.Append(SyntaxStepKind.Argument, argumentIndex)))
+                                                            {
+                                                                var path =
+                                                                    constructorPath.Below(
+                                                                        (TypePath child) =>
+                                                                        new ConstructorPath.ConstructorArgument(
+                                                                            argumentIndex,
+                                                                            child));
+
+                                                                return Type(argument, path, path);
+                                                            })
                                                     ]);
                                         })
                                 ]));
@@ -1590,11 +1639,11 @@ public static class Canonicalize
                         new Declaration.PortDeclaration(
                             Signature(
                                 port.Signature,
-                                input.Append(SyntaxStepKind.Signature),
-                                output.Append(SyntaxStepKind.Signature)));
+                                static child => new DeclarationPath.InPortSignature(child),
+                                static child => new DeclarationPath.InPortSignature(child)));
 
                 case Declaration.InfixDeclaration infix:
-                    var target = Resolve(new(QueryKind.Value, "", infix.Infix.FunctionName), input);
+                    var target = Resolve(new(QueryKind.Value, "", infix.Infix.FunctionName), DeclarationPath.Whole);
                     return new Declaration.InfixDeclaration(infix.Infix with { FunctionName = target.FullName });
 
                 default:
@@ -1603,9 +1652,12 @@ public static class Canonicalize
             }
         }
 
-        private Signature Signature(Signature signature, SyntaxPath input, SyntaxPath output)
+        private Signature Signature(
+            Signature signature,
+            Func<SignaturePath, DeclarationPath> input,
+            Func<SignaturePath, DeclarationPath> output)
         {
-            Project(input, output);
+            Project(input(SignaturePath.Whole), output(SignaturePath.Whole));
 
             return
                 signature with
@@ -1613,27 +1665,27 @@ public static class Canonicalize
                     TypeAnnotation =
                     Type(
                         signature.TypeAnnotation,
-                        input.Append(SyntaxStepKind.TypeAnnotation),
-                        output.Append(SyntaxStepKind.TypeAnnotation))
+                        input.Below(static (TypePath child) => new SignaturePath.SignatureAnnotation(child)),
+                        output.Below(static (TypePath child) => new SignaturePath.SignatureAnnotation(child)))
                 };
         }
 
         private FunctionStruct Function(
             FunctionStruct function,
-            SyntaxPath input,
-            SyntaxPath output,
+            Func<SignaturePath, DeclarationPath> inputSignature,
+            Func<SignaturePath, DeclarationPath> outputSignature,
+            Func<ImplementationPath, DeclarationPath> from,
+            Func<ImplementationPath, DeclarationPath> to,
             ImmutableHashSet<string> scope)
         {
-            var from = input.Append(SyntaxStepKind.Implementation);
-            var to = output.Append(SyntaxStepKind.Implementation);
-            Project(from, to);
+            Project(from(ImplementationPath.Whole), to(ImplementationPath.Whole));
             var parameters = new HashSet<string>();
 
             for (var index = 0; index < function.Declaration.Arguments.Count; index++)
             {
                 BindPattern(
                     function.Declaration.Arguments[index],
-                    from.Append(SyntaxStepKind.Argument, index),
+                    from.Below((PatternPath child) => new ImplementationPath.Parameter(index, child)),
                     parameters,
                     []);
             }
@@ -1646,8 +1698,8 @@ public static class Canonicalize
                     :
                     Signature(
                         function.Signature,
-                        input.Append(SyntaxStepKind.Signature),
-                        output.Append(SyntaxStepKind.Signature)),
+                        inputSignature,
+                        outputSignature),
                     new FunctionImplementation(
                         function.Declaration.Name,
                         [
@@ -1655,25 +1707,29 @@ public static class Canonicalize
                                 (pattern, index) =>
                                 RewritePattern(
                                     pattern,
-                                    from.Append(SyntaxStepKind.Argument, index),
-                                    to.Append(SyntaxStepKind.Argument, index)))
+                                    from.Below((PatternPath child) => new ImplementationPath.Parameter(index, child)),
+                                    to.Below((PatternPath child) => new ImplementationPath.Parameter(index, child))))
                         ],
                         RewriteExpression(
                             function.Declaration.Expression,
-                            from.Append(SyntaxStepKind.Body),
-                            to.Append(SyntaxStepKind.Body),
+                            from.Below(static (ExpressionPath child) => new ImplementationPath.FunctionBody(child)),
+                            to.Below(static (ExpressionPath child) => new ImplementationPath.FunctionBody(child)),
                             scope.Union(parameters))
                         ));
         }
 
-        private TypeAnnotation Type(TypeAnnotation type, SyntaxPath input, SyntaxPath output)
+        private TypeAnnotation Type(
+            TypeAnnotation type,
+            Func<TypePath, DeclarationPath> input,
+            Func<TypePath, DeclarationPath> output)
         {
-            Project(input, output);
+            var whole = input(TypePath.Whole);
+            Project(whole, output(TypePath.Whole));
 
             switch (type)
             {
                 case TypeAnnotation.Typed typed:
-                    var name = Resolve(new(QueryKind.Type, string.Join(".", typed.ModuleName), typed.Name), input);
+                    var name = Resolve(new(QueryKind.Type, string.Join(".", typed.ModuleName), typed.Name), whole);
 
                     return
                         new TypeAnnotation.Typed(
@@ -1683,8 +1739,8 @@ public static class Canonicalize
                                 .. typed.TypeArguments.Select(
                                     (argument, index) => Type(
                                         argument,
-                                        input.Append(SyntaxStepKind.Argument, index),
-                                        output.Append(SyntaxStepKind.Argument, index)))
+                                        input.Below((TypePath child) => new TypePath.TypeArgument(index, child)),
+                                        output.Below((TypePath child) => new TypePath.TypeArgument(index, child))))
                             ]);
 
                 case TypeAnnotation.Tupled tuple:
@@ -1694,8 +1750,8 @@ public static class Canonicalize
                                 .. tuple.TypeAnnotations.Select(
                                     (child, index) => Type(
                                         child,
-                                        input.Append(SyntaxStepKind.Child, index),
-                                        output.Append(SyntaxStepKind.Child, index)))
+                                        input.Below((TypePath path) => new TypePath.TupleTypeElement(index, path)),
+                                        output.Below((TypePath path) => new TypePath.TupleTypeElement(index, path))))
                             ]);
 
                 case TypeAnnotation.FunctionTypeAnnotation function:
@@ -1703,21 +1759,23 @@ public static class Canonicalize
                         new TypeAnnotation.FunctionTypeAnnotation(
                             Type(
                                 function.ArgumentType,
-                                input.Append(SyntaxStepKind.Child),
-                                output.Append(SyntaxStepKind.Child)),
+                                input.Below(static (TypePath child) => new TypePath.ArrowInput(child)),
+                                output.Below(static (TypePath child) => new TypePath.ArrowInput(child))),
                             Type(
                                 function.ReturnType,
-                                input.Append(SyntaxStepKind.Child, 1),
-                                output.Append(SyntaxStepKind.Child, 1)));
+                                input.Below(static (TypePath child) => new TypePath.ArrowOutput(child)),
+                                output.Below(static (TypePath child) => new TypePath.ArrowOutput(child))));
 
                 case TypeAnnotation.Record record:
-                    return new TypeAnnotation.Record(RecordType(record.RecordDefinition, input, output));
+                    return
+                        new TypeAnnotation.Record(
+                            RecordType(record.RecordDefinition, input, output, extensible: false));
 
                 case TypeAnnotation.GenericRecord record:
                     return
                         new TypeAnnotation.GenericRecord(
                             record.GenericName,
-                            RecordType(record.RecordDefinition, input, output));
+                            RecordType(record.RecordDefinition, input, output, extensible: true));
 
                 case TypeAnnotation.GenericType:
                 case TypeAnnotation.Unit:
@@ -1728,7 +1786,11 @@ public static class Canonicalize
             }
         }
 
-        private RecordDefinition RecordType(RecordDefinition record, SyntaxPath input, SyntaxPath output)
+        private RecordDefinition RecordType(
+            RecordDefinition record,
+            Func<TypePath, DeclarationPath> input,
+            Func<TypePath, DeclarationPath> output,
+            bool extensible)
         {
             var occurrences = new Dictionary<string, int>();
 
@@ -1741,40 +1803,42 @@ public static class Canonicalize
                                 var occurrence = occurrences.GetValueOrDefault(field.FieldName);
                                 occurrences[field.FieldName] = occurrence + 1;
 
-                                var from =
-                                    input.Append(
-                                        SyntaxStepKind.RecordField,
-                                        name: field.FieldName,
-                                        occurrence: occurrence);
+                                Func<FieldPath, TypePath> edge =
+                                    child =>
+                                    extensible
+                                    ?
+                                    new TypePath.ExtensibleRecordField(field.FieldName, occurrence, child)
+                                    :
+                                    new TypePath.RecordField(field.FieldName, occurrence, child);
 
-                                var to =
-                                    output.Append(
-                                        SyntaxStepKind.RecordField,
-                                        name: field.FieldName,
-                                        occurrence: occurrence);
-
-                                Project(from, to);
+                                var from = input.Below(edge);
+                                var to = output.Below(edge);
+                                Project(from(FieldPath.Whole), to(FieldPath.Whole));
 
                                 return
                                     RecordField.Create(
                                         field.FieldName,
                                         Type(
                                             field.FieldType,
-                                            from.Append(SyntaxStepKind.TypeAnnotation),
-                                            to.Append(SyntaxStepKind.TypeAnnotation)));
+                                            from.Below(static (TypePath child) => new FieldPath.FieldType(child)),
+                                            to.Below(static (TypePath child) => new FieldPath.FieldType(child))));
                             })
                     ]);
         }
 
-        private Pattern RewritePattern(Pattern pattern, SyntaxPath input, SyntaxPath output)
+        private Pattern RewritePattern(
+            Pattern pattern,
+            Func<PatternPath, DeclarationPath> input,
+            Func<PatternPath, DeclarationPath> output)
         {
-            Project(input, output);
+            var whole = input(PatternPath.Whole);
+            Project(whole, output(PatternPath.Whole));
 
             switch (pattern)
             {
                 case Pattern.NamedPattern named:
                     var name =
-                        Resolve(new(QueryKind.Value, string.Join(".", named.Name.ModuleName), named.Name.Name), input);
+                        Resolve(new(QueryKind.Value, string.Join(".", named.Name.ModuleName), named.Name.Name), whole);
 
                     return
                         new Pattern.NamedPattern(
@@ -1783,8 +1847,10 @@ public static class Canonicalize
                                 .. named.Arguments.Select(
                                     (argument, index) => RewritePattern(
                                         argument,
-                                        input.Append(SyntaxStepKind.Argument, index),
-                                        output.Append(SyntaxStepKind.Argument, index)))
+                                        input.Below(
+                                            (PatternPath child) => new PatternPath.PatternArgument(index, child)),
+                                        output.Below(
+                                            (PatternPath child) => new PatternPath.PatternArgument(index, child))))
                             ]);
 
                 case Pattern.TuplePattern tuple:
@@ -1794,8 +1860,10 @@ public static class Canonicalize
                                 .. tuple.Elements.Select(
                                     (child, index) => RewritePattern(
                                         child,
-                                        input.Append(SyntaxStepKind.Child, index),
-                                        output.Append(SyntaxStepKind.Child, index)))
+                                        input.Below(
+                                            (PatternPath path) => new PatternPath.TuplePatternElement(index, path)),
+                                        output.Below(
+                                            (PatternPath path) => new PatternPath.TuplePatternElement(index, path))))
                             ]);
 
                 case Pattern.ListPattern list:
@@ -1805,8 +1873,10 @@ public static class Canonicalize
                                 .. list.Elements.Select(
                                     (child, index) => RewritePattern(
                                         child,
-                                        input.Append(SyntaxStepKind.Child, index),
-                                        output.Append(SyntaxStepKind.Child, index)))
+                                        input.Below(
+                                            (PatternPath path) => new PatternPath.ListPatternElement(index, path)),
+                                        output.Below(
+                                            (PatternPath path) => new PatternPath.ListPatternElement(index, path))))
                             ]);
 
                 case Pattern.UnConsPattern cons:
@@ -1814,20 +1884,20 @@ public static class Canonicalize
                         new Pattern.UnConsPattern(
                             RewritePattern(
                                 cons.Head,
-                                input.Append(SyntaxStepKind.Child),
-                                output.Append(SyntaxStepKind.Child)),
+                                input.Below(static (PatternPath child) => new PatternPath.ConsHead(child)),
+                                output.Below(static (PatternPath child) => new PatternPath.ConsHead(child))),
                             RewritePattern(
                                 cons.Tail,
-                                input.Append(SyntaxStepKind.Child, 1),
-                                output.Append(SyntaxStepKind.Child, 1)));
+                                input.Below(static (PatternPath child) => new PatternPath.ConsTail(child)),
+                                output.Below(static (PatternPath child) => new PatternPath.ConsTail(child))));
 
                 case Pattern.AsPattern alias:
                     return
                         new Pattern.AsPattern(
                             RewritePattern(
                                 alias.Pattern,
-                                input.Append(SyntaxStepKind.Child),
-                                output.Append(SyntaxStepKind.Child)),
+                                input.Below(static (PatternPath child) => new PatternPath.AliasedPattern(child)),
+                                output.Below(static (PatternPath child) => new PatternPath.AliasedPattern(child))),
                             alias.Name);
 
                 case Pattern.AllPattern:
@@ -1848,9 +1918,10 @@ public static class Canonicalize
 
         private IReadOnlyList<RecordSetter> Fields(
             IReadOnlyList<RecordSetter> fields,
-            SyntaxPath input,
-            SyntaxPath output,
-            ImmutableHashSet<string> scope)
+            Func<ExpressionPath, DeclarationPath> input,
+            Func<ExpressionPath, DeclarationPath> output,
+            ImmutableHashSet<string> scope,
+            bool update)
         {
             var occurrences = new Dictionary<string, int>();
 
@@ -1862,13 +1933,17 @@ public static class Canonicalize
                         var occurrence = occurrences.GetValueOrDefault(field.FieldName);
                         occurrences[field.FieldName] = occurrence + 1;
 
-                        var from =
-                            input.Append(SyntaxStepKind.RecordField, name: field.FieldName, occurrence: occurrence);
+                        Func<SetterPath, ExpressionPath> edge =
+                            child =>
+                            update
+                            ?
+                            new ExpressionPath.UpdatedField(field.FieldName, occurrence, child)
+                            :
+                            new ExpressionPath.RecordSetter(field.FieldName, occurrence, child);
 
-                        var to =
-                            output.Append(SyntaxStepKind.RecordField, name: field.FieldName, occurrence: occurrence);
-
-                        Project(from, to);
+                        var from = input.Below(edge);
+                        var to = output.Below(edge);
+                        Project(from(SetterPath.Whole), to(SetterPath.Whole));
 
                         return
                             field with
@@ -1876,8 +1951,8 @@ public static class Canonicalize
                                 Value =
                                 RewriteExpression(
                                     field.Value,
-                                    from.Append(SyntaxStepKind.Child),
-                                    to.Append(SyntaxStepKind.Child),
+                                    from.Below(static (ExpressionPath child) => new SetterPath.SetterValue(child)),
+                                    to.Below(static (ExpressionPath child) => new SetterPath.SetterValue(child)),
                                     scope)
                             };
                     })
@@ -1886,17 +1961,18 @@ public static class Canonicalize
 
         private Expression RewriteExpression(
             Expression expression,
-            SyntaxPath input,
-            SyntaxPath output,
+            Func<ExpressionPath, DeclarationPath> input,
+            Func<ExpressionPath, DeclarationPath> output,
             ImmutableHashSet<string> scope)
         {
-            Project(input, output);
+            var whole = input(ExpressionPath.Whole);
+            Project(whole, output(ExpressionPath.Whole));
 
-            Expression Child(Expression child, int index) =>
+            Expression Child(Expression child, Func<ExpressionPath, ExpressionPath> edge) =>
                 RewriteExpression(
                     child,
-                    input.Append(SyntaxStepKind.Child, index),
-                    output.Append(SyntaxStepKind.Child, index),
+                    input.Below(edge),
+                    output.Below(edge),
                     scope);
 
             switch (expression)
@@ -1910,13 +1986,13 @@ public static class Canonicalize
                         expression
                         :
                         new Expression.Identifier(
-                            Resolve(new(QueryKind.Value, string.Join(".", name.Namespaces), name.DeclName), input));
+                            Resolve(new(QueryKind.Value, string.Join(".", name.Namespaces), name.DeclName), whole));
 
                 case Expression.PrefixOperator prefix:
-                    return new Expression.Identifier(Resolve(new(QueryKind.Operator, "", prefix.Operator), input));
+                    return new Expression.Identifier(Resolve(new(QueryKind.Operator, "", prefix.Operator), whole));
 
                 case Expression.OperatorApplication operation:
-                    var function = Resolve(new(QueryKind.Operator, "", operation.Operator), input);
+                    var function = Resolve(new(QueryKind.Operator, "", operation.Operator), whole);
 
                     if (preserveOperators)
                     {
@@ -1924,11 +2000,11 @@ public static class Canonicalize
                             new Expression.OperatorApplication(
                                 function.FullName,
                                 operation.Direction,
-                                Child(operation.Left, 0),
-                                Child(operation.Right, 1));
+                                Child(operation.Left, static child => new ExpressionPath.OperatorLeft(child)),
+                                Child(operation.Right, static child => new ExpressionPath.OperatorRight(child)));
                     }
 
-                    Project(input, output.Append(SyntaxStepKind.Child));
+                    Project(whole, output(new ExpressionPath.ApplicationFunction(ExpressionPath.Whole)));
 
                     return
                         new Expression.Application(
@@ -1936,43 +2012,65 @@ public static class Canonicalize
                             [
                             RewriteExpression(
                                 operation.Left,
-                                input.Append(SyntaxStepKind.Child),
-                                output.Append(SyntaxStepKind.Child, 1),
+                                input.Below(static (ExpressionPath child) => new ExpressionPath.OperatorLeft(child)),
+                                output.Below(
+                                    static (ExpressionPath child) => new ExpressionPath.ApplicationArgument(0, child)),
                                 scope),
                             RewriteExpression(
                                 operation.Right,
-                                input.Append(SyntaxStepKind.Child, 1),
-                                output.Append(SyntaxStepKind.Child, 2),
+                                input.Below(static (ExpressionPath child) => new ExpressionPath.OperatorRight(child)),
+                                output.Below(
+                                    static (ExpressionPath child) => new ExpressionPath.ApplicationArgument(1, child)),
                                 scope)
                             ]);
 
                 case Expression.Application application:
                     return
                         new Expression.Application(
-                            Child(application.Function, 0),
-                            [.. application.Arguments.Select((argument, index) => Child(argument, index + 1))]);
+                            Child(application.Function, static child => new ExpressionPath.ApplicationFunction(child)),
+                            [
+                                .. application.Arguments.Select(
+                                    (argument, index) => Child(argument, child => new ExpressionPath.ApplicationArgument(index, child)))
+                            ]);
 
                 case Expression.IfBlock conditional:
                     return
                         new Expression.IfBlock(
-                            Child(conditional.Condition, 0),
-                            Child(conditional.ThenBlock, 1),
-                            Child(conditional.ElseBlock, 2));
+                            Child(conditional.Condition, static child => new ExpressionPath.IfCondition(child)),
+                            Child(conditional.ThenBlock, static child => new ExpressionPath.IfThen(child)),
+                            Child(conditional.ElseBlock, static child => new ExpressionPath.IfElse(child)));
 
                 case Expression.Negation negation:
-                    return new Expression.Negation(Child(negation.Expression, 0));
+                    return
+                        new Expression.Negation(
+                            Child(negation.Expression, static child => new ExpressionPath.Negated(child)));
 
                 case Expression.ListExpr list:
-                    return new Expression.ListExpr([.. list.Elements.Select(Child)]);
+                    return
+                        new Expression.ListExpr(
+                            [
+                            .. list.Elements.Select(
+                                (element, index) => Child(element, child => new ExpressionPath.ListElement(index, child)))
+                            ]);
 
                 case Expression.TupledExpression tuple:
-                    return new Expression.TupledExpression([.. tuple.Elements.Select(Child)]);
+                    return
+                        new Expression.TupledExpression(
+                            [
+                            .. tuple.Elements.Select(
+                                (element, index) => Child(element, child => new ExpressionPath.TupleElement(index, child)))
+                            ]);
 
                 case Expression.RecordExpr record:
-                    return new Expression.RecordExpr(Fields(record.Fields, input, output, scope));
+                    return new Expression.RecordExpr(Fields(record.Fields, input, output, scope, update: false));
 
                 case Expression.RecordAccess access:
-                    return access with { Record = Child(access.Record, 0) };
+                    return
+                        access with
+                        {
+                            Record =
+                            Child(access.Record, static child => new ExpressionPath.AccessedRecord(child))
+                        };
 
                 case Expression.RecordUpdateExpression update:
                     if (scope.Contains(update.RecordName))
@@ -1980,10 +2078,10 @@ public static class Canonicalize
                         return
                             new Expression.RecordUpdateExpression(
                                 update.RecordName,
-                                Fields(update.Fields, input, output, scope));
+                                Fields(update.Fields, input, output, scope, update: true));
                     }
 
-                    var target = Resolve(new(QueryKind.Value, "", update.RecordName), input);
+                    var target = Resolve(new(QueryKind.Value, "", update.RecordName), whole);
                     var fresh = update.RecordName + "__recordUpdateBase";
 
                     for (var index = 1; scope.Contains(fresh) ||
@@ -1992,11 +2090,14 @@ public static class Canonicalize
                         fresh = update.RecordName + "__recordUpdateBase" + index;
                     }
 
-                    var bindingPath = output.Append(SyntaxStepKind.LetDeclaration);
-                    Project(input, bindingPath);
-                    Project(input, bindingPath.Append(SyntaxStepKind.Pattern));
-                    Project(input, bindingPath.Append(SyntaxStepKind.Body));
-                    Project(input, output.Append(SyntaxStepKind.Body));
+                    var bindingPath =
+                        output.Below(static (LetBindingPath child) => new ExpressionPath.LetBinding(0, child));
+
+                    var bodyPath = output.Below(static (ExpressionPath child) => new ExpressionPath.LetBody(child));
+                    Project(whole, bindingPath(LetBindingPath.Whole));
+                    Project(whole, bindingPath(new LetBindingPath.DestructuringPattern(PatternPath.Whole)));
+                    Project(whole, bindingPath(new LetBindingPath.DestructuringBody(ExpressionPath.Whole)));
+                    Project(whole, bodyPath(ExpressionPath.Whole));
 
                     return
                         new Expression.LetExpression(
@@ -2007,7 +2108,7 @@ public static class Canonicalize
                             ],
                             new Expression.RecordUpdateExpression(
                                 fresh,
-                                Fields(update.Fields, input, output.Append(SyntaxStepKind.Body), scope)));
+                                Fields(update.Fields, input, bodyPath, scope, update: true)));
 
                 case Expression.LambdaExpression lambda:
                     var parameters = new HashSet<string>();
@@ -2016,7 +2117,7 @@ public static class Canonicalize
                     {
                         BindPattern(
                             lambda.Arguments[index],
-                            input.Append(SyntaxStepKind.Argument, index),
+                            input.Below((PatternPath child) => new ExpressionPath.LambdaParameter(index, child)),
                             parameters,
                             scope);
                     }
@@ -2028,32 +2129,41 @@ public static class Canonicalize
                                 .Select(
                                     (pattern, index) => RewritePattern(
                                         pattern,
-                                        input.Append(SyntaxStepKind.Argument, index),
-                                        output.Append(SyntaxStepKind.Argument, index)))
+                                        input.Below(
+                                            (PatternPath child) => new ExpressionPath.LambdaParameter(index, child)),
+                                        output.Below(
+                                            (PatternPath child) => new ExpressionPath.LambdaParameter(index, child))))
                             ],
                             RewriteExpression(
                                 lambda.Expression,
-                                input.Append(SyntaxStepKind.Body),
-                                output.Append(SyntaxStepKind.Body),
+                                input.Below(static (ExpressionPath child) => new ExpressionPath.LambdaBody(child)),
+                                output.Below(static (ExpressionPath child) => new ExpressionPath.LambdaBody(child)),
                                 scope.Union(parameters)));
 
                 case Expression.CaseExpression cases:
                     return
                         new Expression.CaseExpression(
-                            Child(cases.Expression, 0),
+                            Child(cases.Expression, static child => new ExpressionPath.CaseSubject(child)),
                             [
                                 .. cases.Cases
                                 .Select(
                                     (branch, index) =>
                                     {
-                                        var from = input.Append(SyntaxStepKind.CaseBranch, index);
-                                        var to = output.Append(SyntaxStepKind.CaseBranch, index);
-                                        Project(from, to);
+                                        Func<BranchPath, ExpressionPath> edge =
+                                            child => new ExpressionPath.CaseBranch(index, child);
+
+                                        var from = input.Below(edge);
+                                        var to = output.Below(edge);
+                                        Project(from(BranchPath.Whole), to(BranchPath.Whole));
                                         var bindings = new HashSet<string>();
+
+                                        var patternPath =
+                                            from.Below(
+                                                static (PatternPath child) => new BranchPath.BranchPattern(child));
 
                                         BindPattern(
                                             branch.Pattern,
-                                            from.Append(SyntaxStepKind.Pattern),
+                                            patternPath,
                                             bindings,
                                             scope);
 
@@ -2061,12 +2171,15 @@ public static class Canonicalize
                                             new Case(
                                                 RewritePattern(
                                                     branch.Pattern,
-                                                    from.Append(SyntaxStepKind.Pattern),
-                                                    to.Append(SyntaxStepKind.Pattern)),
+                                                    patternPath,
+                                                    to.Below(
+                                                        static (PatternPath child) => new BranchPath.BranchPattern(child))),
                                                 RewriteExpression(
                                                     branch.Expression,
-                                                    from.Append(SyntaxStepKind.Body),
-                                                    to.Append(SyntaxStepKind.Body),
+                                                    from.Below(
+                                                        static (ExpressionPath child) => new BranchPath.BranchBody(child)),
+                                                    to.Below(
+                                                        static (ExpressionPath child) => new BranchPath.BranchBody(child)),
                                                     scope.Union(bindings)));
                                     })
                             ]);
@@ -2076,21 +2189,27 @@ public static class Canonicalize
 
                     for (var index = 0; index < let.Declarations.Count; index++)
                     {
-                        var from = input.Append(SyntaxStepKind.LetDeclaration, index);
+                        var from = input.Below((LetBindingPath child) => new ExpressionPath.LetBinding(index, child));
 
                         switch (let.Declarations[index])
                         {
                             case LetDeclaration.LetFunction local:
                                 Bind(
                                     local.Function.Declaration.Name,
-                                    from.Append(SyntaxStepKind.Implementation),
+                                    from(new LetBindingPath.InLetImplementation(ImplementationPath.Whole)),
                                     locals,
                                     scope);
 
                                 break;
 
                             case LetDeclaration.LetDestructuring local:
-                                BindPattern(local.Pattern, from.Append(SyntaxStepKind.Pattern), locals, scope);
+                                BindPattern(
+                                    local.Pattern,
+                                    from.Below(
+                                        static (PatternPath child) => new LetBindingPath.DestructuringPattern(child)),
+                                    locals,
+                                    scope);
+
                                 break;
 
                             default:
@@ -2108,26 +2227,43 @@ public static class Canonicalize
                                 .. let.Declarations.Select(
                                     (local, index) =>
                                     {
-                                        var from = input.Append(SyntaxStepKind.LetDeclaration, index);
-                                        var to = output.Append(SyntaxStepKind.LetDeclaration, index);
-                                        Project(from, to);
+                                        Func<LetBindingPath, ExpressionPath> edge =
+                                            child => new ExpressionPath.LetBinding(index, child);
+
+                                        var from = input.Below(edge);
+                                        var to = output.Below(edge);
+                                        Project(from(LetBindingPath.Whole), to(LetBindingPath.Whole));
 
                                         return local switch
                                         {
                                             LetDeclaration.LetFunction functionDeclaration =>
                                             (LetDeclaration)new LetDeclaration.LetFunction(
-                                                Function(functionDeclaration.Function, from, to, extended)),
+                                                Function(
+                                                    functionDeclaration.Function,
+                                                    from.Below(
+                                                        static (SignaturePath child) => new LetBindingPath.InLetSignature(child)),
+                                                    to.Below(
+                                                        static (SignaturePath child) => new LetBindingPath.InLetSignature(child)),
+                                                    from.Below(
+                                                        static (ImplementationPath child) => new LetBindingPath.InLetImplementation(child)),
+                                                    to.Below(
+                                                        static (ImplementationPath child) => new LetBindingPath.InLetImplementation(child)),
+                                                    extended)),
 
                                             LetDeclaration.LetDestructuring destructuring =>
                                             new LetDeclaration.LetDestructuring(
                                                 RewritePattern(
                                                     destructuring.Pattern,
-                                                    from.Append(SyntaxStepKind.Pattern),
-                                                    to.Append(SyntaxStepKind.Pattern)),
+                                                    from.Below(
+                                                        static (PatternPath child) => new LetBindingPath.DestructuringPattern(child)),
+                                                    to.Below(
+                                                        static (PatternPath child) => new LetBindingPath.DestructuringPattern(child))),
                                                 RewriteExpression(
                                                     destructuring.Expression,
-                                                    from.Append(SyntaxStepKind.Body),
-                                                    to.Append(SyntaxStepKind.Body),
+                                                    from.Below(
+                                                        static (ExpressionPath child) => new LetBindingPath.DestructuringBody(child)),
+                                                    to.Below(
+                                                        static (ExpressionPath child) => new LetBindingPath.DestructuringBody(child)),
                                                     extended)),
 
                                             _ =>
@@ -2138,8 +2274,8 @@ public static class Canonicalize
                             ],
                             RewriteExpression(
                                 let.Expression,
-                                input.Append(SyntaxStepKind.Body),
-                                output.Append(SyntaxStepKind.Body),
+                                input.Below(static (ExpressionPath child) => new ExpressionPath.LetBody(child)),
+                                output.Below(static (ExpressionPath child) => new ExpressionPath.LetBody(child)),
                                 extended));
 
                 case Expression.UnitExpr:

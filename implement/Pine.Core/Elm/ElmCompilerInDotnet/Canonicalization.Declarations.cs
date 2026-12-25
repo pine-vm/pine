@@ -677,7 +677,7 @@ public partial class Canonicalization
                     new DeclarationReference(
                         slot.Owner ?? slot.Reference,
                         DeclQualifiedName.Create(slot.Reference.Namespaces, reference.Symbol),
-                        DeclarationUnits.SourceLookup.RangeAtPath(declaration, reference.Path, true) ??
+                        SourceLookup.NameRangeAtNodePath(declaration, reference.Path) ??
                         throw new InvalidOperationException("Resolved reference has no corresponding source path."),
                         reference.IsType)
                     {

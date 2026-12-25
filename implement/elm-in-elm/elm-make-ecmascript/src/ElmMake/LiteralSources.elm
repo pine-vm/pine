@@ -3,17 +3,17 @@ module ElmMake.LiteralSources exposing (fromFile)
 import Char
 import Dict exposing (Dict)
 import ElmMake.JavaScriptLiterals exposing (unicode)
-import ElmMake.Model exposing (SourceOrigin(..))
+import ElmMake.Model exposing (SourceOrigin(..), setterValuePaths)
 import ElmSyntax.Concrete.Declaration as Declaration
 import ElmSyntax.Concrete.Expression as Expr exposing (Expression(..))
 import ElmSyntax.Concrete.File exposing (File)
 import ElmSyntax.Concrete.Node as Node
 import ElmSyntax.Concrete.SeparatedSyntaxList as Separated
+import ElmSyntax.Path as Path
 
 
-{-| A parallel origin tree preserves spelling without changing the shared abstract
-syntax model. Its shape follows normalized expression children, not source ranges,
-so declaration reordering cannot associate a literal with the wrong occurrence.
+{-| An origin tree preserves spelling and source ranges without changing the shared
+abstract syntax model. Edges use the same roles as the language-service paths.
 -}
 fromFile : File -> Dict String SourceOrigin
 fromFile file =
@@ -38,10 +38,17 @@ expression : Node.Node Expression -> SourceOrigin
 expression node =
     let
         children values =
-            SourceOrigin Nothing (List.map expression values) (Just (Node.range node))
+            SourceOrigin Nothing (List.map (Tuple.mapSecond expression) values) (Just (Node.range node))
 
-        fields setters =
-            setters |> separated |> List.sortBy (.fieldName >> Node.value) |> List.map .valueExpr |> children
+        indexed role values =
+            List.indexedMap (\index value -> ( role index Path.WholeExpression, value )) values
+
+        fields role setters =
+            setters
+                |> separated
+                |> setterValuePaths role (.fieldName >> Node.value)
+                |> List.map (Tuple.mapSecond .valueExpr)
+                |> children
     in
     case Node.value node of
         StringLiteral _ (Just source) ->
@@ -57,50 +64,63 @@ expression node =
             expression value
 
         Negation value ->
-            children [ value ]
+            children [ ( Path.Negated Path.WholeExpression, value ) ]
 
         Application function arguments ->
-            children (function :: arguments)
+            children (( Path.ApplicationFunction Path.WholeExpression, function ) :: indexed Path.ApplicationArgument arguments)
 
         OperatorApplication _ _ left right ->
-            children [ left, right ]
+            children [ ( Path.OperatorLeft Path.WholeExpression, left ), ( Path.OperatorRight Path.WholeExpression, right ) ]
 
         IfBlock _ condition _ yes _ no ->
-            children [ condition, yes, no ]
+            children
+                [ ( Path.IfCondition Path.WholeExpression, condition )
+                , ( Path.IfThen Path.WholeExpression, yes )
+                , ( Path.IfElse Path.WholeExpression, no )
+                ]
 
         ListExpr entries ->
-            children (separated entries)
+            children (indexed Path.ListElement (separated entries))
 
         TupledExpression entries ->
-            children (separated entries)
+            children (indexed Path.TupleElement (separated entries))
 
         RecordExpr entries ->
-            fields entries
+            fields Path.RecordSetter entries
 
         RecordUpdateExpression _ _ entries ->
-            fields entries
+            fields Path.UpdatedField entries
 
         RecordAccess target _ ->
-            children [ target ]
+            children [ ( Path.AccessedRecord Path.WholeExpression, target ) ]
 
         LambdaExpression lambda ->
-            children [ lambda.expression ]
+            children [ ( Path.LambdaBody Path.WholeExpression, lambda.expression ) ]
 
         CaseExpression case_ ->
-            children (case_.expression :: List.map .expression case_.cases)
+            children
+                (( Path.CaseSubject Path.WholeExpression, case_.expression )
+                    :: List.indexedMap
+                        (\index branch -> ( Path.CaseBranch index (Path.BranchBody Path.WholeExpression), branch.expression ))
+                        case_.cases
+                )
 
         LetExpression let_ ->
-            let_.declarations
-                |> List.map
-                    (\declarationNode ->
-                        case Node.value declarationNode of
-                            Expr.LetFunction function ->
-                                (Node.value function.declaration).expression
+            children
+                (( Path.LetBody Path.WholeExpression, let_.expression )
+                    :: List.indexedMap
+                        (\index declarationNode ->
+                            case Node.value declarationNode of
+                                Expr.LetFunction function ->
+                                    ( Path.LetBinding index (Path.InLetImplementation (Path.FunctionBody Path.WholeExpression))
+                                    , (Node.value function.declaration).expression
+                                    )
 
-                            Expr.LetDestructuring _ _ value ->
-                                value
-                    )
-                |> (\definitions -> children (definitions ++ [ let_.expression ]))
+                                Expr.LetDestructuring _ _ value ->
+                                    ( Path.LetBinding index (Path.DestructuringBody Path.WholeExpression), value )
+                        )
+                        let_.declarations
+                )
 
         _ ->
             SourceOrigin Nothing [] (Just (Node.range node))

@@ -459,7 +459,7 @@ public static class ElmTestDiscovery
                 CollectItems(
                     value,
                     [],
-                    new SourceSite(root, ElmSyntaxExpressionPath.Root),
+                    new SourceSite(root, ElmSyntaxPath.ExpressionPath.Whole),
                     parent: null,
                     only: false,
                     skipped: false,
@@ -730,7 +730,9 @@ public static class ElmTestDiscovery
                         item =>
                         {
                             var node =
-                                item.Source.Path.Resolve(GetSourceBody(item.Source.Declaration)) ??
+                                Concrete.SourceLookup.ExpressionAtPath(
+                                    GetSourceBody(item.Source.Declaration),
+                                    item.Source.Path) ??
                                 throw new InvalidOperationException(
                                     "AST source path does not match its CST: " + item.Source.Declaration.FullName);
 
@@ -1072,7 +1074,7 @@ public static class ElmTestDiscovery
 
     private readonly record struct RootSelection(int AllCount, int OnlyCount, int SkippedCount);
 
-    private readonly record struct SourceSite(DeclQualifiedName Declaration, ElmSyntaxExpressionPath Path);
+    private readonly record struct SourceSite(DeclQualifiedName Declaration, ElmSyntaxPath.ExpressionPath Path);
 
     private sealed class DiscoveryRoot(
         DeclQualifiedName name, PineValueInProcess value, IReadOnlyList<DiscoveryItem> leaves)
@@ -1307,7 +1309,7 @@ public sealed record ElmTestDiscoveryItem(
 public sealed record ElmTestSourceLocation(
     ElmModuleOrigin ModuleOrigin,
     string DeclarationName,
-    ElmSyntaxExpressionPath ExpressionPath,
+    ElmSyntaxPath.ExpressionPath ExpressionPath,
     Concrete.Range Range)
 {
     /// <summary>Original source path, including the package prefix for external helpers.</summary>

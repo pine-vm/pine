@@ -22,6 +22,8 @@ using ConvertFromConcrete = Pine.Core.Elm.Syntax.Abstract.ConvertFromConcrete;
 using DebugResult = Pine.Core.Elm.ElmCompilerInDotnet.DebugResult;
 using IntermediatePineVM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
+using static Pine.Core.Elm.Syntax.ElmSyntaxPath;
+
 namespace Pine.Core.Tests.Elm.ElmTest;
 
 public class ElmTestDiscoveryTests
@@ -462,7 +464,9 @@ public class ElmTestDiscoveryTests
         AssertSource(project, discovery, discovery.Tests[0].Id, first);
         AssertSource(project, discovery, discovery.Tests[1].Id, second);
         discovery.Tests.Select(test => test.Id).Distinct().Should().HaveCount(2);
-        discovery.GetSourceLocation(discovery.Tests[0].Id).ExpressionPath.Steps.Should().NotBeEmpty();
+
+        discovery.GetSourceLocation(discovery.Tests[0].Id).ExpressionPath.Should().Be(
+            new ExpressionPath.ApplicationArgument(1, new ExpressionPath.ListElement(0, ExpressionPath.Whole)));
     }
 
     [Theory]
@@ -1050,36 +1054,40 @@ public class ElmTestDiscoveryTests
                 ConvertFromConcrete.FromExpression(function.Function.Declaration.Value.Expression.Value));
 
         var fields = ElmSyntaxInterpreter.EnumerateExpressionPaths(expression).ToArray();
-        fields[1].Path.Steps[0].Should().Be(new ElmSyntaxExpressionPath.Step.RecordField("a", 0));
+        var a = new ExpressionPath.RecordSetter("a", 0, new SetterPath.SetterValue(ExpressionPath.Whole));
+        fields[1].Path.Should().Be(a);
 
-        fields[1].Path.Resolve(function.Function.Declaration.Value.Expression)!.Value
+        var body = function.Function.Declaration.Value.Expression;
+
+        Concrete.SourceLookup.ExpressionAtPath(body, fields[1].Path)!.Value
             .Should().BeOfType<Concrete.Expression.IntegerLiteral>()
             .Which.LiteralText.Should().Be("2");
 
-        fields[2].Path.Resolve(function.Function.Declaration.Value.Expression)!.Value
+        Concrete.SourceLookup.ExpressionAtPath(body, fields[2].Path)!.Value
             .Should().BeOfType<Concrete.Expression.IntegerLiteral>()
             .Which.LiteralText.Should().Be("0x10");
 
-        ElmSyntaxExpressionPath.Root.Append(new ElmSyntaxExpressionPath.Step.Child(99))
-            .Resolve(function.Function.Declaration.Value.Expression).Should().BeNull();
+        Concrete.SourceLookup.ExpressionAtPath(
+            body,
+            new ExpressionPath.RecordSetter("a", 99, a.Child)).Should().BeNull();
 
-        ElmSyntaxExpressionPath.Root.Append(new ElmSyntaxExpressionPath.Step.RecordField("a", 0))
-            .Should().Be(ElmSyntaxExpressionPath.Root.Append(new ElmSyntaxExpressionPath.Step.RecordField("a", 0)));
+        Concrete.SourceLookup.ExpressionAtPath(
+            body,
+            new ExpressionPath.UpdatedField("a", 0, a.Child)).Should().BeNull();
     }
 
     [Fact]
     public void Syntax_test_discovery_paths_roundtrip_JSON_without_source_ranges()
     {
-        var path =
-            ElmSyntaxExpressionPath.Root.Append(
-                new ElmSyntaxExpressionPath.Step.LetDeclaration(2),
-                new ElmSyntaxExpressionPath.Step.Implementation(),
-                new ElmSyntaxExpressionPath.Step.Body(),
-                new ElmSyntaxExpressionPath.Step.RecordField("a", 1),
-                new ElmSyntaxExpressionPath.Step.Child(0));
+        ExpressionPath path =
+            new ExpressionPath.LetBinding(
+                2,
+                new LetBindingPath.InLetImplementation(
+                    new ImplementationPath.FunctionBody(
+                        new ExpressionPath.RecordSetter("a", 1, new SetterPath.SetterValue(ExpressionPath.Whole)))));
 
         var json = JsonSerializer.Serialize(path);
-        JsonSerializer.Deserialize<ElmSyntaxExpressionPath>(json).Should().Be(path);
+        JsonSerializer.Deserialize<ExpressionPath>(json).Should().Be(path);
         json.Should().NotContain("Range");
     }
 

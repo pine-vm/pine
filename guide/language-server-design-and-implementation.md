@@ -40,6 +40,8 @@ The Elm language service keeps structural addresses separate from source ranges.
 
 Concrete projection and ancestry checks match exhaustively on the path constructor before checking the syntax or address at the other side. Abstract analysis carries typed parent locations during its walks and stores one whole-node path per name or reference site. Cursor matching and scope checks use that path directly; source lookup projects the name or qualifier at the endpoint without constructing another path. These addresses are relative to the retained parse, not stable identities across edits.
 
+The C# compiler and test discovery share the same declaration and expression path roles through `ElmSyntaxPath` and one concrete lookup. ElmMake also keys its literal spelling and range origins by `ElmSyntax.Path` expression roles, including when it reuses the origins of operands in a lowered application.
+
 The Pine language server implements various optimizations for response times. For one, it benefits from the general memoization infrastructure available in Pine, which helps both efficiency and response times. Beyond that, the language server optimizes response times specifically by distributing work across multiple threads.
 
 The ways we employ concurrent processing of the requests from the language clients are broadly grouped into three categories:
