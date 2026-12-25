@@ -1,3 +1,4 @@
+using Pine.Core.Addressing;
 using Pine.Core.Caching;
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm;
@@ -10,6 +11,7 @@ using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.Internal;
 using Pine.Core.IO;
+using Pine.Core.Optimization;
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
@@ -546,15 +548,49 @@ public static class ElmMakeCompiler
 
     private static FunctionRecord PrepareVmFunction()
     {
+        var sources = VmSources();
+        var key = VmBundleKey(sources);
+        var bundled = ReusedInstances.Instance.BundledDeclarations?.EmbeddedDeclarations;
+
+        var function =
+            bundled?.TryGetValue(key, out var stored) is true
+            ?
+            stored
+            :
+            CompileVmFunction(sources);
+
+        return
+            FunctionRecord.ParseFunctionRecordTagged(function, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error));
+    }
+
+    /// <summary>Compiles the fixed Elm-to-JavaScript compiler entry to include in the release bundle.</summary>
+    public static KeyValuePair<string, PineValue> BuildVmBundleDeclaration()
+    {
+        var sources = VmSources();
+        return KeyValuePair.Create(VmBundleKey(sources), CompileVmFunction(sources));
+    }
+
+    private static string VmBundleKey(FileTree sources) =>
+        "elm-make-ecmascript/v1/" +
+        Convert.ToHexStringLower(PineValueHashTree.ComputeHashSorted(sources).Span) +
+        "/" +
+        Convert.ToHexStringLower(PineValueHashTree.ComputeHashSorted(BundledFiles.ElmKernelModulesDefault.Value).Span);
+
+    private static FileTree VmSources()
+    {
         var container = BundledFiles.CompilerSourceContainerFilesDefault.Value;
 
-        var sources =
+        return
             FileTree.FromSetOfFilesWithStringPath(
                 container.EnumerateFilesTransitive().Where(
                     file => file.path[^1].EndsWith(".elm", StringComparison.Ordinal) &&
                         ((file.path[0] == "elm-make-ecmascript" && !file.path.Contains("tests")) ||
                         file.path[0] == "pine-elm-syntax")));
+    }
 
+    private static PineValue CompileVmFunction(FileTree sources)
+    {
         var (environment, _) =
             ElmCompiler.CompileInteractiveEnvironment(
                 sources,
@@ -567,12 +603,8 @@ public static class ElmMakeCompiler
             ElmInteractiveEnvironment.ParseInteractiveEnvironment(environment)
             .Extract(error => throw new InvalidOperationException(error));
 
-        var function =
-            parsed.Modules.Single(module => module.moduleName == "ElmMake").moduleContent.FunctionDeclarations["make"];
-
         return
-            FunctionRecord.ParseFunctionRecordTagged(function, new PineVMParseCache())
-            .Extract(error => throw new InvalidOperationException(error));
+            parsed.Modules.Single(module => module.moduleName == "ElmMake").moduleContent.FunctionDeclarations["make"];
     }
 
     private static ElmSyntaxInterpreter.Prepared PrepareProgram()

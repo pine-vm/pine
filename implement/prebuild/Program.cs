@@ -8,6 +8,7 @@ using Pine.Core.Functional;
 using Pine.Core.Optimization;
 using Pine.Core.PineLanguage;
 using Pine.Elm;
+using Pine.Elm019;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -53,6 +54,8 @@ public class Program
             Pine.Core.IntermediateVM.SetupVM.BuildDefaultPrecompiledLeafValues();
 
         var languageService = LanguageServiceBundle.Build(Console.WriteLine);
+        Console.WriteLine("Compiling the Elm-to-JavaScript compiler environment.");
+        var elmMake = ElmMakeCompiler.BuildVmBundleDeclaration();
 
         var fromFreshBuild =
             ReusedInstances.BuildPineListValueReusedInstances(
@@ -65,6 +68,7 @@ public class Program
             ReusedInstances.PrebuildListEntries(fromFreshBuild)
             .Concat(precompiledLeafValues)
             .Concat(languageService)
+            .Append(elmMake)
             .ToDictionary();
 
         BundledDeclarations.CompressAndWriteBundleFile(
