@@ -76,7 +76,8 @@ visit nodes global state =
                             |> List.filter (\dependency -> not (Set.member dependency members))
 
                     next =
-                        { state | seen = Set.union state.seen members }
+                        -- Insert the new component into the accumulated set, not the reverse.
+                        { state | seen = Set.union members state.seen }
 
                     recursive =
                         Set.size members > 1 || List.member global node.dependencies

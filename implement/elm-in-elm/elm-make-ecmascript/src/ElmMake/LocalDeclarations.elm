@@ -213,7 +213,7 @@ collectReferences includeDelayed expression =
         CaseExpression subject cases ->
             Set.union (references_ subject)
                 (List.foldl
-                    (\case_ refs -> Set.union refs (without (Patterns.names case_.pattern) (references_ case_.expression)))
+                    (\case_ refs -> Set.union (without (Patterns.names case_.pattern) (references_ case_.expression)) refs)
                     Set.empty
                     cases
                 )
@@ -236,7 +236,7 @@ collectReferences includeDelayed expression =
                                         LetDestructuring _ value ->
                                             references_ value
                             in
-                            Set.union refs own
+                            Set.union own refs
                         )
                         Set.empty
                         declarations

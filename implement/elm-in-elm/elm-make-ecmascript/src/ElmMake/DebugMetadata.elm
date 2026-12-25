@@ -377,7 +377,7 @@ transitive environment seenAliases seenUnions nextAliases nextUnions =
                         deps =
                             merge "" (List.map Tuple.second (aliasEntries ++ unionEntries))
                     in
-                    transitive environment (Set.union seenAliases nextAliases) (Set.union seenUnions nextUnions) deps.aliases deps.unions
+                    transitive environment (Set.union nextAliases seenAliases) (Set.union nextUnions seenUnions) deps.aliases deps.unions
                         |> Result.map
                             (\( laterAliases, laterUnions ) ->
                                 ( List.map Tuple.first aliasEntries ++ laterAliases, List.map Tuple.first unionEntries ++ laterUnions )

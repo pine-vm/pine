@@ -210,15 +210,37 @@ validateTopBindings module_ declarations =
                                 []
                     )
 
-        check index ( typeName, node ) =
-            if List.any (\( previousType, previous ) -> previousType == typeName && Node.value previous == Node.value node) (List.take index names) then
-                Err (Errors.naming module_ (DuplicateDeclaration (Node.value node)))
-                    |> Errors.at module_.file (Node.range node)
+        collectDuplicate ( typeName, node ) ( types, values, duplicates ) =
+            let
+                name =
+                    Node.value node
+
+                seen =
+                    if typeName then
+                        types
+
+                    else
+                        values
+            in
+            if Set.member name seen then
+                ( types, values, node :: duplicates )
+
+            else if typeName then
+                ( Set.insert name types, values, duplicates )
 
             else
-                Ok ()
+                ( types, Set.insert name values, duplicates )
+
+        ( _, _, duplicatesReversed ) =
+            List.foldl collectDuplicate ( Set.empty, Set.empty, [] ) names
     in
-    Errors.collect (\( index, item ) -> check index item) (List.indexedMap Tuple.pair names) |> Result.map (\_ -> ())
+    Errors.collect
+        (\node ->
+            Err (Errors.naming module_ (DuplicateDeclaration (Node.value node)))
+                |> Errors.at module_.file (Node.range node)
+        )
+        (List.reverse duplicatesReversed)
+        |> Result.map (\_ -> ())
 
 
 separated : Separated.SeparatedSyntaxList a -> List a

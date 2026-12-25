@@ -47,7 +47,7 @@ dependencyOrder graph =
 
             else
                 List.foldl gather
-                    { seen = Set.insert current state.seen, component = state.component ++ [ current ] }
+                    { seen = Set.insert current state.seen, component = current :: state.component }
                     (Dict.get current graph |> Maybe.withDefault [] |> List.filter (\key -> Dict.member key graph))
 
         collect root state =
@@ -59,6 +59,6 @@ dependencyOrder graph =
                     next =
                         gather root { seen = state.seen, component = [] }
                 in
-                { seen = next.seen, components = state.components ++ [ next.component ] }
+                { seen = next.seen, components = List.reverse next.component :: state.components }
     in
-    List.foldl collect { seen = Set.empty, components = [] } roots |> .components
+    List.foldl collect { seen = Set.empty, components = [] } roots |> .components |> List.reverse
