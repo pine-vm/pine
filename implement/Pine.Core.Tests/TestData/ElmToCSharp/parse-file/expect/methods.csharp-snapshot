@@ -75,7 +75,7 @@ using Return_12 = (
 
 public static class CompiledPine
 {
-    public static PineValueInProcess? Expr_e75cc59f2e_dispatch(
+    public static PineValueInProcess? Expr_9d1c360d10_dispatch(
         PineValueInProcess environment,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -83,7 +83,7 @@ public static class CompiledPine
 
         if (PineValueInProcess.ValueAtPathEquals(environment, [0], PineValueInProcess.EmptyList))
         {
-            Return_2 result_0 = Expr_e75cc59f2e_constraint_731be876ae(environment.GetElementAt(1), cancellationToken);
+            Return_2 result_0 = Expr_9d1c360d10_constraint_731be876ae(environment.GetElementAt(1), cancellationToken);
 
             return
                 PineValueInProcess.CreateList(
@@ -107,7 +107,7 @@ public static class CompiledPine
     }
 
     /// <summary>Function 0; specialized environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_e75cc59f2e_constraint_731be876ae(
+    public static Return_2 Expr_9d1c360d10_constraint_731be876ae(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -115,7 +115,7 @@ public static class CompiledPine
         PineValueInProcess local_0_2 = PineValueInProcess.EmptyList;
         PineValueInProcess value_0_3 = PineValueInProcess.EmptyList;
         cancellationToken.ThrowIfCancellationRequested();
-        Return_2 call_0_0 = Expr_ec6f29d437_constraint_generic(argument_0, cancellationToken);
+        Return_2 call_0_0 = Expr_aa87592c98_constraint_generic(argument_0, cancellationToken);
         value_0_3 = call_0_0.item0;
         local_0_2 = call_0_0.item1;
         local_0_1 = value_0_3;
@@ -131,7 +131,7 @@ public static class CompiledPine
     }
 
     /// <summary>Function 1; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_ec6f29d437_constraint_generic(
+    public static Return_2 Expr_aa87592c98_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -159,7 +159,7 @@ public static class CompiledPine
                     argument_0
                 });
 
-        Return_2 call_1_0 = Expr_e40c1db66a_constraint_generic(value_1_1, cancellationToken);
+        Return_2 call_1_0 = Expr_a2a1e56da7_constraint_generic(value_1_1, cancellationToken);
         value_1_4 = call_1_0.item0;
         local_1_2 = call_1_0.item1;
         local_1_1 = value_1_4;
@@ -174,7 +174,7 @@ public static class CompiledPine
         local_1_3 = value_1_9;
         PineValueInProcess value_1_11 = local_1_2.GetElementAt(1);
         local_1_4 = value_1_11;
-        return Expr_bcad06f342_constraint_generic(local_1_3, local_1_4, cancellationToken);
+        return Expr_d639c400aa_constraint_generic(local_1_3, local_1_4, cancellationToken);
     }
 
     /// <summary>Function 2; specialized environment. Arguments: 0 = [2, 1]; 1 = [2, 2].</summary>
@@ -196,7 +196,7 @@ public static class CompiledPine
     }
 
     /// <summary>Function 3; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_e40c1db66a_constraint_generic(
+    public static Return_2 Expr_a2a1e56da7_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -252,11 +252,11 @@ public static class CompiledPine
                     local_3_5
                 });
 
-        return Expr_66699a2c27_constraint_generic(value_3_26, cancellationToken);
+        return Expr_0344ebff43_constraint_generic(value_3_26, cancellationToken);
     }
 
     /// <summary>Function 4; unconstrained environment. Arguments: 0 = [1]; 1 = [2].</summary>
-    public static Return_2 Expr_bcad06f342_constraint_generic(
+    public static Return_2 Expr_d639c400aa_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         global::System.Threading.CancellationToken cancellationToken)
@@ -335,7 +335,7 @@ public static class CompiledPine
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_4e82fd1a4e_constraint_generic(argument_0, argument_1, value_4_37, local_4_8, cancellationToken);
+        return Expr_d138b347b1_constraint_generic(argument_0, argument_1, value_4_37, local_4_8, cancellationToken);
     }
 
     /// <summary>Function 5; unconstrained environment. Arguments: 0 = [2].</summary>
@@ -377,7 +377,7 @@ public static class CompiledPine
     }
 
     /// <summary>Function 7; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_66699a2c27_constraint_generic(
+    public static Return_2 Expr_0344ebff43_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -464,7 +464,7 @@ public static class CompiledPine
             }
         }
 
-        return Expr_0c415f3d9b_constraint_generic(argument_0, cancellationToken);
+        return Expr_f91873a385_constraint_generic(argument_0, cancellationToken);
 
 function_7_block_3:
         PineValueInProcess value_7_13 = argument_0.GetElementAt(10);
@@ -538,7 +538,7 @@ function_7_block_3:
 
             if (common_match_1)
             {
-                return Expr_7881573008_constraint_generic(argument_0, cancellationToken);
+                return Expr_f1c7f53e05_constraint_generic(argument_0, cancellationToken);
             }
         }
 
@@ -571,11 +571,11 @@ function_7_block_3:
 
             if (common_match_2)
             {
-                return Expr_cc9d13c3db_constraint_generic(argument_0, cancellationToken);
+                return Expr_cf23cf0e50_constraint_generic(argument_0, cancellationToken);
             }
         }
 
-        return Expr_0c415f3d9b_constraint_generic(argument_0, cancellationToken);
+        return Expr_f91873a385_constraint_generic(argument_0, cancellationToken);
     }
 
     /// <summary>Function 8; specialized environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3]; 3 = [4].</summary>
@@ -603,7 +603,7 @@ function_7_block_3:
     }
 
     /// <summary>Function 9; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3, 1]; 3 = [3, 2].</summary>
-    public static Return_2 Expr_4e82fd1a4e_constraint_generic(
+    public static Return_2 Expr_d138b347b1_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -624,7 +624,7 @@ function_7_block_3:
         PineValueInProcess value_9_3 = argument_3.GetElementAt(0);
 
         Return_2 call_9_1 =
-            Expr_ee7065c77d_constraint_20e8ee2052(
+            Expr_d508cbddf0_constraint_f32163846e(
                 value_9_1,
                 value_9_3,
                 PineValueInProcess.EmptyList,
@@ -678,7 +678,7 @@ function_7_block_3:
     }
 
     /// <summary>Function 11; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_0c415f3d9b_constraint_generic(
+    public static Return_2 Expr_f91873a385_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -706,7 +706,7 @@ function_7_block_3:
             PineLiterals.Value_string_Err_28a91423df);
 
         return
-            Expr_1e87816e82_constraint_generic(
+            Expr_18bb739eb4_constraint_generic(
                 PineLiterals.Value_68c89c32d4,
                 value_11_9,
                 local_11_2,
@@ -839,7 +839,7 @@ function_7_block_3:
     }
 
     /// <summary>Function 13; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_7881573008_constraint_generic(
+    public static Return_2 Expr_f1c7f53e05_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -943,7 +943,7 @@ function_7_block_3:
 
         temporary_13_0_0 = local_13_11.GetElementAt(2);
         local_13_12 = temporary_13_0_0;
-        Return_2 call_13_8 = Expr_85a44f455d_constraint_generic(local_13_12, cancellationToken);
+        Return_2 call_13_8 = Expr_3efa9a24b3_constraint_generic(local_13_12, cancellationToken);
         value_13_43 = call_13_8.item0;
         local_13_14 = call_13_8.item1;
         local_13_13 = value_13_43;
@@ -1017,7 +1017,7 @@ function_7_block_3:
     }
 
     /// <summary>Function 14; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_cc9d13c3db_constraint_generic(
+    public static Return_2 Expr_cf23cf0e50_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -1044,7 +1044,7 @@ function_7_block_3:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_fa8415b118_constraint_generic(value_14_8, local_14_2, cancellationToken);
+        return Expr_44bfc44bdd_constraint_generic(value_14_8, local_14_2, cancellationToken);
     }
 
     /// <summary>Function 15; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3, 2].</summary>
@@ -2067,7 +2067,7 @@ function_23_block_5:
     }
 
     /// <summary>Function 26; specialized environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3]; 3 = [4].</summary>
-    public static Return_2 Expr_ee7065c77d_constraint_20e8ee2052(
+    public static Return_2 Expr_d508cbddf0_constraint_f32163846e(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -2193,7 +2193,7 @@ function_26_block_8:
             temporary_26_0_2 = local_26_4.GetElementAt(2);
 
             Return_2 call_26_9 =
-                Expr_ce421ba940_constraint_generic(
+                Expr_19a03bfff5_constraint_generic(
                     temporary_26_0_0,
                     temporary_26_0_1,
                     temporary_26_0_2,
@@ -2610,7 +2610,7 @@ function_29_block_2:
     }
 
     /// <summary>Function 32; unconstrained environment. Arguments: 0 = [1]; 1 = [2, 1]; 2 = [2, 2].</summary>
-    public static Return_2 Expr_1e87816e82_constraint_generic(
+    public static Return_2 Expr_18bb739eb4_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -2625,7 +2625,7 @@ function_29_block_2:
 
         PineValueInProcess value_32_3 = argument_2.GetElementAt(0);
         PineValueInProcess value_32_4 = argument_2.GetElementAt(1);
-        return Expr_da86d22330_constraint_generic(argument_0, value_32_3, value_32_4, cancellationToken);
+        return Expr_8013c3780d_constraint_generic(argument_0, value_32_3, value_32_4, cancellationToken);
     }
 
     /// <summary>Function 33; unconstrained environment. Arguments: 0 = [1].</summary>
@@ -2749,7 +2749,7 @@ function_29_block_2:
     }
 
     /// <summary>Function 35; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_85a44f455d_constraint_generic(
+    public static Return_2 Expr_3efa9a24b3_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -2776,11 +2776,11 @@ function_29_block_2:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_859027efb4_constraint_generic(value_35_8, local_35_2, cancellationToken);
+        return Expr_3acc3e3d3f_constraint_generic(value_35_8, local_35_2, cancellationToken);
     }
 
     /// <summary>Function 36; unconstrained environment. Arguments: 0 = [1, 1]; 1 = [1, 2].</summary>
-    public static Return_2 Expr_fa8415b118_constraint_generic(
+    public static Return_2 Expr_44bfc44bdd_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         global::System.Threading.CancellationToken cancellationToken)
@@ -2816,7 +2816,7 @@ function_29_block_2:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_0a409186cd_constraint_generic(value_36_9, value_36_11, local_36_3, cancellationToken);
+        return Expr_54089babe0_constraint_generic(value_36_9, value_36_11, local_36_3, cancellationToken);
     }
 
     /// <summary>Function 37; unconstrained environment. Arguments: 0 = [1]; 1 = [2].</summary>
@@ -3467,7 +3467,7 @@ function_39_block_7:
     }
 
     /// <summary>Function 42; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3].</summary>
-    public static Return_2 Expr_ce421ba940_constraint_generic(
+    public static Return_2 Expr_19a03bfff5_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -3522,7 +3522,7 @@ function_39_block_7:
                     argument_0
                 });
 
-        Return_2 call_42_0 = Expr_25d13d83ff_constraint_generic(temporary_42_0_0, cancellationToken);
+        Return_2 call_42_0 = Expr_a3c22aa0b7_constraint_generic(temporary_42_0_0, cancellationToken);
         value_42_12 = call_42_0.item0;
         local_42_4 = call_42_0.item1;
         local_42_3 = value_42_12;
@@ -4468,7 +4468,7 @@ function_47_block_7:
     }
 
     /// <summary>Function 48; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3].</summary>
-    public static Return_2 Expr_da86d22330_constraint_generic(
+    public static Return_2 Expr_8013c3780d_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -4490,7 +4490,7 @@ function_47_block_7:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_565fc2e512_constraint_generic(argument_0, argument_1, value_48_8, local_48_4, cancellationToken);
+        return Expr_7836c96cf8_constraint_generic(argument_0, argument_1, value_48_8, local_48_4, cancellationToken);
     }
 
     /// <summary>Function 49; unconstrained environment. Arguments: 0 = [1].</summary>
@@ -5019,7 +5019,7 @@ function_50_block_13:
     }
 
     /// <summary>Function 51; unconstrained environment. Arguments: 0 = [1, 1]; 1 = [1, 2].</summary>
-    public static Return_2 Expr_859027efb4_constraint_generic(
+    public static Return_2 Expr_3acc3e3d3f_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         global::System.Threading.CancellationToken cancellationToken)
@@ -5249,7 +5249,7 @@ function_51_block_6:
                 });
 
         return
-            Expr_a918858937_constraint_generic(
+            Expr_67f5e924b4_constraint_generic(
                 temporary_51_0_0,
                 temporary_51_0_1,
                 temporary_51_0_2,
@@ -5262,7 +5262,7 @@ function_51_block_6:
     }
 
     /// <summary>Function 52; unconstrained environment. Arguments: 0 = [1]; 1 = [2, 1]; 2 = [2, 2].</summary>
-    public static Return_2 Expr_0a409186cd_constraint_generic(
+    public static Return_2 Expr_54089babe0_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -5278,7 +5278,7 @@ function_51_block_6:
         PineValueInProcess value_52_3 = argument_2.GetElementAt(1);
 
         return
-            Expr_da86d22330_constraint_generic(
+            Expr_8013c3780d_constraint_generic(
                 PineLiterals.Value_ba44c11dc5,
                 argument_0,
                 value_52_3,
@@ -5608,7 +5608,7 @@ function_54_block_7:
     }
 
     /// <summary>Function 58; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_25d13d83ff_constraint_generic(
+    public static Return_2 Expr_a3c22aa0b7_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -5635,7 +5635,7 @@ function_54_block_7:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_3f345ba6d9_constraint_generic(value_58_8, local_58_2, cancellationToken);
+        return Expr_c7da16fa2e_constraint_generic(value_58_8, local_58_2, cancellationToken);
     }
 
     /// <summary>Function 59; unconstrained environment. Arguments: 0 = [1].</summary>
@@ -8102,7 +8102,7 @@ function_60_block_60:
     }
 
     /// <summary>Function 65; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3, 1]; 3 = [3, 2].</summary>
-    public static Return_2 Expr_565fc2e512_constraint_generic(
+    public static Return_2 Expr_7836c96cf8_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -8120,7 +8120,7 @@ function_60_block_60:
         }
 
         PineValueInProcess value_65_1 = argument_3.GetElementAt(1);
-        Return_2 call_65_1 = Expr_85a44f455d_constraint_generic(value_65_1, cancellationToken);
+        Return_2 call_65_1 = Expr_3efa9a24b3_constraint_generic(value_65_1, cancellationToken);
         value_65_4 = call_65_1.item0;
         local_65_5 = call_65_1.item1;
         local_65_4 = value_65_4;
@@ -8280,7 +8280,7 @@ function_60_block_60:
 /// 6 = [4, 8];
 /// 7 = [4, 10].
 /// </summary>
-    public static Return_2 Expr_a918858937_constraint_generic(
+    public static Return_2 Expr_67f5e924b4_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -8358,7 +8358,7 @@ function_60_block_60:
         }
 
         return
-            Expr_0a8211b203_constraint_f762d9e8c3(
+            Expr_0a8211b203_constraint_97270d89fc(
                 argument_0,
                 argument_1,
                 PineLiterals.Value_6943e345eb,
@@ -9309,7 +9309,7 @@ function_74_block_3:
     }
 
     /// <summary>Function 75; unconstrained environment. Arguments: 0 = [1, 1]; 1 = [1, 2].</summary>
-    public static Return_2 Expr_3f345ba6d9_constraint_generic(
+    public static Return_2 Expr_c7da16fa2e_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         global::System.Threading.CancellationToken cancellationToken)
@@ -9338,7 +9338,7 @@ function_74_block_3:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_8c8568d353_constraint_generic(value_75_7, value_75_9, local_75_3, cancellationToken);
+        return Expr_791efb8954_constraint_generic(value_75_7, value_75_9, local_75_3, cancellationToken);
     }
 
     /// <summary>Function 76; specialized environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3].</summary>
@@ -11276,7 +11276,7 @@ function_81_block_17:
     }
 
     /// <summary>Function 88; specialized environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3]; 3 = [4]; 4 = [5].</summary>
-    public static Return_2 Expr_0a8211b203_constraint_f762d9e8c3(
+    public static Return_2 Expr_0a8211b203_constraint_97270d89fc(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -12380,7 +12380,7 @@ function_91_block_16:
     }
 
     /// <summary>Function 94; unconstrained environment. Arguments: 0 = [1]; 1 = [2, 1]; 2 = [2, 2].</summary>
-    public static Return_2 Expr_8c8568d353_constraint_generic(
+    public static Return_2 Expr_791efb8954_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -12410,7 +12410,7 @@ function_91_block_16:
             :
             PineLiterals.Value_string_Err_28a91423df);
 
-        return Expr_d6cc83c462_constraint_generic(argument_0, value_94_8, value_94_10, local_94_4, cancellationToken);
+        return Expr_4d5001b731_constraint_generic(argument_0, value_94_8, value_94_10, local_94_4, cancellationToken);
     }
 
     /// <summary>Function 95; specialized environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3].</summary>
@@ -13136,7 +13136,7 @@ function_96_block_20:
 /// 3 = [4];
 /// 4 = [5].
 /// </summary>
-    public static Return_2 Expr_fa0f280812_constraint_f762d9e8c3(
+    public static Return_2 Expr_ad0390f555_constraint_97270d89fc(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -14252,7 +14252,7 @@ function_107_block_3:
     }
 
     /// <summary>Function 109; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3, 1]; 3 = [3, 2].</summary>
-    public static Return_2 Expr_d6cc83c462_constraint_generic(
+    public static Return_2 Expr_4d5001b731_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -14270,7 +14270,7 @@ function_107_block_3:
         }
 
         PineValueInProcess value_109_1 = argument_3.GetElementAt(1);
-        Return_2 call_109_1 = Expr_03a188c6fa_constraint_generic(value_109_1, cancellationToken);
+        Return_2 call_109_1 = Expr_8882cc7726_constraint_generic(value_109_1, cancellationToken);
         value_109_4 = call_109_1.item0;
         local_109_5 = call_109_1.item1;
         local_109_4 = value_109_4;
@@ -14401,7 +14401,7 @@ function_110_block_5:
     }
 
     /// <summary>Function 112; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_a51517bc3e_constraint_generic(
+    public static Return_2 Expr_9bac12f881_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -14457,7 +14457,7 @@ function_110_block_5:
                     local_112_5
                 });
 
-        return Expr_bafcbf3ac7_constraint_generic(value_112_26, cancellationToken);
+        return Expr_6ea9ad023e_constraint_generic(value_112_26, cancellationToken);
     }
 
     /// <summary>
@@ -14471,7 +14471,7 @@ function_110_block_5:
 /// 5 = [6, 1];
 /// 6 = [6, 2].
 /// </summary>
-    public static Return_2 Expr_b9a0d1e298_constraint_f762d9e8c3(
+    public static Return_2 Expr_b9a0d1e298_constraint_97270d89fc(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -14503,7 +14503,7 @@ function_110_block_5:
 /// 3 = [4, 1];
 /// 4 = [4, 2].
 /// </summary>
-    public static Return_2 Expr_5dbdd5cb92_constraint_f762d9e8c3(
+    public static Return_2 Expr_5dbdd5cb92_constraint_97270d89fc(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         PineValueInProcess argument_2,
@@ -15910,7 +15910,7 @@ function_121_block_6:
     }
 
     /// <summary>Function 122; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_03a188c6fa_constraint_generic(
+    public static Return_2 Expr_8882cc7726_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -15966,7 +15966,7 @@ function_121_block_6:
                     local_122_5
                 });
 
-        return Expr_120c300476_constraint_generic(argument_0, value_122_27, cancellationToken);
+        return Expr_f0c4f5473a_constraint_generic(argument_0, value_122_27, cancellationToken);
     }
 
     /// <summary>
@@ -16226,7 +16226,7 @@ function_123_block_19:
     }
 
     /// <summary>Function 125; unconstrained environment. Arguments: 0 = [1].</summary>
-    public static Return_2 Expr_bafcbf3ac7_constraint_generic(
+    public static Return_2 Expr_6ea9ad023e_constraint_generic(
         PineValueInProcess argument_0,
         global::System.Threading.CancellationToken cancellationToken)
     {
@@ -16279,10 +16279,10 @@ function_123_block_19:
         PineValueInProcess value_125_198 = PineValueInProcess.EmptyList;
         PineValueInProcess value_125_199 = PineValueInProcess.EmptyList;
         PineValueInProcess value_125_200 = PineValueInProcess.EmptyList;
-        PineValueInProcess value_125_270 = PineValueInProcess.EmptyList;
-        PineValueInProcess value_125_271 = PineValueInProcess.EmptyList;
-        PineValueInProcess value_125_272 = PineValueInProcess.EmptyList;
-        PineValueInProcess value_125_273 = PineValueInProcess.EmptyList;
+        PineValueInProcess value_125_281 = PineValueInProcess.EmptyList;
+        PineValueInProcess value_125_282 = PineValueInProcess.EmptyList;
+        PineValueInProcess value_125_283 = PineValueInProcess.EmptyList;
+        PineValueInProcess value_125_284 = PineValueInProcess.EmptyList;
         PineValueInProcess temporary_125_0_0 = PineValueInProcess.EmptyList;
         PineValueInProcess temporary_125_0_1 = PineValueInProcess.EmptyList;
         PineValueInProcess temporary_125_0_2 = PineValueInProcess.EmptyList;
@@ -16297,6 +16297,10 @@ function_123_block_19:
         PineValueInProcess temporary_125_0_11 = PineValueInProcess.EmptyList;
         PineValueInProcess temporary_125_0_12 = PineValueInProcess.EmptyList;
         PineValueInProcess temporary_125_0_13 = PineValueInProcess.EmptyList;
+        PineValueInProcess temporary_125_0_14 = PineValueInProcess.EmptyList;
+        PineValueInProcess temporary_125_0_15 = PineValueInProcess.EmptyList;
+        PineValueInProcess temporary_125_0_16 = PineValueInProcess.EmptyList;
+        PineValueInProcess temporary_125_0_17 = PineValueInProcess.EmptyList;
         BigInteger? temporary_125_2_0 = default;
         BigInteger? temporary_125_2_1 = default;
         cancellationToken.ThrowIfCancellationRequested();
@@ -16745,15 +16749,15 @@ function_125_block_14:
                     local_125_4,
                     cancellationToken);
 
-            value_125_270 = call_125_24.item0;
-            value_125_271 = call_125_24.item1;
-            value_125_272 = call_125_24.item2;
-            value_125_273 = call_125_24.item3;
+            value_125_281 = call_125_24.item0;
+            value_125_282 = call_125_24.item1;
+            value_125_283 = call_125_24.item2;
+            value_125_284 = call_125_24.item3;
             local_125_12 = call_125_24.item4;
-            local_125_11 = value_125_273;
-            local_125_10 = value_125_272;
-            local_125_9 = value_125_271;
-            local_125_8 = value_125_270;
+            local_125_11 = value_125_284;
+            local_125_10 = value_125_283;
+            local_125_9 = value_125_282;
+            local_125_8 = value_125_281;
 
             temporary_125_0_0 =
                 PineValueInProcess.CreateList(
@@ -16973,48 +16977,91 @@ function_125_block_22:
                     temporary_125_0_4
                 });
 
-        temporary_125_0_6 = local_125_5.GetElementAt(2);
-        temporary_125_2_0 = (local_125_3).AsInteger() * (BigInteger)4;
-        temporary_125_2_1 = (local_125_8).AsInteger() * (BigInteger)4;
+        temporary_125_0_6 =
+            PineValueInProcess.CreateList(
+                new PineValueInProcess[]
+                {
+                    PineLiterals.Value_b438630ac7,
+                    PineLiterals.Value_string_column_8f3e786ff6,
+                    local_125_9,
+                    PineLiterals.Value_string_row_99554ebf8a,
+                    local_125_4
+                });
 
         temporary_125_0_7 =
-            temporary_125_2_0 is { } skip_125_22_18 && temporary_125_2_1 is { } take_125_22_18
-            ?
-            PineValueInProcess.Slice((int)skip_125_22_18, (int)take_125_22_18, temporary_125_0_6)
-            :
-            PineValueInProcess.EmptyList;
+            PineValueInProcess.CreateList(
+                new PineValueInProcess[]
+                {
+                    PineLiterals.Value_b438630ac7,
+                    PineLiterals.Value_string_column_8f3e786ff6,
+                    local_125_1,
+                    PineLiterals.Value_string_row_99554ebf8a,
+                    local_125_4
+                });
 
         temporary_125_0_8 =
             PineValueInProcess.CreateList(
                 new PineValueInProcess[]
                 {
-                    PineLiterals.Value_ffbe408830,
-                    PineLiterals.Value_string_String_3327373b34,
+                    PineLiterals.Value_b438630ac7,
+                    PineLiterals.Value_string_end_38c7aa714a,
+                    temporary_125_0_6,
+                    PineLiterals.Value_string_start_234229f284,
                     temporary_125_0_7
                 });
 
-        temporary_125_0_9 =
+        temporary_125_0_9 = local_125_5.GetElementAt(2);
+        temporary_125_2_0 = (local_125_3).AsInteger() * (BigInteger)4;
+        temporary_125_2_1 = (local_125_8).AsInteger() * (BigInteger)4;
+
+        temporary_125_0_10 =
+            temporary_125_2_0 is { } skip_125_22_28 && temporary_125_2_1 is { } take_125_22_28
+            ?
+            PineValueInProcess.Slice((int)skip_125_22_28, (int)take_125_22_28, temporary_125_0_9)
+            :
+            PineValueInProcess.EmptyList;
+
+        temporary_125_0_11 =
+            PineValueInProcess.CreateList(
+                new PineValueInProcess[]
+                {
+                    PineLiterals.Value_ffbe408830,
+                    PineLiterals.Value_string_String_3327373b34,
+                    temporary_125_0_10
+                });
+
+        temporary_125_0_12 =
+            PineValueInProcess.CreateList(
+                new PineValueInProcess[]
+                {
+                    PineLiterals.Value_ffbe408830,
+                    PineLiterals.Value_string_Node_63b5dd8c3e,
+                    temporary_125_0_8,
+                    temporary_125_0_11
+                });
+
+        temporary_125_0_13 =
             PineValueInProcess.CreateList(
                 new PineValueInProcess[]
                 {
                     PineLiterals.Value_ffbe408830,
                     PineLiterals.Value_string_InfixExpose_833e2c48ed,
-                    temporary_125_0_8
+                    temporary_125_0_12
                 });
 
-        temporary_125_0_10 =
+        temporary_125_0_14 =
             PineValueInProcess.CreateList(
                 new PineValueInProcess[]
                 {
                     PineLiterals.Value_ffbe408830,
                     PineLiterals.Value_string_Node_63b5dd8c3e,
                     temporary_125_0_5,
-                    temporary_125_0_9
+                    temporary_125_0_13
                 });
 
-        temporary_125_0_11 = PineValueInProcess.CreateIntegerOrEmpty((local_125_15).AsInteger() + BigInteger.One);
+        temporary_125_0_15 = PineValueInProcess.CreateIntegerOrEmpty((local_125_15).AsInteger() + BigInteger.One);
 
-        temporary_125_0_12 =
+        temporary_125_0_16 =
             PineValueInProcess.CreateList(
                 new PineValueInProcess[]
                 {
@@ -17024,17 +17071,17 @@ function_125_block_22:
                     PineLiterals.Value_string_commentsRev_d9f3f72a87,
                     local_125_14,
                     PineLiterals.Value_string_offset_aab1159025,
-                    temporary_125_0_11,
+                    temporary_125_0_15,
                     PineLiterals.Value_string_row_99554ebf8a,
                     local_125_16,
                     PineLiterals.Value_string_source_eba769f773,
                     local_125_17
                 });
 
-        temporary_125_0_13 =
-            PineValueInProcess.CreateList(new PineValueInProcess[] { temporary_125_0_10, temporary_125_0_12 });
+        temporary_125_0_17 =
+            PineValueInProcess.CreateList(new PineValueInProcess[] { temporary_125_0_14, temporary_125_0_16 });
 
-        return (PineLiterals.Value_int_pos_1, temporary_125_0_13);
+        return (PineLiterals.Value_int_pos_1, temporary_125_0_17);
     }
 
     /// <summary>Function 126; unconstrained environment. Arguments: 0 = [1]; 1 = [2]; 2 = [3].</summary>
@@ -18167,7 +18214,7 @@ function_127_block_17:
     }
 
     /// <summary>Function 133; unconstrained environment. Arguments: 0 = [1]; 1 = [2].</summary>
-    public static Return_2 Expr_120c300476_constraint_generic(
+    public static Return_2 Expr_f0c4f5473a_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1,
         global::System.Threading.CancellationToken cancellationToken)
@@ -18322,7 +18369,7 @@ function_133_block_4:
         return (PineLiterals.Value_int_pos_1, temporary_133_0_0);
 
 function_133_block_6:
-        Return_2 call_133_6 = Expr_85a44f455d_constraint_generic(argument_1, cancellationToken);
+        Return_2 call_133_6 = Expr_3efa9a24b3_constraint_generic(argument_1, cancellationToken);
 
         value_133_30 = call_133_6.item0;
         local_133_5 = call_133_6.item1;
@@ -48581,7 +48628,7 @@ dispatch_:
 
                         if (PineValueInProcess.AreEqual(state_2, PineLiterals.Value_6943e345eb))
                         {
-                            Return_2 call_100_8 = Expr_a51517bc3e_constraint_generic(state_4, cancellationToken);
+                            Return_2 call_100_8 = Expr_9bac12f881_constraint_generic(state_4, cancellationToken);
                             value_100_55 = call_100_8.item0;
                             local_100_6 = call_100_8.item1;
                             local_100_5 = value_100_55;
@@ -48699,7 +48746,7 @@ function_100_block_4:
                                     temporary_100_0_6
                                 });
 
-                        Return_2 call_100_4 = Expr_a51517bc3e_constraint_generic(temporary_100_0_7, cancellationToken);
+                        Return_2 call_100_4 = Expr_9bac12f881_constraint_generic(temporary_100_0_7, cancellationToken);
                         value_100_31 = call_100_4.item0;
                         local_100_6 = call_100_4.item1;
                         local_100_5 = value_100_31;

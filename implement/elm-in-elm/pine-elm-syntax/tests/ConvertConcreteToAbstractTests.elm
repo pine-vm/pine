@@ -338,7 +338,7 @@ moduleAndImportSuite =
                     (Convert.fromExposing
                         (ConcreteExposing.Explicit location
                             (separated
-                                [ node (ConcreteExposing.InfixExpose "+")
+                                [ node (ConcreteExposing.InfixExpose (node "+"))
                                 , node (ConcreteExposing.FunctionExpose "map")
                                 , node (ConcreteExposing.TypeOrAliasExpose "Model")
                                 , node

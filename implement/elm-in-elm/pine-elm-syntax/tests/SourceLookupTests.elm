@@ -18,6 +18,7 @@ suite =
         , patternSuite
         , typeAnnotationSuite
         , moduleAndImportSuite
+        , nodeProjectionSuite
         , documentationSuite
         , invalidPathSuite
         , lineEndingSuite
@@ -358,6 +359,11 @@ moduleAndImportSuite =
             , ( AtImport 1 ImportedModuleName, "Set" )
             , ( AtImport 1 ImportAliasName, "SetAlias" )
             ]
+        , slices "infix exposing name excludes parentheses and trivia"
+            "module Ops exposing ((::))\n\nimport Other exposing (( {- gap -} ++ ))\n"
+            [ ( AtModule (ModuleExposingEntry 0 ExposedName), "::" )
+            , ( AtImport 0 (ImportExposingEntry 0 ExposedName), "++" )
+            ]
         , Test.test "absent alias and wildcard exposing have no addressed child" <|
             \_ ->
                 Expect.equal [ Nothing, Nothing ]
@@ -365,6 +371,48 @@ moduleAndImportSuite =
                     , sliceAt sampleModule (AtImport 1 (ImportExposingEntry 0 WholeExposingEntry))
                     ]
         ]
+
+
+nodeProjectionSuite : Test
+nodeProjectionSuite =
+    Test.test "one node address projects its whole range, name, and optional qualifier" <|
+        \_ ->
+            let
+                source =
+                    """module M exposing (run)
+
+run : Model.Item -> Int
+run (Model.Tag value) =
+    Core.Numbers.count value
+"""
+            in
+            case ElmSyntax.Concrete.Parser.FromString.parseFile source of
+                Err error ->
+                    Expect.fail ("Failed to parse fixture: " ++ error)
+
+                Ok file ->
+                    let
+                        project path =
+                            ( Maybe.map (sliceRange source) (SourceLookup.rangeAtPath path file)
+                            , Maybe.map (sliceRange source) (SourceLookup.nameRangeAtNodePath path file)
+                            , Maybe.map (sliceRange source) (SourceLookup.qualifierRangeAtNodePath path file)
+                            )
+                    in
+                    Expect.equal
+                        [ ( Just "Model.Item", Just "Item", Just "Model" )
+                        , ( Just "Model.Tag value", Just "Tag", Just "Model" )
+                        , ( Just "Core.Numbers.count", Just "count", Just "Core.Numbers" )
+                        , ( Just "value", Just "value", Nothing )
+                        , ( Just "count", Nothing, Nothing )
+                        ]
+                        (List.map project
+                            [ annotation 0 (ArrowInput WholeAnnotation)
+                            , implementation 0 (Parameter 0 WholePattern)
+                            , body 0 (ApplicationFunction WholeExpression)
+                            , body 0 (ApplicationArgument 0 WholeExpression)
+                            , body 0 (ApplicationFunction (IdentifierPart ReferenceName))
+                            ]
+                        )
 
 
 documentationSuite : Test

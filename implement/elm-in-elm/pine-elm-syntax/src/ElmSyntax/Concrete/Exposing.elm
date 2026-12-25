@@ -11,7 +11,7 @@ type Exposing
 
 
 type TopLevelExpose
-    = InfixExpose String
+    = InfixExpose (Node String)
     | FunctionExpose String
     | TypeOrAliasExpose String
     | TypeExpose ExposedType

@@ -394,6 +394,21 @@ rangeAtPathInModule parsedModule target =
             Just (rangeFromConcreteRange concreteRange)
 
 
+nameRangeAtNodePathInModule : ParsedModuleCache -> FilePath -> Maybe Range
+nameRangeAtNodePathInModule parsedModule path =
+    case ElmSyntax.Concrete.SourceLookup.nameRangeAtNodePath path parsedModule.concrete of
+        Nothing ->
+            Nothing
+
+        Just concreteRange ->
+            Just (rangeFromConcreteRange concreteRange)
+
+
+nameSiteRange : ParsedModuleCache -> LanguageServiceAnalysis.NameSite -> Maybe Range
+nameSiteRange parsedModule site =
+    nameRangeAtNodePathInModule parsedModule (LanguageServiceAnalysis.nameSitePath site)
+
+
 declarationRangeOfOccurrence :
     ParsedModuleCache
     -> LanguageServiceAnalysis.DeclarationOccurrence
@@ -410,7 +425,7 @@ declarationRangeOfOccurrenceWithAliases :
 declarationRangeOfOccurrenceWithAliases includeAliases parsedModule occurrence =
     case
         ( rangeAtPathInModule parsedModule occurrence.declarationSource
-        , rangeAtPathInModule parsedModule occurrence.primaryName
+        , nameSiteRange parsedModule occurrence.primaryName
         )
     of
         ( Just wholeRange, Just canonicalNameRange ) ->
@@ -434,7 +449,7 @@ rangesAtNameSites : ParsedModuleCache -> List LanguageServiceAnalysis.NameSite -
 rangesAtNameSites parsedModule sites =
     case sites of
         site :: rest ->
-            case rangeAtPathInModule parsedModule site.namePath of
+            case nameSiteRange parsedModule site of
                 Just range ->
                     range :: rangesAtNameSites parsedModule rest
 
@@ -984,7 +999,7 @@ findReferenceAtPath :
 findReferenceAtPath cursorPath references =
     case references of
         reference :: rest ->
-            if reference.nodePath == cursorPath then
+            if LanguageServiceAnalysis.referenceSitePath reference == cursorPath then
                 Just reference
 
             else
@@ -1033,21 +1048,28 @@ resolveReferenceAtLocation :
 resolveReferenceAtLocation parsedModule fileLocation importedModules reference location languageServiceState =
     let
         qualifierAtLocation =
-            case reference.qualifierSite of
-                Just qualifierPath ->
-                    case rangeAtPathInModule parsedModule qualifierPath of
-                        Just range ->
-                            if rangeContainsLocation location range then
-                                Just range
+            if List.isEmpty reference.moduleName then
+                Nothing
 
-                            else
-                                Nothing
+            else
+                case
+                    ElmSyntax.Concrete.SourceLookup.qualifierRangeAtNodePath
+                        (LanguageServiceAnalysis.referenceSitePath reference)
+                        parsedModule.concrete
+                of
+                    Just concreteRange ->
+                        let
+                            range =
+                                rangeFromConcreteRange concreteRange
+                        in
+                        if rangeContainsLocation location range then
+                            Just range
 
-                        Nothing ->
+                        else
                             Nothing
 
-                Nothing ->
-                    Nothing
+                    Nothing ->
+                        Nothing
     in
     case qualifierAtLocation of
         Just qualifierRange ->
@@ -1062,7 +1084,7 @@ resolveReferenceAtLocation parsedModule fileLocation importedModules reference l
                     Nothing
 
         Nothing ->
-            case rangeAtPathInModule parsedModule reference.namePath of
+            case nameRangeAtNodePathInModule parsedModule (LanguageServiceAnalysis.referenceSitePath reference) of
                 Nothing ->
                     Nothing
 
@@ -1295,7 +1317,7 @@ resolveReferenceInContext context reference =
                 Nothing
 
             Just ( scopePath, resolved ) ->
-                if Path.isPrefixOf scopePath reference.nodePath then
+                if Path.isPrefixOf scopePath (LanguageServiceAnalysis.referenceSitePath reference) then
                     Just resolved
 
                 else
@@ -1822,7 +1844,7 @@ declarationTargetAtPath parsedModule fileLocation location cursorPath occurrence
         occurrence :: rest ->
             case findNameSite cursorPath occurrence.nameSites of
                 Just site ->
-                    case rangeAtPathInModule parsedModule site of
+                    case nameSiteRange parsedModule site of
                         Nothing ->
                             declarationTargetAtPath parsedModule fileLocation location cursorPath rest
 
@@ -1846,12 +1868,12 @@ declarationTargetAtPath parsedModule fileLocation location cursorPath occurrence
             Nothing
 
 
-findNameSite : FilePath -> List LanguageServiceAnalysis.NameSite -> Maybe FilePath
+findNameSite : FilePath -> List LanguageServiceAnalysis.NameSite -> Maybe LanguageServiceAnalysis.NameSite
 findNameSite cursorPath sites =
     case sites of
         site :: rest ->
-            if site.nodePath == cursorPath then
-                Just site.namePath
+            if LanguageServiceAnalysis.nameSitePath site == cursorPath then
+                Just site
 
             else
                 findNameSite cursorPath rest
@@ -1994,7 +2016,7 @@ resolveReferenceRange :
 resolveReferenceRange context identity parsedModule reference =
     rangeOfResolvedReference identity
         parsedModule
-        reference.namePath
+        (LanguageServiceAnalysis.referenceSitePath reference)
         (resolveReferenceInContext context reference)
 
 
@@ -2013,7 +2035,7 @@ rangeOfResolvedReference identity parsedModule referencePath resolution =
             case identity of
                 ( fileLocation, declarationPath ) ->
                     if resolved.fileLocation == fileLocation && resolved.occurrence.occurrencePath == declarationPath then
-                        rangeAtPathInModule parsedModule referencePath
+                        nameRangeAtNodePathInModule parsedModule referencePath
 
                     else
                         Nothing
@@ -2137,7 +2159,7 @@ referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers referen
                     [] ->
                         case unqualifiedScope of
                             Just scope ->
-                                Path.isPrefixOf scope reference.nodePath
+                                Path.isPrefixOf scope (LanguageServiceAnalysis.referenceSitePath reference)
 
                             Nothing ->
                                 False
@@ -2146,7 +2168,7 @@ referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers referen
                         Maybe.withDefault False (Common.assocListGet reference.moduleName qualifiers)
                 )
             then
-                case rangeAtPathInModule parsedModule reference.namePath of
+                case nameRangeAtNodePathInModule parsedModule (LanguageServiceAnalysis.referenceSitePath reference) of
                     Just range ->
                         referenceRangesForNameHelp parsedModule name unqualifiedScope qualifiers rest (range :: reversed)
 

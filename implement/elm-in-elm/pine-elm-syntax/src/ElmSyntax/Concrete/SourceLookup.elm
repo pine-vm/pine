@@ -1,4 +1,10 @@
-module ElmSyntax.Concrete.SourceLookup exposing (documentationRanges, pathAtLocation, rangeAtPath)
+module ElmSyntax.Concrete.SourceLookup exposing
+    ( documentationRanges
+    , nameRangeAtNodePath
+    , pathAtLocation
+    , qualifierRangeAtNodePath
+    , rangeAtPath
+    )
 
 {-| Project structural addresses onto concrete syntax and find an address at a
 cursor location. Concrete parentheses are transparent in both directions.
@@ -19,28 +25,57 @@ import ElmSyntax.Concrete.TypeAnnotation as TypeAnnotation exposing (TypeAnnotat
 import ElmSyntax.Path exposing (BranchPath(..), ConstructorPath(..), DeclarationPath(..), ExposingPath(..), ExprPath(..), FieldPath(..), FilePath(..), FunctionPath(..), ImplementationPath(..), ImportPath(..), LetBindingPath(..), ModulePath(..), PatternPath(..), ReferencePart(..), SetterPath(..), SignaturePath(..), TypePath(..))
 
 
+type RangeProjection
+    = ExactRange
+    | NodePart ReferencePart
+
+
 rangeAtPath : FilePath -> File.File -> Maybe Range
 rangeAtPath path file =
+    rangeAtPathWith ExactRange path file
+
+
+{-| Resolve the name of a whole-node address without building another path.
+-}
+nameRangeAtNodePath : FilePath -> File.File -> Maybe Range
+nameRangeAtNodePath path file =
+    rangeAtPathWith (NodePart ReferenceName) path file
+
+
+{-| Resolve the qualifier of a whole-node address, excluding the trailing dot.
+-}
+qualifierRangeAtNodePath : FilePath -> File.File -> Maybe Range
+qualifierRangeAtNodePath path file =
+    rangeAtPathWith (NodePart ReferenceQualifier) path file
+
+
+rangeAtPathWith : RangeProjection -> FilePath -> File.File -> Maybe Range
+rangeAtPathWith projection path file =
     case path of
         WholeFile ->
-            Just
-                (Range.combine
-                    (Node.range file.moduleDefinition
-                        :: (List.map Node.range file.imports
-                                ++ List.map Node.range file.declarations
-                                ++ List.map Node.range file.comments
-                                ++ List.map Node.range file.incompleteDeclarations
-                           )
-                    )
-                )
+            case projection of
+                ExactRange ->
+                    Just
+                        (Range.combine
+                            (Node.range file.moduleDefinition
+                                :: (List.map Node.range file.imports
+                                        ++ List.map Node.range file.declarations
+                                        ++ List.map Node.range file.comments
+                                        ++ List.map Node.range file.incompleteDeclarations
+                                   )
+                            )
+                        )
+
+                NodePart _ ->
+                    Nothing
 
         AtModule child ->
-            moduleRange child file.moduleDefinition
+            moduleRange projection child file.moduleDefinition
 
         AtImport index child ->
             case listItemAt index file.imports of
                 Just imported ->
-                    importRange child imported
+                    importRange projection child imported
 
                 Nothing ->
                     Nothing
@@ -48,38 +83,38 @@ rangeAtPath path file =
         AtDeclaration index child ->
             case listItemAt index file.declarations of
                 Just declaration ->
-                    declarationRange child declaration
+                    declarationRange projection child declaration
 
                 Nothing ->
                     Nothing
 
 
-moduleRange : ModulePath -> Node Module -> Maybe Range
-moduleRange path (Node range moduleValue) =
+moduleRange : RangeProjection -> ModulePath -> Node Module -> Maybe Range
+moduleRange projection path (Node range moduleValue) =
     case path of
         WholeModule ->
-            Just range
+            namedNodeRange projection range (moduleNameRange moduleValue)
 
         ModuleName ->
-            Just (moduleNameRange moduleValue)
+            exactRangeOnly projection (Just (moduleNameRange moduleValue))
 
         ModuleExposingEntry index child ->
-            exposingEntryRange index child (moduleExposingEntries moduleValue)
+            exposingEntryRange projection index child (moduleExposingEntries moduleValue)
 
 
-importRange : ImportPath -> Node Import.Import -> Maybe Range
-importRange path (Node range imported) =
+importRange : RangeProjection -> ImportPath -> Node Import.Import -> Maybe Range
+importRange projection path (Node range imported) =
     case path of
         WholeImport ->
-            Just range
+            namedNodeRange projection range (Node.range imported.moduleName)
 
         ImportedModuleName ->
-            Just (Node.range imported.moduleName)
+            exactRangeOnly projection (Just (Node.range imported.moduleName))
 
         ImportAliasName ->
             case imported.moduleAlias of
                 Just ( _, Node aliasRange _ ) ->
-                    Just aliasRange
+                    exactRangeOnly projection (Just aliasRange)
 
                 Nothing ->
                     Nothing
@@ -87,95 +122,187 @@ importRange path (Node range imported) =
         ImportExposingEntry index child ->
             case imported.exposingList of
                 Just ( _, Node _ clause ) ->
-                    exposingEntryRange index child (exposingEntries clause)
+                    exposingEntryRange projection index child (exposingEntries clause)
 
                 Nothing ->
                     Nothing
 
 
-exposingEntryRange : Int -> ExposingPath -> List (Node TopLevelExpose) -> Maybe Range
-exposingEntryRange index path entries =
+exposingEntryRange : RangeProjection -> Int -> ExposingPath -> List (Node TopLevelExpose) -> Maybe Range
+exposingEntryRange projection index path entries =
     case listItemAt index entries of
         Just (Node range exposed) ->
             case path of
                 WholeExposingEntry ->
-                    Just range
+                    case projection of
+                        ExactRange ->
+                            Just range
+
+                        NodePart ReferenceName ->
+                            Just (exposedNameRange range exposed)
+
+                        NodePart ReferenceQualifier ->
+                            Nothing
 
                 ExposedName ->
-                    case exposed of
-                        Exposing.InfixExpose operator ->
-                            Just (rangeAtStart range (String.length operator))
-
-                        Exposing.FunctionExpose name ->
-                            Just (rangeAtStart range (String.length name))
-
-                        Exposing.TypeOrAliasExpose name ->
-                            Just (rangeAtStart range (String.length name))
-
-                        Exposing.TypeExpose name ->
-                            Just (rangeAtStart range (String.length name.name))
+                    exactRangeOnly projection (Just (exposedNameRange range exposed))
 
         Nothing ->
             Nothing
 
 
-declarationRange : DeclarationPath -> Node Declaration -> Maybe Range
-declarationRange path (Node range declaration) =
-    case ( path, declaration ) of
-        ( WholeDeclaration, _ ) ->
-            Just range
+exposedNameRange : Range -> TopLevelExpose -> Range
+exposedNameRange range exposed =
+    case exposed of
+        Exposing.InfixExpose operator ->
+            Node.range operator
 
-        ( InFunction functionPath, Declaration.FunctionDeclaration function ) ->
-            case functionPath of
-                FunctionCode ->
-                    Just (codeRange range function.documentation)
+        Exposing.FunctionExpose name ->
+            rangeAtStart range (String.length name)
 
-                FunctionDocumentation ->
-                    Maybe.map Node.range function.documentation
+        Exposing.TypeOrAliasExpose name ->
+            rangeAtStart range (String.length name)
 
-                InSignature child ->
-                    optionalSignatureRange child function.signature
+        Exposing.TypeExpose exposedType ->
+            rangeAtStart range (String.length exposedType.name)
 
-                InImplementation child ->
-                    implementationRange child function.declaration
 
-        ( AliasName, Declaration.AliasDeclaration alias ) ->
-            Just (Node.range alias.name)
+declarationRange : RangeProjection -> DeclarationPath -> Node Declaration -> Maybe Range
+declarationRange projection path (Node range declaration) =
+    case path of
+        WholeDeclaration ->
+            case projection of
+                ExactRange ->
+                    Just range
 
-        ( AliasCode, Declaration.AliasDeclaration alias ) ->
-            Just (codeRange range alias.documentation)
+                NodePart ReferenceName ->
+                    Just (declarationNameRange declaration)
 
-        ( AliasDocumentation, Declaration.AliasDeclaration alias ) ->
-            Maybe.map Node.range alias.documentation
-
-        ( InAliasAnnotation child, Declaration.AliasDeclaration alias ) ->
-            typeRange child alias.typeAnnotation
-
-        ( ChoiceTypeName, Declaration.ChoiceTypeDeclaration choice ) ->
-            Just (Node.range choice.name)
-
-        ( ChoiceTypeCode, Declaration.ChoiceTypeDeclaration choice ) ->
-            Just (codeRange range choice.documentation)
-
-        ( ChoiceTypeDocumentation, Declaration.ChoiceTypeDeclaration choice ) ->
-            Maybe.map Node.range choice.documentation
-
-        ( InChoiceConstructor index child, Declaration.ChoiceTypeDeclaration choice ) ->
-            case listItemAt index (separatedToList choice.constructors) of
-                Just constructor ->
-                    constructorRange child constructor
-
-                Nothing ->
+                NodePart ReferenceQualifier ->
                     Nothing
 
-        ( InPortSignature child, Declaration.PortDeclaration _ signature ) ->
-            signatureRange child signature
+        InFunction functionPath ->
+            case declaration of
+                Declaration.FunctionDeclaration function ->
+                    case functionPath of
+                        FunctionCode ->
+                            exactRangeOnly projection (Just (codeRange range function.documentation))
 
-        ( InfixOperator, Declaration.InfixDeclaration infix ) ->
-            Just (Node.range infix.operator)
+                        FunctionDocumentation ->
+                            exactRangeOnly projection (Maybe.map Node.range function.documentation)
 
-        _ ->
-            Nothing
+                        InSignature child ->
+                            optionalSignatureRange projection child function.signature
+
+                        InImplementation child ->
+                            implementationRange projection child function.declaration
+
+                _ ->
+                    Nothing
+
+        AliasName ->
+            case declaration of
+                Declaration.AliasDeclaration alias ->
+                    exactRangeOnly projection (Just (Node.range alias.name))
+
+                _ ->
+                    Nothing
+
+        AliasCode ->
+            case declaration of
+                Declaration.AliasDeclaration alias ->
+                    exactRangeOnly projection (Just (codeRange range alias.documentation))
+
+                _ ->
+                    Nothing
+
+        AliasDocumentation ->
+            case declaration of
+                Declaration.AliasDeclaration alias ->
+                    exactRangeOnly projection (Maybe.map Node.range alias.documentation)
+
+                _ ->
+                    Nothing
+
+        InAliasAnnotation child ->
+            case declaration of
+                Declaration.AliasDeclaration alias ->
+                    typeRange projection child alias.typeAnnotation
+
+                _ ->
+                    Nothing
+
+        ChoiceTypeName ->
+            case declaration of
+                Declaration.ChoiceTypeDeclaration choice ->
+                    exactRangeOnly projection (Just (Node.range choice.name))
+
+                _ ->
+                    Nothing
+
+        ChoiceTypeCode ->
+            case declaration of
+                Declaration.ChoiceTypeDeclaration choice ->
+                    exactRangeOnly projection (Just (codeRange range choice.documentation))
+
+                _ ->
+                    Nothing
+
+        ChoiceTypeDocumentation ->
+            case declaration of
+                Declaration.ChoiceTypeDeclaration choice ->
+                    exactRangeOnly projection (Maybe.map Node.range choice.documentation)
+
+                _ ->
+                    Nothing
+
+        InChoiceConstructor index child ->
+            case declaration of
+                Declaration.ChoiceTypeDeclaration choice ->
+                    case listItemAt index (separatedToList choice.constructors) of
+                        Just constructor ->
+                            constructorRange projection child constructor
+
+                        Nothing ->
+                            Nothing
+
+                _ ->
+                    Nothing
+
+        InPortSignature child ->
+            case declaration of
+                Declaration.PortDeclaration _ signature ->
+                    signatureRange projection child signature
+
+                _ ->
+                    Nothing
+
+        InfixOperator ->
+            case declaration of
+                Declaration.InfixDeclaration infix ->
+                    exactRangeOnly projection (Just (Node.range infix.operator))
+
+                _ ->
+                    Nothing
+
+
+declarationNameRange : Declaration -> Range
+declarationNameRange declaration =
+    case declaration of
+        Declaration.FunctionDeclaration function ->
+            Node.range (Node.value function.declaration).name
+
+        Declaration.AliasDeclaration alias ->
+            Node.range alias.name
+
+        Declaration.ChoiceTypeDeclaration choice ->
+            Node.range choice.name
+
+        Declaration.PortDeclaration _ signature ->
+            Node.range signature.name
+
+        Declaration.InfixDeclaration infix ->
+            Node.range infix.operator
 
 
 codeRange : Range -> Maybe (Node String) -> Range
@@ -216,24 +343,29 @@ documentationRange declaration =
             Nothing
 
 
-signatureRange : SignaturePath -> Expression.Signature -> Maybe Range
-signatureRange path signature =
+signatureRange : RangeProjection -> SignaturePath -> Expression.Signature -> Maybe Range
+signatureRange projection path signature =
     case path of
         WholeSignature ->
-            Just (wholeSignatureRange signature)
+            case projection of
+                ExactRange ->
+                    Just (wholeSignatureRange signature)
+
+                NodePart part ->
+                    unqualifiedRange part (Node.range signature.name)
 
         SignatureName ->
-            Just (Node.range signature.name)
+            exactRangeOnly projection (Just (Node.range signature.name))
 
         SignatureAnnotation child ->
-            typeRange child signature.typeAnnotation
+            typeRange projection child signature.typeAnnotation
 
 
-optionalSignatureRange : SignaturePath -> Maybe (Node Expression.Signature) -> Maybe Range
-optionalSignatureRange path signature =
+optionalSignatureRange : RangeProjection -> SignaturePath -> Maybe (Node Expression.Signature) -> Maybe Range
+optionalSignatureRange projection path signature =
     case signature of
         Just (Node _ value) ->
-            signatureRange path value
+            signatureRange projection path value
 
         Nothing ->
             Nothing
@@ -244,172 +376,330 @@ wholeSignatureRange signature =
     Range.combine [ Node.range signature.name, Node.range signature.typeAnnotation ]
 
 
-implementationRange : ImplementationPath -> Node Expression.FunctionImplementation -> Maybe Range
-implementationRange path (Node range implementation) =
+implementationRange : RangeProjection -> ImplementationPath -> Node Expression.FunctionImplementation -> Maybe Range
+implementationRange projection path (Node range implementation) =
     case path of
         WholeImplementation ->
-            Just range
+            namedNodeRange projection range (Node.range implementation.name)
 
         ImplementationName ->
-            Just (Node.range implementation.name)
+            exactRangeOnly projection (Just (Node.range implementation.name))
 
         Parameter index child ->
-            patternListRange index child implementation.arguments
+            patternListRange projection index child implementation.arguments
 
         FunctionBody child ->
-            expressionRange child implementation.expression
+            expressionRange projection child implementation.expression
 
 
-constructorRange : ConstructorPath -> Node Declaration.ValueConstructor -> Maybe Range
-constructorRange path (Node range constructor) =
+constructorRange : RangeProjection -> ConstructorPath -> Node Declaration.ValueConstructor -> Maybe Range
+constructorRange projection path (Node range constructor) =
     case path of
         WholeConstructor ->
-            Just range
+            namedNodeRange projection range (Node.range constructor.name)
 
         ConstructorName ->
-            Just (Node.range constructor.name)
+            exactRangeOnly projection (Just (Node.range constructor.name))
 
         ConstructorArgument index child ->
-            typeListRange index child constructor.arguments
+            typeListRange projection index child constructor.arguments
 
 
-expressionRange : ExprPath -> Node Expression -> Maybe Range
-expressionRange path source =
+expressionRange : RangeProjection -> ExprPath -> Node Expression -> Maybe Range
+expressionRange projection path source =
     case source of
         Node _ (Expression.Parenthesized inner) ->
-            expressionRange path inner
+            expressionRange projection path inner
 
         Node range expression ->
-            case ( path, expression ) of
-                ( WholeExpression, _ ) ->
-                    Just range
+            case path of
+                WholeExpression ->
+                    case projection of
+                        ExactRange ->
+                            Just range
 
-                ( IdentifierPart part, Expression.Identifier qualifier name ) ->
-                    referenceRange part range qualifier name
+                        NodePart part ->
+                            expressionPartRange part range expression
 
-                ( ApplicationFunction child, Expression.Application function _ ) ->
-                    expressionRange child function
+                IdentifierPart part ->
+                    case projection of
+                        ExactRange ->
+                            case expression of
+                                Expression.Identifier qualifier name ->
+                                    referenceRange part range qualifier name
 
-                ( ApplicationArgument index child, Expression.Application _ arguments ) ->
-                    expressionListRange index child arguments
+                                _ ->
+                                    Nothing
 
-                ( OperatorLeft child, Expression.OperatorApplication _ _ left _ ) ->
-                    expressionRange child left
-
-                ( OperatorRight child, Expression.OperatorApplication _ _ _ right ) ->
-                    expressionRange child right
-
-                ( IfCondition child, Expression.IfBlock _ condition _ _ _ _ ) ->
-                    expressionRange child condition
-
-                ( IfThen child, Expression.IfBlock _ _ _ yes _ _ ) ->
-                    expressionRange child yes
-
-                ( IfElse child, Expression.IfBlock _ _ _ _ _ no ) ->
-                    expressionRange child no
-
-                ( Negated child, Expression.Negation operand ) ->
-                    expressionRange child operand
-
-                ( ListElement index child, Expression.ListExpr items ) ->
-                    expressionListRange index child (separatedToList items)
-
-                ( TupleElement index child, Expression.TupledExpression items ) ->
-                    expressionListRange index child (separatedToList items)
-
-                ( AccessedRecord child, Expression.RecordAccess record _ ) ->
-                    expressionRange child record
-
-                ( AccessedFieldName, Expression.RecordAccess _ name ) ->
-                    Just (Node.range name)
-
-                ( FieldAccessorName, Expression.RecordAccessFunction name ) ->
-                    Just (rangeAtEnd range (String.length (String.dropLeft 1 name)))
-
-                ( LambdaParameter index child, Expression.LambdaExpression lambda ) ->
-                    patternListRange index child lambda.arguments
-
-                ( LambdaBody child, Expression.LambdaExpression lambda ) ->
-                    expressionRange child lambda.expression
-
-                ( CaseSubject child, Expression.CaseExpression block ) ->
-                    expressionRange child block.expression
-
-                ( CaseBranch index child, Expression.CaseExpression block ) ->
-                    case listItemAt index block.cases of
-                        Just branch ->
-                            branchRange child branch
-
-                        Nothing ->
+                        NodePart _ ->
                             Nothing
 
-                ( LetBinding index child, Expression.LetExpression block ) ->
-                    case listItemAt index block.declarations of
-                        Just binding ->
-                            letBindingRange child binding
+                ApplicationFunction child ->
+                    case expression of
+                        Expression.Application function _ ->
+                            expressionRange projection child function
 
-                        Nothing ->
+                        _ ->
                             Nothing
 
-                ( LetBody child, Expression.LetExpression block ) ->
-                    expressionRange child block.expression
+                ApplicationArgument index child ->
+                    case expression of
+                        Expression.Application _ arguments ->
+                            expressionListRange projection index child arguments
 
-                ( RecordSetter field occurrence child, Expression.RecordExpr fields ) ->
-                    namedSetterRange field occurrence child fields
+                        _ ->
+                            Nothing
 
-                ( UpdateBaseName, Expression.RecordUpdateExpression name _ _ ) ->
-                    Just (Node.range name)
+                OperatorLeft child ->
+                    case expression of
+                        Expression.OperatorApplication _ _ left _ ->
+                            expressionRange projection child left
 
-                ( UpdatedField field occurrence child, Expression.RecordUpdateExpression _ _ fields ) ->
-                    namedSetterRange field occurrence child fields
+                        _ ->
+                            Nothing
 
-                _ ->
-                    Nothing
+                OperatorRight child ->
+                    case expression of
+                        Expression.OperatorApplication _ _ _ right ->
+                            expressionRange projection child right
+
+                        _ ->
+                            Nothing
+
+                IfCondition child ->
+                    case expression of
+                        Expression.IfBlock _ condition _ _ _ _ ->
+                            expressionRange projection child condition
+
+                        _ ->
+                            Nothing
+
+                IfThen child ->
+                    case expression of
+                        Expression.IfBlock _ _ _ yes _ _ ->
+                            expressionRange projection child yes
+
+                        _ ->
+                            Nothing
+
+                IfElse child ->
+                    case expression of
+                        Expression.IfBlock _ _ _ _ _ no ->
+                            expressionRange projection child no
+
+                        _ ->
+                            Nothing
+
+                Negated child ->
+                    case expression of
+                        Expression.Negation operand ->
+                            expressionRange projection child operand
+
+                        _ ->
+                            Nothing
+
+                ListElement index child ->
+                    case expression of
+                        Expression.ListExpr items ->
+                            expressionListRange projection index child (separatedToList items)
+
+                        _ ->
+                            Nothing
+
+                TupleElement index child ->
+                    case expression of
+                        Expression.TupledExpression items ->
+                            expressionListRange projection index child (separatedToList items)
+
+                        _ ->
+                            Nothing
+
+                AccessedRecord child ->
+                    case expression of
+                        Expression.RecordAccess record _ ->
+                            expressionRange projection child record
+
+                        _ ->
+                            Nothing
+
+                AccessedFieldName ->
+                    case expression of
+                        Expression.RecordAccess _ name ->
+                            exactRangeOnly projection (Just (Node.range name))
+
+                        _ ->
+                            Nothing
+
+                FieldAccessorName ->
+                    case expression of
+                        Expression.RecordAccessFunction name ->
+                            exactRangeOnly projection (Just (rangeAtEnd range (String.length (String.dropLeft 1 name))))
+
+                        _ ->
+                            Nothing
+
+                LambdaParameter index child ->
+                    case expression of
+                        Expression.LambdaExpression lambda ->
+                            patternListRange projection index child lambda.arguments
+
+                        _ ->
+                            Nothing
+
+                LambdaBody child ->
+                    case expression of
+                        Expression.LambdaExpression lambda ->
+                            expressionRange projection child lambda.expression
+
+                        _ ->
+                            Nothing
+
+                CaseSubject child ->
+                    case expression of
+                        Expression.CaseExpression block ->
+                            expressionRange projection child block.expression
+
+                        _ ->
+                            Nothing
+
+                CaseBranch index child ->
+                    case expression of
+                        Expression.CaseExpression block ->
+                            case listItemAt index block.cases of
+                                Just branch ->
+                                    branchRange projection child branch
+
+                                Nothing ->
+                                    Nothing
+
+                        _ ->
+                            Nothing
+
+                LetBinding index child ->
+                    case expression of
+                        Expression.LetExpression block ->
+                            case listItemAt index block.declarations of
+                                Just binding ->
+                                    letBindingRange projection child binding
+
+                                Nothing ->
+                                    Nothing
+
+                        _ ->
+                            Nothing
+
+                LetBody child ->
+                    case expression of
+                        Expression.LetExpression block ->
+                            expressionRange projection child block.expression
+
+                        _ ->
+                            Nothing
+
+                RecordSetter field occurrence child ->
+                    case expression of
+                        Expression.RecordExpr fields ->
+                            namedSetterRange projection field occurrence child fields
+
+                        _ ->
+                            Nothing
+
+                UpdateBaseName ->
+                    case expression of
+                        Expression.RecordUpdateExpression name _ _ ->
+                            exactRangeOnly projection (Just (Node.range name))
+
+                        _ ->
+                            Nothing
+
+                UpdatedField field occurrence child ->
+                    case expression of
+                        Expression.RecordUpdateExpression _ _ fields ->
+                            namedSetterRange projection field occurrence child fields
+
+                        _ ->
+                            Nothing
 
 
-expressionListRange : Int -> ExprPath -> List (Node Expression) -> Maybe Range
-expressionListRange index path items =
-    case listItemAt index items of
-        Just item ->
-            expressionRange path item
+expressionPartRange : ReferencePart -> Range -> Expression -> Maybe Range
+expressionPartRange part range expression =
+    case expression of
+        Expression.Identifier qualifier name ->
+            referenceRange part range qualifier name
 
-        Nothing ->
-            Nothing
+        Expression.RecordUpdateExpression name _ _ ->
+            unqualifiedRange part (Node.range name)
 
+        Expression.RecordAccess _ name ->
+            unqualifiedRange part (Node.range name)
 
-letBindingRange : LetBindingPath -> Node Expression.LetDeclaration -> Maybe Range
-letBindingRange path (Node range binding) =
-    case ( path, binding ) of
-        ( WholeLetBinding, _ ) ->
-            Just range
-
-        ( InLetSignature child, Expression.LetFunction function ) ->
-            optionalSignatureRange child function.signature
-
-        ( InLetImplementation child, Expression.LetFunction function ) ->
-            implementationRange child function.declaration
-
-        ( DestructuringPattern child, Expression.LetDestructuring pattern _ _ ) ->
-            patternRange child pattern
-
-        ( DestructuringBody child, Expression.LetDestructuring _ _ value ) ->
-            expressionRange child value
+        Expression.RecordAccessFunction name ->
+            unqualifiedRange part (rangeAtEnd range (String.length (String.dropLeft 1 name)))
 
         _ ->
             Nothing
 
 
-branchRange : BranchPath -> Expression.Case -> Maybe Range
-branchRange path branch =
+expressionListRange : RangeProjection -> Int -> ExprPath -> List (Node Expression) -> Maybe Range
+expressionListRange projection index path items =
+    case listItemAt index items of
+        Just item ->
+            expressionRange projection path item
+
+        Nothing ->
+            Nothing
+
+
+letBindingRange : RangeProjection -> LetBindingPath -> Node Expression.LetDeclaration -> Maybe Range
+letBindingRange projection path (Node range binding) =
+    case path of
+        WholeLetBinding ->
+            exactRangeOnly projection (Just range)
+
+        InLetSignature child ->
+            case binding of
+                Expression.LetFunction function ->
+                    optionalSignatureRange projection child function.signature
+
+                _ ->
+                    Nothing
+
+        InLetImplementation child ->
+            case binding of
+                Expression.LetFunction function ->
+                    implementationRange projection child function.declaration
+
+                _ ->
+                    Nothing
+
+        DestructuringPattern child ->
+            case binding of
+                Expression.LetDestructuring pattern _ _ ->
+                    patternRange projection child pattern
+
+                _ ->
+                    Nothing
+
+        DestructuringBody child ->
+            case binding of
+                Expression.LetDestructuring _ _ value ->
+                    expressionRange projection child value
+
+                _ ->
+                    Nothing
+
+
+branchRange : RangeProjection -> BranchPath -> Expression.Case -> Maybe Range
+branchRange projection path branch =
     case path of
         WholeBranch ->
-            Just (wholeBranchRange branch)
+            exactRangeOnly projection (Just (wholeBranchRange branch))
 
         BranchPattern child ->
-            patternRange child branch.pattern
+            patternRange projection child branch.pattern
 
         BranchBody child ->
-            expressionRange child branch.expression
+            expressionRange projection child branch.expression
 
 
 wholeBranchRange : Expression.Case -> Range
@@ -417,24 +707,29 @@ wholeBranchRange branch =
     Range.combine [ Node.range branch.pattern, Node.range branch.expression ]
 
 
-setterRange : SetterPath -> Expression.RecordExprField -> Maybe Range
-setterRange path setter =
+setterRange : RangeProjection -> SetterPath -> Expression.RecordExprField -> Maybe Range
+setterRange projection path setter =
     case path of
         WholeSetter ->
-            Just (wholeSetterRange setter)
+            case projection of
+                ExactRange ->
+                    Just (wholeSetterRange setter)
+
+                NodePart part ->
+                    unqualifiedRange part (Node.range setter.fieldName)
 
         SetterName ->
-            Just (Node.range setter.fieldName)
+            exactRangeOnly projection (Just (Node.range setter.fieldName))
 
         SetterValue child ->
-            expressionRange child setter.valueExpr
+            expressionRange projection child setter.valueExpr
 
 
-namedSetterRange : String -> Int -> SetterPath -> SeparatedSyntaxList Expression.RecordExprField -> Maybe Range
-namedSetterRange name occurrence path fields =
+namedSetterRange : RangeProjection -> String -> Int -> SetterPath -> SeparatedSyntaxList Expression.RecordExprField -> Maybe Range
+namedSetterRange projection name occurrence path fields =
     case namedItemAt setterFieldName name occurrence (separatedToList fields) of
         Just setter ->
-            setterRange path setter
+            setterRange projection path setter
 
         Nothing ->
             Nothing
@@ -450,139 +745,275 @@ setterFieldName setter =
     Node.value setter.fieldName
 
 
-patternRange : PatternPath -> Node Pattern -> Maybe Range
-patternRange path source =
+patternRange : RangeProjection -> PatternPath -> Node Pattern -> Maybe Range
+patternRange projection path source =
     case source of
         Node _ (Pattern.ParenthesizedPattern inner) ->
-            patternRange path inner
+            patternRange projection path inner
 
         Node range pattern ->
-            case ( path, pattern ) of
-                ( WholePattern, _ ) ->
-                    Just range
+            case path of
+                WholePattern ->
+                    case projection of
+                        ExactRange ->
+                            Just range
 
-                ( VariableName, Pattern.VarPattern _ ) ->
-                    Just range
+                        NodePart part ->
+                            case pattern of
+                                Pattern.VarPattern _ ->
+                                    unqualifiedRange part range
 
-                ( ConstructorPatternPart part, Pattern.NamedPattern name _ ) ->
-                    let
-                        qualifier =
-                            String.join "." name.moduleName
-                    in
-                    case part of
-                        ReferenceName ->
-                            let
-                                start =
-                                    if String.isEmpty qualifier then
-                                        range.start
+                                Pattern.NamedPattern name _ ->
+                                    patternReferenceRange part range name.moduleName name.name
 
-                                    else
-                                        advanceColumn (String.length qualifier + 1) range.start
-                            in
-                            Just (rangeAtStart { range | start = start } (String.length name.name))
+                                Pattern.AsPattern _ _ name ->
+                                    unqualifiedRange part (Node.range name)
 
-                        ReferenceQualifier ->
-                            if String.isEmpty qualifier then
-                                Nothing
+                                _ ->
+                                    Nothing
 
-                            else
-                                Just (rangeAtStart range (String.length qualifier))
+                VariableName ->
+                    case pattern of
+                        Pattern.VarPattern _ ->
+                            exactRangeOnly projection (Just range)
 
-                ( PatternArgument index child, Pattern.NamedPattern _ arguments ) ->
-                    patternListRange index child arguments
-
-                ( TuplePatternElement index child, Pattern.TuplePattern items ) ->
-                    patternListRange index child (separatedToList items)
-
-                ( ListPatternElement index child, Pattern.ListPattern items ) ->
-                    patternListRange index child (separatedToList items)
-
-                ( ConsHead child, Pattern.UnConsPattern head _ _ ) ->
-                    patternRange child head
-
-                ( ConsTail child, Pattern.UnConsPattern _ _ tail ) ->
-                    patternRange child tail
-
-                ( AliasedPattern child, Pattern.AsPattern inner _ _ ) ->
-                    patternRange child inner
-
-                ( PatternAliasName, Pattern.AsPattern _ _ name ) ->
-                    Just (Node.range name)
-
-                ( RecordPatternField index, Pattern.RecordPattern fields ) ->
-                    case listItemAt index (separatedToList fields) of
-                        Just (Node nameRange _) ->
-                            Just nameRange
-
-                        Nothing ->
+                        _ ->
                             Nothing
+
+                ConstructorPatternPart part ->
+                    case projection of
+                        ExactRange ->
+                            case pattern of
+                                Pattern.NamedPattern name _ ->
+                                    patternReferenceRange part range name.moduleName name.name
+
+                                _ ->
+                                        Nothing
+
+                        NodePart _ ->
+                            Nothing
+
+                PatternArgument index child ->
+                    case pattern of
+                        Pattern.NamedPattern _ arguments ->
+                            patternListRange projection index child arguments
+
+                        _ ->
+                            Nothing
+
+                TuplePatternElement index child ->
+                    case pattern of
+                        Pattern.TuplePattern items ->
+                            patternListRange projection index child (separatedToList items)
+
+                        _ ->
+                            Nothing
+
+                ListPatternElement index child ->
+                    case pattern of
+                        Pattern.ListPattern items ->
+                            patternListRange projection index child (separatedToList items)
+
+                        _ ->
+                            Nothing
+
+                ConsHead child ->
+                    case pattern of
+                        Pattern.UnConsPattern head _ _ ->
+                            patternRange projection child head
+
+                        _ ->
+                            Nothing
+
+                ConsTail child ->
+                    case pattern of
+                        Pattern.UnConsPattern _ _ tail ->
+                            patternRange projection child tail
+
+                        _ ->
+                            Nothing
+
+                AliasedPattern child ->
+                    case pattern of
+                        Pattern.AsPattern inner _ _ ->
+                            patternRange projection child inner
+
+                        _ ->
+                            Nothing
+
+                PatternAliasName ->
+                    case pattern of
+                        Pattern.AsPattern _ _ name ->
+                            exactRangeOnly projection (Just (Node.range name))
+
+                        _ ->
+                            Nothing
+
+                RecordPatternField index ->
+                    case pattern of
+                        Pattern.RecordPattern fields ->
+                            case listItemAt index (separatedToList fields) of
+                                Just (Node nameRange _) ->
+                                    exactRangeOnly projection (Just nameRange)
+
+                                Nothing ->
+                                    Nothing
+
+                        _ ->
+                            Nothing
+
+
+patternReferenceRange : ReferencePart -> Range -> List String -> String -> Maybe Range
+patternReferenceRange part range moduleName name =
+    let
+        qualifier =
+            String.join "." moduleName
+    in
+    case part of
+        ReferenceName ->
+            let
+                start =
+                    if String.isEmpty qualifier then
+                        range.start
+
+                    else
+                        advanceColumn (String.length qualifier + 1) range.start
+            in
+            Just (rangeAtStart { range | start = start } (String.length name))
+
+        ReferenceQualifier ->
+            if String.isEmpty qualifier then
+                Nothing
+
+            else
+                Just (rangeAtStart range (String.length qualifier))
+
+
+patternListRange : RangeProjection -> Int -> PatternPath -> List (Node Pattern) -> Maybe Range
+patternListRange projection index path items =
+    case listItemAt index items of
+        Just item ->
+            patternRange projection path item
+
+        Nothing ->
+            Nothing
+
+
+typeRange : RangeProjection -> TypePath -> Node TypeAnnotation -> Maybe Range
+typeRange projection path (Node range annotation) =
+    case path of
+        WholeAnnotation ->
+            case projection of
+                ExactRange ->
+                    Just range
+
+                NodePart part ->
+                    case annotation of
+                        TypeAnnotation.Typed (Node nameRange ( qualifier, name )) _ ->
+                            referenceRange part nameRange qualifier name
+
+                        TypeAnnotation.GenericType name ->
+                            unqualifiedRange part (rangeAtStart range (String.length name))
+
+                        TypeAnnotation.GenericRecord name _ _ ->
+                            unqualifiedRange part (Node.range name)
+
+                        _ ->
+                            Nothing
+
+        TypeReferencePart part ->
+            case projection of
+                ExactRange ->
+                    case annotation of
+                        TypeAnnotation.Typed (Node nameRange ( qualifier, name )) _ ->
+                            referenceRange part nameRange qualifier name
+
+                        _ ->
+                            Nothing
+
+                NodePart _ ->
+                    Nothing
+
+        TypeVariableName ->
+            case annotation of
+                TypeAnnotation.GenericType name ->
+                    exactRangeOnly projection (Just (rangeAtStart range (String.length name)))
+
+                _ ->
+                    Nothing
+
+        RecordExtensionName ->
+            case annotation of
+                TypeAnnotation.GenericRecord name _ _ ->
+                    exactRangeOnly projection (Just (Node.range name))
+
+                _ ->
+                    Nothing
+
+        TypeArgument index child ->
+            case annotation of
+                TypeAnnotation.Typed _ arguments ->
+                    typeListRange projection index child arguments
+
+                _ ->
+                    Nothing
+
+        TupleTypeElement index child ->
+            case annotation of
+                TypeAnnotation.Tupled items ->
+                    typeListRange projection index child (separatedToList items)
+
+                _ ->
+                    Nothing
+
+        ArrowInput child ->
+            case annotation of
+                TypeAnnotation.FunctionTypeAnnotation argument _ _ ->
+                    typeRange projection child argument
+
+                _ ->
+                    Nothing
+
+        ArrowOutput child ->
+            case annotation of
+                TypeAnnotation.FunctionTypeAnnotation _ _ result ->
+                    typeRange projection child result
+
+                _ ->
+                    Nothing
+
+        RecordField name occurrence child ->
+            case annotation of
+                TypeAnnotation.Record fields ->
+                    namedTypeFieldRange projection name occurrence child fields
+
+                _ ->
+                    Nothing
+
+        ExtensibleRecordField name occurrence child ->
+            case annotation of
+                TypeAnnotation.GenericRecord _ _ (Node _ fields) ->
+                    namedTypeFieldRange projection name occurrence child fields
 
                 _ ->
                     Nothing
 
 
-patternListRange : Int -> PatternPath -> List (Node Pattern) -> Maybe Range
-patternListRange index path items =
+typeListRange : RangeProjection -> Int -> TypePath -> List (Node TypeAnnotation) -> Maybe Range
+typeListRange projection index path items =
     case listItemAt index items of
         Just item ->
-            patternRange path item
+            typeRange projection path item
 
         Nothing ->
             Nothing
 
 
-typeRange : TypePath -> Node TypeAnnotation -> Maybe Range
-typeRange path (Node range annotation) =
-    case ( path, annotation ) of
-        ( WholeAnnotation, _ ) ->
-            Just range
-
-        ( TypeReferencePart part, TypeAnnotation.Typed (Node nameRange ( qualifier, name )) _ ) ->
-            referenceRange part nameRange qualifier name
-
-        ( TypeVariableName, TypeAnnotation.GenericType name ) ->
-            Just (rangeAtStart range (String.length name))
-
-        ( RecordExtensionName, TypeAnnotation.GenericRecord name _ _ ) ->
-            Just (Node.range name)
-
-        ( TypeArgument index child, TypeAnnotation.Typed _ arguments ) ->
-            typeListRange index child arguments
-
-        ( TupleTypeElement index child, TypeAnnotation.Tupled items ) ->
-            typeListRange index child (separatedToList items)
-
-        ( ArrowInput child, TypeAnnotation.FunctionTypeAnnotation argument _ _ ) ->
-            typeRange child argument
-
-        ( ArrowOutput child, TypeAnnotation.FunctionTypeAnnotation _ _ result ) ->
-            typeRange child result
-
-        ( RecordField name occurrence child, TypeAnnotation.Record fields ) ->
-            namedTypeFieldRange name occurrence child fields
-
-        ( ExtensibleRecordField name occurrence child, TypeAnnotation.GenericRecord _ _ (Node _ fields) ) ->
-            namedTypeFieldRange name occurrence child fields
-
-        _ ->
-            Nothing
-
-
-typeListRange : Int -> TypePath -> List (Node TypeAnnotation) -> Maybe Range
-typeListRange index path items =
-    case listItemAt index items of
-        Just item ->
-            typeRange path item
-
-        Nothing ->
-            Nothing
-
-
-namedTypeFieldRange : String -> Int -> FieldPath -> SeparatedSyntaxList (Node TypeAnnotation.RecordField) -> Maybe Range
-namedTypeFieldRange name occurrence path fields =
+namedTypeFieldRange : RangeProjection -> String -> Int -> FieldPath -> SeparatedSyntaxList (Node TypeAnnotation.RecordField) -> Maybe Range
+namedTypeFieldRange projection name occurrence path fields =
     case namedItemAt typeFieldName name occurrence (separatedToList fields) of
         Just field ->
-            fieldRange path field
+            fieldRange projection path field
 
         Nothing ->
             Nothing
@@ -593,17 +1024,47 @@ typeFieldName (Node _ field) =
     Node.value field.fieldName
 
 
-fieldRange : FieldPath -> Node TypeAnnotation.RecordField -> Maybe Range
-fieldRange path (Node range field) =
+fieldRange : RangeProjection -> FieldPath -> Node TypeAnnotation.RecordField -> Maybe Range
+fieldRange projection path (Node range field) =
     case path of
         WholeField ->
-            Just range
+            namedNodeRange projection range (Node.range field.fieldName)
 
         FieldName ->
-            Just (Node.range field.fieldName)
+            exactRangeOnly projection (Just (Node.range field.fieldName))
 
         FieldType child ->
-            typeRange child field.fieldType
+            typeRange projection child field.fieldType
+
+
+exactRangeOnly : RangeProjection -> Maybe Range -> Maybe Range
+exactRangeOnly projection range =
+    case projection of
+        ExactRange ->
+            range
+
+        NodePart _ ->
+            Nothing
+
+
+namedNodeRange : RangeProjection -> Range -> Range -> Maybe Range
+namedNodeRange projection range nameRange =
+    case projection of
+        ExactRange ->
+            Just range
+
+        NodePart part ->
+            unqualifiedRange part nameRange
+
+
+unqualifiedRange : ReferencePart -> Range -> Maybe Range
+unqualifiedRange part range =
+    case part of
+        ReferenceName ->
+            Just range
+
+        ReferenceQualifier ->
+            Nothing
 
 
 referenceRange : ReferencePart -> Range -> List String -> String -> Maybe Range

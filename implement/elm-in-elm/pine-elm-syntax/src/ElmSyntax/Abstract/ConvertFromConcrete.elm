@@ -339,8 +339,8 @@ defaultModuleDataFromConcrete data =
 topLevelExposeFromConcrete : ConcreteExposing.TopLevelExpose -> AbstractExposing.TopLevelExpose
 topLevelExposeFromConcrete expose =
     case expose of
-        ConcreteExposing.InfixExpose name ->
-            AbstractExposing.InfixExpose name
+        ConcreteExposing.InfixExpose operator ->
+            AbstractExposing.InfixExpose (Node.value operator)
 
         ConcreteExposing.FunctionExpose name ->
             AbstractExposing.FunctionExpose name

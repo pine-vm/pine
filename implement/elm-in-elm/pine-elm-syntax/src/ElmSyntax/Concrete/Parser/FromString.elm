@@ -1832,7 +1832,12 @@ parseTopLevelExposeAt stateAtToken =
                             , end = { row = stateAtClose.row, column = stateAtClose.column + 1 }
                             }
                             (Exposing.InfixExpose
-                                (String.left operatorLength (String.dropLeft stateAtOperator.offset stateAtOperator.source))
+                                (Node
+                                    { start = { row = stateAtOperator.row, column = stateAtOperator.column }
+                                    , end = { row = stateAtOperator.row, column = stateAtOperator.column + operatorLength }
+                                    }
+                                    (String.left operatorLength (String.dropLeft stateAtOperator.offset stateAtOperator.source))
+                                )
                             )
                         , { source = stateAtClose.source
                           , offset = stateAtClose.offset + 1

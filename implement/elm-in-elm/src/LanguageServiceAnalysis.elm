@@ -1,4 +1,17 @@
-module LanguageServiceAnalysis exposing (..)
+module LanguageServiceAnalysis exposing
+    ( DeclarationKind(..)
+    , DeclarationOccurrence
+    , DocumentationSource(..)
+    , ImportOccurrence
+    , ModuleAnalysis
+    , NameSite
+    , ReferenceOccurrence
+    , analyzeFile
+    , listReferencesInFile
+    , nameOfTopLevelExpose
+    , nameSitePath
+    , referenceSitePath
+    )
 
 {-| Range-free semantic analysis of Elm modules for the language service.
 
@@ -256,42 +269,45 @@ type alias DeclarationOccurrence =
     , occurrencePath : FilePath
     , declarationSource : FilePath
     , documentationComment : Maybe FilePath
-    , primaryName : FilePath
+    , primaryName : NameSite
     , nameSites : List NameSite
     , documentation : DocumentationSource
     }
 
 
-{-| A name used (not declared) somewhere in a module.
--}
-type alias NameSite =
-    { nodePath : FilePath
-    , namePath : FilePath
-    }
+type NameSite
+    = NameSite FilePath
+
+
+nameSitePath : NameSite -> FilePath
+nameSitePath (NameSite path) =
+    path
+
+
+type ReferenceSite
+    = ReferenceSite FilePath
 
 
 type alias ReferenceOccurrence =
     { moduleName : List String
     , name : String
-    , nodePath : FilePath
-    , namePath : FilePath
-    , qualifierSite : Maybe FilePath
+    , site : ReferenceSite
     }
 
 
-qualifiedReferenceAt : FilePath -> FilePath -> Maybe FilePath -> List String -> String -> ReferenceOccurrence
-qualifiedReferenceAt nodePath namePath qualifierSite moduleName name =
+referenceSitePath : ReferenceOccurrence -> FilePath
+referenceSitePath reference =
+    case reference.site of
+        ReferenceSite path ->
+            path
+
+
+referenceAt : FilePath -> List String -> String -> ReferenceOccurrence
+referenceAt nodePath moduleName name =
     { moduleName = moduleName
     , name = name
-    , nodePath = nodePath
-    , namePath = namePath
-    , qualifierSite = qualifierSite
+    , site = ReferenceSite nodePath
     }
-
-
-unqualifiedReferenceAt : FilePath -> FilePath -> String -> ReferenceOccurrence
-unqualifiedReferenceAt nodePath namePath name =
-    { moduleName = [], name = name, nodePath = nodePath, namePath = namePath, qualifierSite = Nothing }
 
 
 type alias ImportOccurrence =
@@ -402,7 +418,7 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
         ElmSyntax.Abstract.Declaration.AliasDeclaration typeAlias ->
             let
                 primaryName =
-                    Path.AtDeclaration declarationIndex Path.AliasName
+                    NameSite whole
             in
             [ { name = typeAlias.name
               , kind = TypeAliasDeclarationKind
@@ -412,7 +428,7 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
               , declarationSource = Path.AtDeclaration declarationIndex Path.AliasCode
               , documentationComment = Just (Path.AtDeclaration declarationIndex Path.AliasDocumentation)
               , primaryName = primaryName
-              , nameSites = [ { nodePath = whole, namePath = primaryName } ]
+              , nameSites = [ primaryName ]
               , documentation = DeclarationCodeDocumentation
               }
             ]
@@ -420,7 +436,7 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
         ElmSyntax.Abstract.Declaration.ChoiceTypeDeclaration choiceType ->
             let
                 primaryName =
-                    Path.AtDeclaration declarationIndex Path.ChoiceTypeName
+                    NameSite whole
 
                 isExposed : Bool
                 isExposed =
@@ -443,7 +459,7 @@ declarationOccurrencesInDeclaration exposingList declarationIndex declaration =
             , declarationSource = Path.AtDeclaration declarationIndex Path.ChoiceTypeCode
             , documentationComment = Just (Path.AtDeclaration declarationIndex Path.ChoiceTypeDocumentation)
             , primaryName = primaryName
-            , nameSites = [ { nodePath = whole, namePath = primaryName } ]
+            , nameSites = [ primaryName ]
             , documentation = DeclarationCodeDocumentation
             }
                 :: tags
@@ -469,12 +485,9 @@ declarationOccurrencesForFunction exposingList whole declarationSource documenta
         implementation =
             functionStruct.declaration
 
-        primaryName : FilePath
+        primaryName : NameSite
         primaryName =
-            implementationPathAt location Path.ImplementationName
-
-        implementationSite =
-            { nodePath = implementationPathAt location Path.WholeImplementation, namePath = primaryName }
+            NameSite (implementationPathAt location Path.WholeImplementation)
 
         annotationPath : Maybe TypeContext
         annotationPath =
@@ -489,11 +502,11 @@ declarationOccurrencesForFunction exposingList whole declarationSource documenta
         nameSites =
             case functionStruct.signature of
                 Nothing ->
-                    [ implementationSite ]
+                    [ primaryName ]
 
                 Just _ ->
-                    [ { nodePath = signaturePathAt location Path.WholeSignature, namePath = signaturePathAt location Path.SignatureName }
-                    , implementationSite
+                    [ NameSite (signaturePathAt location Path.WholeSignature)
+                    , primaryName
                     ]
 
         arguments : List DeclarationOccurrence
@@ -554,7 +567,7 @@ declarationOccurrencesForChoiceTags declarationIndex choiceTypeName isExposed co
                     Path.AtDeclaration declarationIndex (Path.InChoiceConstructor constructorIndex Path.WholeConstructor)
 
                 primaryName =
-                    Path.AtDeclaration declarationIndex (Path.InChoiceConstructor constructorIndex Path.ConstructorName)
+                    NameSite whole
             in
             { name = constructor.name
             , kind = ChoiceTypeTagDeclarationKind
@@ -564,7 +577,7 @@ declarationOccurrencesForChoiceTags declarationIndex choiceTypeName isExposed co
             , declarationSource = whole
             , documentationComment = Nothing
             , primaryName = primaryName
-            , nameSites = [ { nodePath = whole, namePath = primaryName } ]
+            , nameSites = [ primaryName ]
             , documentation =
                 ChoiceTypeTagDocumentation choiceTypeName (Path.AtDeclaration declarationIndex Path.ChoiceTypeCode)
             }
@@ -659,7 +672,7 @@ declarationOccurrencesInPattern annotationPath path pattern =
                     patternPathAt path Path.WholePattern
 
                 primaryName =
-                    patternPathAt path Path.VariableName
+                    NameSite whole
             in
             [ { name = name
               , kind = FunctionOrValueDeclarationKind
@@ -669,7 +682,7 @@ declarationOccurrencesInPattern annotationPath path pattern =
               , declarationSource = whole
               , documentationComment = Nothing
               , primaryName = primaryName
-              , nameSites = [ { nodePath = whole, namePath = primaryName } ]
+              , nameSites = [ primaryName ]
               , documentation = ValueDocumentation annotationPath
               }
             ]
@@ -923,9 +936,9 @@ referencesInModuleExposingEntries index entries =
                     referencesInModuleExposingEntries (index + 1) rest
 
                 _ ->
-                    unqualifiedReferenceAt
+                    referenceAt
                         (Path.AtModule (Path.ModuleExposingEntry index Path.WholeExposingEntry))
-                        (Path.AtModule (Path.ModuleExposingEntry index Path.ExposedName))
+                        []
                         (nameOfTopLevelExpose entry)
                         :: referencesInModuleExposingEntries (index + 1) rest
 
@@ -1061,16 +1074,8 @@ referencesInTypeAnnotation context typeAnnotation =
             []
 
         ElmSyntax.Abstract.TypeAnnotation.Typed moduleName name arguments ->
-            qualifiedReferenceAt
+            referenceAt
                 (typePathAt context Path.WholeAnnotation)
-                (typePathAt context (Path.TypeReferencePart Path.ReferenceName))
-                (case moduleName of
-                    [] ->
-                        Nothing
-
-                    _ :: _ ->
-                        Just (typePathAt context (Path.TypeReferencePart Path.ReferenceQualifier))
-                )
                 moduleName
                 name
                 :: referencesInTypeAnnotationList TypeArguments context 0 arguments
@@ -1168,16 +1173,8 @@ referencesInPattern path pattern =
             referencesInPatternList ListPatterns path 0 items
 
         ElmSyntax.Abstract.Pattern.NamedPattern qualifiedNameRef arguments ->
-            qualifiedReferenceAt
+            referenceAt
                 (patternPathAt path Path.WholePattern)
-                (patternPathAt path (Path.ConstructorPatternPart Path.ReferenceName))
-                (case qualifiedNameRef.moduleName of
-                    [] ->
-                        Nothing
-
-                    _ :: _ ->
-                        Just (patternPathAt path (Path.ConstructorPatternPart Path.ReferenceQualifier))
-                )
                 qualifiedNameRef.moduleName
                 qualifiedNameRef.name
                 :: referencesInPatternList ConstructorPatterns path 0 arguments
@@ -1211,16 +1208,8 @@ referencesInExpression :
 referencesInExpression path expression =
     case expression of
         ElmSyntax.Abstract.Expression.Identifier moduleName name ->
-            [ qualifiedReferenceAt
+            [ referenceAt
                 (expressionPathAt path Path.WholeExpression)
-                (expressionPathAt path (Path.IdentifierPart Path.ReferenceName))
-                (case moduleName of
-                    [] ->
-                        Nothing
-
-                    _ :: _ ->
-                        Just (expressionPathAt path (Path.IdentifierPart Path.ReferenceQualifier))
-                )
                 moduleName
                 name
             ]
@@ -1268,9 +1257,9 @@ referencesInExpression path expression =
             referencesInRecordSetters RecordLiteral path [] setters
 
         ElmSyntax.Abstract.Expression.RecordUpdateExpression recordName setters ->
-            unqualifiedReferenceAt
+            referenceAt
                 (expressionPathAt path Path.WholeExpression)
-                (expressionPathAt path Path.UpdateBaseName)
+                []
                 recordName
                 :: referencesInRecordSetters RecordUpdate path [] setters
 

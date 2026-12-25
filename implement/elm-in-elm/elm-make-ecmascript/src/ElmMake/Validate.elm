@@ -630,7 +630,7 @@ validateExposing importer isImport target exposed =
                         FunctionExpose name_ ->
                             ( name_, Canonicalize.definition target name_ /= Nothing )
 
-                        InfixExpose name_ ->
+                        InfixExpose (Node _ name_) ->
                             ( name_
                             , List.any
                                 (\item ->

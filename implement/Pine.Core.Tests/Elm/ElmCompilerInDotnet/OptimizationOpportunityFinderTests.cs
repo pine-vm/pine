@@ -2274,11 +2274,11 @@ public class OptimizationOpportunityFinderTests
             ElmSyntax.Concrete.Parser.StringParsing: RootLevelChoiceTagWrapper: 36
             ElmSyntax.Concrete.Parser.TokensFromString: RootLevelChoiceTagWrapper: 17
             ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Direct: 4
-            ElmSyntax.Concrete.SourceLookup: RootLevelChoiceTagWrapper: 20
+            ElmSyntax.Concrete.SourceLookup: RootLevelChoiceTagWrapper: 21
             LanguageService: BasicsCompare: 2
             LanguageService: PartialApplication: 7
             LanguageService: HigherOrderParameter_Indirect: 44
-            LanguageService: RootLevelChoiceTagWrapper: 39
+            LanguageService: RootLevelChoiceTagWrapper: 40
             LanguageServiceAnalysis: RootLevelChoiceTagWrapper: 9
             """.Trim());
 
