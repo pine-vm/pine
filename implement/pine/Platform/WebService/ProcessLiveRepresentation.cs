@@ -120,12 +120,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         _mutatingWebServiceApp =
             new MutatingWebServiceApp(_appConfigParsed, EventLog, lastAppState);
 
-        _commandHost =
-            new WebServiceCommandHost(
-                [
-                .. artifactSourceCompositions
-                ],
-                _appConfigParsed.HttpRequestEnvironmentVariables);
+        _commandHost = new WebServiceCommandHost([.. artifactSourceCompositions]);
 
         _notifyTimeHasArrivedTimer =
             new System.Threading.Timer(

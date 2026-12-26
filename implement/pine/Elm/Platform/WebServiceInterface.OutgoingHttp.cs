@@ -5,6 +5,7 @@ using Pine.Core.IO;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -73,46 +74,61 @@ public partial class WebServiceInterface
         return new Command.SendHttpRequest(request, onResponse);
     }
 
-    internal static Result<string, HttpRequestProperties> BuildOutgoingHttpRequest(
-        FunctionRecord request,
-        IReadOnlyList<string> environmentVariableNames,
-        bool redactEnvironment = false)
+    internal static Result<string, HttpRequestProperties> BuildOutgoingHttpRequest(FunctionRecord request) =>
+        ApplyOutgoingHttpRequestBuilder(
+            request,
+            variables: ReadProcessEnvironment(),
+            vm: DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()));
+
+    private static IEnumerable<(string Name, string Value)> ReadProcessEnvironment()
     {
-        var variables = new ElmValue[environmentVariableNames.Count];
-
-        for (var i = 0; i < variables.Length; i++)
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
         {
-            var name = environmentVariableNames[i];
-
-            var value = redactEnvironment ? "<redacted>" : Environment.GetEnvironmentVariable(name);
-
-            if (value is not { Length: > 0 })
+            if (entry is not { Key: string name, Value: string value })
             {
-                return "Missing environment variable for outgoing HTTP: " + name;
+                throw new InvalidOperationException("Expected string environment variable names and values.");
             }
 
-            variables[i] = ElmValue.TupleInstance(ElmValue.StringInstance(name), ElmValue.StringInstance(value));
+            yield return (name, value);
         }
+    }
+
+    internal static Func<Result<string, HttpRequestProperties>> CaptureOutgoingHttpRequestPreview(
+        FunctionRecord request)
+    {
+        // Take the snapshot before the log is read, retaining only names, never values.
+        var names = Environment.GetEnvironmentVariables().Keys.Cast<string>().ToArray();
+
+        return
+            () =>
+            ApplyOutgoingHttpRequestBuilder(
+                request,
+                variables: names.Select(name => (name, "<redacted>")),
+                vm:
+                IntermediateVM.SetupVM.Create(
+                    evaluationConfigDefault: new(100_000, 100_000, 1_000) { MaterializeResult = true },
+                    cacheFileStore: new FileStoreFromConcurrentDictionary()));
+    }
+
+    private static Result<string, HttpRequestProperties> ApplyOutgoingHttpRequestBuilder(
+        FunctionRecord request,
+        IEnumerable<(string Name, string Value)> variables,
+        IPineVM vm)
+    {
+        var environmentVariables =
+            ElmValue.ListInstance(
+            [
+            .. variables.OrderBy(pair => pair.Name, StringComparer.Ordinal)
+            .Select(
+                pair =>
+                ElmValue.TupleInstance(
+                    ElmValue.StringInstance(pair.Name),
+                    ElmValue.StringInstance(pair.Value)))
+            ]);
 
         var environment =
             ElmValueEncoding.ElmValueAsPineValue(
-                new ElmValue.ElmRecord([("environmentVariables", ElmValue.ListInstance(variables))]));
-
-        // The builder's inputs and result may contain credentials. Keep evaluation and decoding off the app caches.
-        IPineVM vm;
-
-        if (redactEnvironment)
-        {
-            // A request builder can take a different branch with the preview environment.
-            vm =
-                IntermediateVM.SetupVM.Create(
-                    evaluationConfigDefault: new(100_000, 100_000, 1_000) { MaterializeResult = true },
-                    cacheFileStore: new FileStoreFromConcurrentDictionary());
-        }
-        else
-        {
-            vm = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
-        }
+                new ElmValue.ElmRecord([("environmentVariables", environmentVariables)]));
 
         return
             ElmInteractiveEnvironment.ApplyFunction(vm, request, [environment])
@@ -139,40 +155,5 @@ public partial class WebServiceInterface
                 body =>
                 ParseHttpHeaders(record["headers"])
                 .Map(headers => new HttpRequestProperties(method.Value, uri.Value, body, headers)));
-    }
-
-    private static Result<string, IReadOnlyList<string>> ParseHttpRequestEnvironmentVariables(PineValue? value)
-    {
-        if (value is null)
-        {
-            return Array.Empty<string>();
-        }
-
-        if (value is not PineValue.ListValue list)
-        {
-            return "Expected httpRequestEnvironmentVariables to be a list.";
-        }
-
-        var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var entry in list.Items.Span)
-        {
-            if (s_elmCompilerCache.PineValueDecodedAsElmValue(entry).IsOkOrNull() is not ElmValue.ElmString name ||
-                name.Value.Length is 0 ||
-                name.Value.IndexOfAny(['=', '\0']) >= 0)
-            {
-                return "Expected valid environment variable names in httpRequestEnvironmentVariables.";
-            }
-
-            if (!seen.Add(name.Value))
-            {
-                return "Duplicate name in httpRequestEnvironmentVariables: " + name.Value;
-            }
-
-            names.Add(name.Value);
-        }
-
-        return names;
     }
 }

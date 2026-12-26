@@ -186,7 +186,7 @@ The authenticated admin API keeps the latest **10 entries per queue** in memory:
 
 References contain the time, kind, name, and process-scoped ID. `causeId` links a command to the update that issued it and a command response to its command; a referenced event may already have been evicted. `httpRequestId` links events for the same incoming request when available. `stateIndex` is the app-state version before an update; `resultingStateIndex` advances only when state changes. Reset event cursors on a new `processId`.
 
-Outgoing HTTP request details are **previews**, built on demand by calling the same Elm request builder with `<redacted>` in place of each declared environment variable. If the builder cannot produce a preview, the entry reports a preview error instead of using the actual request. Bytes in HTTP details are base64; raw Elm arguments and states use the same lossless compact Pine JSON encoding as the process store. Other contents, including incoming requests, state, and upstream responses, can contain sensitive data. Restrict admin access accordingly.
+Outgoing HTTP request details are **previews**, built on demand by calling the same Elm request builder with the environment variable names present when the command was logged and `<redacted>` as every value. If the builder cannot produce a preview, the entry reports a preview error instead of using the actual request. Bytes in HTTP details are base64; raw Elm arguments and states use the same lossless compact Pine JSON encoding as the process store. Other contents, including incoming requests, state, and upstream responses, can contain sensitive data. Restrict admin access accordingly.
 
 ## Deploy an App to an Existing Server
 

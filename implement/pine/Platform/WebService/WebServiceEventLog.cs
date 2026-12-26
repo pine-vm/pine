@@ -104,14 +104,13 @@ public sealed class WebServiceEventLog
 
     internal long RecordCommand(
         WebServiceInterface.Command command,
-        IReadOnlyList<string> environmentVariableNames,
         long? causeId,
         long stateIndex,
         string? httpRequestId) =>
         Record(
             Command,
             command.GetType().Name,
-            () => CommandContents(command, environmentVariableNames),
+            CaptureCommandContents(command),
             causeId: causeId,
             stateIndex: stateIndex,
             httpRequestId:
@@ -121,38 +120,42 @@ public sealed class WebServiceEventLog
             :
             httpRequestId);
 
-    private static object CommandContents(
-        WebServiceInterface.Command command,
-        IReadOnlyList<string> environmentVariableNames) =>
+    private static Func<object> CaptureCommandContents(WebServiceInterface.Command command) =>
         command switch
         {
-            WebServiceInterface.Command.SendHttpRequest send =>
-            WebServiceInterface.BuildOutgoingHttpRequest(
-                send.Request,
-                environmentVariableNames,
-                redactEnvironment: true)
-            .Unpack<object>(
-                fromErr: error => new { environmentRedacted = true, previewError = error },
-                fromOk: request => new { environmentRedacted = true, request }),
+            WebServiceInterface.Command.SendHttpRequest send => CaptureHttpPreview(send),
 
-            WebServiceInterface.Command.RespondToHttpRequest respond => respond.Respond,
-            WebServiceInterface.Command.CreateVolatileProcess create => new { create.Create.ProgramCode },
-            WebServiceInterface.Command.ReadRuntimeInformationCommand => new { },
-            WebServiceInterface.Command.CreateVolatileProcessNativeCommand create => create.Create.Request,
+            WebServiceInterface.Command.RespondToHttpRequest respond => () => respond.Respond,
+            WebServiceInterface.Command.CreateVolatileProcess create => () => new { create.Create.ProgramCode },
+            WebServiceInterface.Command.ReadRuntimeInformationCommand => () => new { },
+            WebServiceInterface.Command.CreateVolatileProcessNativeCommand create => () => create.Create.Request,
 
             WebServiceInterface.Command.RequestToVolatileProcess request =>
-            new { request.Request.ProcessId, request.Request.Request },
+            () => new { request.Request.ProcessId, request.Request.Request },
 
-            WebServiceInterface.Command.TerminateVolatileProcess terminate => new { terminate.ProcessId },
+            WebServiceInterface.Command.TerminateVolatileProcess terminate => () => new { terminate.ProcessId },
 
             WebServiceInterface.Command.WriteToVolatileProcessNativeStdInCommand write =>
-            new { write.Write.ProcessId, write.Write.StdIn },
+            () => new { write.Write.ProcessId, write.Write.StdIn },
 
-            WebServiceInterface.Command.ReadAllFromVolatileProcessNativeCommand read => new { read.Read.ProcessId },
+            WebServiceInterface.Command.ReadAllFromVolatileProcessNativeCommand read =>
+            () => new { read.Read.ProcessId },
 
             _ =>
-            throw new NotImplementedException("CommandContents does not handle command variant: " + command.GetType().Name)
+            throw new NotImplementedException(
+                "CaptureCommandContents does not handle command variant: " + command.GetType().Name)
         };
+
+    private static Func<object> CaptureHttpPreview(WebServiceInterface.Command.SendHttpRequest command)
+    {
+        var preview = WebServiceInterface.CaptureOutgoingHttpRequestPreview(command.Request);
+
+        return
+            () =>
+            preview().Unpack<object>(
+                fromErr: error => new { environmentRedacted = true, previewError = error },
+                fromOk: request => new { environmentRedacted = true, request });
+    }
 }
 
 internal interface IWebServiceEventLogStore

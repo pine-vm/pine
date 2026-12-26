@@ -17,9 +17,7 @@ using CreateVolatileProcessResult =
 using RequestToVolatileProcessResult =
     Result<WebServiceInterface.RequestToVolatileProcessError, WebServiceInterface.RequestToVolatileProcessComplete>;
 
-public class WebServiceCommandHost(
-    IReadOnlyList<PineValue> sourceCompositions,
-    IReadOnlyList<string>? httpRequestEnvironmentVariables = null)
+public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
     : IAsyncDisposable
 {
     private int _createVolatileProcessAttempts = 0;
@@ -173,8 +171,7 @@ public class WebServiceCommandHost(
     {
         var started = Stopwatch.GetTimestamp();
 
-        var request =
-            WebServiceInterface.BuildOutgoingHttpRequest(command.Request, httpRequestEnvironmentVariables ?? []);
+        var request = WebServiceInterface.BuildOutgoingHttpRequest(command.Request);
 
         var result =
             await request.Unpack(

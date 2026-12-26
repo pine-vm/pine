@@ -57,6 +57,12 @@ public class WebServiceOutgoingHttpTests
                     context.Request.Headers.Authorization.ToString(),
                     body));
 
+                if (context.Request.Headers.Authorization.Count is 0)
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return;
+                }
+
                 if (body.Length is 0)
                 {
                     context.Response.StatusCode = StatusCodes.Status204NoContent;
@@ -111,9 +117,9 @@ public class WebServiceOutgoingHttpTests
 
         var missingKeyResponse = await SendAsync(service, "3", "POST", payload);
 
-        missingKeyResponse.StatusCode.Should().Be(502);
-        Encoding.UTF8.GetString(RequireBody(missingKeyResponse)).Should().Contain(keyName);
-        received.Should().HaveCount(2);
+        missingKeyResponse.StatusCode.Should().Be(401);
+        received.Should().HaveCount(3);
+        received.Last().Authorization.Should().BeEmpty();
     }
 
     [Fact]
@@ -345,22 +351,21 @@ public class WebServiceOutgoingHttpTests
             webServiceMain : WebServiceConfig State
             webServiceMain =
                 { init = ( 0, [] )
-                , httpRequestEnvironmentVariables = [ "{{keyName}}" ]
                 , subscriptions = \_ -> { httpRequest = update, posixTimeIsPast = Nothing }
                 }
 
             update event state =
                 ( state
-                , [ SendHttpRequest { request = buildRequest, onResponse = finish event.httpRequestId } ]
+                , [ SendHttpRequest { request = buildRequest event.request.method, onResponse = finish event.httpRequestId } ]
                 )
 
-            buildRequest environment =
+            buildRequest method environment =
                 let
                     variables =
                         Dict.fromList environment.environmentVariables
 
                     key =
-                        Dict.get "{{keyName}}" variables |> Maybe.withDefault ""
+                        Dict.get ("{{keyName}}_" ++ method) variables |> Maybe.withDefault ""
 
                     body =
                         Json.Encode.object
@@ -410,7 +415,7 @@ public class WebServiceOutgoingHttpTests
         {
             try
             {
-                Environment.SetEnvironmentVariable(keyName, fakeKey);
+                Environment.SetEnvironmentVariable(keyName + "_POST", fakeKey);
                 Environment.SetEnvironmentVariable(unlistedKeyName, "test-only-unlisted");
 
                 var response =
@@ -424,7 +429,7 @@ public class WebServiceOutgoingHttpTests
 
                 using var body = JsonDocument.Parse(request.Body);
                 body.RootElement.GetProperty("key").GetString().Should().Be(fakeKey);
-                body.RootElement.GetProperty("unlisted").GetBoolean().Should().BeFalse();
+                body.RootElement.GetProperty("unlisted").GetBoolean().Should().BeTrue();
 
                 service.GetAppStateOnMainBranchAsJson()
                     .Extract(error => throw new Exception(error)).GetInt32().Should().Be(1);
@@ -435,7 +440,7 @@ public class WebServiceOutgoingHttpTests
             }
             finally
             {
-                Environment.SetEnvironmentVariable(keyName, null);
+                Environment.SetEnvironmentVariable(keyName + "_POST", null);
                 Environment.SetEnvironmentVariable(unlistedKeyName, null);
             }
         }

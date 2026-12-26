@@ -111,8 +111,7 @@ public class MutatingWebServiceApp
 
         foreach (var (_, cmdParsed) in appConfig.Init.Commands)
         {
-            var id =
-                _eventLog?.RecordCommand(cmdParsed, _appConfig.HttpRequestEnvironmentVariables, startId, _stateIndex, null);
+            var id = _eventLog?.RecordCommand(cmdParsed, startId, _stateIndex, null);
 
             _commands.Enqueue(new(cmdParsed, id, null));
         }
@@ -252,7 +251,6 @@ public class MutatingWebServiceApp
             var commandId =
                 _eventLog?.RecordCommand(
                     cmdParsed,
-                    _appConfig.HttpRequestEnvironmentVariables,
                     causeId,
                     _stateIndex,
                     httpRequestId);

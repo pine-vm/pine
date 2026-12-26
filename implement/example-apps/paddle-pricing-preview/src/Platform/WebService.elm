@@ -12,12 +12,10 @@ import Bytes
 
 {-| Use the type `WebServiceConfig` on a declaration named `webServiceMain` to declare a web service program in an Elm module.
 A web service can receive, respond to, and send HTTP requests. It can also start and manage volatile processes to integrate other software.
-List the environment variable names that request builders need in `httpRequestEnvironmentVariables`, or use `[]`.
 -}
 type alias WebServiceConfig state =
     { init : ( state, Commands state )
     , subscriptions : state -> Subscriptions state
-    , httpRequestEnvironmentVariables : List String
     }
 
 
@@ -101,9 +99,8 @@ type alias SendHttpRequestStruct state =
     }
 
 
-{-| Pine reads only the variables named in `httpRequestEnvironmentVariables`.
-If a required variable is missing or empty, Pine calls `onResponse` with `Err`
-instead of running the request builder.
+{-| Pine supplies the host process's environment variables at send time.
+Log previews use the same record with `<redacted>` in place of the values.
 -}
 type alias Environment =
     { environmentVariables : List ( String, String )

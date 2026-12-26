@@ -13,7 +13,6 @@ webServiceMain : WebServiceConfig State
 webServiceMain =
     { init = ( (), [] )
     , subscriptions = \_ -> { httpRequest = updateForHttpRequest, posixTimeIsPast = Nothing }
-    , httpRequestEnvironmentVariables = [ paddleApiKeyVariable ]
     }
 
 

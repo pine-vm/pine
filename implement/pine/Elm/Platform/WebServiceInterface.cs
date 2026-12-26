@@ -221,8 +221,7 @@ type alias LoadDependencyStruct =
     public record WebServiceConfig(
         WebServiceEventResponse Init,
         FunctionRecord Subscriptions,
-        ElmTimeJsonAdapter.Parsed JsonAdapter,
-        IReadOnlyList<string> HttpRequestEnvironmentVariables)
+        ElmTimeJsonAdapter.Parsed JsonAdapter)
     {
         public static ApplyFunctionInput
             EventHttpRequest(
@@ -2520,11 +2519,6 @@ type alias LoadDependencyStruct =
             .ParseFunctionRecordTagged(subscriptionsField, s_parseCache)
             .Extract(err => throw new Exception("Failed parsing subscriptions function: " + err));
 
-        var environmentVariablesField =
-            webServiceMainRecord.FirstOrDefault(f => f.fieldName is "httpRequestEnvironmentVariables").fieldValue;
-
-        return
-            ParseHttpRequestEnvironmentVariables(environmentVariablesField)
-            .Map(names => new WebServiceConfig(initResult, subscriptionsFunctionRecord, jsonAdapter, names));
+        return new WebServiceConfig(initResult, subscriptionsFunctionRecord, jsonAdapter);
     }
 }
