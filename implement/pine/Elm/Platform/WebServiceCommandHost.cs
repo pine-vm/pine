@@ -16,13 +16,16 @@ using CreateVolatileProcessResult =
 using RequestToVolatileProcessResult =
     Result<WebServiceInterface.RequestToVolatileProcessError, WebServiceInterface.RequestToVolatileProcessComplete>;
 
-public class VolatileProcessHost(
-    IReadOnlyList<PineValue> sourceCompositions)
+public class WebServiceCommandHost(
+    IReadOnlyList<PineValue> sourceCompositions,
+    IReadOnlyList<string>? httpRequestEnvironmentVariables = null)
     : IAsyncDisposable
 {
     private int _createVolatileProcessAttempts = 0;
 
     private readonly ConcurrentDictionary<string, VolatileProcess> _volatileProcesses = new();
+
+    private readonly OutgoingHttpClient _outgoingHttpClient = new();
 
     private readonly ConcurrentQueue<WebServiceInterface.Command> _commands = new();
 
@@ -80,6 +83,11 @@ public class VolatileProcessHost(
 
     private Task<TaskResult>? TaskForCmdAsync(WebServiceInterface.Command cmd)
     {
+        if (cmd is WebServiceInterface.Command.SendHttpRequest sendHttpRequest)
+        {
+            return Task.Run(() => SendHttpRequestAsync(sendHttpRequest));
+        }
+
         if (cmd is WebServiceInterface.Command.CreateVolatileProcess createVolatileProcess)
         {
             return
@@ -146,6 +154,19 @@ public class VolatileProcessHost(
         }
 
         return null;
+    }
+
+    private async Task<TaskResult> SendHttpRequestAsync(WebServiceInterface.Command.SendHttpRequest command)
+    {
+        var request =
+            WebServiceInterface.BuildOutgoingHttpRequest(command.Request, httpRequestEnvironmentVariables ?? []);
+
+        var result =
+            await request.Unpack(
+                fromErr: error => Task.FromResult(Result<string, WebServiceInterface.OutgoingHttpResponse>.err(error)),
+                fromOk: _outgoingHttpClient.SendAsync);
+
+        return new TaskResult(command.OnResponse, WebServiceInterface.EncodeOutgoingHttpResult(result));
     }
 
     public static WebServiceInterface.RuntimeInformationRecord ReadRuntimeInformation()
@@ -429,6 +450,8 @@ public class VolatileProcessHost(
 
     public async ValueTask DisposeAsync()
     {
+        _outgoingHttpClient.Dispose();
+
         await
             Task.WhenAll(
             _volatileProcesses.Select(

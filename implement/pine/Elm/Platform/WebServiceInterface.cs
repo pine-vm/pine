@@ -12,7 +12,7 @@ using System.Linq;
 
 namespace Pine.Elm.Platform;
 
-public class WebServiceInterface
+public partial class WebServiceInterface
 {
     /*
      * 
@@ -221,7 +221,8 @@ type alias LoadDependencyStruct =
     public record WebServiceConfig(
         WebServiceEventResponse Init,
         FunctionRecord Subscriptions,
-        ElmTimeJsonAdapter.Parsed JsonAdapter)
+        ElmTimeJsonAdapter.Parsed JsonAdapter,
+        IReadOnlyList<string> HttpRequestEnvironmentVariables)
     {
         public static ApplyFunctionInput
             EventHttpRequest(
@@ -494,6 +495,11 @@ type alias LoadDependencyStruct =
             RespondToHttpRequestStruct Respond)
             : Command;
 
+        public sealed record SendHttpRequest(
+            FunctionRecord Request,
+            FunctionRecordValueAndParsed OnResponse)
+            : Command;
+
         public sealed record CreateVolatileProcess(
             CreateVolatileProcessStruct Create)
             : Command;
@@ -667,17 +673,19 @@ type alias LoadDependencyStruct =
                 [
                 ("method", ElmValue.StringInstance(request.Method)),
                 ("uri", ElmValue.StringInstance(request.Uri)),
-                ("body",
-                request.Body is { } body
-                ?
-                ElmValue.TagInstance("Just", [new ElmValue.ElmBytes(body)])
-                :
-                ElmValue.TagInstance("Nothing", [])),
+                ("body", EncodeHttpBody(request.Body)),
                 ("headers", new ElmValue.ElmList([.. request.Headers.Select(EncodeHttpHeader)]))
                 ]);
 
         return asElmValue;
     }
+
+    private static ElmValue EncodeHttpBody(ReadOnlyMemory<byte>? body) =>
+        body is { } bytes
+        ?
+        ElmValue.TagInstance("Just", [new ElmValue.ElmBytes(bytes)])
+        :
+        ElmValue.TagInstance("Nothing", []);
 
     public static ElmValue EncodeHttpHeader(HttpHeader header)
     {
@@ -984,6 +992,19 @@ type alias LoadDependencyStruct =
             }
 
             return new Command.RespondToHttpRequest(respondToHttpRequest);
+        }
+
+        if (tag.tagName is nameof(Command.SendHttpRequest))
+        {
+            if (tag.tagArguments.Length is not 1)
+            {
+                return "SendHttpRequest expects one argument but got: " + tag.tagArguments.Length;
+            }
+
+            return
+                ParseSendHttpRequest(tag.tagArguments.Span[0], parseCache)
+                .Map<Command>(cmd => cmd)
+                .MapError(err => "Failed to parse SendHttpRequest: " + err);
         }
 
         if (tag.tagName is nameof(Command.CreateVolatileProcess))
@@ -1532,7 +1553,7 @@ type alias LoadDependencyStruct =
             return "Missing field: response";
         }
 
-        var parsedResponse = ParseHttpResponse(responseValue, elmCompilerCache);
+        var parsedResponse = ParseHttpResponse(responseValue);
 
         {
             if (parsedResponse.IsErrOrNull() is { } err)
@@ -1553,9 +1574,7 @@ type alias LoadDependencyStruct =
                 response);
     }
 
-    public static Result<string, HttpResponse> ParseHttpResponse(
-        ElmValue elmValue,
-        ElmCompilerCache2024 elmCompilerCache)
+    public static Result<string, HttpResponse> ParseHttpResponse(ElmValue elmValue)
     {
         if (elmValue is not ElmValue.ElmRecord elmRecordValue)
         {
@@ -1579,85 +1598,40 @@ type alias LoadDependencyStruct =
             return "Unexpected type in statusCode: " + statusCodeValue;
         }
 
-        var bodyValue = elmRecordValue["body"];
-
-        if (bodyValue is null)
-        {
-            return "Missing field: body";
-        }
-
-        if (bodyValue is not ElmValue.ElmTag bodyTag)
-        {
-            return "Unexpected type in body: " + bodyValue;
-        }
-
-        ReadOnlyMemory<byte>? body = null;
-
-        if (bodyTag.TagName is "Just")
-        {
-            if (bodyTag.Arguments.Count is not 1)
-            {
-                return "Unexpected number of arguments in Just: " + bodyTag.Arguments.Count;
-            }
-
-            if (bodyTag.Arguments[0] is not ElmValue.ElmBytes bodyBytes)
-            {
-                return "Unexpected argument type in Just: " + bodyTag.Arguments[0];
-            }
-
-            body = bodyBytes.Value;
-        }
-        else if (bodyTag.TagName is not "Nothing")
-        {
-            return "Unexpected tag in body: " + bodyTag.TagName;
-        }
-
-        var headersToAddValue = elmRecordValue["headersToAdd"];
-
-        if (headersToAddValue is null)
-        {
-            return "Missing field: headersToAdd";
-        }
-
-        if (headersToAddValue is not ElmValue.ElmList headersToAddList)
-        {
-            return "Unexpected type in headersToAdd: " + headersToAddValue;
-        }
-
-        var headersToAdd = new HttpHeader[headersToAddList.Items.Count];
-
-        for (var i = 0; i < headersToAdd.Length; i++)
-        {
-            var headerValue = headersToAddList.Items[i];
-
-            var parsedHeader = ParseHttpHeader(headerValue, elmCompilerCache);
-
-            {
-                if (parsedHeader.IsErrOrNull() is { } err)
-                {
-                    return "Failed to parse header: " + err;
-                }
-            }
-
-            if (parsedHeader.IsOkOrNull() is not { } header)
-            {
-                throw new NotImplementedException(
-                    "Unexpected return type: " + parsedHeader);
-            }
-
-            headersToAdd[i] = header;
-        }
-
         return
-            new HttpResponse(
-                (int)statusCodeInt.Value,
-                body,
-                headersToAdd);
+            ParseHttpBody(elmRecordValue["body"])
+            .AndThen(
+                body =>
+                ParseHttpHeaders(elmRecordValue["headersToAdd"])
+                .Map(headers => new HttpResponse((int)statusCodeInt.Value, body, headers)));
     }
 
-    public static Result<string, HttpHeader> ParseHttpHeader(
-        ElmValue elmValue,
-        ElmCompilerCache2024 elmCompilerCache)
+    private static Result<string, ReadOnlyMemory<byte>?> ParseHttpBody(ElmValue? value)
+    {
+        if (value is ElmValue.ElmTag { TagName: "Just", Arguments: [ElmValue.ElmBytes bytes] })
+        {
+            return bytes.Value;
+        }
+
+        if (value is ElmValue.ElmTag { TagName: "Nothing", Arguments: [] })
+        {
+            return Result<string, ReadOnlyMemory<byte>?>.ok(null);
+        }
+
+        return "Expected body to be Maybe Bytes.";
+    }
+
+    private static Result<string, IReadOnlyList<HttpHeader>> ParseHttpHeaders(ElmValue? value)
+    {
+        if (value is not ElmValue.ElmList list)
+        {
+            return "Expected a list of HTTP headers.";
+        }
+
+        return list.Items.Select(ParseHttpHeader).ListCombine();
+    }
+
+    public static Result<string, HttpHeader> ParseHttpHeader(ElmValue elmValue)
     {
         if (elmValue is not ElmValue.ElmRecord elmRecordValue)
         {
@@ -2546,10 +2520,11 @@ type alias LoadDependencyStruct =
             .ParseFunctionRecordTagged(subscriptionsField, s_parseCache)
             .Extract(err => throw new Exception("Failed parsing subscriptions function: " + err));
 
+        var environmentVariablesField =
+            webServiceMainRecord.FirstOrDefault(f => f.fieldName is "httpRequestEnvironmentVariables").fieldValue;
+
         return
-            new WebServiceConfig(
-                Init: initResult,
-                Subscriptions: subscriptionsFunctionRecord,
-                jsonAdapter);
+            ParseHttpRequestEnvironmentVariables(environmentVariablesField)
+            .Map(names => new WebServiceConfig(initResult, subscriptionsFunctionRecord, jsonAdapter, names));
     }
 }

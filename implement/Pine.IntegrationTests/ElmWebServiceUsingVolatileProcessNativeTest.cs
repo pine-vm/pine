@@ -67,8 +67,8 @@ public class ElmWebServiceUsingVolatileProcessNativeTest
         var webServiceApp =
             new MutatingWebServiceApp(webServiceConfig);
 
-        await using var volatileProcessHost =
-            new VolatileProcessHost([webAppSource]);
+        await using var commandHost =
+            new WebServiceCommandHost([webAppSource]);
 
         var formatHttpRequestId = "123";
 
@@ -96,7 +96,7 @@ public class ElmWebServiceUsingVolatileProcessNativeTest
 
             webServiceApp.UpdateForPosixTime(posixTimeMilli());
 
-            await volatileProcessHost.ExchangeAsync(webServiceApp);
+            await commandHost.ExchangeAsync(webServiceApp);
         }
 
         var httpResponses = webServiceApp.CopyHttpResponses();

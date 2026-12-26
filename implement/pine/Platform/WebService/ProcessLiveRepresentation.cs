@@ -51,7 +51,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
     private readonly MutatingWebServiceApp _mutatingWebServiceApp;
 
-    private readonly VolatileProcessHost _volatileProcessHost;
+    private readonly WebServiceCommandHost _commandHost;
 
     private readonly IProgressWriter _progressWriter;
 
@@ -113,8 +113,12 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         _mutatingWebServiceApp =
             new MutatingWebServiceApp(_appConfigParsed);
 
-        _volatileProcessHost =
-            new VolatileProcessHost([.. artifactSourceCompositions]);
+        _commandHost =
+            new WebServiceCommandHost(
+                [
+                .. artifactSourceCompositions
+                ],
+                _appConfigParsed.HttpRequestEnvironmentVariables);
 
         if (lastAppState is not null)
         {
@@ -164,7 +168,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
     {
         EnsurePersisted();
 
-        await _volatileProcessHost.ExchangeAsync(_mutatingWebServiceApp);
+        await _commandHost.ExchangeAsync(_mutatingWebServiceApp);
     }
 
     private void EnsurePersisted()
@@ -233,6 +237,6 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
     {
         await _notifyTimeHasArrivedTimer.DisposeAsync();
 
-        await _volatileProcessHost.DisposeAsync();
+        await _commandHost.DisposeAsync();
     }
 }

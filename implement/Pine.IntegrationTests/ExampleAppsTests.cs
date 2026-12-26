@@ -8,6 +8,8 @@ using Pine.Core.PineLanguage;
 using Pine.Elm.Platform;
 using Pine.IntermediateVM;
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -18,9 +20,11 @@ namespace Pine.IntegrationTests;
 public class ExampleAppsTests
 {
     public static PineValue ExampleAppValueFromExampleName(string exampleName) =>
-        TestSetup.AppConfigComponentFromFiles(
-            TestSetup.GetElmAppFromDirectoryPath(
-                [".", "..", "..", "..", "..", "example-apps", exampleName]));
+        TestSetup.AppConfigComponentFromFiles(ExampleAppFilesFromExampleName(exampleName));
+
+    internal static IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>
+        ExampleAppFilesFromExampleName(string exampleName) =>
+        TestSetup.GetElmAppFromDirectoryPath([".", "..", "..", "..", "..", "example-apps", exampleName]);
 
     [Fact(Skip = "Skip temporary while performance optimizations are WIP")]
     public async Task Example_app_minimal_backend_hello_world()
@@ -155,8 +159,8 @@ public class ExampleAppsTests
         var webServiceApp =
             new MutatingWebServiceApp(webServiceConfig);
 
-        await using var volatileProcessHost =
-            new VolatileProcessHost([webAppSource]);
+        await using var commandHost =
+            new WebServiceCommandHost([webAppSource]);
 
         // Send a request for warmup.
 
@@ -179,7 +183,7 @@ public class ExampleAppsTests
         {
             await Task.Delay(TimeSpan.FromSeconds(1));
 
-            await volatileProcessHost.ExchangeAsync(webServiceApp);
+            await commandHost.ExchangeAsync(webServiceApp);
         }
 
         var formatHttpRequestId = "123";
@@ -208,7 +212,7 @@ public class ExampleAppsTests
         {
             await Task.Delay(TimeSpan.FromSeconds(1));
 
-            await volatileProcessHost.ExchangeAsync(webServiceApp);
+            await commandHost.ExchangeAsync(webServiceApp);
         }
 
         var httpResponses = webServiceApp.CopyHttpResponses();
