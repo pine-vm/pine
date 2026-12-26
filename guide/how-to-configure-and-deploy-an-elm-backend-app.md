@@ -173,6 +173,21 @@ Welcome to the Pine admin interface version 0.3.1.
 
 But we don't need a web browser to interact with the admin interface. The command-line interface offers a range of commands to operate a running server, for example, to deploy a new version of an app.
 
+## Inspect Live Web Service Events
+
+The authenticated admin API keeps the latest **10 entries per queue** in memory: `update` (including no-op updates, subscription calls, and command responses), `command` (including outgoing HTTP requests and replies to incoming requests), and `process` (startup). The logs and runtime changes to their capacities are discarded when the live app stops or is replaced. Set a different starting count for every queue with `pine run-server --event-log-count-limit-all=50`; use `0` to start with all queues disabled.
+
+| Admin request | Result |
+| --- | --- |
+| `GET /api/event-log` | Current live `processId`, OS `hostProcessId`, and each queue's capacity and retained count. |
+| `PUT /api/event-log/configuration` | Set capacities with a JSON body such as `{"capacities":{"update":50,"command":20,"process":0}}`. Omitted queues are unchanged. A capacity of `0` clears and disables that queue. |
+| `GET /api/event-log/events` | List retained references in ID order. Optional query parameters: `kind`, `after` (exclusive event ID), and `includeContents=true` to also return the full contents. |
+| `GET /api/event-log/events/{processId}/{id}` | Load one retained event's reference and contents. Returns `404` for evicted entries or an old process ID. |
+
+References contain the time, kind, name, and process-scoped ID. `causeId` links a command to the update that issued it and a command response to its command; a referenced event may already have been evicted. `httpRequestId` links events for the same incoming request when available. `stateIndex` is the app-state version before an update; `resultingStateIndex` advances only when state changes. Reset event cursors on a new `processId`.
+
+Outgoing HTTP request details are **previews**, built on demand by calling the same Elm request builder with `<redacted>` in place of each declared environment variable. If the builder cannot produce a preview, the entry reports a preview error instead of using the actual request. Bytes in HTTP details are base64; raw Elm arguments and states use the same lossless compact Pine JSON encoding as the process store. Other contents, including incoming requests, state, and upstream responses, can contain sensitive data. Restrict admin access accordingly.
+
 ## Deploy an App to an Existing Server
 
 Use the `pine  deploy` command to deploy an app to a running server in an atomic operation.

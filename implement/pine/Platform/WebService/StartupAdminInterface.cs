@@ -58,6 +58,8 @@ public class StartupAdminInterface
 
     public static string PathApiGuiRequest => "/api/gui";
 
+    public static string PathApiEventLog => WebServiceEventLogApi.Path;
+
     public static IReadOnlyList<string> WebServiceConfigFilePathDefault => ["web-service.json"];
 
     public static IReadOnlyList<IReadOnlyList<string>> WebServiceConfigFilePathAlternatives =>
@@ -112,7 +114,8 @@ public class StartupAdminInterface
         IWebHostEnvironment env,
         IHostApplicationLifetime appLifetime,
         Func<DateTimeOffset> getDateTimeOffset,
-        FileStoreForProcessStore processStoreForFileStore)
+        FileStoreForProcessStore processStoreForFileStore,
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         if (env.IsDevelopment())
         {
@@ -179,7 +182,8 @@ public class StartupAdminInterface
                         processStoreWriter,
                         applicationStoppingCancellationTokenSource.Token,
                         getDateTimeOffset,
-                        logger: logEntry => logger.LogInformation(logEntry));
+                        logger: logEntry => logger.LogInformation(logEntry),
+                        eventLogCountLimit: eventLogCountLimit);
 
                 restoreProcessResult
                     .Unpack(
@@ -393,6 +397,12 @@ public class StartupAdminInterface
                 await context.Response.WriteAsync("Unauthorized");
                 return;
             }
+        }
+
+        if (context.Request.Path.StartsWithSegments(PathApiEventLog, out var logPath))
+        {
+            await WebServiceEventLogApi.HandleAsync(context, logPath, getPublicAppHost()?.ProcessLiveRepresentation.EventLog);
+            return;
         }
 
         {

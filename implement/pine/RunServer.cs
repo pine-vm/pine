@@ -26,7 +26,8 @@ public class RunServer
         IReadOnlyList<string>? publicAppUrls,
         bool deletePreviousProcess,
         string? copyProcess,
-        string? deployApp)
+        string? deployApp,
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         if ((deletePreviousProcess || copyProcess is not null) && processStorePath is not null)
         {
@@ -164,7 +165,8 @@ public class RunServer
             app.Environment,
             app.Lifetime,
             app.Services.GetRequiredService<Func<DateTimeOffset>>(),
-            app.Services.GetRequiredService<FileStoreForProcessStore>());
+            app.Services.GetRequiredService<FileStoreForProcessStore>(),
+            eventLogCountLimit);
 
         return app;
     }

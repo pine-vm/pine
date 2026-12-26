@@ -19,6 +19,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -74,17 +76,7 @@ public class WebServiceOutgoingHttpTests
         var keyName = "PINE_TEST_PADDLE_API_KEY_" + Guid.NewGuid().ToString("N");
         const string fakeKey = "test-only-key";
 
-        const string sandboxUrl = "https://sandbox-api.paddle.com/pricing-preview";
-        var files = ExampleAppsTests.ExampleAppFilesFromExampleName("paddle-pricing-preview");
-        var originalMain = Encoding.UTF8.GetString(files[s_entryFile].Span);
-        originalMain.Should().Contain(sandboxUrl).And.Contain("\"PADDLE_API_KEY\"");
-
-        var main =
-            originalMain
-            .Replace(sandboxUrl, address + "/pricing-preview", StringComparison.Ordinal)
-            .Replace("\"PADDLE_API_KEY\"", "\"" + keyName + "\"", StringComparison.Ordinal);
-
-        var source = FileTree.FromSetOfFilesWithStringPath(files.SetItem(s_entryFile, Encoding.UTF8.GetBytes(main)));
+        var source = PaddleExampleSource(address, keyName);
 
         await using var service = CreateService(source);
 
@@ -122,6 +114,195 @@ public class WebServiceOutgoingHttpTests
         missingKeyResponse.StatusCode.Should().Be(502);
         Encoding.UTF8.GetString(RequireBody(missingKeyResponse)).Should().Contain(keyName);
         received.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Web_service_admin_event_log_correlates_requests_and_retains_redacted_contents()
+    {
+        var received = new ConcurrentQueue<string>();
+
+        await using var upstream = CreateUpstream();
+
+        upstream.MapPost(
+            "/pricing-preview",
+            (HttpContext context) =>
+            {
+                received.Enqueue(context.Request.Headers.Authorization.ToString());
+                return Results.NoContent();
+            });
+
+        await upstream.StartAsync();
+
+        var keyName = "PINE_TEST_LOG_HTTP_KEY_" + Guid.NewGuid().ToString("N");
+        const string fakeKey = "test-only-log-key";
+        var source = PaddleExampleSource(GetUpstreamAddress(upstream), keyName);
+        var path = StartupAdminInterface.PathApiEventLog;
+        var eventsPath = path + "/events";
+        string publicAddress;
+
+        using (var listener = new TcpListener(IPAddress.Loopback, 0))
+        {
+            listener.Start();
+            publicAddress = "http://" + listener.LocalEndpoint;
+        }
+
+        using var setup =
+            WebHostAdminInterfaceTestSetup.Setup(
+                webAppBuilderMap: null,
+                fileStore: new FileStoreFromConcurrentDictionary(),
+                deployAppAndInitElmState: FileTreeEncoding.Encode(source),
+                adminWebHostUrlOverride: "http://127.0.0.1:0",
+                publicWebHostUrlOverride: publicAddress);
+
+        await using var host = setup.StartWebHost();
+        using var admin = new HttpClient { BaseAddress = new Uri(GetUpstreamAddress(host)) };
+        using var publicClient = setup.BuildPublicAppHttpClient();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        using (var unauthorized = await admin.GetAsync(path, timeout.Token))
+        {
+            unauthorized.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        setup.SetDefaultRequestHeaderAuthorizeForAdmin(admin);
+
+        var status = await admin.GetFromJsonAsync<JsonElement>(path, timeout.Token);
+        var processId = status.GetProperty("processId").GetGuid();
+        status.GetProperty("hostProcessId").GetInt32().Should().Be(Environment.ProcessId);
+
+        var queues = status.GetProperty("queues");
+        queues.GetProperty("update").GetProperty("capacity").GetInt32().Should().Be(10);
+        queues.GetProperty("command").GetProperty("capacity").GetInt32().Should().Be(10);
+        queues.GetProperty("process").GetProperty("count").GetInt32().Should().Be(1);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(keyName, fakeKey);
+
+            using var request = JsonContent.Create(new { test = "body" });
+            using var response = await publicClient.PostAsync("/", request, timeout.Token);
+            response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(keyName, null);
+        }
+
+        received.Should().ContainSingle().Which.Should().Be("Bearer " + fakeKey);
+
+        var listing = await admin.GetFromJsonAsync<JsonElement>(eventsPath, timeout.Token);
+
+        var entries = listing.GetProperty("entries").EnumerateArray().ToArray();
+
+        entries.Select(entry => entry.GetProperty("name").GetString()).Should()
+            .Equal("started", "httpRequest", "SendHttpRequest", "commandResponse", "RespondToHttpRequest");
+
+        var incoming = entries[1];
+        var command = entries[2];
+        var callback = entries[3];
+        var responseCommand = entries[4];
+
+        command.GetProperty("causeId").GetInt64().Should().Be(incoming.GetProperty("id").GetInt64());
+        callback.GetProperty("causeId").GetInt64().Should().Be(command.GetProperty("id").GetInt64());
+        responseCommand.GetProperty("causeId").GetInt64().Should().Be(callback.GetProperty("id").GetInt64());
+
+        var requestId = incoming.GetProperty("httpRequestId").GetString();
+        callback.GetProperty("httpRequestId").GetString().Should().Be(requestId);
+        responseCommand.GetProperty("httpRequestId").GetString().Should().Be(requestId);
+        callback.GetProperty("stateIndex").GetInt64().Should().Be(0);
+        callback.GetProperty("resultingStateIndex").GetInt64().Should().Be(0);
+        command.GetProperty("time").GetDateTimeOffset().Should().NotBe(default);
+        command.TryGetProperty("contents", out _).Should().BeFalse();
+
+        var commandId = command.GetProperty("id").GetInt64();
+        var commandPath = $"{eventsPath}/{processId:D}/{commandId}";
+        var detail = await admin.GetFromJsonAsync<JsonElement>(commandPath, timeout.Token);
+        detail.GetProperty("reference").GetProperty("processId").GetGuid().Should().Be(processId);
+
+        var contents = detail.GetProperty("contents");
+        contents.GetProperty("environmentRedacted").GetBoolean().Should().BeTrue();
+
+        var loggedRequest = contents.GetProperty("request");
+
+        var auth =
+            loggedRequest.GetProperty("headers").EnumerateArray()
+            .Should().ContainSingle(header => header.GetProperty("name").GetString() == "Authorization").Which;
+
+        auth.GetProperty("values")[0].GetString().Should().Be("Bearer <redacted>");
+        Encoding.UTF8.GetString(loggedRequest.GetProperty("body").GetBytesFromBase64()).Should().Contain("\"body\"");
+
+        var all = await admin.GetFromJsonAsync<JsonElement>(eventsPath + "?includeContents=true", timeout.Token);
+        all.GetProperty("entries").GetArrayLength().Should().Be(entries.Length);
+        all.GetRawText().Should().NotContain(fakeKey);
+
+        all.GetProperty("entries")[3].GetProperty("contents").GetProperty("input").GetProperty("result")
+            .GetProperty("response").GetProperty("statusCode").GetInt32().Should().Be(204);
+
+        var loggedState =
+            ProcessStoreReaderInFileStore.DeserializeValueFromJsonString(
+                all.GetProperty("entries")[3].GetProperty("contents").GetProperty("stateAfter").GetRawText());
+
+        var initialState =
+            ProcessStoreReaderInFileStore.DeserializeValueFromJsonString(
+                all.GetProperty("entries")[0].GetProperty("contents").GetProperty("state").GetRawText());
+
+        loggedState.Should().Be(initialState);
+
+        using (var invalid =
+               await admin.PutAsJsonAsync(path + "/configuration", new { capacities = new { command = -1 } }, timeout.Token))
+        {
+            invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        using (var updated =
+               await admin.PutAsJsonAsync(path + "/configuration", new { capacities = new { command = 1 } }, timeout.Token))
+        {
+            updated.EnsureSuccessStatusCode();
+        }
+
+        using (var evicted = await admin.GetAsync(commandPath, timeout.Token))
+        {
+            evicted.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+
+        var commands =
+            await admin.GetFromJsonAsync<JsonElement>(eventsPath + $"?kind=command&after={commandId}", timeout.Token);
+
+        commands.GetProperty("entries").EnumerateArray().Should().ContainSingle().Which
+            .GetProperty("name").GetString().Should().Be("RespondToHttpRequest");
+
+        using (var disabled =
+               await admin.PutAsJsonAsync(path + "/configuration", new { capacities = new { update = 0 } }, timeout.Token))
+        {
+            disabled.EnsureSuccessStatusCode();
+        }
+
+        using (var response = await publicClient.GetAsync("/", timeout.Token))
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.MethodNotAllowed);
+        }
+
+        var afterDisable = await admin.GetFromJsonAsync<JsonElement>(path, timeout.Token);
+        afterDisable.GetProperty("queues").GetProperty("update").GetProperty("count").GetInt32().Should().Be(0);
+        afterDisable.GetProperty("queues").GetProperty("command").GetProperty("count").GetInt32().Should().Be(1);
+
+        await host.StopAsync(timeout.Token);
+
+        await using var restartedHost = setup.StartWebHost();
+        using var restartedAdmin = new HttpClient { BaseAddress = new Uri(GetUpstreamAddress(restartedHost)) };
+        setup.SetDefaultRequestHeaderAuthorizeForAdmin(restartedAdmin);
+        using var restartTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var restarted = await restartedAdmin.GetFromJsonAsync<JsonElement>(eventsPath, restartTimeout.Token);
+        restarted.GetProperty("processId").GetGuid().Should().NotBe(processId);
+
+        restarted.GetProperty("entries").EnumerateArray().Should().ContainSingle().Which
+            .GetProperty("name").GetString().Should().Be("started");
+
+        using var gone = await restartedAdmin.GetAsync(commandPath, restartTimeout.Token);
+        gone.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        await restartedHost.StopAsync(restartTimeout.Token);
     }
 
     [Fact]
@@ -247,6 +428,10 @@ public class WebServiceOutgoingHttpTests
 
                 service.GetAppStateOnMainBranchAsJson()
                     .Extract(error => throw new Exception(error)).GetInt32().Should().Be(1);
+
+                var updates = service.EventLog.Read(WebServiceEventLog.Update, after: 0);
+                updates.Select(entry => entry.Reference.StateIndex).Should().Equal(0, 0);
+                updates.Select(entry => entry.Reference.ResultingStateIndex).Should().Equal(0, 1);
             }
             finally
             {
@@ -394,6 +579,21 @@ public class WebServiceOutgoingHttpTests
 
         response.StatusCode.Should().Be(200);
         Encoding.UTF8.GetString(RequireBody(response)).Should().Be("Hello, World!");
+    }
+
+    private static FileTree PaddleExampleSource(string address, string keyName)
+    {
+        const string sandboxUrl = "https://sandbox-api.paddle.com/pricing-preview";
+        var files = ExampleAppsTests.ExampleAppFilesFromExampleName("paddle-pricing-preview");
+        var originalMain = Encoding.UTF8.GetString(files[s_entryFile].Span);
+        originalMain.Should().Contain(sandboxUrl).And.Contain("\"PADDLE_API_KEY\"");
+
+        var main =
+            originalMain
+            .Replace(sandboxUrl, address + "/pricing-preview", StringComparison.Ordinal)
+            .Replace("\"PADDLE_API_KEY\"", "\"" + keyName + "\"", StringComparison.Ordinal);
+
+        return FileTree.FromSetOfFilesWithStringPath(files.SetItem(s_entryFile, Encoding.UTF8.GetBytes(main)));
     }
 
     private static ProcessLiveRepresentation CreateService(FileTree source) =>

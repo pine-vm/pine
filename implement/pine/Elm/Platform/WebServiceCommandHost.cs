@@ -5,6 +5,7 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -32,11 +33,13 @@ public class WebServiceCommandHost(
     public IReadOnlyList<WebServiceInterface.Command> DequeueCommands() =>
         [.. _commands.DequeueAllEnumerable()];
 
-    private readonly ConcurrentDictionary<Task<TaskResult>, object?> tasks = [];
+    private readonly ConcurrentDictionary<Task<TaskResult>, MutatingWebServiceApp.QueuedCommand> tasks = [];
 
     record TaskResult(
         FunctionRecordValueAndParsed UpdateFunction,
-        PineValue ResponseValue);
+        PineValue ResponseValue,
+        object? ResponseDetails = null,
+        double? CommandDurationMilliseconds = null);
 
     public async Task<IReadOnlyList<ApplyUpdateReport<WebServiceInterface.Command>>> ExchangeAsync(
         MutatingWebServiceApp webServiceApp)
@@ -53,7 +56,7 @@ public class WebServiceCommandHost(
 
         foreach (var task in completedTasks)
         {
-            if (!tasks.TryRemove(task.Key, out _))
+            if (!tasks.TryRemove(task.Key, out var command))
                 continue;
 
             var taskResult = await task.Key;
@@ -61,20 +64,30 @@ public class WebServiceCommandHost(
             var updateReport =
                 webServiceApp.ApplyUpdate(
                     taskResult.UpdateFunction,
-                    [taskResult.ResponseValue]);
+                    [taskResult.ResponseValue],
+                    eventName: "commandResponse",
+                    causeId: command.EventId,
+                    httpRequestId: command.HttpRequestId,
+                    input:
+                    new
+                    {
+                        command = command.Command.GetType().Name,
+                        result = taskResult.ResponseDetails,
+                        taskResult.CommandDurationMilliseconds
+                    });
 
             updateReports.Add(updateReport);
         }
 
-        foreach (var cmd in webServiceApp.DequeueCommands())
+        foreach (var cmd in webServiceApp.DequeueCommandsWithReferences())
         {
-            if (TaskForCmdAsync(cmd) is { } task)
+            if (TaskForCmdAsync(cmd.Command) is { } task)
             {
-                tasks[task] = null;
+                tasks[task] = cmd;
             }
             else
             {
-                _commands.Enqueue(cmd);
+                _commands.Enqueue(cmd.Command);
             }
         }
 
@@ -158,6 +171,8 @@ public class WebServiceCommandHost(
 
     private async Task<TaskResult> SendHttpRequestAsync(WebServiceInterface.Command.SendHttpRequest command)
     {
+        var started = Stopwatch.GetTimestamp();
+
         var request =
             WebServiceInterface.BuildOutgoingHttpRequest(command.Request, httpRequestEnvironmentVariables ?? []);
 
@@ -166,7 +181,12 @@ public class WebServiceCommandHost(
                 fromErr: error => Task.FromResult(Result<string, WebServiceInterface.OutgoingHttpResponse>.err(error)),
                 fromOk: _outgoingHttpClient.SendAsync);
 
-        return new TaskResult(command.OnResponse, WebServiceInterface.EncodeOutgoingHttpResult(result));
+        return
+            new TaskResult(
+                command.OnResponse,
+                WebServiceInterface.EncodeOutgoingHttpResult(result),
+                result.Unpack<object>(fromErr: error => new { error }, fromOk: response => new { response }),
+                Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
     public static WebServiceInterface.RuntimeInformationRecord ReadRuntimeInformation()

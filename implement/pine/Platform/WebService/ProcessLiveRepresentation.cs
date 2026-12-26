@@ -57,6 +57,8 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
     private readonly System.Threading.Timer _notifyTimeHasArrivedTimer;
 
+    public WebServiceEventLog EventLog { get; }
+
     public record struct CompositionLogRecordWithResolvedDependencies(
         CompositionLogRecordInFile CompositionRecord,
         string CompositionRecordHashBase16,
@@ -85,7 +87,8 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         IProgressWriter progressWriter,
         Func<DateTimeOffset> getDateTimeOffset,
         IEnumerable<PineValue> artifactSourceCompositions,
-        System.Threading.CancellationToken cancellationToken = default)
+        System.Threading.CancellationToken cancellationToken = default,
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         return
             new ProcessLiveRepresentation(
@@ -94,7 +97,8 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
                 progressWriter,
                 getDateTimeOffset,
                 artifactSourceCompositions,
-                cancellationToken);
+                cancellationToken,
+                eventLogCountLimit);
     }
 
     private ProcessLiveRepresentation(
@@ -103,15 +107,18 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         IProgressWriter progressWriter,
         Func<DateTimeOffset> getDateTimeOffset,
         IEnumerable<PineValue> artifactSourceCompositions,
-        System.Threading.CancellationToken cancellationToken = default)
+        System.Threading.CancellationToken cancellationToken,
+        int eventLogCountLimit)
     {
         _getDateTimeOffset = getDateTimeOffset;
         _progressWriter = progressWriter;
 
         _appConfigParsed = webServiceConfig;
 
+        EventLog = new WebServiceEventLog(getDateTimeOffset, eventLogCountLimit);
+
         _mutatingWebServiceApp =
-            new MutatingWebServiceApp(_appConfigParsed);
+            new MutatingWebServiceApp(_appConfigParsed, EventLog, lastAppState);
 
         _commandHost =
             new WebServiceCommandHost(
@@ -119,11 +126,6 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
                 .. artifactSourceCompositions
                 ],
                 _appConfigParsed.HttpRequestEnvironmentVariables);
-
-        if (lastAppState is not null)
-        {
-            _mutatingWebServiceApp.ResetAppState(lastAppState);
-        }
 
         _notifyTimeHasArrivedTimer =
             new System.Threading.Timer(
@@ -184,11 +186,13 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         System.Threading.Tasks.Task TaskStoringReduction);
 
     public int ResetAppStateIgnoringTypeChecking(
-        PineValue appState)
+        PineValue appState,
+        string eventName = "stateReset",
+        object? input = null)
     {
         lock (_processLock)
         {
-            _mutatingWebServiceApp.ResetAppState(appState);
+            _mutatingWebServiceApp.ResetAppState(appState, eventName, input);
 
             return 0;
         }

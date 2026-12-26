@@ -57,6 +57,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
 
     private readonly ProcessLiveRepresentation _processLiveRepresentation;
 
+    public WebServiceEventLog EventLog => _processLiveRepresentation.EventLog;
+
     public record struct CompositionLogRecordWithResolvedDependencies(
         CompositionLogRecordInFile CompositionRecord,
         string CompositionRecordHashBase16,
@@ -84,7 +86,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         IProcessStoreWriter storeWriter,
         Func<DateTimeOffset> getDateTimeOffset,
         ElmAppInterfaceConfig? overrideElmAppInterfaceConfig = null,
-        System.Threading.CancellationToken cancellationToken = default)
+        System.Threading.CancellationToken cancellationToken = default,
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         return
             new PersistentProcessLive(
@@ -93,7 +96,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                 storeWriter,
                 getDateTimeOffset,
                 overrideElmAppInterfaceConfig,
-                cancellationToken);
+                cancellationToken,
+                eventLogCountLimit);
     }
 
     private PersistentProcessLive(
@@ -101,8 +105,9 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         PineValue? lastAppState,
         IProcessStoreWriter storeWriter,
         Func<DateTimeOffset> getDateTimeOffset,
-        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig = null,
-        System.Threading.CancellationToken cancellationToken = default)
+        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig,
+        System.Threading.CancellationToken cancellationToken,
+        int eventLogCountLimit)
     {
         LastAppConfig = lastAppConfig;
         _storeWriter = storeWriter;
@@ -126,7 +131,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                 progressWriter: progressWriter,
                 getDateTimeOffset: getDateTimeOffset,
                 artifactSourceCompositions: [lastAppConfig.AppConfigComponent],
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken,
+                eventLogCountLimit: eventLogCountLimit);
     }
 
     public async System.Threading.Tasks.Task<WebServiceInterface.HttpResponse> ProcessHttpRequestAsync(
@@ -528,7 +534,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         System.Threading.CancellationToken cancellationToken,
         Func<DateTimeOffset> getDateTimeOffset,
         Action<string>? logger,
-        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig = null)
+        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig = null,
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         var restoreStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -559,7 +566,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                 storeWriter,
                 cancellationToken,
                 getDateTimeOffset,
-                overrideElmAppInterfaceConfig);
+                overrideElmAppInterfaceConfig,
+                eventLogCountLimit);
 
         logger?.Invoke("Restored the process state in " + (int)restoreStopwatch.Elapsed.TotalSeconds + " seconds.");
 
@@ -576,7 +584,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         IProcessStoreWriter storeWriter,
         System.Threading.CancellationToken cancellationToken,
         Func<DateTimeOffset> getDateTimeOffset,
-        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig = null)
+        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig = null,
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         var firstCompositionLogRecord =
             compositionLogRecords.FirstOrDefault();
@@ -687,7 +696,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                                 storeWriter: storeWriter,
                                 getDateTimeOffset,
                                 overrideElmAppInterfaceConfig,
-                                cancellationToken),
+                                cancellationToken,
+                                eventLogCountLimit),
                             aggregateOk.InitOrMigrateCmds);
                 });
     }
@@ -1186,7 +1196,10 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                         " did not return a new app state.";
                 }
 
-                _processLiveRepresentation.ResetAppStateIgnoringTypeChecking(appStateReturned);
+                _processLiveRepresentation.ResetAppStateIgnoringTypeChecking(
+                    appStateReturned,
+                    "databaseFunction",
+                    request);
 
                 var storeReductionReport =
                     StoreAppStateResetAndReduction(appStateReturned);

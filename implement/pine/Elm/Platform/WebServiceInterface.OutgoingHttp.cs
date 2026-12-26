@@ -1,6 +1,7 @@
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm;
 using Pine.Core.Functional;
+using Pine.Core.IO;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using System;
@@ -74,7 +75,8 @@ public partial class WebServiceInterface
 
     internal static Result<string, HttpRequestProperties> BuildOutgoingHttpRequest(
         FunctionRecord request,
-        IReadOnlyList<string> environmentVariableNames)
+        IReadOnlyList<string> environmentVariableNames,
+        bool redactEnvironment = false)
     {
         var variables = new ElmValue[environmentVariableNames.Count];
 
@@ -82,7 +84,9 @@ public partial class WebServiceInterface
         {
             var name = environmentVariableNames[i];
 
-            if (Environment.GetEnvironmentVariable(name) is not { Length: > 0 } value)
+            var value = redactEnvironment ? "<redacted>" : Environment.GetEnvironmentVariable(name);
+
+            if (value is not { Length: > 0 })
             {
                 return "Missing environment variable for outgoing HTTP: " + name;
             }
@@ -95,7 +99,20 @@ public partial class WebServiceInterface
                 new ElmValue.ElmRecord([("environmentVariables", ElmValue.ListInstance(variables))]));
 
         // The builder's inputs and result may contain credentials. Keep evaluation and decoding off the app caches.
-        var vm = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        IPineVM vm;
+
+        if (redactEnvironment)
+        {
+            // A request builder can take a different branch with the preview environment.
+            vm =
+                IntermediateVM.SetupVM.Create(
+                    evaluationConfigDefault: new(100_000, 100_000, 1_000) { MaterializeResult = true },
+                    cacheFileStore: new FileStoreFromConcurrentDictionary());
+        }
+        else
+        {
+            vm = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        }
 
         return
             ElmInteractiveEnvironment.ApplyFunction(vm, request, [environment])

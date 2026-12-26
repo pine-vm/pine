@@ -1,3 +1,4 @@
+using ElmTime.Platform.WebService;
 using Pine.Core;
 using Pine.Core.Elm;
 using Pine.Core.PineLanguage;
@@ -6,6 +7,8 @@ using Pine.PineVM;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 
 namespace Pine.Elm.Platform;
 
@@ -20,6 +23,10 @@ public class MutatingWebServiceApp
         PineVMResettingCache.Create(resetCacheEntriesThresholdDefault: null);
 
     private readonly WebServiceInterface.WebServiceConfig _appConfig;
+
+    private readonly WebServiceEventLog? _eventLog;
+
+    private long _stateIndex;
 
     private (PineValue appState, WebServiceInterface.Subscriptions subscriptions) _appStateAndSubscriptions;
 
@@ -40,57 +47,74 @@ public class MutatingWebServiceApp
     private readonly ConcurrentDictionary<string, WebServiceInterface.Command.RespondToHttpRequest> _httpResponses =
         new();
 
-    private readonly ConcurrentQueue<WebServiceInterface.Command> _commands = new();
+    internal record QueuedCommand(WebServiceInterface.Command Command, long? EventId, string? HttpRequestId);
+
+    private readonly ConcurrentQueue<QueuedCommand> _commands = new();
 
     public IReadOnlyList<WebServiceInterface.Command.RespondToHttpRequest> CopyHttpResponses() =>
         [.. _httpResponses.Values];
 
     public IReadOnlyList<WebServiceInterface.Command> DequeueCommands() =>
-        [.. _commands.DequeueAllEnumerable()];
+        [.. DequeueCommandsWithReferences().Select(command => command.Command)];
 
-    public void ResetAppState(PineValue appState)
-    {
-        SetAppState(appState);
-    }
+    internal IReadOnlyList<QueuedCommand> DequeueCommandsWithReferences() => [.. _commands.DequeueAllEnumerable()];
 
-    private void TrackAppliedFunction(
-        ApplyUpdateReport<WebServiceInterface.Command> applyFunctionReport,
-        bool discardIfResultingStateSame)
+    public void ResetAppState(PineValue appState, string eventName = "stateReset", object? input = null)
     {
         lock (_stateLock)
         {
-            if (discardIfResultingStateSame && applyFunctionReport.ResponseState == AppState)
-            {
-                return;
-            }
+            var before = AppState;
+            var indexBefore = _stateIndex;
 
-            _applyFunctionReports.Enqueue(applyFunctionReport);
+            SetAppState(appState);
 
-            SetAppState(applyFunctionReport.ResponseState);
+            _eventLog?.Record(
+                WebServiceEventLog.Update,
+                eventName,
+                () => new { input, stateBefore = before, stateAfter = appState },
+                stateIndex: indexBefore,
+                resultingStateIndex: _stateIndex,
+                outcome: "applied");
         }
     }
 
     private void SetAppState(PineValue appState)
     {
-        lock (_stateLock)
-        {
-            var subscriptions =
-                WebServiceInterface.WebServiceConfig.ParseSubscriptions(_appConfig, appState, _pineVM);
+        var subscriptions =
+            WebServiceInterface.WebServiceConfig.ParseSubscriptions(_appConfig, appState, _pineVM);
 
-            _appStateAndSubscriptions = (appState, subscriptions);
+        if (_appStateAndSubscriptions.appState is { } previous && previous != appState)
+        {
+            ++_stateIndex;
         }
+
+        _appStateAndSubscriptions = (appState, subscriptions);
     }
 
     public MutatingWebServiceApp(
-        WebServiceInterface.WebServiceConfig appConfig)
+        WebServiceInterface.WebServiceConfig appConfig,
+        WebServiceEventLog? eventLog = null,
+        PineValue? lastAppState = null)
     {
         _appConfig = appConfig;
+        _eventLog = eventLog;
 
-        ResetAppState(appConfig.Init.State);
+        var initialState = lastAppState ?? appConfig.Init.State;
+        SetAppState(initialState);
+
+        var startId =
+            _eventLog?.Record(
+                WebServiceEventLog.Process,
+                "started",
+                () => new { state = initialState, restored = lastAppState is not null },
+                stateIndex: _stateIndex);
 
         foreach (var (_, cmdParsed) in appConfig.Init.Commands)
         {
-            _commands.Enqueue(cmdParsed);
+            var id =
+                _eventLog?.RecordCommand(cmdParsed, _appConfig.HttpRequestEnvironmentVariables, startId, _stateIndex, null);
+
+            _commands.Enqueue(new(cmdParsed, id, null));
         }
     }
 
@@ -104,41 +128,47 @@ public class MutatingWebServiceApp
                     _appStateAndSubscriptions.subscriptions,
                     httpRequest);
 
-            return ApplyUpdate(eventConfig);
+            return
+                ApplyUpdate(
+                    eventConfig.AppliedFunction,
+                    eventConfig.ArgsBeforeState,
+                    eventName: "httpRequest",
+                    httpRequestId: httpRequest.HttpRequestId,
+                    input: httpRequest);
         }
     }
 
     public ApplyUpdateReport<WebServiceInterface.Command>? UpdateForPosixTime(long posixTimeMilli)
     {
-        if (_appStateAndSubscriptions.subscriptions.PosixTimeIsPast is not { } posixTimeSub)
+        lock (_stateLock)
         {
-            return null;
+            if (_appStateAndSubscriptions.subscriptions.PosixTimeIsPast is not { } posixTimeSub ||
+                posixTimeMilli < posixTimeSub.MinimumPosixTimeMilli)
+            {
+                return null;
+            }
+
+            var functionRecord = posixTimeSub.Update;
+
+            if (functionRecord.Parsed.ParameterCount is not 2)
+            {
+                throw new Exception("Expected posixTimeIsPast function to have two parameters.");
+            }
+
+            var inputEncoded =
+                ElmValueEncoding.ElmValueAsPineValue(
+                    new ElmValue.ElmRecord(
+                        [
+                        ("currentPosixTimeMilli", ElmValue.Integer(posixTimeMilli))
+                        ]));
+
+            return
+                ApplyUpdate(
+                    functionRecord,
+                    [inputEncoded],
+                    eventName: "posixTimeIsPast",
+                    input: new { posixTimeSub.MinimumPosixTimeMilli, currentPosixTimeMilli = posixTimeMilli });
         }
-
-        if (posixTimeMilli < posixTimeSub.MinimumPosixTimeMilli)
-        {
-            return null;
-        }
-
-        var functionRecord = posixTimeSub.Update;
-
-        if (functionRecord.Parsed.ParameterCount is not 2)
-        {
-            throw new Exception("Expected posixTimeIsPast function to have two parameters.");
-        }
-
-        var inputEncoded =
-            ElmValueEncoding.ElmValueAsPineValue(
-                new ElmValue.ElmRecord(
-                    [
-                    ("currentPosixTimeMilli",
-                    ElmValue.Integer(posixTimeMilli))
-                    ]));
-
-        return
-            ApplyUpdate(
-                functionRecord,
-                [inputEncoded]);
     }
 
     public ApplyUpdateReport<WebServiceInterface.Command> ApplyUpdate(
@@ -152,45 +182,88 @@ public class MutatingWebServiceApp
 
     public ApplyUpdateReport<WebServiceInterface.Command> ApplyUpdate(
         FunctionRecordValueAndParsed updateFunction,
-        IReadOnlyList<PineValue> updateArgsBeforeState)
+        IReadOnlyList<PineValue> updateArgsBeforeState,
+        string eventName = "applyUpdate",
+        long? causeId = null,
+        string? httpRequestId = null,
+        object? input = null)
     {
         lock (_stateLock)
         {
-            var eventResponse =
-                WebServiceInterface.WebServiceConfig.ApplyUpdate(
-                    updateFunction,
-                    updateArgsBeforeState,
-                    AppState,
-                    _pineVM);
+            var stateBefore = AppState;
+            var indexBefore = _stateIndex;
+            var timestamp = _eventLog?.Now();
+            var started = _eventLog is null ? 0 : Stopwatch.GetTimestamp();
+            ApplyUpdateReport<WebServiceInterface.Command>? applied = null;
+            long? eventId = null;
 
-            TrackAppliedFunction(
-                eventResponse,
-                discardIfResultingStateSame: true);
-
-            MutateConsolidatingAppResponse(eventResponse);
-
+            try
             {
-                // TODO: Use overlap and warmup to reduce response delays.
+                var result =
+                    WebServiceInterface.WebServiceConfig.ApplyUpdate(
+                        updateFunction,
+                        updateArgsBeforeState,
+                        stateBefore,
+                        _pineVM);
 
-                _pineVM.ResetCacheIfCountExceedsThreshold(10_000);
+                if (result.ResponseState != stateBefore)
+                {
+                    SetAppState(result.ResponseState);
+                    _applyFunctionReports.Enqueue(result);
+                }
+
+                applied = result;
+            }
+            finally
+            {
+                if (_eventLog is not null)
+                {
+                    var stateAfter = AppState;
+
+                    eventId =
+                        _eventLog.Record(
+                            WebServiceEventLog.Update,
+                            eventName,
+                            () => new { input, arguments = updateArgsBeforeState, stateBefore, stateAfter },
+                            causeId: causeId,
+                            stateIndex: indexBefore,
+                            resultingStateIndex: _stateIndex,
+                            time: timestamp,
+                            durationMilliseconds: Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                            outcome: applied is null ? "failed" : "applied",
+                            httpRequestId: httpRequestId);
+                }
             }
 
-            return eventResponse;
+            MutateConsolidatingAppResponse(applied, eventId, httpRequestId);
+            _pineVM.ResetCacheIfCountExceedsThreshold(10_000);
+
+            return applied;
         }
     }
 
     private void MutateConsolidatingAppResponse(
-        ApplyUpdateReport<WebServiceInterface.Command> eventResponse)
+        ApplyUpdateReport<WebServiceInterface.Command> eventResponse,
+        long? causeId,
+        string? httpRequestId)
     {
         foreach (var (_, cmdParsed) in eventResponse.ResponseCommands)
         {
+            var commandId =
+                _eventLog?.RecordCommand(
+                    cmdParsed,
+                    _appConfig.HttpRequestEnvironmentVariables,
+                    causeId,
+                    _stateIndex,
+                    httpRequestId);
+
             if (cmdParsed is WebServiceInterface.Command.RespondToHttpRequest httpResponseCmd)
             {
                 _httpResponses[httpResponseCmd.Respond.HttpRequestId] = httpResponseCmd;
             }
             else
             {
-                _commands.Enqueue(cmdParsed);
+                _commands.Enqueue(new(cmdParsed, commandId, httpRequestId));
             }
         }
     }

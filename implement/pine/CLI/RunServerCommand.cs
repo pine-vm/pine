@@ -1,4 +1,5 @@
 using ElmTime;
+using ElmTime.Platform.WebService;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Hosting;
 using System;
@@ -46,6 +47,23 @@ public static class RunServerCommand
 
         var deployOption = new Option<string?>("--deploy");
 
+        var eventLogCountLimitOption =
+            new Option<int>("--event-log-count-limit-all")
+            {
+                Description =
+                "Maximum number of entries to retain in each web service event log queue. Zero disables retention.",
+                DefaultValueFactory = _ => WebServiceEventLog.DefaultCountLimit
+            };
+
+        eventLogCountLimitOption.Validators.Add(
+            result =>
+            {
+                if (result.GetValue(eventLogCountLimitOption) < 0)
+                {
+                    result.AddError("--event-log-count-limit-all must be nonnegative.");
+                }
+            });
+
         command.Add(processStoreOption);
         command.Add(processStoreReadonlyOption);
         command.Add(deletePreviousProcessOption);
@@ -54,6 +72,7 @@ public static class RunServerCommand
         command.Add(publicAppUrlsOption);
         command.Add(copyProcessOption);
         command.Add(deployOption);
+        command.Add(eventLogCountLimitOption);
 
         command.SetAction(
             (parseResult) =>
@@ -82,7 +101,8 @@ public static class RunServerCommand
                         publicAppUrls: publicAppUrls,
                         deletePreviousProcess: deletePreviousProcess,
                         copyProcess: copyProcess,
-                        deployApp: deploy);
+                        deployApp: deploy,
+                        eventLogCountLimit: parseResult.GetValue(eventLogCountLimitOption));
 
                 Console.WriteLine("Starting web server with admin interface...");
 
