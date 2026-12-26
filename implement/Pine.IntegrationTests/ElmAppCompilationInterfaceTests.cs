@@ -134,8 +134,13 @@ public class ElmAppCompilationInterfaceTests
                 TestSetup.GetElmAppFromSubdirectoryName("counter-webapp")[["src", "Platform", "WebService.elm"]]);
 
         var lowered =
-            ElmAppCompilation.AsCompletelyLoweredElmApp(sourceFiles, workingDirectoryRelative: [], ElmAppInterfaceConfig.Default)
-            .Extract(errors => throw new InvalidOperationException(ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
+            ElmAppCompilation.AsCompletelyLoweredElmApp(
+                sourceFiles,
+                workingDirectoryRelative: [],
+                ElmAppInterfaceConfig.Default)
+            .Extract(
+                errors =>
+                throw new InvalidOperationException(ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
 
         var sourceInterface =
             Encoding.UTF8.GetString(
@@ -144,8 +149,10 @@ public class ElmAppCompilationInterfaceTests
                 .Value.Span);
 
         sourceInterface.Should()
-            .Contain("{-| Static assets.\n-}\nimport CompilerGenerated.EncodeBytes as EncodeBytes\nimport CompilationInterface.SourceFiles.Generated_SourceFiles")
-            .And.Contain("{-| The favicon payload. -}\nfile____static_favicon_ico :\n    { base64 : String }\nfile____static_favicon_ico = { base64 =")
+            .Contain(
+            "{-| Static assets.\n-}\nimport CompilerGenerated.EncodeBytes as EncodeBytes\nimport CompilationInterface.SourceFiles.Generated_SourceFiles")
+            .And.Contain(
+            "{-| The favicon payload. -}\nfile____static_favicon_ico :\n    { base64 : String }\nfile____static_favicon_ico = { base64 =")
             .And.Contain("} -- keep this comment");
 
         var webAppSource = FileTreeEncoding.Encode(FileTree.FromSetOfFilesWithStringPath(sourceFiles));
@@ -157,9 +164,11 @@ public class ElmAppCompilationInterfaceTests
         var cancellationToken = TestContext.Current.CancellationToken;
 
         (await client.GetStringAsync("/", cancellationToken)).Should().Be("<script src=\"/elm.js\"></script>");
+
         (await client.GetStringAsync("/elm.js", cancellationToken)).Should()
             .MatchRegex("""['"]icon['"]""")
             .And.Contain(Convert.ToBase64String(icon));
+
         (await client.GetByteArrayAsync("/favicon.ico", cancellationToken)).Should().Equal(icon);
     }
 

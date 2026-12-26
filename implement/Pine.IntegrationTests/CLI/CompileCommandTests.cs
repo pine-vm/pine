@@ -26,6 +26,7 @@ public class CompileCommandTests
             var compilationInterface = src.CreateSubdirectory("CompilationInterface");
             File.WriteAllText(Path.Combine(source.FullName, "elm.json"), """{"source-directories":["src"]}""");
             File.WriteAllText(Path.Combine(src.FullName, "Main.elm"), "module Main exposing (main)\nmain = 1");
+
             File.WriteAllText(
                 Path.Combine(compilationInterface.FullName, "SourceFiles.elm"),
                 """
@@ -76,6 +77,7 @@ public class CompileCommandTests
             if (assetExists)
             {
                 compositionId.Should().NotBeNullOrEmpty();
+
                 Directory.GetFiles(reports, "*.zip").Should().ContainSingle().Which.Should().Be(
                     Path.Combine(reports, compositionId + ".zip"));
             }
