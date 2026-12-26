@@ -1,10 +1,2 @@
-Switch_Jump_If_Equal_Const (5) s0
-  case Blob [2] (int 0): jump 3
-  case Blob [2] (int 1): jump 3
-  case Blob [2] (int 2): jump 3
-  case Blob [2] (int 3): jump 3
-  case Blob [2] (int 4): jump 3
-s1 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
-Return (1) s1
-s1 <- Load_Literal (Blob [1] (0x04 | hash 0x06db1cc6))
+s1 <- Equal_Any_Const (List [5] (5 | hash 0x8cec76f2)) s0
 Return (1) s1

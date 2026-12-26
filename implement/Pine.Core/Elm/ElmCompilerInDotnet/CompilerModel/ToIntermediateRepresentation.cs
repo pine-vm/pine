@@ -36,7 +36,10 @@ public static class ToIntermediateRepresentation
             Expression.Application application =>
             new IR.Expression.Application(
                 Convert(application.Function),
-                new ValueList<IR.Expression>(application.Arguments.Select(Convert))),
+                new ValueList<IR.Expression>(application.Arguments.Select(Convert)))
+            {
+                SupportsStructuralMembership = application.SupportsStructuralMembership
+            },
 
             Expression.Let let =>
             new IR.Expression.LetExpression(

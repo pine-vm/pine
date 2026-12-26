@@ -120,6 +120,8 @@ public static class FromCanonicalSyntax
 
         private readonly ImmutableDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> _aliasTypes;
 
+        private readonly IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> _choiceTypes;
+
         private readonly TypeInference.FunctionInferenceEnvironment _environment;
 
         private readonly ImmutableDictionary<DeclQualifiedName, FunctionTypeInfo> _immutableFunctionTypes;
@@ -132,6 +134,8 @@ public static class FromCanonicalSyntax
 
         private readonly HashSet<DeclQualifiedName> _constructorNames;
 
+        private readonly ListFindSourceLowering? _listFind;
+
         public LoweringContext(
             IReadOnlyDictionary<DeclQualifiedName, Declaration> declarations,
             CancellationToken cancellationToken,
@@ -140,6 +144,7 @@ public static class FromCanonicalSyntax
             cancellationToken.ThrowIfCancellationRequested();
 
             _caseCoverage = new CaseCoverage(declarations);
+            _choiceTypes = TypeInference.BuildChoiceTypeDefinitions(declarations.ToImmutableDictionary());
 
             _aliasTypes =
                 declarations.Where(entry => entry.Value is Declaration.AliasDeclaration)
@@ -263,6 +268,25 @@ public static class FromCanonicalSyntax
                 _immutableConstructorTypes.ToDictionary(entry => entry.Key, entry => entry.Value.ParameterTypes);
 
             _functionNames = [.. sourceFunctions.Select(entry => entry.Key)];
+
+            if (functionAliases is not null)
+            {
+                _listFind =
+                    new(
+                        name =>
+                        {
+                            var target = functionAliases.GetValueOrDefault(name, name);
+
+                            return
+                                declarations.GetValueOrDefault(target) is Declaration.FunctionDeclaration declaration
+                                ?
+                                (target, declaration.Function)
+                                :
+                                null;
+                        },
+                        (name, arity) =>
+                        _constructorArgumentTypes.TryGetValue(name, out var types) && types.Count == arity);
+            }
         }
 
         public SourceLoweringResult Lower(
@@ -290,13 +314,15 @@ public static class FromCanonicalSyntax
                 var rewriter =
                     new Rewriter(
                         _aliasTypes,
+                        _choiceTypes,
                         _immutableFunctionTypes,
                         _immutableConstructorTypes,
                         _constructorArgumentTypes,
                         _environment,
                         _functionNames,
                         _constructorNames,
-                        _caseCoverage);
+                        _caseCoverage,
+                        _listFind);
 
                 var function = rewriter.RewriteFunction(functionDeclaration.Function, name);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -323,12 +349,14 @@ public static class FromCanonicalSyntax
 
     private sealed class Rewriter(
         IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> aliases,
+        IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> choices,
         IReadOnlyDictionary<DeclQualifiedName, FunctionTypeInfo> functions,
         IReadOnlyDictionary<DeclQualifiedName, FunctionTypeInfo> constructors,
         IReadOnlyDictionary<DeclQualifiedName, IReadOnlyList<Type>> constructorArgumentTypes,
         TypeInference.FunctionInferenceEnvironment environment,
         IReadOnlySet<DeclQualifiedName> functionNames, IReadOnlySet<DeclQualifiedName> constructorNames,
-        CaseCoverage caseCoverage)
+        CaseCoverage caseCoverage,
+        ListFindSourceLowering? listFind)
     {
         public ImmutableDictionary<Expression, GenericRecordOperationEvidence>.Builder Evidence { get; } =
             ImmutableDictionary.CreateBuilder<Expression, GenericRecordOperationEvidence>(
@@ -450,6 +478,22 @@ public static class FromCanonicalSyntax
                 arguments.Add(RewritePattern(argument, matchedType, bindings, ref context));
             }
 
+            if (outer.Owner is FunctionId.Source source &&
+                argumentTypes is [Type.IntType, Type.ListType { ElementType: Type.RecordType record }] &&
+                arguments is [Pattern.VarPattern key, Pattern.VarPattern items] &&
+                listFind?.TryBuild(source.SourceDeclaration, function, record) is { } callable)
+            {
+                return
+                    new(
+                        new(arguments),
+                        new Expression.Application(
+                            new Expression.Literal(callable),
+                            [
+                            new Expression.ReferenceExpression(new Reference.Local(key.Binding)),
+                            new Expression.ReferenceExpression(new Reference.Local(items.Binding))
+                            ]));
+            }
+
             return
                 new Function(
                     new(arguments),
@@ -458,6 +502,17 @@ public static class FromCanonicalSyntax
 
         private Type Expand(Type type, Context context) =>
             TypeInference.ExpandTypeAliases(type, aliases, context.ModuleName.Split('.'));
+
+        private bool SupportsStructuralMembership(AST.Expression item, AST.Expression items, Context context)
+        {
+            var listType = Infer(items, context);
+
+            return
+                listType is Type.ListType list &&
+                BuiltinOperatorLowering.SupportsPrimitiveEquality(list.ElementType, aliases, choices) ||
+                listType is Type.ListType or Type.UnknownType or Type.TypeVariable &&
+                BuiltinOperatorLowering.SupportsPrimitiveEquality(Infer(item, context), aliases, choices);
+        }
 
         private Type Infer(AST.Expression expression, Context context)
         {
@@ -559,12 +614,23 @@ public static class FromCanonicalSyntax
                                 ]);
                     }
 
+                    var appliedFunction = Rewrite(application.Function, context);
+
                     return
                         new Expression.Application(
-                            Rewrite(application.Function, context),
+                            appliedFunction,
                             [
                             .. application.Arguments.Select(argument => Rewrite(argument, context))
-                            ]);
+                            ])
+                        {
+                            SupportsStructuralMembership =
+                            appliedFunction is Expression.ReferenceExpression { Reference: Reference.Function } &&
+                            application.Arguments.Count is 2 or 3 &&
+                            SupportsStructuralMembership(
+                                application.Arguments[^2],
+                                application.Arguments[^1],
+                                context)
+                        };
 
                 case AST.Expression.LetExpression let:
                     return RewriteLet(let, context);

@@ -122,9 +122,18 @@ public abstract record Expression
     /// <summary>Function application, including partial and over-application.</summary>
     public sealed record Application(Expression Function, ValueList<Expression> Arguments) : Expression
     {
+        /// <summary>Type evidence that the final arguments compare structurally as an item and list.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool SupportsStructuralMembership { get; init; }
+
         /// <inheritdoc/>
         public override int GetHashCode() =>
-            StructuralHash.GetOrCompute(ref _cachedHashCode, typeof(Application), Function, Arguments);
+            StructuralHash.GetOrCompute(
+                ref _cachedHashCode,
+                typeof(Application),
+                Function,
+                Arguments,
+                SupportsStructuralMembership);
     }
 
     /// <summary>A lambda with a site identity assigned before transformations.</summary>

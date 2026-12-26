@@ -1,4 +1,5 @@
 using Pine.Core.CodeAnalysis;
+using Pine.Core.CodeGen.Pine;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.InternalExpression;
@@ -67,7 +68,8 @@ internal static partial class InternalExpressionCompilation
         bool requireStaticClosure = false,
         FunctionBlockOptimization.Policy? functionBlockPolicy = null,
         int inlineCallRegionBudget = 0,
-        Func<Expression, PineValueClass, StaticFunction?>? trySpecializedCallRegion = null)
+        Func<Expression, PineValueClass, StaticFunction?>? trySpecializedCallRegion = null,
+        bool enableVmScanFusion = false)
     {
         private readonly ConcurrentDictionary<
             (Expression, PineValueClass?), Lazy<StaticFunction>>
@@ -152,12 +154,20 @@ internal static partial class InternalExpressionCompilation
                     key.Item2,
                     parseCache,
                     disableReduction,
-                    skipInlining,
+                    requireStaticClosure ? skipInlining : SkipVmInlining,
                     reducedExpressionCache,
                     pathMaxLowExclusive,
                     pathMaxHighInclusive,
                     disableGenericApplicationChainConsolidation,
                     functionBlockPolicy));
+
+        // Keep calls the VM can replace with a specialized instruction or frame.
+        private bool SkipVmInlining(Expression callee, PineValueClass? constraint) =>
+            skipInlining(callee, constraint) ||
+            ListFindExpressionTemplate.Recognize(callee) is not null ||
+            ListMembershipExpressionTemplate.IsBody(callee) ||
+            SequenceScanExpressionTemplate.IsScanBody(callee) ||
+            InternalPineIRCompiler.IsRecordFieldHelper(callee);
 
         private StaticFunction PrepareFunction(Expression expression, PineValueClass? constraint)
         {
@@ -167,12 +177,15 @@ internal static partial class InternalExpressionCompilation
                 return closed;
             }
 
-            var prepared = PrepareBody(expression, constraint);
+            var find =
+                requireStaticClosure || disableReduction ? null : ListFindExpressionTemplate.Recognize(expression);
+
+            var prepared = find is null ? PrepareBody(expression, constraint) : expression;
 
             var parameters = StaticFunctionInterface.FromExpression(prepared);
 
             var returns =
-                expression.ContainsMalformed || !enableDirectInvocation ||
+                find is not null || expression.ContainsMalformed || !enableDirectInvocation ||
                 ExpressionTemplatePlan.TryParseTemplate(
                     ExpressionValueEncoding.EncodeExpressionAsValue(prepared),
                     parseCache) is { EnvironmentCount: > 1 }
@@ -211,7 +224,8 @@ internal static partial class InternalExpressionCompilation
                     (callee, encoded, environment) => ResolveInvocation(callee, encoded, environment, constraint),
                     prepared,
                     returns,
-                    requireStaticClosure);
+                    requireStaticClosure,
+                    enableVmScanFusion);
 
             var unlinked = inlineCallRegionBudget > 0 ? new Lazy<PineControlFlowGraph>(CreateUnlinkedGraph) : null;
 
@@ -266,7 +280,13 @@ internal static partial class InternalExpressionCompilation
                     parameters,
                     returns,
                     CreateGraph,
-                    new Lazy<StackFrameInstructions>(() => CreateGraph().LowerToFrame(parameters, constraint, returns)))
+                    new Lazy<StackFrameInstructions>(
+                        () =>
+                        find is null
+                        ?
+                        CreateGraph().LowerToFrame(parameters, constraint, returns)
+                        :
+                        ListFindFrameCompiler.Compile(find, parameters, constraint)))
                 {
                     CreateUnlinkedGraph = unlinked is null ? CreateUnlinkedGraph : () => unlinked.Value,
                     TryCreateClosedGraph = unlinked is null ? null : TryCreateClosedGraph,

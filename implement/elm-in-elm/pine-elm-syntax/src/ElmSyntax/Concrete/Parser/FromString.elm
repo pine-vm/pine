@@ -186,7 +186,7 @@ scanChunks :
     -> List Chunk
     -> Result ParseError ( List Chunk, ParserState )
 scanChunks state active signature reversed =
-    case String.slice state.offset (state.offset + 1) state.source of
+    case String.left 1 (String.dropLeft state.offset state.source) of
         "" ->
             case active of
                 Just chunk ->
@@ -202,7 +202,7 @@ scanChunks state active signature reversed =
                         skipToIdentifierEnd state.source (state.offset + 1)
 
                     name =
-                        String.slice state.offset end state.source
+                        String.left (end - state.offset) (String.dropLeft state.offset state.source)
 
                     next =
                         afterChunkToken state end
@@ -251,7 +251,7 @@ scanChunks state active signature reversed =
 
                     Just chunk ->
                         if first == "\"" then
-                            if String.slice state.offset (state.offset + 3) state.source == "\"\"\"" then
+                            if String.left 3 (String.dropLeft state.offset state.source) == "\"\"\"" then
                                 scanChunkLiteral StringParsing.TripleQuoteTermination 3 state active signature reversed
 
                             else
@@ -295,8 +295,8 @@ canStartChunk state first active =
     else
         first == "i"
             && (active == Nothing || isImportOutsideParens active)
-            && String.slice state.offset (state.offset + 6) state.source == "import"
-            && not (isIdentifierChar (String.slice (state.offset + 6) (state.offset + 7) state.source))
+            && String.left 6 (String.dropLeft state.offset state.source) == "import"
+            && not (isIdentifierChar (String.left 1 (String.dropLeft (state.offset + 6) state.source)))
 
 
 isImportOutsideParens : Maybe Chunk -> Bool
@@ -368,7 +368,7 @@ skipChunkLiteral termination source offset row column =
             skipChunkLiteral termination source (end + 1) (row + 1) 1
 
         LiteralRunBackslash ->
-            if String.slice (end + 1) (end + 2) source == "" then
+            if String.left 1 (String.dropLeft (end + 1) source) == "" then
                 ( end + 1, row, endColumn + 1 )
 
             else

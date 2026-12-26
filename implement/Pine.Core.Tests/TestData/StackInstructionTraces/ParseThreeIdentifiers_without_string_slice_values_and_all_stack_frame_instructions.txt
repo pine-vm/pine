@@ -2,105 +2,163 @@ Frames:
 0: depth=1 body=0
 
 Instruction bodies:
-Body 0 (expr-0x2c00a5c5-no-constraint):
- 0: s5, s6 <- Load_Literals (List [2] (2 | hash 0x41ea086c))
- 1: s6 <- Take_Const (4) s6
- 2: Switch_Jump_If_Equal_Const (3) s6
+Body 0 (expr-0x121803a6-no-constraint):
+  0: s5, s6 <- Load_Literals (List [2] (2 | hash 0x41ea086c))
+  1: s6 <- Take_Const (4) s6
+  2: Switch_Jump_If_Equal_Const (3) s6
   case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 5)
   case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 5)
   case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 5)
- 3: s6 <- Load_Literal (Blob [2] (0x0400 | int 0))
- 4: Jump_Const (16, 20)
+  3: s6 <- Load_Literal (Blob [2] (0x0400 | int 0))
+  4: Jump_Const (44, 48)
 jumps_arriving_from 1 (2)
- 5: s6, s7 <- Load_Literals (List [2] (2 | hash 0xb969479d))
- 6: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 1) s6, s7
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 9)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 9)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 9)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 9)
- 7: s6 <- Load_Literal (Blob [2] (0x0401 | int 1))
- 8: Jump_Const (12, 20)
-jumps_arriving_from 1 (6)
- 9: s6, s7 <- Load_Literals (List [2] (2 | hash 0xd6aede53))
-10: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 1) s6, s7
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 13)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 13)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 13)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 13)
-11: s6 <- Load_Literal (Blob [2] (0x0402 | int 2))
-12: Jump_Const (8, 20)
-jumps_arriving_from 1 (10)
-13: s0 <- Load_Literal (Blob [2] (0x0403 | int 3))
-jumps_arriving_from 1 (19)
-14: s6 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-15: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s6, s0
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 18)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 18)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 18)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 18)
-16: s6 <- Copy_Slot s0
-17: Jump_Const (3, 20)
-jumps_arriving_from 1 (15)
-18: s0 <- Int_Add_Const (1) s0
-19: Jump_Const (-5, 14)
-jumps_arriving_from 4 (4, 8, 12, 17)
-20: s7 <- Int_Mul_Const (4) s6
-21: s5 <- Take_Binary s5, s7
-22: s7 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-23: s1 <- Int_Add_Const (1) s6
-24: s6 <- Int_Mul_Const (4) s1
-25: s8, s6, s7 <- Copy_Slots s6, s7, s8
-26: s8 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-27: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s8, s1
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 30)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 30)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 30)
-28: s8 <- Copy_Slot s1
-29: Jump_Const (8, 37)
-jumps_arriving_from 1 (27)
-30: s2 <- Int_Add_Const (1) s1
-jumps_arriving_from 1 (36)
-31: s8 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-32: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s8, s2
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 35)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 35)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 35)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 35)
-33: s8 <- Copy_Slot s2
-34: Jump_Const (3, 37)
-jumps_arriving_from 1 (32)
-35: s2 <- Int_Add_Const (1) s2
-36: Jump_Const (-5, 31)
-jumps_arriving_from 2 (29, 34)
-37: s9 <- Int_Sub_Binary s8, s1
-38: s9 <- Int_Mul_Const (4) s9
-39: s6 <- Slice_Skip_Var_Take_Var s6, s7, s9
-40: s7 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-41: s3 <- Int_Add_Const (1) s8
-42: s8 <- Int_Mul_Const (4) s3
-43: s9 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-44: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s9, s3
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 47)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 47)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 47)
-45: s9 <- Copy_Slot s3
-46: Jump_Const (8, 54)
-jumps_arriving_from 1 (44)
-47: s4 <- Int_Add_Const (1) s3
-jumps_arriving_from 1 (53)
-48: s9 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
-49: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s9, s4
-  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 52)
-  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 52)
-  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 52)
-  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 52)
-50: s9 <- Copy_Slot s4
-51: Jump_Const (3, 54)
-jumps_arriving_from 1 (49)
-52: s4 <- Int_Add_Const (1) s4
-53: Jump_Const (-5, 48)
-jumps_arriving_from 2 (46, 51)
-54: s9 <- Int_Sub_Binary s9, s3
-55: s9 <- Int_Mul_Const (4) s9
-56: s7 <- Slice_Skip_Var_Take_Var s7, s8, s9
-57: Return (3) s5, s6, s7
+  5: s6 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+  6: s6 <- Take_Const (0) s6
+  7: Jump_If_Equal_Const (Blob [0], 36, 43) s6
+  8: s6, s7 <- Load_Literals (List [2] (2 | hash 0xb969479d))
+  9: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 1) s6, s7
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 12)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 12)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 12)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 12)
+ 10: s6 <- Load_Literal (Blob [2] (0x0401 | int 1))
+ 11: Jump_Const (31, 42)
+jumps_arriving_from 1 (9)
+ 12: s6 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 13: s6 <- Take_Const (0) s6
+ 14: Jump_If_Equal_Const (Blob [0], 23, 37) s6
+ 15: s6, s7 <- Load_Literals (List [2] (2 | hash 0xd6aede53))
+ 16: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 1) s6, s7
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 19)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 19)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 19)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 19)
+ 17: s6 <- Load_Literal (Blob [2] (0x0402 | int 2))
+ 18: Jump_Const (18, 36)
+jumps_arriving_from 1 (16)
+ 19: s0 <- Load_Literal (Blob [2] (0x0403 | int 3))
+jumps_arriving_from 1 (28)
+ 20: s6 <- Load_Literal (Blob [2] (0x0400 | int 0))
+ 21: s6 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6)) s0, s6
+ 22: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 8, 30) s6
+ 23: s6 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 24: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s6, s0
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 27)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 27)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 27)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 27)
+ 25: s6 <- Copy_Slot s0
+ 26: Jump_Const (3, 29)
+jumps_arriving_from 1 (24)
+ 27: s0 <- Int_Add_Const (1) s0
+ 28: Jump_Const (-8, 20)
+jumps_arriving_from 1 (26)
+ 29: Jump_Const (7, 36)
+jumps_arriving_from 1 (22)
+ 30: s6 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 31: s7 <- Int_Mul_Const (4) s0
+ 32: s6 <- Scan_Slice_While_Const (List [4] (4 | hash 0xd9396edd), 4) s6, s7
+ 33: s6 <- Skip_Const (1) s6
+ 34: s6 <- Bit_Shift_Right_Const (2) s6
+ 35: s6 <- Int_Unsigned_Add_Const (0) s6
+jumps_arriving_from 2 (18, 29)
+ 36: Jump_Const (6, 42)
+jumps_arriving_from 1 (14)
+ 37: s6, s7 <- Load_Literals (List [2] (2 | hash 0xd6aede53))
+ 38: s6 <- Scan_Slice_While_Const (List [4] (4 | hash 0xd9396edd), 4) s6, s7
+ 39: s6 <- Skip_Const (1) s6
+ 40: s6 <- Bit_Shift_Right_Const (2) s6
+ 41: s6 <- Int_Unsigned_Add_Const (0) s6
+jumps_arriving_from 2 (11, 36)
+ 42: Jump_Const (6, 48)
+jumps_arriving_from 1 (7)
+ 43: s6, s7 <- Load_Literals (List [2] (2 | hash 0xb969479d))
+ 44: s6 <- Scan_Slice_While_Const (List [4] (4 | hash 0xd9396edd), 4) s6, s7
+ 45: s6 <- Skip_Const (1) s6
+ 46: s6 <- Bit_Shift_Right_Const (2) s6
+ 47: s6 <- Int_Unsigned_Add_Const (0) s6
+jumps_arriving_from 2 (4, 42)
+ 48: s7 <- Int_Mul_Const (4) s6
+ 49: s5 <- Take_Binary s5, s7
+ 50: s7 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 51: s1 <- Int_Add_Const (1) s6
+ 52: s6 <- Int_Mul_Const (4) s1
+ 53: s8, s6, s7 <- Copy_Slots s6, s7, s8
+ 54: s8 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 55: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s8, s1
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 58)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 58)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 58)
+ 56: s8 <- Copy_Slot s1
+ 57: Jump_Const (18, 75)
+jumps_arriving_from 1 (55)
+ 58: s2 <- Int_Add_Const (1) s1
+jumps_arriving_from 1 (67)
+ 59: s8 <- Load_Literal (Blob [2] (0x0400 | int 0))
+ 60: s8 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6)) s2, s8
+ 61: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 8, 69) s8
+ 62: s8 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 63: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s8, s2
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 66)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 66)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 66)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 66)
+ 64: s8 <- Copy_Slot s2
+ 65: Jump_Const (3, 68)
+jumps_arriving_from 1 (63)
+ 66: s2 <- Int_Add_Const (1) s2
+ 67: Jump_Const (-8, 59)
+jumps_arriving_from 1 (65)
+ 68: Jump_Const (7, 75)
+jumps_arriving_from 1 (61)
+ 69: s8 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 70: s9 <- Int_Mul_Const (4) s2
+ 71: s8 <- Scan_Slice_While_Const (List [4] (4 | hash 0xd9396edd), 4) s8, s9
+ 72: s8 <- Skip_Const (1) s8
+ 73: s8 <- Bit_Shift_Right_Const (2) s8
+ 74: s8 <- Int_Unsigned_Add_Const (0) s8
+jumps_arriving_from 2 (57, 68)
+ 75: s9 <- Int_Sub_Binary s8, s1
+ 76: s9 <- Int_Mul_Const (4) s9
+ 77: s6 <- Slice_Skip_Var_Take_Var s6, s7, s9
+ 78: s7 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 79: s3 <- Int_Add_Const (1) s8
+ 80: s8 <- Int_Mul_Const (4) s3
+ 81: s9 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 82: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s9, s3
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 85)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 85)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 85)
+ 83: s9 <- Copy_Slot s3
+ 84: Jump_Const (18, 102)
+jumps_arriving_from 1 (82)
+ 85: s4 <- Int_Add_Const (1) s3
+jumps_arriving_from 1 (94)
+ 86: s9 <- Load_Literal (Blob [2] (0x0400 | int 0))
+ 87: s9 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6)) s4, s9
+ 88: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 8, 96) s9
+ 89: s9 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 90: Switch_Jump_If_Slice_Skip_Var_Equal_Const (4, 4) s9, s4
+  case Blob [4] (0x00000030 | UTF32 "0"): jump (3, 93)
+  case Blob [4] (0x0000005f | UTF32 "_"): jump (3, 93)
+  case Blob [4] (0x00000061 | UTF32 "a"): jump (3, 93)
+  case Blob [4] (0x00000062 | UTF32 "b"): jump (3, 93)
+ 91: s9 <- Copy_Slot s4
+ 92: Jump_Const (3, 95)
+jumps_arriving_from 1 (90)
+ 93: s4 <- Int_Add_Const (1) s4
+ 94: Jump_Const (-8, 86)
+jumps_arriving_from 1 (92)
+ 95: Jump_Const (7, 102)
+jumps_arriving_from 1 (88)
+ 96: s9 <- Load_Literal (Blob [32] (0x0000006100000062000000200000006100000030000000200000005f00000062 | UTF32 "ab a0 _b"))
+ 97: s10 <- Int_Mul_Const (4) s4
+ 98: s9 <- Scan_Slice_While_Const (List [4] (4 | hash 0xd9396edd), 4) s9, s10
+ 99: s9 <- Skip_Const (1) s9
+100: s9 <- Bit_Shift_Right_Const (2) s9
+101: s9 <- Int_Unsigned_Add_Const (0) s9
+jumps_arriving_from 2 (84, 95)
+102: s9 <- Int_Sub_Binary s9, s3
+103: s9 <- Int_Mul_Const (4) s9
+104: s7 <- Slice_Skip_Var_Take_Var s7, s8, s9
+105: Return (3) s5, s6, s7

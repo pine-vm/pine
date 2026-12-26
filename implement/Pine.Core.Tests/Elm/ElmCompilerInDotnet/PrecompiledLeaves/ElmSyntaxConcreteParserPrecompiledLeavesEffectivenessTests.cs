@@ -76,7 +76,7 @@ public class ElmSyntaxConcreteParserPrecompiledLeavesEffectivenessTests
     private static readonly Lazy<PineValue> s_exerciseParseFileFunction =
         new(() => BuildFunction("exerciseParseFile"));
 
-    private const string ParsedModuleText =
+    internal const string ParsedModuleText =
         """"
         module LeafExercise exposing (..)
 

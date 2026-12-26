@@ -130,8 +130,10 @@ visited offset at or beyond the sequence end. Negative starting offsets are
 clamped to zero; non-integer offsets return the empty list. Each key sets its
 own window width; shorter remaining windows do not match. Each advance counts
 as one loop iteration and one unit of logical work, and the VM checks
-cancellation between bounded chunks. The compiler does not yet emit these
-instructions; parser leaves can use the same scan implementation directly.
+cancellation between bounded chunks. The VM compiler selects these instructions
+from portable Pine scan templates with fixed keys and stride, and uses the
+until scan for open-record field names. Parser leaves can use the same scan
+implementation directly.
 
 `List_Find` searches a list in the chosen direction and treats only Pine's
 true value as a match. Its Eval-free predicate sees `[item, capture0, ...]`,
@@ -142,8 +144,10 @@ The VM prepares predicates once. A builtin `equal` between a projected
 item field and a captured slot uses a direct loop that does not wrap missed
 concrete items. Other predicates use a prepared evaluator with short-circuit
 conditionals and the ordinary Pine builtins. The VM charges one loop iteration
-per tested item and checks cancellation between chunks. This instruction is
-available to explicitly assembled frames; the compiler does not emit it.
+per tested item and checks cancellation between chunks. The VM compiler can
+lower a portable Pine search template to this instruction after the frontend
+proves the search starts at the first or last item of the original list.
+The portable expression remains executable without this lowering.
 
 `List_Cursor_Init` captures a source list and direction in a frame-local
 cursor. `List_Cursor_Next` advances a native index and yields the item or a

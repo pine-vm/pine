@@ -232,6 +232,94 @@ public static class PineLiterals
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_3c2131e852);
     }
 
+    public static readonly PineValue Materialized_Value_4ac777a04a =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString(" ");
+
+    public static PineValueInProcess Value_4ac777a04a => Literal_Value_4ac777a04a.Value;
+
+    private static class Literal_Value_4ac777a04a
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_4ac777a04a);
+    }
+
+    public static readonly PineValue Materialized_Value_9877cdf31c =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("!");
+
+    public static PineValueInProcess Value_9877cdf31c => Literal_Value_9877cdf31c.Value;
+
+    private static class Literal_Value_9877cdf31c
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_9877cdf31c);
+    }
+
+    public static readonly PineValue Materialized_Value_b55adc816e =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("\"");
+
+    public static PineValueInProcess Value_b55adc816e => Literal_Value_b55adc816e.Value;
+
+    private static class Literal_Value_b55adc816e
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_b55adc816e);
+    }
+
+    public static readonly PineValue Materialized_Value_8bd449926b =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("#");
+
+    public static PineValueInProcess Value_8bd449926b => Literal_Value_8bd449926b.Value;
+
+    private static class Literal_Value_8bd449926b
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_8bd449926b);
+    }
+
+    public static readonly PineValue Materialized_Value_c277f77764 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("$");
+
+    public static PineValueInProcess Value_c277f77764 => Literal_Value_c277f77764.Value;
+
+    private static class Literal_Value_c277f77764
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_c277f77764);
+    }
+
+    public static readonly PineValue Materialized_Value_273c1f2216 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("%");
+
+    public static PineValueInProcess Value_273c1f2216 => Literal_Value_273c1f2216.Value;
+
+    private static class Literal_Value_273c1f2216
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_273c1f2216);
+    }
+
+    public static readonly PineValue Materialized_Value_ffd28deab3 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("&");
+
+    public static PineValueInProcess Value_ffd28deab3 => Literal_Value_ffd28deab3.Value;
+
+    private static class Literal_Value_ffd28deab3
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_ffd28deab3);
+    }
+
+    public static readonly PineValue Materialized_Value_86acd2961e =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("'");
+
+    public static PineValueInProcess Value_86acd2961e => Literal_Value_86acd2961e.Value;
+
+    private static class Literal_Value_86acd2961e
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_86acd2961e);
+    }
+
     public static readonly PineValue Materialized_Value_7dcb1ba744 =
         global::Pine.Core.Encodings.StringEncoding.ValueFromString("(");
 
@@ -461,6 +549,17 @@ public static class PineLiterals
     {
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_ea1a816822);
+    }
+
+    public static readonly PineValue Materialized_Value_3d110d5de8 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("?");
+
+    public static PineValueInProcess Value_3d110d5de8 => Literal_Value_3d110d5de8.Value;
+
+    private static class Literal_Value_3d110d5de8
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_3d110d5de8);
     }
 
     public static readonly PineValue Materialized_Value_string_A_441d448c01 =
@@ -1066,6 +1165,28 @@ public static class PineLiterals
     {
         internal static readonly PineValueInProcess Value =
             PineValueInProcess.CreateFullyRepresented(Materialized_Value_string_z_d7d65c6636);
+    }
+
+    public static readonly PineValue Materialized_Value_010bcbd0ad =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("|");
+
+    public static PineValueInProcess Value_010bcbd0ad => Literal_Value_010bcbd0ad.Value;
+
+    private static class Literal_Value_010bcbd0ad
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_010bcbd0ad);
+    }
+
+    public static readonly PineValue Materialized_Value_93fc268b21 =
+        global::Pine.Core.Encodings.StringEncoding.ValueFromString("\r\n");
+
+    public static PineValueInProcess Value_93fc268b21 => Literal_Value_93fc268b21.Value;
+
+    private static class Literal_Value_93fc268b21
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(Materialized_Value_93fc268b21);
     }
 
     public static readonly PineValue Materialized_Value_b63b9f2383 =
@@ -4032,6 +4153,22 @@ public static class PineLiterals
                 ]);
     }
 
+    public static readonly PineValue Materialized_Value_2f7c019f1d =
+        PineValue.List([Materialized_Value_19caa572e4, Materialized_Value_3c2131e852]);
+
+    public static PineValueInProcess Value_2f7c019f1d => Literal_Value_2f7c019f1d.Value;
+
+    private static class Literal_Value_2f7c019f1d
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_2f7c019f1d,
+                [
+                Value_19caa572e4,
+                Value_3c2131e852
+                ]);
+    }
+
     public static readonly PineValue Materialized_Value_3d9fab2af8 =
         PineValue.List([Materialized_Value_ffbe408830, Materialized_Value_string_MultilineComment_4d15603d41]);
 
@@ -4077,6 +4214,22 @@ public static class PineLiterals
                 [
                 Value_ffbe408830,
                 Value_string_AllPattern_62bdfad517
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_66eb64ca69 =
+        PineValue.List([Materialized_Value_4ac777a04a, Materialized_Value_2a82563d4d]);
+
+    public static PineValueInProcess Value_66eb64ca69 => Literal_Value_66eb64ca69.Value;
+
+    private static class Literal_Value_66eb64ca69
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_66eb64ca69,
+                [
+                Value_4ac777a04a,
+                Value_2a82563d4d
                 ]);
     }
 
@@ -4395,6 +4548,28 @@ public static class PineLiterals
                 Value_ffbe408830,
                 Value_string_String_3327373b34,
                 Value_string_alias_9f3014577d
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_16f45fe66e =
+        PineValue.List(
+            [
+            Materialized_Value_aeda9b7120,
+            Materialized_Value_string_e_34ec9cb1ab,
+            Materialized_Value_string_E_fe1d91d0bc
+            ]);
+
+    public static PineValueInProcess Value_16f45fe66e => Literal_Value_16f45fe66e.Value;
+
+    private static class Literal_Value_16f45fe66e
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_16f45fe66e,
+                [
+                Value_aeda9b7120,
+                Value_string_e_34ec9cb1ab,
+                Value_string_E_fe1d91d0bc
                 ]);
     }
 
@@ -5253,6 +5428,392 @@ public static class PineLiterals
                 Value_ffbe408830,
                 Value_string_String_3327373b34,
                 Value_19caa572e4
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_29cb55c113 =
+        PineValue.List(
+            [
+            Materialized_Value_c073bf66cb,
+            Materialized_Value_ad28c4aae4,
+            Materialized_Value_19caa572e4,
+            Materialized_Value_3c2131e852
+            ]);
+
+    public static PineValueInProcess Value_29cb55c113 => Literal_Value_29cb55c113.Value;
+
+    private static class Literal_Value_29cb55c113
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_29cb55c113,
+                [
+                Value_c073bf66cb,
+                Value_ad28c4aae4,
+                Value_19caa572e4,
+                Value_3c2131e852
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_3d262f04c7 =
+        PineValue.List(
+            [
+            Materialized_Value_b55adc816e,
+            Materialized_Value_ad28c4aae4,
+            Materialized_Value_19caa572e4,
+            Materialized_Value_3c2131e852
+            ]);
+
+    public static PineValueInProcess Value_3d262f04c7 => Literal_Value_3d262f04c7.Value;
+
+    private static class Literal_Value_3d262f04c7
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_3d262f04c7,
+                [
+                Value_b55adc816e,
+                Value_ad28c4aae4,
+                Value_19caa572e4,
+                Value_3c2131e852
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_cab2b6fb1f =
+        PineValue.List(
+            [
+            Materialized_Value_86acd2961e,
+            Materialized_Value_ad28c4aae4,
+            Materialized_Value_19caa572e4,
+            Materialized_Value_3c2131e852
+            ]);
+
+    public static PineValueInProcess Value_cab2b6fb1f => Literal_Value_cab2b6fb1f.Value;
+
+    private static class Literal_Value_cab2b6fb1f
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_cab2b6fb1f,
+                [
+                Value_86acd2961e,
+                Value_ad28c4aae4,
+                Value_19caa572e4,
+                Value_3c2131e852
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_9bc700eb33 =
+        PineValue.List(
+            [
+            Materialized_Value_51847d9cf0,
+            Materialized_Value_9d3441d05b,
+            Materialized_Value_93fc268b21,
+            Materialized_Value_19caa572e4,
+            Materialized_Value_3c2131e852
+            ]);
+
+    public static PineValueInProcess Value_9bc700eb33 => Literal_Value_9bc700eb33.Value;
+
+    private static class Literal_Value_9bc700eb33
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_9bc700eb33,
+                [
+                Value_51847d9cf0,
+                Value_9d3441d05b,
+                Value_93fc268b21,
+                Value_19caa572e4,
+                Value_3c2131e852
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_b60a0f097b =
+        PineValue.List(
+            [
+            Materialized_Value_string_0_6870c745dc,
+            Materialized_Value_string_1_251605fcaf,
+            Materialized_Value_string_2_4a1ec15a9e,
+            Materialized_Value_string_3_437ac0c7e8,
+            Materialized_Value_string_4_ce5cbfaeee,
+            Materialized_Value_string_5_cdf628ba03,
+            Materialized_Value_string_6_c86b22d801,
+            Materialized_Value_string_7_f181c09124,
+            Materialized_Value_string_8_68f5c7c287,
+            Materialized_Value_string_9_5a4a307f87
+            ]);
+
+    public static PineValueInProcess Value_b60a0f097b => Literal_Value_b60a0f097b.Value;
+
+    private static class Literal_Value_b60a0f097b
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_b60a0f097b,
+                [
+                Value_string_0_6870c745dc,
+                Value_string_1_251605fcaf,
+                Value_string_2_4a1ec15a9e,
+                Value_string_3_437ac0c7e8,
+                Value_string_4_ce5cbfaeee,
+                Value_string_5_cdf628ba03,
+                Value_string_6_c86b22d801,
+                Value_string_7_f181c09124,
+                Value_string_8_68f5c7c287,
+                Value_string_9_5a4a307f87
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_5575dc5d31 =
+        PineValue.List(
+            [
+            Materialized_Value_30e3378fdb,
+            Materialized_Value_37f21fcb60,
+            Materialized_Value_542b0ee7ed,
+            Materialized_Value_53e4e4e85e,
+            Materialized_Value_4c3166d9b4,
+            Materialized_Value_aeda9b7120,
+            Materialized_Value_c277f77764,
+            Materialized_Value_6cde4a0cdc,
+            Materialized_Value_ea1a816822,
+            Materialized_Value_fa433467cf,
+            Materialized_Value_ffd28deab3,
+            Materialized_Value_010bcbd0ad,
+            Materialized_Value_55e8e11823,
+            Materialized_Value_3d110d5de8,
+            Materialized_Value_273c1f2216,
+            Materialized_Value_8bd449926b,
+            Materialized_Value_9877cdf31c
+            ]);
+
+    public static PineValueInProcess Value_5575dc5d31 => Literal_Value_5575dc5d31.Value;
+
+    private static class Literal_Value_5575dc5d31
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_5575dc5d31,
+                [
+                Value_30e3378fdb,
+                Value_37f21fcb60,
+                Value_542b0ee7ed,
+                Value_53e4e4e85e,
+                Value_4c3166d9b4,
+                Value_aeda9b7120,
+                Value_c277f77764,
+                Value_6cde4a0cdc,
+                Value_ea1a816822,
+                Value_fa433467cf,
+                Value_ffd28deab3,
+                Value_010bcbd0ad,
+                Value_55e8e11823,
+                Value_3d110d5de8,
+                Value_273c1f2216,
+                Value_8bd449926b,
+                Value_9877cdf31c
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_f2478044e8 =
+        PineValue.List(
+            [
+            Materialized_Value_string_0_6870c745dc,
+            Materialized_Value_string_1_251605fcaf,
+            Materialized_Value_string_2_4a1ec15a9e,
+            Materialized_Value_string_3_437ac0c7e8,
+            Materialized_Value_string_4_ce5cbfaeee,
+            Materialized_Value_string_5_cdf628ba03,
+            Materialized_Value_string_6_c86b22d801,
+            Materialized_Value_string_7_f181c09124,
+            Materialized_Value_string_8_68f5c7c287,
+            Materialized_Value_string_9_5a4a307f87,
+            Materialized_Value_string_a_62c2f5aa52,
+            Materialized_Value_string_A_441d448c01,
+            Materialized_Value_string_b_59835dce6f,
+            Materialized_Value_string_B_b3d92b189c,
+            Materialized_Value_string_c_44bdc59191,
+            Materialized_Value_string_C_921bb80675,
+            Materialized_Value_string_d_41af5ed1ab,
+            Materialized_Value_string_D_7359a819ca,
+            Materialized_Value_string_e_34ec9cb1ab,
+            Materialized_Value_string_E_fe1d91d0bc,
+            Materialized_Value_string_f_8dc7e438d9,
+            Materialized_Value_string_F_f396e0f8c7
+            ]);
+
+    public static PineValueInProcess Value_f2478044e8 => Literal_Value_f2478044e8.Value;
+
+    private static class Literal_Value_f2478044e8
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_f2478044e8,
+                [
+                Value_string_0_6870c745dc,
+                Value_string_1_251605fcaf,
+                Value_string_2_4a1ec15a9e,
+                Value_string_3_437ac0c7e8,
+                Value_string_4_ce5cbfaeee,
+                Value_string_5_cdf628ba03,
+                Value_string_6_c86b22d801,
+                Value_string_7_f181c09124,
+                Value_string_8_68f5c7c287,
+                Value_string_9_5a4a307f87,
+                Value_string_a_62c2f5aa52,
+                Value_string_A_441d448c01,
+                Value_string_b_59835dce6f,
+                Value_string_B_b3d92b189c,
+                Value_string_c_44bdc59191,
+                Value_string_C_921bb80675,
+                Value_string_d_41af5ed1ab,
+                Value_string_D_7359a819ca,
+                Value_string_e_34ec9cb1ab,
+                Value_string_E_fe1d91d0bc,
+                Value_string_f_8dc7e438d9,
+                Value_string_F_f396e0f8c7
+                ]);
+    }
+
+    public static readonly PineValue Materialized_Value_2963786d68 =
+        PineValue.List(
+            [
+            Materialized_Value_string___5b783f02e3,
+            Materialized_Value_string_0_6870c745dc,
+            Materialized_Value_string_1_251605fcaf,
+            Materialized_Value_string_2_4a1ec15a9e,
+            Materialized_Value_string_3_437ac0c7e8,
+            Materialized_Value_string_4_ce5cbfaeee,
+            Materialized_Value_string_5_cdf628ba03,
+            Materialized_Value_string_6_c86b22d801,
+            Materialized_Value_string_7_f181c09124,
+            Materialized_Value_string_8_68f5c7c287,
+            Materialized_Value_string_9_5a4a307f87,
+            Materialized_Value_string_a_62c2f5aa52,
+            Materialized_Value_string_b_59835dce6f,
+            Materialized_Value_string_c_44bdc59191,
+            Materialized_Value_string_d_41af5ed1ab,
+            Materialized_Value_string_e_34ec9cb1ab,
+            Materialized_Value_string_f_8dc7e438d9,
+            Materialized_Value_string_g_d40be5d71f,
+            Materialized_Value_string_h_b89c89b59e,
+            Materialized_Value_string_i_77925c032a,
+            Materialized_Value_string_j_230237e913,
+            Materialized_Value_string_k_21cbe19826,
+            Materialized_Value_string_l_5f1a06570a,
+            Materialized_Value_string_m_dc888d72ce,
+            Materialized_Value_string_n_83581f2628,
+            Materialized_Value_string_o_7a4448318a,
+            Materialized_Value_string_p_5c2a748a3a,
+            Materialized_Value_string_q_eeca9370cd,
+            Materialized_Value_string_r_fbaf489718,
+            Materialized_Value_string_s_d6b5b16525,
+            Materialized_Value_string_t_5f3ce62164,
+            Materialized_Value_string_u_c8a51c66cb,
+            Materialized_Value_string_v_775d18ea1f,
+            Materialized_Value_string_w_d94f422ec6,
+            Materialized_Value_string_x_be685bf1b9,
+            Materialized_Value_string_y_68a1ad95e0,
+            Materialized_Value_string_z_d7d65c6636,
+            Materialized_Value_string_A_441d448c01,
+            Materialized_Value_string_B_b3d92b189c,
+            Materialized_Value_string_C_921bb80675,
+            Materialized_Value_string_D_7359a819ca,
+            Materialized_Value_string_E_fe1d91d0bc,
+            Materialized_Value_string_F_f396e0f8c7,
+            Materialized_Value_string_G_98ca547f56,
+            Materialized_Value_string_H_dbac486c16,
+            Materialized_Value_string_I_0ce062a362,
+            Materialized_Value_string_J_91f665ab05,
+            Materialized_Value_string_K_0c31c96626,
+            Materialized_Value_string_L_e57f00fbad,
+            Materialized_Value_string_M_41b396f9ca,
+            Materialized_Value_string_N_ffd70c8d95,
+            Materialized_Value_string_O_ef6cb5fed8,
+            Materialized_Value_string_P_98bf52699f,
+            Materialized_Value_string_Q_bfdec62975,
+            Materialized_Value_string_R_029d7f0e3e,
+            Materialized_Value_string_S_ae28fceb89,
+            Materialized_Value_string_T_ed0701ed0b,
+            Materialized_Value_string_U_0a9f1b4001,
+            Materialized_Value_string_V_89d34c6794,
+            Materialized_Value_string_W_e2ed08a9f4,
+            Materialized_Value_string_X_afff04db27,
+            Materialized_Value_string_Y_432ab922b2,
+            Materialized_Value_string_Z_3a678d4bf7
+            ]);
+
+    public static PineValueInProcess Value_2963786d68 => Literal_Value_2963786d68.Value;
+
+    private static class Literal_Value_2963786d68
+    {
+        internal static readonly PineValueInProcess Value =
+            PineValueInProcess.CreateFullyRepresented(
+                Materialized_Value_2963786d68,
+                [
+                Value_string___5b783f02e3,
+                Value_string_0_6870c745dc,
+                Value_string_1_251605fcaf,
+                Value_string_2_4a1ec15a9e,
+                Value_string_3_437ac0c7e8,
+                Value_string_4_ce5cbfaeee,
+                Value_string_5_cdf628ba03,
+                Value_string_6_c86b22d801,
+                Value_string_7_f181c09124,
+                Value_string_8_68f5c7c287,
+                Value_string_9_5a4a307f87,
+                Value_string_a_62c2f5aa52,
+                Value_string_b_59835dce6f,
+                Value_string_c_44bdc59191,
+                Value_string_d_41af5ed1ab,
+                Value_string_e_34ec9cb1ab,
+                Value_string_f_8dc7e438d9,
+                Value_string_g_d40be5d71f,
+                Value_string_h_b89c89b59e,
+                Value_string_i_77925c032a,
+                Value_string_j_230237e913,
+                Value_string_k_21cbe19826,
+                Value_string_l_5f1a06570a,
+                Value_string_m_dc888d72ce,
+                Value_string_n_83581f2628,
+                Value_string_o_7a4448318a,
+                Value_string_p_5c2a748a3a,
+                Value_string_q_eeca9370cd,
+                Value_string_r_fbaf489718,
+                Value_string_s_d6b5b16525,
+                Value_string_t_5f3ce62164,
+                Value_string_u_c8a51c66cb,
+                Value_string_v_775d18ea1f,
+                Value_string_w_d94f422ec6,
+                Value_string_x_be685bf1b9,
+                Value_string_y_68a1ad95e0,
+                Value_string_z_d7d65c6636,
+                Value_string_A_441d448c01,
+                Value_string_B_b3d92b189c,
+                Value_string_C_921bb80675,
+                Value_string_D_7359a819ca,
+                Value_string_E_fe1d91d0bc,
+                Value_string_F_f396e0f8c7,
+                Value_string_G_98ca547f56,
+                Value_string_H_dbac486c16,
+                Value_string_I_0ce062a362,
+                Value_string_J_91f665ab05,
+                Value_string_K_0c31c96626,
+                Value_string_L_e57f00fbad,
+                Value_string_M_41b396f9ca,
+                Value_string_N_ffd70c8d95,
+                Value_string_O_ef6cb5fed8,
+                Value_string_P_98bf52699f,
+                Value_string_Q_bfdec62975,
+                Value_string_R_029d7f0e3e,
+                Value_string_S_ae28fceb89,
+                Value_string_T_ed0701ed0b,
+                Value_string_U_0a9f1b4001,
+                Value_string_V_89d34c6794,
+                Value_string_W_e2ed08a9f4,
+                Value_string_X_afff04db27,
+                Value_string_Y_432ab922b2,
+                Value_string_Z_3a678d4bf7
                 ]);
     }
 

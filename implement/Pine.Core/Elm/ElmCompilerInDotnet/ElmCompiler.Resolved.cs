@@ -17,7 +17,9 @@ public partial class ElmCompiler
         CompilationPipelineStageResults pipeline,
         bool disableGenericApplicationChainConsolidation,
         DeclarationUnits.DeclarationUnitCache storage,
-        IReadOnlyDictionary<CompilerModel.FunctionId, ElmBitwiseLowering.Operation> coreBitwiseOperations)
+        IReadOnlyDictionary<CompilerModel.FunctionId, ElmBitwiseLowering.Operation> coreBitwiseOperations,
+        ElmSyntaxOptimizationConfig.ListMembershipOptimization? membershipOptimization,
+        bool enableSequenceScans)
     {
         var compilation =
             CompilerModel.Compilation.Compile(
@@ -41,7 +43,9 @@ public partial class ElmCompiler
                     }
 
                     return artifacts;
-                });
+                },
+                membershipOptimization,
+                enableSequenceScans);
 
         if (compilation.IsErrOrNull() is { } error)
         {

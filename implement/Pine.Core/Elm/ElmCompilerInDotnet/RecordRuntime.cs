@@ -15,20 +15,24 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet;
 /// </summary>
 public static class RecordRuntime
 {
+    internal static readonly Expression RecordUpdateExpression = BuildPineFunctionForRecordUpdate();
+
+    internal static readonly Expression RecordAccessExpression = BuildPineFunctionForRecordAccess();
+
     /// <summary>
     /// A Pine function that updates fields in a record.
     /// Takes environment: [record, updates] where updates is a list of [fieldName, newValue] pairs.
     /// Both the record fields and updates must be sorted alphabetically by field name.
     /// </summary>
     public static readonly PineValue PineFunctionForRecordUpdateAsValue =
-        ExpressionEncoding.EncodeExpressionAsValue(BuildPineFunctionForRecordUpdate());
+        ExpressionEncoding.EncodeExpressionAsValue(RecordUpdateExpression);
 
     /// <summary>
     /// A Pine function that accesses a field in a record by name.
     /// Takes environment: [record, fieldName] and returns the field value.
     /// </summary>
     public static readonly PineValue PineFunctionForRecordAccessAsValue =
-        ExpressionEncoding.EncodeExpressionAsValue(BuildPineFunctionForRecordAccess());
+        ExpressionEncoding.EncodeExpressionAsValue(RecordAccessExpression);
 
     /// <summary>
     /// Builds the Pine expression for record update.

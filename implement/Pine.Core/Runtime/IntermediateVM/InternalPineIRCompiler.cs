@@ -18,7 +18,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// <summary>
 /// Compiles Pine expressions into stack-frame instructions for the intermediate VM.
 /// </summary>
-internal class InternalPineIRCompiler
+internal partial class InternalPineIRCompiler
 {
     /// <summary>
     /// Accumulates emitted structured control flow together with the locals reserved for reused expressions.
@@ -97,7 +97,8 @@ internal class InternalPineIRCompiler
         Func<PineValue, bool>? SkipDirectInvocation,
         Func<Expression, PineValue, Expression, DirectInvocation?>? ResolveStaticInvocation = null,
         bool BindReturnOnly = false,
-        bool RequireStaticClosure = false)
+        bool RequireStaticClosure = false,
+        bool EnableVmScanFusion = true)
     {
         /// <summary>
         /// Creates the initial compilation context for a function with the given parameters.
@@ -168,7 +169,8 @@ internal class InternalPineIRCompiler
         Func<PineValue, bool>? skipDirectInvocation = null,
         Func<Expression, PineValue, Expression, DirectInvocation?>? resolveStaticInvocation = null,
         ReturnValueLayout? returnLayout = null,
-        bool requireStaticClosure = false)
+        bool requireStaticClosure = false,
+        bool enableVmScanFusion = true)
     {
         rootExpression.RequireLoweredFunctionBindings();
 
@@ -197,6 +199,7 @@ internal class InternalPineIRCompiler
                 {
                     ResolveStaticInvocation = resolveStaticInvocation,
                     RequireStaticClosure = requireStaticClosure,
+                    EnableVmScanFusion = enableVmScanFusion,
                     TailLoop =
                     enableTailRecursionOptimization && !rootExpression.ContainsMalformed
                     ?
@@ -232,6 +235,13 @@ internal class InternalPineIRCompiler
 
         if (ReferenceEquals(layout, ReturnValueLayout.Canonical))
             return CompileExpressionTransitive(expression, context, prior, parseCache);
+
+        if (!context.RequireStaticClosure && CanWriteMembershipResult(layout) &&
+            expression is Expression.Eval membershipCall &&
+            TryCompileVariableMembership(membershipCall, context, prior, parseCache) is { } membership)
+        {
+            return membership;
+        }
 
         if (expression is Expression.Label label)
             return CompileReturning(label.Tagged, context, prior, parseCache, layout);
@@ -1202,24 +1212,28 @@ internal class InternalPineIRCompiler
     {
         (Expression sourceExpr, Expression skipCountExpr)? sliceSkipVar = null;
 
-        if (TryParse_Builtin_Take_Const(comparedExpression, parseCache) is { } parsedTake &&
-            parsedTake.takeCount > 0 &&
-            TryParse_Builtin_Skip(parsedTake.sourceExpr) is { } parsedSkip &&
+        if (TryParseConstantWidthSlice(comparedExpression, parseCache) is { } slice &&
             cases.All(
                 switchCase =>
                 switchCase.Literal switch
                 {
                     PineValue.BlobValue blobValue =>
-                    blobValue.Bytes.Length == parsedTake.takeCount,
+                    blobValue.Bytes.Length == slice.Width,
 
                     PineValue.ListValue listValue =>
-                    listValue.Items.Length == parsedTake.takeCount,
+                    listValue.Items.Length == slice.Width,
 
                     _ =>
                     false
                 }))
         {
-            sliceSkipVar = (parsedSkip.sourceExpr, parsedSkip.skipCountExpr);
+            sliceSkipVar = (slice.Source, slice.Offset);
+        }
+
+        if (!context.RequireStaticClosure && sliceSkipVar is null && CanWriteMembershipResult(returnLayout) &&
+            TryCompileFixedMembership(comparedExpression, cases, defaultBranch, context, prior, parseCache) is { } membership)
+        {
+            return membership;
         }
 
         if (cases.Count < 2 && sliceSkipVar is null)
@@ -1232,10 +1246,22 @@ internal class InternalPineIRCompiler
 
         if (sliceSkipVar is { } parsedSliceSkipVar)
         {
+            var source = parsedSliceSkipVar.sourceExpr;
+            var sourceContext = context with { IsTailPosition = false };
+
+            // Both tests need the projection, even when a spread return bypasses selector CSE.
+            if (source is Expression.HeadSkip &&
+                !prior.LocalsSet.ContainsKey(source) &&
+                context.IsAvailableAsLocalIndex(source) is null &&
+                NextSliceReadsSource(defaultBranch, source, parseCache))
+            {
+                sourceContext = sourceContext with { CopyToLocal = sourceContext.CopyToLocal.Add(source) };
+            }
+
             var afterSource =
                 CompileExpressionTransitive(
-                    parsedSliceSkipVar.sourceExpr,
-                    context with { IsTailPosition = false },
+                    source,
+                    sourceContext,
                     prior,
                     parseCache);
 
@@ -1327,6 +1353,36 @@ internal class InternalPineIRCompiler
                     SkipCountMultiplier: skipCountMultiplier,
                     ResultCount: returnLayout?.SlotCount ?? 1));
     }
+
+    private static bool NextSliceReadsSource(Expression next, Expression source, PineVMParseCache parseCache)
+    {
+        if (next.ContainsMalformed)
+            return false;
+
+        var selector =
+            next is Expression.Switch dispatch
+            ?
+            dispatch.Selector
+            :
+            next is Expression.Conditional conditional && TryBinaryEqual(conditional.Condition) is { } equal
+            ?
+            equal.Left is Expression.Literal ? equal.Right : equal.Right is Expression.Literal ? equal.Left : null
+            :
+            null;
+
+        return
+            selector is not null && TryParseConstantWidthSlice(selector, parseCache) is { } slice &&
+            slice.Source == source;
+    }
+
+    private static (Expression Source, Expression Offset, BigInteger Width)? TryParseConstantWidthSlice(
+        Expression selector, PineVMParseCache parseCache) =>
+        TryParse_Builtin_Take_Const(selector, parseCache) is { } take && take.takeCount > 0 &&
+        TryParse_Builtin_Skip(take.sourceExpr) is { } skip
+        ?
+        (skip.sourceExpr, skip.skipCountExpr, take.takeCount)
+        :
+        null;
 
     private static (Expression ComparedExpression, PineValue Literal)? TryParseEqualCondition(
         Expression condition,
@@ -1437,13 +1493,21 @@ internal class InternalPineIRCompiler
                 returnLayout ?? ReturnValueLayout.Canonical)
             .Fragment;
 
+        var resultCount = returnLayout?.SlotCount ?? 1;
+
         return
+            TryFuseFixedMembershipBranch(
+                afterCondition,
+                jumpLiteralValue,
+                falseBranchFragment,
+                trueBranchFragment,
+                resultCount) ??
             afterCondition.AppendNode(
                 new PineControlFlowNode.Conditional(
                     Literal: jumpLiteralValue,
                     FallThrough: falseBranchFragment,
                     Branch: trueBranchFragment,
-                    ResultCount: returnLayout?.SlotCount ?? 1));
+                    ResultCount: resultCount));
     }
 
     /// <summary>
@@ -1466,6 +1530,12 @@ internal class InternalPineIRCompiler
                 prior
                 :
                 prior with { Fragment = prior.Fragment.Append(binding.Layout.Reconstruct(binding.FirstLocal)) };
+        }
+
+        if (!context.RequireStaticClosure && !bindReturnOnly &&
+            TryCompileVariableMembership(evalExpr, context, prior, parseCache) is { } membership)
+        {
+            return membership;
         }
 
         if (context.RequireStaticClosure && evalExpr.Encoded is Expression.List && evalExpr.Encoded.EvalCount == 0 &&
@@ -1592,6 +1662,23 @@ internal class InternalPineIRCompiler
         if (evalExpr.Encoded.EvalCount is 0 &&
             TryEvalIndependent(evalExpr.Encoded, parseCache) is { } encodedValue)
         {
+            var skipDirectInvocation = context.SkipDirectInvocation?.Invoke(encodedValue) is true;
+
+            if (!bindReturnOnly && !skipDirectInvocation)
+            {
+                if (context.EnableVmScanFusion &&
+                    TryCompileSequenceScanCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is { } scan)
+                {
+                    return scan;
+                }
+
+                if (!context.RequireStaticClosure &&
+                    TryCompileRecordFieldCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is { } recordField)
+                {
+                    return recordField;
+                }
+            }
+
             var decoded = parseCache.ParseInternalExpressionWithoutResultAllocation(encodedValue);
 
             if (decoded.Executable is Expression.Literal { MalformedEncoding: not null })
@@ -1604,7 +1691,7 @@ internal class InternalPineIRCompiler
             }
 
             if (decoded.Error is null && context.EnableDirectInvocation &&
-                !(context.SkipDirectInvocation?.Invoke(encodedValue) ?? false) &&
+                !skipDirectInvocation &&
                 ExpressionTemplatePlan.TryParseTemplate(
                     encodedValue,
                     parseCache) is { } templatePlan &&
@@ -1616,8 +1703,7 @@ internal class InternalPineIRCompiler
                     .AppendInstruction(StackInstruction.CreateTemplate(templatePlan, producer: false));
             }
 
-            if (context.EnableDirectInvocation &&
-                !(context.SkipDirectInvocation?.Invoke(encodedValue) ?? false))
+            if (context.EnableDirectInvocation && !skipDirectInvocation)
             {
                 var targetExpression = decoded.Executable;
 

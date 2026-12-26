@@ -17,7 +17,7 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.ApplicationTests;
 /// Tests for the <c>file</c> parser from
 /// <c>ElmSyntax.Concrete.Parser.FromString</c> on complete module texts.
 /// </summary>
-public class ElmParserFileTests
+public partial class ElmParserFileTests
 {
     private static readonly ConcurrentExpressionCompilationCache s_expressionCompilationCache = new();
 
@@ -225,6 +225,46 @@ public class ElmParserFileTests
     }
 
     [Fact]
+    public void File_lookahead_distinguishes_inline_imports_identifiers_and_triple_quoted_text()
+    {
+        const string module =
+            """"
+            module Main exposing (..) import List
+
+            imported = """
+            import Fake
+            \u{1F600}"""
+
+            value = imported
+            """";
+
+        var (parsed, _) =
+            CoreLibraryModule.CoreLibraryTestHelper.ApplyAndProfileUnary(
+                GetParserFunction("parseFile"),
+                ElmString(module),
+                _vm);
+
+        var result = parsed.Should().BeOfType<ElmValue.ElmTag>().Which;
+        result.TagName.Should().Be("Ok");
+        var file = result.Arguments.Single().Should().BeOfType<ElmValue.ElmRecord>().Which;
+
+        var imports =
+            file.Fields.Single(field => field.FieldName == "imports").Value
+            .Should().BeOfType<ElmValue.ElmList>().Which.Items;
+
+        imports.Should().ContainSingle();
+        ElmValue.RenderAsElmExpression(imports[0]).expressionString.Should().Contain("[ \"List\" ]");
+
+        var declarations =
+            file.Fields.Single(field => field.FieldName == "declarations").Value
+            .Should().BeOfType<ElmValue.ElmList>().Which.Items;
+
+        declarations.Should().HaveCount(2);
+        ElmValue.RenderAsElmExpression(declarations[0]).expressionString.Should().Contain("import Fake");
+        ElmValue.RenderAsElmExpression(declarations[1]).expressionString.Should().Contain("Identifier [] \"imported\"");
+    }
+
+    [Fact]
     public void File_with_outdented_record_type_argument_in_record_field()
     {
         var moduleText =
@@ -245,18 +285,18 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 113
-            BuildListCount: 286
-            BuildListItemCount: 1_420
-            LoopIterationCount: 342
-            InstructionCount: 6_431
-            PhysicalDispatchCount: 4_172
-            SlotCopyCount: 1_312
-            FrameCount: 114
-            FrameSlotCount: 3_553
-            LogicalFrameSlotCount: 5_492
-            ArgumentSlotCount: 527
-            PhysicalListBuildCount: 286
+            InvocationCount: 105
+            BuildListCount: 224
+            BuildListItemCount: 1_234
+            LoopIterationCount: 296
+            InstructionCount: 5_340
+            PhysicalDispatchCount: 3_340
+            SlotCopyCount: 1_379
+            FrameCount: 106
+            FrameSlotCount: 3_790
+            LogicalFrameSlotCount: 6_039
+            ArgumentSlotCount: 511
+            PhysicalListBuildCount: 224
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -288,18 +328,18 @@ public class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 152
-            BuildListCount: 374
-            BuildListItemCount: 1_839
-            LoopIterationCount: 380
-            InstructionCount: 8_047
-            PhysicalDispatchCount: 5_106
-            SlotCopyCount: 1_699
-            FrameCount: 153
-            FrameSlotCount: 4_404
-            LogicalFrameSlotCount: 6_836
-            ArgumentSlotCount: 677
-            PhysicalListBuildCount: 374
+            InvocationCount: 142
+            BuildListCount: 293
+            BuildListItemCount: 1_596
+            LoopIterationCount: 337
+            InstructionCount: 6_838
+            PhysicalDispatchCount: 4_296
+            SlotCopyCount: 1_665
+            FrameCount: 143
+            FrameSlotCount: 4_702
+            LogicalFrameSlotCount: 7_530
+            ArgumentSlotCount: 657
+            PhysicalListBuildCount: 293
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

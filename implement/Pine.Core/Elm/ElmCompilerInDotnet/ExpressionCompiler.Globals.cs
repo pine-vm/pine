@@ -67,7 +67,12 @@ public partial class ExpressionCompiler
         {
             return identifier.Reference switch
             {
-                Reference.Function function => CompileResolvedApplication(function.Id, application.Arguments, context),
+                Reference.Function function =>
+                CompileResolvedApplication(
+                    function.Id,
+                    application.Arguments,
+                    context,
+                    application.SupportsStructuralMembership),
 
                 Reference.Local =>
                 CompileResolvedReference(identifier.Reference, context)

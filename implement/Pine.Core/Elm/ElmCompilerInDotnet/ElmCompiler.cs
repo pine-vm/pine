@@ -634,7 +634,9 @@ public partial class ElmCompiler
                     appCodeTree,
                     pipelineStageResults,
                     includeBundledKernelModules,
-                    parsedSources));
+                    parsedSources),
+                (syntaxOptimization as ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled)?.ListMembership,
+                enableSequenceScans: syntaxOptimization is ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled);
     }
 
     /// <summary>Compiles sources prepared with project-scoped resolution and import visibility validation.</summary>

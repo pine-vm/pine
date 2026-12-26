@@ -42,7 +42,11 @@ public abstract record Expression
     public sealed record PrefixOperator(string Operator) : Expression;
 
     /// <summary>A function application.</summary>
-    public sealed record Application(Expression Function, ValueList<Expression> Arguments) : Expression;
+    public sealed record Application(Expression Function, ValueList<Expression> Arguments) : Expression
+    {
+        /// <summary>Type evidence that the final arguments compare structurally as an item and list.</summary>
+        public bool SupportsStructuralMembership { get; init; }
+    }
 
     /// <summary>A generic binary operation.</summary>
     public sealed record OperatorApplication(string Operator, InfixDirection Direction, Expression Left, Expression Right) : Expression;

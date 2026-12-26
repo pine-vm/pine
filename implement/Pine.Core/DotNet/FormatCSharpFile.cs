@@ -5158,7 +5158,13 @@ public static class FormatCSharpFile
             ((ExpressionSyntax)FormatNode(node.Expression, ctx))
             .WithTrailingTrivia(node.Expression.GetTrailingTrivia());
 
-        if (LineOf(node.Pattern) == LineOf(node.IsKeyword))
+        var sameLine = LineOf(node.Pattern) == LineOf(node.IsKeyword);
+
+        var breakPattern =
+            sameLine && LineOf(node.Expression) == LineOf(node.IsKeyword) &&
+            ctx.EffectiveColumn + node.Span.Length + TrailingDelimitersWidth(node) > MaximumLineLength;
+
+        if (sameLine && !breakPattern)
             return node.WithExpression(expression);
 
         var leading = node.Pattern.GetLeadingTrivia();
@@ -5174,7 +5180,15 @@ public static class FormatCSharpFile
         var pattern = (PatternSyntax)FormatNode(node.Pattern, patternIndent);
 
         return
-            node.WithExpression(expression).WithPattern(
+            node.WithExpression(expression)
+            .WithIsKeyword(
+                breakPattern
+                ?
+                node.IsKeyword.WithTrailingTrivia(
+                    node.IsKeyword.TrailingTrivia.Where(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia)))
+                :
+                node.IsKeyword)
+            .WithPattern(
                 pattern.WithLeadingTrivia(
                     hasBreak
                     ?

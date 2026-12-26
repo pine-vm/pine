@@ -32,6 +32,8 @@ public sealed record CompiledCallable(
 
     internal ElmBitwiseLowering.Operation? CoreBitwiseOperation { get; init; }
 
+    internal ListMembership.Loop? Membership { get; init; }
+
     private CompiledCallable(CompiledCallable original)
     {
         CompiledValue = original.CompiledValue;
@@ -40,6 +42,7 @@ public sealed record CompiledCallable(
         EnvFunctions = original.EnvFunctions;
         DebugMode = original.DebugMode;
         CoreBitwiseOperation = original.CoreBitwiseOperation;
+        Membership = original.Membership;
     }
 
     /// <inheritdoc/>
@@ -47,6 +50,7 @@ public sealed record CompiledCallable(
         ReferenceEquals(this, other) ||
         other is not null &&
         DebugMode == other.DebugMode && CoreBitwiseOperation == other.CoreBitwiseOperation &&
+        Membership == other.Membership &&
         ParameterCount == other.ParameterCount &&
         Equals(CompiledValue, other.CompiledValue) && Equals(EncodedBody, other.EncodedBody) &&
         Equals(EnvFunctions, other.EnvFunctions);
@@ -58,7 +62,7 @@ public sealed record CompiledCallable(
             typeof(CompiledCallable),
             CompiledValue,
             EncodedBody,
-            (ParameterCount, DebugMode, CoreBitwiseOperation),
+            (ParameterCount, DebugMode, CoreBitwiseOperation, Membership),
             EnvFunctions);
 }
 
@@ -69,6 +73,8 @@ public sealed record SccCompilationContext(
     ImmutableDictionary<FunctionId, CompiledCallable> ExternalFunctions)
 {
     internal bool MembersReturnDebugResult { get; init; }
+
+    internal ElmSyntaxOptimizationConfig.ListMembershipOptimization? MembershipOptimization { get; init; }
 }
 
 /// <summary>A pure SCC compilation request. Source metadata is projected to referenced constructors.</summary>
@@ -83,6 +89,10 @@ public sealed record SccCompilationInput(
 
     internal bool CanInvokeDebugCallables { get; init; }
 
+    internal ElmSyntaxOptimizationConfig.ListMembershipOptimization? MembershipOptimization { get; init; }
+
+    internal ScanLoops.Plan? SequenceScan { get; init; }
+
     private SccCompilationInput(SccCompilationInput original)
     {
         Members = original.Members;
@@ -91,6 +101,8 @@ public sealed record SccCompilationInput(
         ChoiceConstructors = original.ChoiceConstructors;
         DisableGenericApplicationChainConsolidation = original.DisableGenericApplicationChainConsolidation;
         CanInvokeDebugCallables = original.CanInvokeDebugCallables;
+        MembershipOptimization = original.MembershipOptimization;
+        SequenceScan = original.SequenceScan;
     }
 
     /// <summary>Members in deterministic structural order, independent of scheduler traversal.</summary>
@@ -124,6 +136,8 @@ public sealed record SccCompilationInput(
         ReferenceEquals(this, other) ||
         other is not null &&
         CanInvokeDebugCallables == other.CanInvokeDebugCallables &&
+        MembershipOptimization == other.MembershipOptimization &&
+        SequenceScan == other.SequenceScan &&
         DisableGenericApplicationChainConsolidation == other.DisableGenericApplicationChainConsolidation &&
         Members.Equals(other.Members) &&
         StructuralHash.SameEntries(ExternalFunctions, other.ExternalFunctions) &&
@@ -151,6 +165,8 @@ public sealed record SccCompilationInput(
                     membersHash.ToHashCode(),
                     DisableGenericApplicationChainConsolidation,
                     CanInvokeDebugCallables,
+                    MembershipOptimization,
+                    SequenceScan,
                     StructuralHash.UnorderedMap(ExternalFunctions),
                     StructuralHash.UnorderedMap(RecordConstructors),
                     StructuralHash.UnorderedMap(ChoiceConstructors)));
@@ -167,7 +183,9 @@ public static class Compilation
     public static Result<CompilationError, ImmutableDictionary<FunctionId, CompiledCallable>> Compile(
         Program program,
         bool disableGenericApplicationChainConsolidation = false,
-        Func<SccCompilationInput, Result<CompilationError, ImmutableDictionary<FunctionId, CompiledCallable>>>? compileScc = null)
+        Func<SccCompilationInput, Result<CompilationError, ImmutableDictionary<FunctionId, CompiledCallable>>>? compileScc = null,
+        ElmSyntaxOptimizationConfig.ListMembershipOptimization? membershipOptimization = null,
+        bool enableSequenceScans = false)
     {
         compileScc ??= CompileScc;
 
@@ -256,6 +274,15 @@ public static class Compilation
                     choices.ToImmutable(),
                     disableGenericApplicationChainConsolidation)
                 {
+                    MembershipOptimization =
+                    external.Values.Any(callable => callable.Membership is not null) ? membershipOptimization : null,
+                    SequenceScan =
+                    enableSequenceScans && members.Count == 1 &&
+                    Array.IndexOf(dependencies[members[0]], members[0]) >= 0
+                    ?
+                    ScanLoops.Recognize(members[0], program.Functions[members[0]], program.Functions)
+                    :
+                    null,
                     CanInvokeDebugCallables =
                     hasDebugTodo &&
                     members.Any(
@@ -269,6 +296,18 @@ public static class Compilation
 
             compiled =
                 compiled.SetItems(result.Extract(error => throw new InvalidOperationException(error.ToString())));
+
+            if (membershipOptimization is not null)
+            {
+                foreach (var id in members)
+                {
+                    if (compiled[id].DebugMode is DebugResultMode.None &&
+                        ListMembership.Recognize(id, program.Functions) is { } membership)
+                    {
+                        compiled = compiled.SetItem(id, compiled[id] with { Membership = membership });
+                    }
+                }
+            }
         }
 
         return compiled;
@@ -305,7 +344,8 @@ public static class Compilation
                 layout,
                 input.ExternalFunctions)
             {
-                MembersReturnDebugResult = debugMode is not DebugResultMode.None
+                MembersReturnDebugResult = debugMode is not DebugResultMode.None,
+                MembershipOptimization = input.MembershipOptimization
             };
 
         var metadata =
@@ -358,10 +398,15 @@ public static class Compilation
             if (result.IsErrOrNull() is { } error)
                 return new CompilationError.InDeclaration(id.SourceDeclaration.FullName, error);
 
+            var body = result.Extract(error => throw new InvalidOperationException(error.ToString()));
+
+            if (debugMode is DebugResultMode.None && input.SequenceScan is { } scan)
+                body = ScanLoops.Emit(scan, body);
+
             bodies.Add(
                 id,
                 ReducePineExpression.ReduceExpressionBottomUp(
-                    result.Extract(error => throw new InvalidOperationException(error.ToString())),
+                    body,
                     ReductionConfig.Default with
                     {
                         DisableGenericApplicationChainConsolidation =

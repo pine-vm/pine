@@ -213,18 +213,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 9
-            BuildListCount: 19
-            BuildListItemCount: 104
-            LoopIterationCount: 2
-            InstructionCount: 440
-            PhysicalDispatchCount: 267
-            SlotCopyCount: 52
-            FrameCount: 10
-            FrameSlotCount: 412
-            LogicalFrameSlotCount: 763
-            ArgumentSlotCount: 43
-            PhysicalListBuildCount: 19
+            InvocationCount: 10
+            BuildListCount: 18
+            BuildListItemCount: 97
+            LoopIterationCount: 3
+            InstructionCount: 446
+            PhysicalDispatchCount: 256
+            SlotCopyCount: 49
+            FrameCount: 11
+            FrameSlotCount: 613
+            LogicalFrameSlotCount: 1_404
+            ArgumentSlotCount: 38
+            PhysicalListBuildCount: 18
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -261,18 +261,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 9
-            BuildListCount: 26
-            BuildListItemCount: 129
-            LoopIterationCount: 5
-            InstructionCount: 554
-            PhysicalDispatchCount: 355
+            InvocationCount: 8
+            BuildListCount: 24
+            BuildListItemCount: 120
+            LoopIterationCount: 11
+            InstructionCount: 510
+            PhysicalDispatchCount: 302
             SlotCopyCount: 54
-            FrameCount: 10
-            FrameSlotCount: 430
-            LogicalFrameSlotCount: 799
-            ArgumentSlotCount: 50
-            PhysicalListBuildCount: 26
+            FrameCount: 9
+            FrameSlotCount: 614
+            LogicalFrameSlotCount: 1_455
+            ArgumentSlotCount: 41
+            PhysicalListBuildCount: 24
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -302,18 +302,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report.VmCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 9
-            BuildListCount: 25
-            BuildListItemCount: 125
-            LoopIterationCount: 1
-            InstructionCount: 520
-            PhysicalDispatchCount: 317
+            InvocationCount: 8
+            BuildListCount: 23
+            BuildListItemCount: 116
+            LoopIterationCount: 2
+            InstructionCount: 531
+            PhysicalDispatchCount: 319
             SlotCopyCount: 56
-            FrameCount: 10
-            FrameSlotCount: 430
-            LogicalFrameSlotCount: 799
-            ArgumentSlotCount: 50
-            PhysicalListBuildCount: 25
+            FrameCount: 9
+            FrameSlotCount: 614
+            LogicalFrameSlotCount: 1_455
+            ArgumentSlotCount: 41
+            PhysicalListBuildCount: 23
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -365,18 +365,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 10
-            BuildListCount: 16
-            BuildListItemCount: 95
+            InvocationCount: 9
+            BuildListCount: 15
+            BuildListItemCount: 88
             LoopIterationCount: 0
-            InstructionCount: 365
-            PhysicalDispatchCount: 224
-            SlotCopyCount: 56
-            FrameCount: 11
-            FrameSlotCount: 473
-            LogicalFrameSlotCount: 878
-            ArgumentSlotCount: 47
-            PhysicalListBuildCount: 16
+            InstructionCount: 377
+            PhysicalDispatchCount: 221
+            SlotCopyCount: 55
+            FrameCount: 10
+            FrameSlotCount: 746
+            LogicalFrameSlotCount: 1_848
+            ArgumentSlotCount: 38
+            PhysicalListBuildCount: 15
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -409,18 +409,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report.VmCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 19
-            BuildListCount: 40
-            BuildListItemCount: 222
-            LoopIterationCount: 0
-            InstructionCount: 788
+            InvocationCount: 17
+            BuildListCount: 38
+            BuildListItemCount: 208
+            LoopIterationCount: 1
+            InstructionCount: 810
             PhysicalDispatchCount: 469
-            SlotCopyCount: 102
-            FrameCount: 20
-            FrameSlotCount: 824
-            LogicalFrameSlotCount: 1_516
-            ArgumentSlotCount: 90
-            PhysicalListBuildCount: 40
+            SlotCopyCount: 101
+            FrameCount: 18
+            FrameSlotCount: 1_177
+            LogicalFrameSlotCount: 2_818
+            ArgumentSlotCount: 73
+            PhysicalListBuildCount: 38
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -468,18 +468,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 199
-            BuildListCount: 364
-            BuildListItemCount: 1_833
-            LoopIterationCount: 0
-            InstructionCount: 4_950
-            PhysicalDispatchCount: 2_998
-            SlotCopyCount: 814
-            FrameCount: 200
-            FrameSlotCount: 6_197
-            LogicalFrameSlotCount: 10_426
-            ArgumentSlotCount: 918
-            PhysicalListBuildCount: 364
+            InvocationCount: 198
+            BuildListCount: 362
+            BuildListItemCount: 1_819
+            LoopIterationCount: 11
+            InstructionCount: 4_987
+            PhysicalDispatchCount: 2_922
+            SlotCopyCount: 811
+            FrameCount: 199
+            FrameSlotCount: 9_523
+            LogicalFrameSlotCount: 22_292
+            ArgumentSlotCount: 903
+            PhysicalListBuildCount: 362
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -517,18 +517,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 140
-            BuildListCount: 268
-            BuildListItemCount: 1_334
-            LoopIterationCount: 27
-            InstructionCount: 4_002
-            PhysicalDispatchCount: 2_535
-            SlotCopyCount: 605
-            FrameCount: 141
-            FrameSlotCount: 4_525
-            LogicalFrameSlotCount: 7_689
-            ArgumentSlotCount: 660
-            PhysicalListBuildCount: 268
+            InvocationCount: 141
+            BuildListCount: 266
+            BuildListItemCount: 1_325
+            LoopIterationCount: 37
+            InstructionCount: 3_922
+            PhysicalDispatchCount: 2_364
+            SlotCopyCount: 590
+            FrameCount: 142
+            FrameSlotCount: 7_168
+            LogicalFrameSlotCount: 16_909
+            ArgumentSlotCount: 655
+            PhysicalListBuildCount: 266
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -568,18 +568,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 799
-            BuildListCount: 1_444
-            BuildListItemCount: 7_203
-            LoopIterationCount: 20
-            InstructionCount: 19_280
-            PhysicalDispatchCount: 11_758
-            SlotCopyCount: 3_224
-            FrameCount: 800
-            FrameSlotCount: 24_107
-            LogicalFrameSlotCount: 40_126
-            ArgumentSlotCount: 3_678
-            PhysicalListBuildCount: 1_444
+            InvocationCount: 838
+            BuildListCount: 1_442
+            BuildListItemCount: 7_189
+            LoopIterationCount: 81
+            InstructionCount: 19_197
+            PhysicalDispatchCount: 11_242
+            SlotCopyCount: 3_181
+            FrameCount: 839
+            FrameSlotCount: 38_113
+            LogicalFrameSlotCount: 88_122
+            ArgumentSlotCount: 3_743
+            PhysicalListBuildCount: 1_442
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -625,18 +625,18 @@ public class ElmParserExpressionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 872
-            BuildListCount: 1_570
-            BuildListItemCount: 7_846
-            LoopIterationCount: 20
-            InstructionCount: 22_948
-            PhysicalDispatchCount: 14_124
-            SlotCopyCount: 4_050
-            FrameCount: 873
-            FrameSlotCount: 26_444
-            LogicalFrameSlotCount: 43_990
-            ArgumentSlotCount: 4_016
-            PhysicalListBuildCount: 1_570
+            InvocationCount: 910
+            BuildListCount: 1_567
+            BuildListItemCount: 7_825
+            LoopIterationCount: 81
+            InstructionCount: 22_890
+            PhysicalDispatchCount: 13_465
+            SlotCopyCount: 3_943
+            FrameCount: 911
+            FrameSlotCount: 41_982
+            LogicalFrameSlotCount: 97_380
+            ArgumentSlotCount: 4_073
+            PhysicalListBuildCount: 1_567
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

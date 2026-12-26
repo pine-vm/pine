@@ -863,7 +863,7 @@ public static class BuiltinOperatorLowering
         AbstractSyntax.Expression expression,
         TypeInference.InferredType type,
         RewriteContext context) =>
-        TypeSupportsPrimitiveEquality(type, context, []) ||
+        SupportsPrimitiveEquality(type, context.AliasTypes, context.ChoiceTypeDefinitions) ||
         IsPayloadFreeChoiceTag(expression, context);
 
     private static bool IsPayloadFreeChoiceTag(
@@ -896,14 +896,17 @@ public static class BuiltinOperatorLowering
     /// <summary>
     /// Returns <c>true</c> when Pine structural equality has the same semantics as Elm
     /// <c>==</c> for the given type.
-    /// <para>
-    /// The <paramref name="visiting"/> map prevents infinite recursion when a choice type
-    /// refers to itself and rejects recursive occurrences with different type arguments.
-    /// </para>
     /// </summary>
+    internal static bool SupportsPrimitiveEquality(
+        TypeInference.InferredType type,
+        IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> aliases,
+        IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> choices) =>
+        TypeSupportsPrimitiveEquality(type, aliases, choices, []);
+
     private static bool TypeSupportsPrimitiveEquality(
         TypeInference.InferredType type,
-        RewriteContext context,
+        IReadOnlyDictionary<DeclQualifiedName, TypeInference.TypeAliasDefinition> aliases,
+        IReadOnlyDictionary<DeclQualifiedName, TypeInference.ChoiceTypeDefinition> choices,
         Dictionary<DeclQualifiedName, TypeInference.InferredType.ChoiceType> visiting)
     {
         switch (type)
@@ -925,15 +928,15 @@ public static class BuiltinOperatorLowering
             case TypeInference.InferredType.TupleType tupleType:
                 return
                     tupleType.ElementTypes.All(
-                        elementType => TypeSupportsPrimitiveEquality(elementType, context, visiting));
+                        elementType => TypeSupportsPrimitiveEquality(elementType, aliases, choices, visiting));
 
             case TypeInference.InferredType.ListType listType:
-                return TypeSupportsPrimitiveEquality(listType.ElementType, context, visiting);
+                return TypeSupportsPrimitiveEquality(listType.ElementType, aliases, choices, visiting);
 
             case TypeInference.InferredType.RecordType recordType:
                 return
                     recordType.Fields.All(
-                        field => TypeSupportsPrimitiveEquality(field.FieldType, context, visiting));
+                        field => TypeSupportsPrimitiveEquality(field.FieldType, aliases, choices, visiting));
 
             case TypeInference.InferredType.ChoiceType choiceType:
                 {
@@ -941,7 +944,7 @@ public static class BuiltinOperatorLowering
                         QualifiedNameHelper.ToDeclQualifiedName(choiceType.ModuleName, choiceType.TypeName);
 
                     // First expand aliases — the ChoiceType might actually be an alias for a concrete type.
-                    if (context.AliasTypes.ContainsKey(qualifiedName))
+                    if (aliases.ContainsKey(qualifiedName))
                     {
                         if (!visiting.TryAdd(qualifiedName, choiceType))
                             return false;
@@ -950,8 +953,9 @@ public static class BuiltinOperatorLowering
                         {
                             return
                                 TypeSupportsPrimitiveEquality(
-                                    TypeInference.ExpandTypeAliases(choiceType, context.AliasTypes),
-                                    context,
+                                    TypeInference.ExpandTypeAliases(choiceType, aliases),
+                                    aliases,
+                                    choices,
                                     visiting);
                         }
                         finally
@@ -964,10 +968,10 @@ public static class BuiltinOperatorLowering
                     if (choiceType.ModuleName is ["List"] && choiceType.TypeName is "List" &&
                         choiceType.TypeArguments.Count is 1)
                     {
-                        return TypeSupportsPrimitiveEquality(choiceType.TypeArguments[0], context, visiting);
+                        return TypeSupportsPrimitiveEquality(choiceType.TypeArguments[0], aliases, choices, visiting);
                     }
 
-                    if (!context.ChoiceTypeDefinitions.TryGetValue(qualifiedName, out var definition))
+                    if (!choices.TryGetValue(qualifiedName, out var definition))
                         return false;
 
                     // Runtime equality interprets these tags as collections, independently of source modules.
@@ -1006,7 +1010,7 @@ public static class BuiltinOperatorLowering
                                     ctor.ArgumentTypes)
                                 .All(
                                     argType =>
-                                    TypeSupportsPrimitiveEquality(argType, context, visiting)));
+                                    TypeSupportsPrimitiveEquality(argType, aliases, choices, visiting)));
                     }
                     finally
                     {

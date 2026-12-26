@@ -20,6 +20,17 @@ namespace Pine.Core.Tests.DotNet;
 public class CSharpFormatTests
 {
     [Fact]
+    public void Wraps_a_long_is_pattern_in_a_conditional_expression()
+    {
+        var source = $"var value = {new string('a', 106)} is {{ }} integer ? integer : 0;";
+        var formatted = FormatCSharpScriptOrThrow(source);
+
+        formatted.Should().Contain(" is\n");
+        formatted.Split('\n').Should().OnlyContain(line => line.Length <= FormatCSharpFile.MaximumLineLength);
+        FormatCSharpScriptOrThrow(formatted).Should().Be(formatted);
+    }
+
+    [Fact]
     public void Preserves_argument_list_in_invocation_expression()
     {
         var inputSyntaxText =

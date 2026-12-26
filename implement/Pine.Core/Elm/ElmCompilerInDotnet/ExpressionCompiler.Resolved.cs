@@ -110,7 +110,10 @@ public partial class ExpressionCompiler
     }
 
     private static Result<CompilationError, PineExpression> CompileResolvedApplication(
-        FunctionId id, IReadOnlyList<IR.Expression> arguments, ExpressionCompilationContext context)
+        FunctionId id,
+        IReadOnlyList<IR.Expression> arguments,
+        ExpressionCompilationContext context,
+        bool supportsStructuralMembership = false)
     {
         var functions = context.ResolvedFunctions;
 
@@ -153,6 +156,15 @@ public partial class ExpressionCompiler
 
         if (arity is 0)
             return ResolvedFunctionValue(id, context).Map(value => CompileGenericFunctionApplication(value, compiled));
+
+        if (compiled.Count == arity &&
+            external?.Membership is { } membership &&
+            functions.MembershipOptimization is { } membershipOptimization &&
+            (membership.UsesStructuralEquality || supportsStructuralMembership) &&
+            (!membership.RequiresZeroIndex || MembershipLowering.IsZero(compiled[0])))
+        {
+            return MembershipLowering.Emit(compiled[^2], compiled[^1], context.ParseCache, membershipOptimization);
+        }
 
         PineExpression body;
         PineExpression environment;

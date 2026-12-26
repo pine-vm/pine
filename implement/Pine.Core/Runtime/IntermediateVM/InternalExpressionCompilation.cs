@@ -66,7 +66,8 @@ internal static partial class InternalExpressionCompilation
                 compilationEnvClasses,
                 requireStaticClosure: inlineCallRegionBudget > 0,
                 functionBlockPolicy: functionBlockPolicy,
-                inlineCallRegionBudget: inlineCallRegionBudget);
+                inlineCallRegionBudget: inlineCallRegionBudget,
+                enableVmScanFusion: true);
 
         return dispatch.CompileExpression();
     }
@@ -147,7 +148,8 @@ internal static partial class InternalExpressionCompilation
         Func<Expression, PineValue, Expression, DirectInvocation?>? resolveStaticInvocation = null,
         Expression? preparedExpression = null,
         ReturnValueLayout? returnLayout = null,
-        bool requireStaticClosure = false)
+        bool requireStaticClosure = false,
+        bool enableVmScanFusion = true)
     {
         rootExpression.RequireLoweredFunctionBindings();
         preparedExpression?.RequireLoweredFunctionBindings();
@@ -184,7 +186,8 @@ internal static partial class InternalExpressionCompilation
                 skipDirectInvocation,
                 resolveStaticInvocation,
                 returnLayout,
-                requireStaticClosure);
+                requireStaticClosure,
+                enableVmScanFusion);
 
         var optimizedGraph =
             enableTailRecursionOptimization
@@ -199,6 +202,7 @@ internal static partial class InternalExpressionCompilation
                 envConstraintId,
                 enableDirectInvocation,
                 skipDirectInvocation,
+                enableVmScanFusion,
                 activeExpressions: [rootExpression, reducedExpression],
                 remainingDepth: 8);
 
@@ -285,6 +289,7 @@ internal static partial class InternalExpressionCompilation
         PineValueClass? envConstraint,
         bool enableDirectInvocation,
         Func<PineValue, bool>? skipDirectInvocation,
+        bool enableVmScanFusion,
         ImmutableHashSet<Expression> activeExpressions,
         int remainingDepth)
     {
@@ -362,7 +367,8 @@ internal static partial class InternalExpressionCompilation
                     enableTailRecursionOptimization: true,
                     enableDirectInvocation,
                     skipDirectInvocation,
-                    returnLayout: direct.ReturnLayout);
+                    returnLayout: direct.ReturnLayout,
+                    enableVmScanFusion: enableVmScanFusion);
 
             var callee =
                 InlineStaticInvocations(
@@ -373,6 +379,7 @@ internal static partial class InternalExpressionCompilation
                     envConstraint: null,
                     enableDirectInvocation,
                     skipDirectInvocation,
+                    enableVmScanFusion,
                     activeExpressions.Add(target),
                     remainingDepth - 1)
                 .ForwardConstantBooleanBranches();
@@ -1398,7 +1405,8 @@ internal static partial class InternalExpressionCompilation
         Func<PineValue, bool>? skipDirectInvocation = null,
         Func<Expression, PineValue, Expression, DirectInvocation?>? resolveStaticInvocation = null,
         ReturnValueLayout? returnLayout = null,
-        bool requireStaticClosure = false)
+        bool requireStaticClosure = false,
+        bool enableVmScanFusion = true)
     {
         var compiled =
             InternalPineIRCompiler.CompileExpression(
@@ -1412,7 +1420,8 @@ internal static partial class InternalExpressionCompilation
                 skipDirectInvocation,
                 resolveStaticInvocation,
                 returnLayout,
-                requireStaticClosure);
+                requireStaticClosure,
+                enableVmScanFusion);
 
         return PineControlFlowGraph.FromFragment(compiled.Fragment, returnLayout?.SlotCount ?? 1);
     }

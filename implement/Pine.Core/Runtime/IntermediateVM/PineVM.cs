@@ -702,6 +702,7 @@ public partial class PineVM : ICancellablePineVM
                 overrideTargets.Contains(overridden)),
                 compilationEnvClasses: compilationEnvClasses,
                 sharedCache: _staticDispatchCache,
+                enableVmScanFusion: true,
                 trySpecializedCallRegion:
                 options.InlineCallRegionBudget > 0 && options.EnableDirectInvocation &&
                 options.EnableTailRecursionOptimization && !options.DisableReduction
@@ -752,6 +753,7 @@ public partial class PineVM : ICancellablePineVM
                 configuration.OverrideTargets.Contains(parsed)),
                 compilationEnvClasses: configuration.EnvironmentClasses,
                 requireStaticClosure: true,
+                enableVmScanFusion: true,
                 inlineCallRegionBudget: options.InlineCallRegionBudget);
 
         var candidate = dispatch.GetFunction(expression, constraint);
