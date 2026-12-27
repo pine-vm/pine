@@ -5,6 +5,8 @@ Therefore we aim to recognize these different forms and proof their semantic equ
 
 ## Elm Emission Symmetry Tests
 
+Namespace `Pine.Core.Tests.Elm.ElmCompilerInDotnet.Symmetry`
+
 Assert the Elm compiler emits the same code for different Elm source codes, to verify optimizing transformations in the Elm compiler.
 
 More precisely:
