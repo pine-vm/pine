@@ -36,6 +36,8 @@ public sealed class IdentityComparer : IComparer<FunctionId>, IComparer<BindingI
                 Compare(lifted.Owner, ((FunctionId.Lifted)y).Owner),
                 () => lifted.Site.CompareTo(((FunctionId.Lifted)y).Site)),
 
+            FunctionId.Private instance => Compare(instance.Original, ((FunctionId.Private)y).Original),
+
             FunctionId.Specialized specialized =>
             Then(
                 Compare(specialized.Original, ((FunctionId.Specialized)y).Original),
@@ -97,6 +99,7 @@ public sealed class IdentityComparer : IComparer<FunctionId>, IComparer<BindingI
             FunctionId.Source => 0,
             FunctionId.Lifted => 1,
             FunctionId.Specialized => 2,
+            FunctionId.Private => 3,
 
             _ =>
             throw new NotImplementedException($"{nameof(FunctionRank)} does not handle identity variant: {id.GetType().Name}")

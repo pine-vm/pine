@@ -189,6 +189,12 @@ public partial class ElmCompiler
             return $"Cannot compile '{source?.FullName ?? failure.Declaration.DeclName}': {failure.Message}";
         }
 
+        if (syntaxOptimization is ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled)
+        {
+            program = CompilerModel.ChoiceInlining.Apply(program);
+            program = new CompilerModel.PrivateCallingConvention(program).Apply();
+        }
+
         CompilerModel.ProgramValidation.Validate(program);
 
         return

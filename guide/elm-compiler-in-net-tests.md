@@ -600,6 +600,81 @@ test otherResult mapGood mapBad =
 
 ```
 
+#### Inlining a three-stage Maybe pipeline into case expressions
+
+The [eager dependency check in ElmMake.visit](https://github.com/pine-vm/pine/blob/692338102175bc6a2029e10db1aaf80791953b48/implement/elm-in-elm/elm-make-ecmascript/src/ElmMake.elm#L531-L549)
+chains `Maybe.andThen`, `Maybe.map` and `Maybe.withDefault False`.
+Here `maybeModule` stands for the result of `Dict.get`, and `lookup` stands
+for `Canonicalize.definition`. The first callback captures `name`.
+
+Both roots must emit the same Pine program. Evaluate the module lookup once.
+Only look up the definition when the module is present. Both missing cases
+return `False`. When the definition is present, branch directly on it,
+preserving all four constructor cases. The fused form must not construct
+a temporary `Just Bool` or call any of the three Maybe helpers.
+
+```Elm
+type Definition
+    = Function (List String) String
+    | Constructor Int
+    | EffectLeaf
+    | PortBinding String
+
+
+test lookup name maybeModule =
+    maybeModule
+        |> Maybe.andThen (\module_ -> lookup module_ name)
+        |> Maybe.map
+            (\definition ->
+                case definition of
+                    Function arguments _ ->
+                        List.isEmpty arguments
+
+                    Constructor arity ->
+                        arity == 0
+
+                    EffectLeaf ->
+                        False
+
+                    PortBinding _ ->
+                        True
+            )
+        |> Maybe.withDefault False
+```
+
+```Elm
+type Definition
+    = Function (List String) String
+    | Constructor Int
+    | EffectLeaf
+    | PortBinding String
+
+
+test lookup name maybeModule =
+    case maybeModule of
+        Just module_ ->
+            case lookup module_ name of
+                Just definition ->
+                    case definition of
+                        Function arguments _ ->
+                            List.isEmpty arguments
+
+                        Constructor arity ->
+                            arity == 0
+
+                        EffectLeaf ->
+                            False
+
+                        PortBinding _ ->
+                            True
+
+                Nothing ->
+                    False
+
+        Nothing ->
+            False
+```
+
 ### Compilation Parameters
 
 Some of these transformations are gated by Elm compiler parameters.

@@ -320,7 +320,91 @@ public static class Compilation
         if (input.Members.Count is 0)
             throw new ArgumentException("An SCC must contain at least one function.", nameof(input));
 
-        var members = input.Members.OrderBy(entry => entry.Key, IdentityComparer.Instance).ToArray();
+        if (input.Members.Count == 1)
+            return CompileInOrder(input, input.Members);
+
+        // A recursive environment is observable in the emitted program. Number
+        // slots by first reference starting at the exported entry, never by
+        // qualified name. A uniquely sized body provides a shared starting
+        // point for every entry and avoids emitting large groups repeatedly.
+        var functions = input.Members.ToDictionary();
+
+        var edges =
+            functions.ToDictionary(
+                entry => entry.Key,
+                entry =>
+                References(entry.Value.Body).OfType<Reference.Function>()
+                .Select(reference => reference.Id).Where(functions.ContainsKey).Distinct().ToArray());
+
+        ValueList<KeyValuePair<FunctionId, Function>> From(FunctionId first)
+        {
+            var order = new List<FunctionId> { first };
+            var seen = new HashSet<FunctionId> { first };
+
+            for (var index = 0; index < order.Count; index++)
+            {
+                foreach (var target in edges[order[index]])
+                {
+                    if (seen.Add(target))
+                        order.Add(target);
+                }
+            }
+
+            return new(order.Select(id => KeyValuePair.Create(id, functions[id])));
+        }
+
+        static int Size(Expression expression) => 1 + ExpressionTransform.Children(expression).Sum(Size);
+
+        var anchor =
+            input.Members.GroupBy(entry => Size(entry.Value.Body))
+            .Where(group => group.Count() == 1).MinBy(group => group.Key);
+
+        if (anchor is not null)
+            return CompileInOrder(input, From(anchor.Single().Key));
+
+        // No unique anchor. Compare whole emitted tables, so callers of
+        // different members still agree on every recursive slot. In a
+        // symmetric cycle different traversals can yield the same table.
+        var order = DotNet.CSharpDeclarationOrder.ValueDeclarationOrder.Instance;
+        PineValue? bestTable = null;
+        var output = ImmutableDictionary.CreateBuilder<FunctionId, CompiledCallable>();
+
+        foreach (var (id, _) in input.Members)
+        {
+            var result = CompileInOrder(input, From(id));
+
+            if (result.IsErrOrNull() is { } error)
+                return error;
+
+            var candidate = result.Extract(error => throw new InvalidOperationException(error.ToString()));
+            var table = PineValue.List([.. candidate[id].EnvFunctions]);
+            var comparison = bestTable is null ? -1 : order.Compare(table, bestTable);
+
+            if (comparison > 0)
+                continue;
+
+            if (comparison < 0)
+            {
+                output.Clear();
+                bestTable = table;
+            }
+
+            foreach (var (member, callable) in candidate)
+            {
+                if (!output.TryGetValue(member, out var current) ||
+                    order.Compare(callable.EncodedBody, current.EncodedBody) < 0)
+                {
+                    output[member] = callable;
+                }
+            }
+        }
+
+        return output.ToImmutable();
+    }
+
+    private static Result<CompilationError, ImmutableDictionary<FunctionId, CompiledCallable>> CompileInOrder(
+        SccCompilationInput input, ValueList<KeyValuePair<FunctionId, Function>> members)
+    {
         var layout = input.IsRecursive ? members.Select(entry => entry.Key).ToImmutableList() : [];
 
         var debugMode =

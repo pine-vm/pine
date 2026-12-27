@@ -88,6 +88,7 @@ public class CompilerModelHashTests
             new Model.Pattern.AsPattern(Pattern(), new Model.BindingId.Temporary(Owner(), 1)),
             Owner(),
             new Model.FunctionId.Lifted(Owner(), 2),
+            new Model.FunctionId.Private(Owner()),
             Model.FunctionId.Specialized.Create(
                 Owner(),
                 [new Model.ParameterConstraint.KnownFunction(0, new Model.FunctionId.Lifted(Owner(), 1))]),

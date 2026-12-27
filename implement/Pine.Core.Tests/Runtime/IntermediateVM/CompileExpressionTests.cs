@@ -162,6 +162,46 @@ public class CompileExpressionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Spread_returns_share_the_selector_input_across_fused_branches(bool useSwitch)
+    {
+        var env = Retained.Environment.Instance;
+
+        Retained Read(int index) =>
+            new Retained.HeadSkip(index, new Retained.Eval(new Retained.HeadSkip(0, env), env));
+
+        var first = Retained.ListInst([Read(1), new Retained.HeadSkip(1, env)]);
+        var second = Retained.ListInst([Read(2), new Retained.HeadSkip(2, env)]);
+
+        Retained dispatch =
+            useSwitch
+            ?
+            new Retained.Switch(
+                Read(0),
+                [new(PineValue.Blob([1]), false, first), new(PineValue.Blob([2]), false, second)],
+                second)
+            :
+            new Retained.ConditionalChain([Read(0), Read(1)], second, first);
+
+        var cache = new PineVMParseCache();
+        var layout = ReturnShapeInference.Infer(dispatch, cache, (_, _, _) => null);
+        layout.SlotCount.Should().Be(2);
+
+        var graph =
+            InternalExpressionCompilation.ControlFlowGraphFromExpression(
+                dispatch,
+                [],
+                null,
+                StaticFunctionInterface.Generic,
+                cache,
+                returnLayout: layout);
+
+        graph.Validate();
+        graph.LowerToStackInstructions().Count(op => op.Kind == StackInstructionKind.Eval_Binary).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Compile_switch_keeps_selector_available_to_later_consumers(bool duplicateKeys)
     {
         var selector = new Retained.HeadSkip(1, Retained.Environment.Instance);

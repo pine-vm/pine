@@ -660,12 +660,12 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 104
-            PhysicalDispatchCount: 84
+            InstructionCount: 91
+            PhysicalDispatchCount: 64
             SlotCopyCount: 8
             FrameCount: 1
-            FrameSlotCount: 11
-            LogicalFrameSlotCount: 19
+            FrameSlotCount: 14
+            LogicalFrameSlotCount: 24
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
@@ -705,12 +705,12 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 78
-            PhysicalDispatchCount: 62
+            InstructionCount: 75
+            PhysicalDispatchCount: 52
             SlotCopyCount: 8
             FrameCount: 1
-            FrameSlotCount: 11
-            LogicalFrameSlotCount: 19
+            FrameSlotCount: 14
+            LogicalFrameSlotCount: 24
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
@@ -750,12 +750,12 @@ public class ParserFastTests
             BuildListCount: 1
             BuildListItemCount: 3
             LoopIterationCount: 1
-            InstructionCount: 121
-            PhysicalDispatchCount: 83
+            InstructionCount: 111
+            PhysicalDispatchCount: 69
             SlotCopyCount: 15
             FrameCount: 2
-            FrameSlotCount: 29
-            LogicalFrameSlotCount: 59
+            FrameSlotCount: 32
+            LogicalFrameSlotCount: 62
             ArgumentSlotCount: 1
             PhysicalListBuildCount: 1
             ReifiedListBuildCount: 0
