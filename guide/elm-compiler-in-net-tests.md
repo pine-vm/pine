@@ -1,18 +1,45 @@
 # Elm Compiler in .NET Tests
 
-Libraries contributing Elm source codes can encode different approaches to list deconstruction, depending on the platforms and compilers the library author optimized for.
-Therefore we aim to recognize these different forms and proof their semantic equivalence.
+Libraries contributing Elm source code can encode different approaches to list
+deconstruction and other equivalent computations, depending on the platforms
+and compilers for which the library author optimized. We aim to recognize
+these forms and prove their semantic equivalence.
 
 ## Elm Emission Symmetry Tests
 
+General rules for symmetry:
+
++ For the same compilation roots and compiler settings, moving declarations
+  between source modules must not change the emitted Pine program for a root.
++ Renaming modules, declarations, and local variables must not change
+  transformation eligibility, emitted code, or which bounded instances are
+  selected. Decisions are based on normalized structure, not source order or
+  names.
++ Record field labels are not alpha-renamed identifiers: they are part of the
+  record's structural type. When a closed record is represented as positional
+  arguments or results, order its fields by ordinal lexicographic order of
+  the field labels, independent of the order in which fields are written or
+  accessed.
+
 Namespace `Pine.Core.Tests.Elm.ElmCompilerInDotnet.Symmetry`
 
-Assert the Elm compiler emits the same code for different Elm source codes, to verify optimizing transformations in the Elm compiler.
+Assert that the Elm compiler emits the same code for different but equivalent
+Elm source programs, to verify optimizing transformations in the Elm compiler.
 
 More precisely:
 
-+ Assert the Pine program produced for the compilation root declaration is the same for all Elm source programs.
-+ Do not use dynamic testing or execution of compiled code.
++ Compare the Pine program produced for the corresponding compilation root
+  declaration in each source program.
++ These are static emission tests. Do not dynamically test or execute the
+  compiled programs.
++ When a scenario is intended to test a transformation rather than merely
+  equivalence, assert the relevant emitted shape as well. In particular, a
+  private-calling-convention test must prove that a separate private instance
+  was emitted; equality caused only by inlining is not sufficient.
++ Where practical, generate alpha-renamed, reordered, and module-redistributed
+  variants from each fixture in the test harness. Keep explicit hand-written
+  variants for changes to semantic structure, such as tuple shape or record
+  field set.
 
 ### `List.member`
 
@@ -144,6 +171,433 @@ test alfa =
         21 -> True
         23 -> True
         _ -> False
+```
+
+### Private Calling Convention
+
+The **canonical form** of a declaration is its general-purpose Elm calling convention:
+it accepts and returns the source-level Elm values and remains available wherever the declaration is a compilation root.
+A **private instance** is a compiler-generated form used only for internal calls;
+it may pass arguments or return results without packaging them into source-level tuples or records.
+"Private" describes this compiler-internal use, not whether the declaration is exposed by its Elm module.
+
+Private calling conventions are one dimension of function specialization.
+Each root must retain any canonical form it needs, and adding a declaration to the compilation roots must not evict private instances needed by other roots.
+The number of private instances is bounded per source declaration; the canonical form does not consume that budget.
+
+#### Private Calling Convention - Parameter Nested Tuple
+
+```Elm
+test a b c =
+    decl_0 (a + 7, (b + 11, c))
+
+
+decl_0 (a, (b, c)) =
+    if a * 13 < b * 17 then
+        c * 19 - a
+    else
+        c * 21 - b
+```
+
+```Elm
+test a b c =
+    decl_0 (a + 7, b + 11, c)
+
+
+decl_0 (a, b, c) =
+    if a * 13 < b * 17 then
+        c * 19 - a
+    else
+        c * 21 - b
+
+```
+
+#### Private Calling Convention - Parameter Record Single Use Closed
+
++ Private declaration is only used once, with the application closing the record type.
++ Ordering is determined by field name.
+
+```Elm
+test a b c =
+    decl_0 { zeta = a + 7, alpha = c, mid = b + 11 }
+
+
+decl_0 r =
+    if r.zeta * 13 < r.mid * 17 then
+        r.alpha * 19 - r.zeta
+    else
+        r.alpha * 21 - r.mid
+```
+
+```Elm
+test a b c =
+    decl_0 (c, b + 11, a + 7)
+
+
+decl_0 (alpha, mid, zeta) =
+    if zeta * 13 < mid * 17 then
+        alpha * 19 - zeta
+    else
+        alpha * 21 - mid
+```
+
+The record fields are intentionally written out of order and do not match the local parameter names.
+Its canonical positional order is `alpha`, `mid`, `zeta`; compare it with the tuple program in that order.
+
+#### Private Calling Convention - Parameter Choice Single Tag Three Args
+
+```Elm
+type Alfa = Alfa Int Int Int
+
+test a b c =
+    decl_0 (Alfa (a + 7) (b + 11) c)
+
+
+decl_0 p0 =
+    case p0 of
+        Alfa a b c ->
+            if a * 13 < b * 17 then
+                c * 19 - a
+            else
+                c * 21 - b
+```
+
+```Elm
+test a b c =
+    decl_0 (a + 7, b + 11, c)
+
+
+decl_0 (a, b, c) =
+    if a * 13 < b * 17 then
+        c * 19 - a
+    else
+        c * 21 - b
+
+```
+
+#### Private Calling Convention - Parameter Choice Single Tag Three Args With Nested Record
+
+```Elm
+type Alfa = Alfa Int { ra: Int, rb:  Int }
+
+test a b c =
+    decl_0 (Alfa (a + 7) { ra = b + 11, rb = c })
+
+
+decl_0 p0 =
+    case p0 of
+        Alfa a r ->
+            if a * 13 < r.ra * 17 then
+                r.rb * 19 - a
+            else
+                r.rb * 21 - r.ra
+```
+
+```Elm
+test a b c =
+    decl_0 (a + 7, b + 11, c)
+
+
+decl_0 (a, b, c) =
+    if a * 13 < b * 17 then
+        c * 19 - a
+    else
+        c * 21 - b
+
+```
+
+#### Private Calling Convention - Return Nested Tuple
+
+```Elm
+test : Int -> Int -> Int
+test a b =
+    let
+        ( x, ( y, z ) ) =
+            produce a b
+    in
+    x * 19 + y * 23 - z * 29
+
+
+produce a b =
+    if a < b then
+        ( a + 7, ( b - 11, a - b ) )
+    else
+        ( b + 13, ( a - 17, a + b ) )
+```
+
+```Elm
+test : Int -> Int -> Int
+test a b =
+    let
+        ( x, y, z ) =
+            produce a b
+    in
+    x * 19 + y * 23 - z * 29
+
+
+produce a b =
+    if a < b then
+        ( a + 7, b - 11, a - b )
+    else
+        ( b + 13, a - 17, a + b )
+```
+
+#### Private Calling Convention - Return Closed Record or Single-Tag Choice
+
+```Elm
+test : Int -> Int -> Int
+test a b =
+    let
+        result =
+            produce a b
+    in
+    result.zeta * 19 + result.alpha * 23 - result.mid * 29
+
+
+produce a b =
+    { zeta = a + 7, alpha = b - 3, mid = a + b * 5 }
+```
+
+```Elm
+type Output
+    = Parts Int Int Int
+
+
+test : Int -> Int -> Int
+test a b =
+    case produce a b of
+        Parts x y z ->
+            z * 19 + x * 23 - y * 29
+
+
+produce a b =
+    Parts (b - 3) (a + b * 5) (a + 7)
+```
+
+```Elm
+test : Int -> Int -> Int
+test a b =
+    let
+        ( x, y, z ) =
+            produce a b
+    in
+    z * 19 + x * 23 - y * 29
+
+
+produce a b =
+    ( b - 3, a + b * 5, a + 7 )
+```
+
+#### Private Calling Convention - Tail Recursion with Argument and Result
+
+```Elm
+test : Int -> Int -> Int -> Int -> Int
+test count a b c =
+    let
+        ( x, ( y, z ) ) =
+            step count { zeta = a, alpha = b, mid = c }
+    in
+    x * 19 + y * 23 - z * 29
+
+
+step remaining state =
+    if remaining <= 0 then
+        ( state.zeta, ( state.alpha, state.mid ) )
+    else
+        step (remaining - 1)
+            { zeta = state.mid + 1
+            , alpha = state.zeta - 2
+            , mid = state.alpha + 3
+            }
+```
+
+```Elm
+test : Int -> Int -> Int -> Int -> Int
+test count a b c =
+    let
+        ( x, y, z ) =
+            step count ( b, c, a )
+    in
+    x * 19 + y * 23 - z * 29
+
+
+step remaining ( alpha, mid, zeta ) =
+    if remaining <= 0 then
+        ( zeta, alpha, mid )
+    else
+        step (remaining - 1) ( zeta - 2, alpha + 3, mid + 1 )
+```
+
+#### Private Calling Convention - Non-Tail Recursion with Result
+
+```Elm
+test : List Int -> Int
+test values =
+    let
+        ( x, ( y, z ) ) =
+            summarize values
+    in
+    x * 19 + y * 23 - z * 29
+
+
+summarize values =
+    case values of
+        [] ->
+            ( 2, ( 3, 5 ) )
+
+        value :: rest ->
+            let
+                ( x, ( y, z ) ) =
+                    summarize rest
+            in
+            ( x + value, ( y - value, z + value * value ) )
+```
+
+```Elm
+test : List Int -> Int
+test values =
+    let
+        ( x, y, z ) =
+            summarize values
+    in
+    x * 19 + y * 23 - z * 29
+
+
+summarize values =
+    case values of
+        [] ->
+            ( 2, 3, 5 )
+
+        value :: rest ->
+            let
+                ( x, y, z ) =
+                    summarize rest
+            in
+            ( x + value, y - value, z + value * value )
+```
+
+#### Private Calling Convention - Mutual Recursion with Result
+
+```Elm
+test : Int -> Int -> Int -> Int
+test count a b =
+    let
+        result =
+            descend count a b
+    in
+    result.zeta * 19 + result.alpha * 23 - result.mid * 29
+
+
+descend remaining x y =
+    if remaining <= 0 then
+        { zeta = x + 1, alpha = y, mid = x - y }
+    else
+        ascend (remaining - 1) (y + 2) x
+
+
+ascend remaining x y =
+    if remaining <= 0 then
+        { mid = x + y, zeta = x, alpha = y - 3 }
+    else
+        descend (remaining - 1) y (x - 5)
+```
+
+```Elm
+test : Int -> Int -> Int -> Int
+test count a b =
+    let
+        ( x, y, z ) =
+            descend count a b
+    in
+    z * 19 + x * 23 - y * 29
+
+
+descend remaining x y =
+    if remaining <= 0 then
+        ( y, x - y, x + 1 )
+    else
+        ascend (remaining - 1) (y + 2) x
+
+
+ascend remaining x y =
+    if remaining <= 0 then
+        ( y - 3, x + y, x )
+    else
+        descend (remaining - 1) y (x - 5)
+```
+
+### Inlining
+
+#### Inlining Higher-Order Function Lambda Invoked Once
+
+```Elm
+type MyResult good bad = Good good | Bad bad
+
+test otherResult =
+    andThen
+        (\value -> if value < 11 || value > 13 then Good (value + 7) else Bad "test")
+        otherResult
+
+andThen callback result =
+    case result of
+        Good value ->
+            callback value
+
+        Bad msg ->
+            Bad msg
+```
+
+```Elm
+type MyResult good bad = Good good | Bad bad
+
+test otherResult =
+    case otherResult of
+        Good value ->
+            if value < 11 || value > 13 then Good (value + 7) else Bad "test"
+
+        Bad msg ->
+            Bad msg
+
+```
+
+#### Inlining Fuse Pipeline of Two
+
+```Elm
+type MyResult good bad = Good good | Bad bad
+
+test otherResult mapGood mapBad =
+    otherResult
+        |> map mapGood
+        |> mapError mapBad
+
+map func ra =
+    case ra of
+        Good a ->
+            Good (func a)
+
+        Bad e ->
+            Bad e
+
+mapError f result =
+    case result of
+        Good v ->
+            Good v
+
+        Bad e ->
+            Bad (f e)
+```
+
+```Elm
+type MyResult good bad = Good good | Bad bad
+
+test otherResult mapGood mapBad =
+    case otherResult of
+        Good value ->
+            Good (mapGood value)
+
+        Bad msg ->
+            Bad (mapBad msg)
+
 ```
 
 ### Compilation Parameters
