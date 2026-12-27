@@ -992,17 +992,17 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 495
+            InvocationCount: 566
             BuildListCount: 963
             BuildListItemCount: 4_686
-            LoopIterationCount: 664
-            InstructionCount: 21_447
-            PhysicalDispatchCount: 14_079
-            SlotCopyCount: 3_533
-            FrameCount: 498
-            FrameSlotCount: 13_731
-            LogicalFrameSlotCount: 20_107
-            ArgumentSlotCount: 2_380
+            LoopIterationCount: 555
+            InstructionCount: 21_798
+            PhysicalDispatchCount: 14_033
+            SlotCopyCount: 2_870
+            FrameCount: 569
+            FrameSlotCount: 10_717
+            LogicalFrameSlotCount: 15_771
+            ArgumentSlotCount: 2_668
             PhysicalListBuildCount: 963
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -1025,9 +1025,9 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 148
-            InvocationCountTotal: 498
-            InvocationCountAverage: 3
+            CompiledExpressionCount: 151
+            InvocationCountTotal: 569
+            InvocationCountAverage: 4
             InvocationCountPercentile10: 1
             InvocationCountMedian: 2
             InvocationCountPercentile90: 6
@@ -1555,17 +1555,17 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 1_374
+            InvocationCount: 1_602
             BuildListCount: 2_858
             BuildListItemCount: 14_239
-            LoopIterationCount: 2_492
-            InstructionCount: 61_910
-            PhysicalDispatchCount: 40_094
-            SlotCopyCount: 11_614
-            FrameCount: 1_378
-            FrameSlotCount: 35_852
-            LogicalFrameSlotCount: 53_872
-            ArgumentSlotCount: 6_190
+            LoopIterationCount: 2_142
+            InstructionCount: 62_874
+            PhysicalDispatchCount: 39_846
+            SlotCopyCount: 9_531
+            FrameCount: 1_606
+            FrameSlotCount: 26_315
+            LogicalFrameSlotCount: 40_049
+            ArgumentSlotCount: 7_092
             PhysicalListBuildCount: 2_858
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -1588,9 +1588,9 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 205
-            InvocationCountTotal: 1_378
-            InvocationCountAverage: 7
+            CompiledExpressionCount: 208
+            InvocationCountTotal: 1_606
+            InvocationCountAverage: 8
             InvocationCountPercentile10: 1
             InvocationCountMedian: 3
             InvocationCountPercentile90: 14
@@ -1711,17 +1711,17 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 1_387
+            InvocationCount: 1_615
             BuildListCount: 2_878
             BuildListItemCount: 14_319
-            LoopIterationCount: 2_493
-            InstructionCount: 62_427
-            PhysicalDispatchCount: 40_470
-            SlotCopyCount: 11_632
-            FrameCount: 1_391
-            FrameSlotCount: 36_120
-            LogicalFrameSlotCount: 54_207
-            ArgumentSlotCount: 6_280
+            LoopIterationCount: 2_143
+            InstructionCount: 63_391
+            PhysicalDispatchCount: 40_222
+            SlotCopyCount: 9_549
+            FrameCount: 1_619
+            FrameSlotCount: 26_583
+            LogicalFrameSlotCount: 40_384
+            ArgumentSlotCount: 7_182
             PhysicalListBuildCount: 2_878
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -1744,9 +1744,9 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 207
-            InvocationCountTotal: 1_391
-            InvocationCountAverage: 7
+            CompiledExpressionCount: 210
+            InvocationCountTotal: 1_619
+            InvocationCountAverage: 8
             InvocationCountPercentile10: 1
             InvocationCountMedian: 3
             InvocationCountPercentile90: 14
@@ -1930,17 +1930,17 @@ public class ElmLanguageServiceTests
 
         EvalWorkCountersFormatting.FormatCounts(aggregateCounters).ShouldBeWithDiff(
             """
-            InvocationCount: 2_757
+            InvocationCount: 3_325
             BuildListCount: 5_654
             BuildListItemCount: 28_597
-            LoopIterationCount: 7_306
-            InstructionCount: 124_758
-            PhysicalDispatchCount: 78_979
-            SlotCopyCount: 23_548
-            FrameCount: 2_759
-            FrameSlotCount: 64_585
-            LogicalFrameSlotCount: 97_185
-            ArgumentSlotCount: 12_752
+            LoopIterationCount: 6_560
+            InstructionCount: 126_180
+            PhysicalDispatchCount: 78_104
+            SlotCopyCount: 19_063
+            FrameCount: 3_327
+            FrameSlotCount: 45_868
+            LogicalFrameSlotCount: 70_126
+            ArgumentSlotCount: 14_916
             PhysicalListBuildCount: 5_654
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -1963,12 +1963,12 @@ public class ElmLanguageServiceTests
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
             """
-            CompiledExpressionCount: 232
-            InvocationCountTotal: 2_759
-            InvocationCountAverage: 12
+            CompiledExpressionCount: 235
+            InvocationCountTotal: 3_327
+            InvocationCountAverage: 14
             InvocationCountPercentile10: 1
             InvocationCountMedian: 4
-            InvocationCountPercentile90: 25
+            InvocationCountPercentile90: 28
             """);
     }
 

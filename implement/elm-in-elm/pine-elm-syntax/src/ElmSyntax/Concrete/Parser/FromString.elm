@@ -6882,10 +6882,12 @@ its caller started at.
 -}
 skipTriviaAt : String -> Int -> Int -> Int -> List (Node String) -> ParserState
 skipTriviaAt source offset row column commentsRev =
-    let
-        ( afterOffset, afterRow, afterColumn ) =
-            skipWhitespaceAt source offset row column
-    in
+    skipTriviaAfterWhitespace source commentsRev (skipWhitespaceAt source offset row column)
+
+
+{-| Consume the scanned location once, then reuse it to dispatch and collect comments. -}
+skipTriviaAfterWhitespace : String -> List (Node String) -> ( Int, Int, Int ) -> ParserState
+skipTriviaAfterWhitespace source commentsRev ( afterOffset, afterRow, afterColumn ) =
     case String.left 2 (String.dropLeft afterOffset source) of
         "--" ->
             let

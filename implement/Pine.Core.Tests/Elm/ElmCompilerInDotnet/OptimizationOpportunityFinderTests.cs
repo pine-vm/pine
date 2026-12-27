@@ -2270,7 +2270,7 @@ public class OptimizationOpportunityFinderTests
             ElmSyntax.Concrete.Node: HigherOrderParameter_Direct: 2
             ElmSyntax.Concrete.Node: RootLevelChoiceTagWrapper: 8
             ElmSyntax.Concrete.Parser.FromString: PartialApplication: 3
-            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 128
+            ElmSyntax.Concrete.Parser.FromString: RootLevelChoiceTagWrapper: 129
             ElmSyntax.Concrete.Parser.StringParsing: RootLevelChoiceTagWrapper: 36
             ElmSyntax.Concrete.Parser.TokensFromString: RootLevelChoiceTagWrapper: 17
             ElmSyntax.Concrete.SourceLookup: HigherOrderParameter_Direct: 4
