@@ -7,6 +7,41 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 /// <summary>Structural traversal and hygienic substitution for compiler-owned expressions.</summary>
 public static class ExpressionTransform
 {
+    internal static int NextTemporary(Function function)
+    {
+        var next = 0;
+
+        void Include(Pattern pattern)
+        {
+            foreach (var binding in PatternBindings(pattern).OfType<BindingId.Temporary>())
+                next = Math.Max(next, binding.Slot + 1);
+        }
+
+        void Visit(Expression node)
+        {
+            if (node is Expression.Let let)
+            {
+                foreach (var binding in let.Bindings)
+                    Include(binding.Pattern);
+            }
+
+            if (node is Expression.Match match)
+            {
+                foreach (var branch in match.Branches)
+                    Include(branch.Pattern);
+            }
+
+            foreach (var child in Children(node))
+                Visit(child);
+        }
+
+        foreach (var parameter in function.Parameters)
+            Include(parameter);
+
+        Visit(function.Body);
+        return next;
+    }
+
     /// <summary>Enumerates immediate children without rebuilding expression nodes.</summary>
     public static IEnumerable<Expression> Children(Expression expression) =>
         expression switch

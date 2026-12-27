@@ -869,6 +869,41 @@ public class ReturnInterfaceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Spread_return_reuses_the_call_from_the_condition(bool takeTrueBranch)
+    {
+        // Construct separate but structurally identical applications. One computes
+        // the selector and the chosen arm reads another part of its result.
+        static Expression Input() => new Expression.Eval(Path(0), Expression.EnvironmentInstance);
+
+        var producer =
+            Expression.ConditionalInst(
+                Project(Input(), 0),
+                falseBranch: Expression.ListInst([Project(Input(), 2), Path(1)]),
+                trueBranch: Expression.ListInst([Project(Input(), 1), Path(2)]));
+
+        var body = Expression.ListInst([Path(3), Path(1), Path(2)]);
+        var encoded = ExpressionEncoding.EncodeExpressionAsValue(body);
+        var trace = new List<ExecutedStackInstruction>();
+        var flag = takeTrueBranch ? PineKernelValues.TrueValue : PineKernelValues.FalseValue;
+
+        var report =
+            CreateVM(trace).EvaluateExpressionOnCustomStack(
+                Call(producer),
+                PineValue.List([encoded, Number(11), Number(23), flag]),
+                VM.EvaluationConfig.Unbounded)
+            .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+        report.ReturnValue.Evaluate().Should().Be(
+            takeTrueBranch ? PineValue.List([Number(11), Number(23)]) : PineValue.List([Number(23), Number(11)]));
+
+        var steps = trace.Where(step => step.FrameExpression == producer).ToList();
+        steps.First().FrameInstructions!.ReturnLayout.SlotCount.Should().Be(2);
+        steps.Count(step => step.Instruction.Kind == StackInstructionKind.Eval_Binary).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Direct_return_lowering_keeps_shared_and_escaping_subtrees(bool labelled)
     {
         var body = Add(Path(1), Literal(11));

@@ -105,6 +105,8 @@ internal sealed class SourceLoweringRebinding(Func<DeclQualifiedName, DeclQualif
                 Model.FunctionId.Source source => new Model.FunctionId.Source(map(source.Name)),
                 Model.FunctionId.Lifted lifted => new Model.FunctionId.Lifted(Function(lifted.Owner), lifted.Site),
 
+                Model.FunctionId.Private instance => new Model.FunctionId.Private(Function(instance.Original)),
+
                 Model.FunctionId.Specialized specialized =>
                 Model.FunctionId.Specialized.Create(
                     Function(specialized.Original),

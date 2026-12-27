@@ -49,6 +49,7 @@ public sealed record DisplayNames(
                     {
                         FunctionId.Source source => "function_" + source.Name.FullName,
                         FunctionId.Lifted => "lifted",
+                        FunctionId.Private => "private",
                         FunctionId.Specialized => "specialized",
 
                         _ =>

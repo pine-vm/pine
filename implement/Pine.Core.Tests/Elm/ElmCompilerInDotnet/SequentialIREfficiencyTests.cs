@@ -272,16 +272,15 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x658be8d6-no-constraint (6):
+            expr-0x658be8d6-no-constraint (5):
             0: s1 <- Take_Const (4) s0
             1: Switch_Jump_If_Equal_Const (2) s1
-              case Blob [4] (0x00000041 | UTF32 "A"): jump (3, 4)
-              case Blob [4] (0x00000042 | UTF32 "B"): jump (3, 4)
-            2: s1 <- Take_Const (4) s0
-            3: Return (1) s1
+              case Blob [4] (0x00000041 | UTF32 "A"): jump (2, 3)
+              case Blob [4] (0x00000042 | UTF32 "B"): jump (2, 3)
+            2: Return (1) s1
             jumps_arriving_from 1 (1)
-            4: s1 <- Load_Literal (Blob [12] (0x000000790000006500000073 | UTF32 "yes"))
-            5: Return (1) s1
+            3: s2 <- Load_Literal (Blob [12] (0x000000790000006500000073 | UTF32 "yes"))
+            4: Return (1) s2
             """);
     }
 

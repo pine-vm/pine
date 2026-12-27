@@ -286,17 +286,17 @@ public partial class ElmParserFileTests
         result.counts.ShouldBeWithDiff(
             """
             InvocationCount: 126
-            BuildListCount: 224
-            BuildListItemCount: 1_234
-            LoopIterationCount: 240
-            InstructionCount: 5_469
-            PhysicalDispatchCount: 3_283
-            SlotCopyCount: 1_087
+            BuildListCount: 210
+            BuildListItemCount: 1_192
+            LoopIterationCount: 232
+            InstructionCount: 5_525
+            PhysicalDispatchCount: 3_142
+            SlotCopyCount: 1_127
             FrameCount: 127
-            FrameSlotCount: 2_537
-            LogicalFrameSlotCount: 4_335
+            FrameSlotCount: 2_510
+            LogicalFrameSlotCount: 4_444
             ArgumentSlotCount: 595
-            PhysicalListBuildCount: 224
+            PhysicalListBuildCount: 210
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -328,18 +328,18 @@ public partial class ElmParserFileTests
 
         result.counts.ShouldBeWithDiff(
             """
-            InvocationCount: 168
-            BuildListCount: 293
-            BuildListItemCount: 1_596
-            LoopIterationCount: 277
-            InstructionCount: 7_144
-            PhysicalDispatchCount: 4_321
-            SlotCopyCount: 1_338
-            FrameCount: 169
-            FrameSlotCount: 3_208
-            LogicalFrameSlotCount: 5_487
-            ArgumentSlotCount: 772
-            PhysicalListBuildCount: 293
+            InvocationCount: 166
+            BuildListCount: 277
+            BuildListItemCount: 1_548
+            LoopIterationCount: 241
+            InstructionCount: 7_034
+            PhysicalDispatchCount: 4_035
+            SlotCopyCount: 1_386
+            FrameCount: 167
+            FrameSlotCount: 3_188
+            LogicalFrameSlotCount: 5_613
+            ArgumentSlotCount: 768
+            PhysicalListBuildCount: 277
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

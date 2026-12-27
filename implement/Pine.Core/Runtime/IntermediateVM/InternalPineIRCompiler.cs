@@ -100,6 +100,9 @@ internal partial class InternalPineIRCompiler
         bool RequireStaticClosure = false,
         bool EnableVmScanFusion = true)
     {
+        // The current straight-line region has already been scanned for shared values.
+        internal bool ReusePlanned { get; init; }
+
         /// <summary>
         /// Creates the initial compilation context for a function with the given parameters.
         /// </summary>
@@ -129,11 +132,6 @@ internal partial class InternalPineIRCompiler
                         return i;
                     }
                 }
-            }
-
-            if (!CopyToLocal.Contains(expression))
-            {
-                return null;
             }
 
             return null;
@@ -233,8 +231,15 @@ internal partial class InternalPineIRCompiler
             prior = prior.AppendInstruction(StackInstruction.Report_Malformed_Branch(branch));
         }
 
+        // Plan the condition together with its consumers before choosing a return
+        // representation. Each arm inherits only slots written on the way here.
+        context = PrepareCommonSubexpressions(expression, context, prior, parseCache);
+
         if (ReferenceEquals(layout, ReturnValueLayout.Canonical))
             return CompileExpressionTransitive(expression, context, prior, parseCache);
+
+        if (prior.LocalsSet.TryGetValue(expression, out var existing))
+            return prior with { Fragment = prior.Fragment.Append(layout.Deconstruct(existing)) };
 
         if (!context.RequireStaticClosure && CanWriteMembershipResult(layout) &&
             expression is Expression.Eval membershipCall &&
@@ -374,7 +379,7 @@ internal partial class InternalPineIRCompiler
             }
         }
 
-        context = PrepareCommonSubexpressions(expression, context with { IsTailPosition = false }, prior, parseCache);
+        context = context with { IsTailPosition = false };
         var compiled = prior;
         var nextSlot = 0;
 
@@ -604,118 +609,67 @@ internal partial class InternalPineIRCompiler
         NodeCompilationResult prior,
         PineVMParseCache parseCache)
     {
-        var subexprAppearingMultipleTimesIncludingConditional = new HashSet<Expression>();
-        HashSet<Expression>? switchSelectors = null;
+        var planned = context with { ReusePlanned = true };
 
+        if (expression is Expression.Literal or Expression.Environment)
+            return planned;
+
+        // Count edges in the expression DAG, not occurrences in its expanded
+        // tree. Once a parent is shared its descendants need no extra slots.
+        var seen = new HashSet<Expression>();
+        HashSet<Expression>? repeated = null;
+        var pending = new Stack<Expression>();
+        pending.Push(expression);
+
+        while (pending.TryPop(out var item))
         {
-            var allSubexpressions = new HashSet<Expression>();
+            if (item is Expression.Literal or Expression.Environment || prior.LocalsSet.ContainsKey(item))
+                continue;
 
-            foreach (var subexpression in Expression.EnumerateSelfAndDescendants(
-                expression,
-                skipDescendants:
-                subexpression =>
-                {
-                    if (!ExpressionLargeEnoughForCSE(subexpression))
-                    {
-                        return true;
-                    }
-
-                    if (context.IsAvailableAsLocalIndex(subexpression) is not null)
-                    {
-                        return true;
-                    }
-
-                    if (prior.LocalsSet.ContainsKey(subexpression))
-                    {
-                        return true;
-                    }
-
-                    if (subexprAppearingMultipleTimesIncludingConditional.Contains(subexpression))
-                    {
-                        return true;
-                    }
-
-                    if (!allSubexpressions.Add(subexpression))
-                    {
-                        subexprAppearingMultipleTimesIncludingConditional.Add(subexpression);
-
-                        return true;
-                    }
-
-                    if (subexpression is Expression.Switch dispatch)
-                        (switchSelectors ??= []).Add(dispatch.Selector);
-
-                    return false;
-                },
-                skipConditionalBranches: false))
+            if (!seen.Add(item))
             {
+                (repeated ??= []).Add(item);
+                continue;
             }
+
+            // A fused switch represents several comparisons of the same selector.
+            if (item is Expression.Switch dispatch)
+                (repeated ??= []).Add(dispatch.Selector);
+
+            Expression.PushChildren(item, pending);
         }
 
-        if (subexprAppearingMultipleTimesIncludingConditional.Count == 0 && switchSelectors is null)
-            return context;
+        if (repeated is null)
+            return planned;
 
-        var allSubexpressionsUnconditional = new HashSet<Expression>();
+        // Only the unconditional part dominates the following code. Branch-local
+        // producers will be considered in their own region when the arm is compiled.
+        seen.Clear();
+        pending.Push(expression);
+        var locals = context.CopyToLocal;
 
-        var subexprAppearingMultipleTimesUnconditional = new HashSet<Expression>();
-
+        while (pending.TryPop(out var item))
         {
-            foreach (var subexpression in Expression.EnumerateSelfAndDescendants(
-                expression,
-                skipDescendants:
-                subexpression =>
-                {
-                    if (!ExpressionLargeEnoughForCSE(subexpression))
-                    {
-                        return true;
-                    }
-
-                    if (context.IsAvailableAsLocalIndex(subexpression) is not null)
-                    {
-                        return true;
-                    }
-
-                    if (prior.LocalsSet.ContainsKey(subexpression))
-                    {
-                        return true;
-                    }
-
-                    if (subexprAppearingMultipleTimesUnconditional.Contains(subexpression))
-                    {
-                        return true;
-                    }
-
-                    if (!allSubexpressionsUnconditional.Add(subexpression))
-                    {
-                        subexprAppearingMultipleTimesUnconditional.Add(subexpression);
-
-                        return true;
-                    }
-
-                    return false;
-                },
-                skipConditionalBranches: true))
+            if (item is Expression.Literal or Expression.Environment ||
+                !seen.Add(item) || prior.LocalsSet.ContainsKey(item))
             {
+                continue;
             }
+
+            // Preserve diagnostics on each entry into malformed code.
+            if (repeated.Contains(item) && ExpressionLargeEnoughForCSE(item) &&
+                context.IsAvailableAsLocalIndex(item) is null &&
+                !item.ContainsMalformed &&
+                !(item is Expression.Eval { Encoded: Expression.Literal code } &&
+                parseCache.ParseInternalExpressionWithoutResultAllocation(code.Value).Error is not null))
+            {
+                locals = locals.Add(item);
+            }
+
+            Expression.PushChildren(item, pending, skipConditionalBranches: true);
         }
 
-        // The equality chain made its selector a reuse candidate even though only
-        // the first comparison was unconditional. Keep that eligibility after fusion.
-        if (switchSelectors is not null)
-            subexprAppearingMultipleTimesIncludingConditional.UnionWith(switchSelectors);
-
-        subexprAppearingMultipleTimesUnconditional.UnionWith(
-            subexprAppearingMultipleTimesIncludingConditional.Intersect(allSubexpressionsUnconditional));
-
-        // Reusing the first call's result would hide subsequent branch entries.
-        subexprAppearingMultipleTimesUnconditional.RemoveWhere(
-            item => item.ContainsMalformed ||
-                item is Expression.Eval { Encoded: Expression.Literal code } &&
-                parseCache.ParseInternalExpressionWithoutResultAllocation(code.Value).Error is not null);
-
-        var copyToLocalNew = context.CopyToLocal.Union(subexprAppearingMultipleTimesUnconditional);
-
-        return context with { CopyToLocal = copyToLocalNew };
+        return planned with { CopyToLocal = locals };
     }
 
     /// <summary>
@@ -730,7 +684,7 @@ internal partial class InternalPineIRCompiler
         var lessCSE =
             CompileExpressionTransitiveLessCSE(
                 expression,
-                PrepareCommonSubexpressions(expression, context, prior, parseCache),
+                context.ReusePlanned ? context : PrepareCommonSubexpressions(expression, context, prior, parseCache),
                 prior,
                 parseCache);
 
@@ -1250,15 +1204,6 @@ internal partial class InternalPineIRCompiler
             var source = parsedSliceSkipVar.sourceExpr;
             var sourceContext = context with { IsTailPosition = false };
 
-            // Both tests need the projection, even when a spread return bypasses selector CSE.
-            if (source is Expression.HeadSkip &&
-                !prior.LocalsSet.ContainsKey(source) &&
-                context.IsAvailableAsLocalIndex(source) is null &&
-                NextSliceReadsSource(defaultBranch, source, parseCache))
-            {
-                sourceContext = sourceContext with { CopyToLocal = sourceContext.CopyToLocal.Add(source) };
-            }
-
             var afterSource =
                 CompileExpressionTransitive(
                     source,
@@ -1354,27 +1299,6 @@ internal partial class InternalPineIRCompiler
                     Branches: caseBranchFragments.MoveToImmutable(),
                     SkipCountMultiplier: skipCountMultiplier,
                     ResultCount: returnLayout?.SlotCount ?? 1));
-    }
-
-    private static bool NextSliceReadsSource(Expression next, Expression source, PineVMParseCache parseCache)
-    {
-        if (next.ContainsMalformed)
-            return false;
-
-        var selector =
-            next is Expression.Switch dispatch
-            ?
-            dispatch.Selector
-            :
-            next is Expression.Conditional conditional && TryBinaryEqual(conditional.Condition) is { } equal
-            ?
-            equal.Left is Expression.Literal ? equal.Right : equal.Right is Expression.Literal ? equal.Left : null
-            :
-            null;
-
-        return
-            selector is not null && TryParseConstantWidthSlice(selector, parseCache) is { } slice &&
-            slice.Source == source;
     }
 
     private static (Expression Source, Expression Offset, BigInteger Width)? TryParseConstantWidthSlice(

@@ -64,6 +64,14 @@ public abstract record FunctionId
             StructuralHash.GetOrCompute(ref _cachedHashCode, typeof(Lifted), Owner, Site);
     }
 
+    /// <summary>The declaration's internal entry point with unpacked arguments or result.</summary>
+    public sealed record Private(FunctionId Original) : FunctionId
+    {
+        /// <inheritdoc/>
+        public override int GetHashCode() =>
+            StructuralHash.GetOrCompute(ref _cachedHashCode, typeof(Private), Original);
+    }
+
     /// <summary>A specialization, expressed relative to the original function's parameter slots.</summary>
     public sealed record Specialized : FunctionId
     {
@@ -138,6 +146,7 @@ public abstract record FunctionId
         {
             Source source => source.Name,
             Lifted lifted => lifted.Owner.SourceDeclaration,
+            Private instance => instance.Original.SourceDeclaration,
             Specialized specialized => specialized.Original.SourceDeclaration,
 
             _ =>
