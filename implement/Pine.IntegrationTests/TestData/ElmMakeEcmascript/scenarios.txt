@@ -19,6 +19,7 @@ compiler-optimizations/expect/0-19-1/src/Main.elm.html
 compiler-optimizations/expect/0-19-1/src/Main.elm.js
 compiler-optimizations/expect/0-19-1/src/Main.elm.optimize.html
 compiler-optimizations/expect/0-19-1/src/Main.elm.optimize.js
+decimal-literals/expect/0-19-1/src/Main.elm.optimize.js
 error-file-not-found/expect/0-19-1/src/Main.elm.js.errors-omitting-details.txt
 error-no-manifest/expect/0-19-1/src/Main.elm.html.errors-omitting-details.txt
 expressions-and-patterns/expect/0-19-1/src/Main.elm.html
