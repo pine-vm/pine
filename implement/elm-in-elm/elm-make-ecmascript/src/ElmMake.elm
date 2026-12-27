@@ -9,6 +9,7 @@ import ElmMake.Effects as Effects
 import ElmMake.EmissionMode as EmissionMode
 import ElmMake.EntryPoint as EntryPoint
 import ElmMake.Errors as Errors
+import ElmMake.Interop as Interop
 import ElmMake.JavaScript as JavaScript
 import ElmMake.Kernel as Kernel
 import ElmMake.LocalDeclarations as LocalDeclarations
@@ -51,11 +52,23 @@ make request =
                                 root =
                                     ( entry.package, entry.name, "main" )
 
+                                extraFields module_ =
+                                    case main of
+                                        MainType.ProgramWithFlags wire ->
+                                            if module_.file == entry.file then
+                                                Interop.fields wire
+
+                                            else
+                                                []
+
+                                        _ ->
+                                            []
+
                                 mode =
-                                    EmissionMode.prepare request.flavor environment modules
+                                    EmissionMode.prepareWithFields extraFields request.flavor environment modules
 
                                 metadata =
-                                    if request.flavor == Debug && main == MainType.ProgramWithUnitFlags then
+                                    if request.flavor == Debug && main /= MainType.StaticHtml then
                                         DebugMetadata.encode environment entry
 
                                     else

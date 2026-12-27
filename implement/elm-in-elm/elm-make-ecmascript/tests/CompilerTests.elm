@@ -548,7 +548,7 @@ tests =
                     |> Expect.equal (Err (Errors.unsupported Location.Project RecursiveValueInitialization))
         , test "unsupported flags are rejected instead of using a unit decoder" <|
             \_ ->
-                case classifyMain "module Main exposing (main)\nmain : Program ((), ()) () ()\nmain = ()" of
+                case classifyMain "module Main exposing (main)\nmain : Program (() -> ()) () ()\nmain = ()" of
                     Err (UnsupportedFeature problem) ->
                         Expect.equal UnsupportedFlags problem.feature
 

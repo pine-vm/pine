@@ -1,4 +1,4 @@
-module ElmMake.EmissionMode exposing (field, forDeclarations, prepare, tag)
+module ElmMake.EmissionMode exposing (field, forDeclarations, prepare, prepareWithFields, tag)
 
 import Dict exposing (Dict)
 import ElmMake.JavaScriptLiterals as Literals
@@ -53,7 +53,12 @@ package artifacts; canonical package/module ordering decides other collisions.
 Dead declarations in those modules still contribute.
 -}
 prepare : Flavor -> Environment -> List Module -> Mode
-prepare flavor environment compiledModules =
+prepare =
+    prepareWithFields (always [])
+
+
+prepareWithFields : (Module -> List String) -> Flavor -> Environment -> List Module -> Mode
+prepareWithFields extraFields flavor environment compiledModules =
     if flavor /= Optimize then
         { flavor = flavor, fields = Dict.empty }
 
@@ -65,7 +70,7 @@ prepare flavor environment compiledModules =
             sourceCounts =
                 Dict.values environment.modules
                     |> List.filter (\module_ -> module_.package /= "author/project" || Set.member ( module_.package, module_.name ) included)
-                    |> List.map (\module_ -> ( ( module_.package, module_.name ), List.foldl declaration Dict.empty module_.syntax.declarations ))
+                    |> List.map (\module_ -> ( ( module_.package, module_.name ), List.foldl declaration (add (extraFields module_) Dict.empty) module_.syntax.declarations ))
                     |> Dict.fromList
 
             artifacts =

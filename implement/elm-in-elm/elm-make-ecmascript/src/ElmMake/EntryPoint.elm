@@ -1,5 +1,6 @@
 module ElmMake.EntryPoint exposing (compile)
 
+import ElmMake.Interop as Interop
 import ElmMake.JavaScriptSyntax as JS
 import ElmMake.MainType exposing (Main(..))
 import ElmMake.Model exposing (..)
@@ -19,6 +20,15 @@ compile mode metadata main global =
         StaticHtml ->
             { initializer = "_VirtualDom_init(" ++ globalName global ++ ")(0)(0)"
             , dependencies = [ ( "elm/virtual-dom", "Elm.Kernel.VirtualDom", "$" ) ]
+            }
+
+        ProgramWithFlags wire ->
+            let
+                codec =
+                    Interop.decoder mode wire
+            in
+            { initializer = JS.renderExpression (JS.Call (JS.Call name [ codec.expression ]) [ JS.Literal metadata ])
+            , dependencies = codec.dependencies
             }
 
         ProgramWithUnitFlags ->

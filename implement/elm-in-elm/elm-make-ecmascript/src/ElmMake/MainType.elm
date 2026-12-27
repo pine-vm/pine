@@ -3,6 +3,7 @@ module ElmMake.MainType exposing (Main(..), classify)
 import Dict
 import ElmMake.Canonicalize as Canonicalize
 import ElmMake.Errors as Errors
+import ElmMake.Interop as Interop
 import ElmMake.Model exposing (..)
 import ElmMake.SourceLocation as Location
 import ElmMake.Types as Types
@@ -20,6 +21,7 @@ Unsupported or unresolved main types fail instead of guessing an init wrapper.
 type Main
     = StaticHtml
     | ProgramWithUnitFlags
+    | ProgramWithFlags Interop.Payload
 
 
 classify : Environment -> Module -> Result MakeError Main
@@ -102,6 +104,20 @@ inferExpression environment seen module_ expression =
                     )
     in
     case expression of
+        Application (Identifier qualifier name) [ RecordExpr entries ] ->
+            Canonicalize.resolve (Canonicalize.interfaceScope environment module_) qualifier name
+                |> Result.andThen
+                    (\( package, home, constructor ) ->
+                        if
+                            (package == "elm/browser" && home == "Browser" && List.member constructor [ "element", "document", "application" ])
+                                || (package == "elm/core" && home == "Platform" && constructor == "worker")
+                        then
+                            initFlags environment module_ entries
+
+                        else
+                            referenced qualifier name 1
+                    )
+
         Application (Identifier qualifier name) arguments ->
             referenced qualifier name (List.length arguments)
 
@@ -139,7 +155,7 @@ mainType environment seen module_ annotation =
                         else if key == ( "elm/core", "Platform", "Program" ) then
                             case arguments of
                                 flags :: _ :: _ :: [] ->
-                                    resolveUnitFlags environment Set.empty module_ flags |> Result.map (\_ -> ProgramWithUnitFlags)
+                                    classifyFlags environment module_ flags
 
                                 _ ->
                                     Err (Errors.unsupported (Location.File module_.file) UnsupportedFlags)
@@ -189,29 +205,68 @@ mainType environment seen module_ annotation =
             Err (Errors.unsupported (Location.File module_.file) NonHtmlMain)
 
 
-resolveUnitFlags : Environment -> Set Global -> Module -> Types.Type -> Result MakeError ()
-resolveUnitFlags environment seen module_ annotation =
-    case annotation of
-        Types.Unit ->
-            Ok ()
+classifyFlags : Environment -> Module -> Types.Type -> Result MakeError Main
+classifyFlags environment owner annotation =
+    Interop.payload environment owner UnsupportedFlags annotation
+        |> Result.map
+            (\wire ->
+                case wire of
+                    Interop.Empty ->
+                        ProgramWithUnitFlags
 
-        Types.Typed (( package, home, name ) as key) arguments ->
-            Dict.get ( package, home ) environment.modules
-                |> Result.fromMaybe (Errors.internal CompilerInvariant ("Missing flags type module " ++ home))
+                    _ ->
+                        ProgramWithFlags wire
+            )
+
+
+{-| Without a signature on main, the constructor's polymorphic flags are
+instantiated by the first parameter of the application-specific init.
+-}
+initFlags : Environment -> Module -> List ElmSyntax.Abstract.Expression.RecordSetter -> Result MakeError Main
+initFlags environment owner entries =
+    let
+        unknown =
+            Err (Errors.unsupported (Location.File owner.file) UnsupportedFlags)
+    in
+    case List.filter (\entry -> entry.fieldName == "init") entries |> List.map .value of
+        [ Identifier qualifier name ] ->
+            Canonicalize.resolve (Canonicalize.interfaceScope environment owner) qualifier name
                 |> Result.andThen
-                    (\owner ->
-                        if Set.member key seen then
-                            Err (Errors.fileError owner (CyclicTypeAlias name))
+                    (\( package, home, declaration ) ->
+                        case Dict.get ( package, home ) environment.modules of
+                            Nothing ->
+                                unknown
 
-                        else
-                            Types.expandAlias environment key arguments
-                                |> Result.andThen
-                                    (\expanded ->
-                                        expanded
-                                            |> Maybe.map (resolveUnitFlags environment (Set.insert key seen) owner)
-                                            |> Maybe.withDefault (Err (Errors.unsupported (Location.File module_.file) UnsupportedFlags))
-                                    )
+                            Just target ->
+                                let
+                                    signature item =
+                                        case item of
+                                            FunctionDeclaration fn ->
+                                                if fn.declaration.name == declaration then
+                                                    Maybe.map .typeAnnotation fn.signature
+
+                                                else
+                                                    Nothing
+
+                                            _ ->
+                                                Nothing
+                                in
+                                case List.filterMap signature target.syntax.declarations of
+                                    [ annotation ] ->
+                                        Types.resolve environment target annotation
+                                            |> Result.andThen
+                                                (\resolved ->
+                                                    case resolved of
+                                                        Types.FunctionTypeAnnotation flags _ ->
+                                                            classifyFlags environment target flags
+
+                                                        _ ->
+                                                            unknown
+                                                )
+
+                                    _ ->
+                                        unknown
                     )
 
         _ ->
-            Err (Errors.unsupported (Location.File module_.file) UnsupportedFlags)
+            unknown
