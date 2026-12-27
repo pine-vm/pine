@@ -84,7 +84,7 @@ remain available to the frontend compilation.
 
 The compiler parses Elm with `ElmSyntax.Concrete.Parser.FromString`,
 resolves names against original package sources, classifies static Html and
-unit-flags Program mains from signatures and aliases, traverses reachable declarations
+Program mains from signatures and aliases, traverses reachable declarations
 and kernels, and emits development, debug, and optimized JavaScript/HTML. It also supplies
 `AsCompletelyLoweredElmApp`'s existing `MissingDependencyError` handover.
 Parsing takes only a module's text as its cache input; emission sees declaration
@@ -123,7 +123,7 @@ lambda and local-function bodies. Failed initialization retains the classic
 runtime recursion diagnostic.
 
 **Supported scope:** development, debug, and optimized output for statically determined Html mains and
-Program mains with unit flags, including Browser sandbox/element/document/
+Program mains with JSON-compatible flags, including Browser sandbox/element/document/
 application and Platform workers. Official package effect managers use shared
 command/subscription registration nodes with ordered initialization dependencies.
 Main initialization is a separate compiler stage and contributes its own decoder
@@ -133,8 +133,22 @@ kernel emission, shortens fields, unboxes single-field constructors, enums,
 characters and unit, and preserves classic special constructor tags.
 Debug references in compiled application modules, including unused declarations, produce a
 structured `DebugRemnants` diagnostic under `--optimize`.
-Ports, application-defined effect managers, non-unit
-flags, GLSL, pure eager value cycles, recursive local value initialization,
+
+The compiler derives flags from the Program type or from a referenced,
+annotated `init` in a direct Browser or Platform constructor call. Application
+port modules support incoming `(payload -> msg) -> Sub msg` and outgoing
+`payload -> Cmd msg` declarations. Both flags and ports support unit, Bool,
+Int, Float, String, JSON values, Maybe, List, Array, tuples and closed records
+through type aliases. Optimized builds keep the original JSON field names.
+As in Elm 0.19.1, a host page must supply any required flags to `Elm.Main.init`.
+For example, pass `{ node, flags: null }` for an absent Maybe value.
+
+The `structured-flags`, `typed-ports` and `decimal-literals` scenarios compare
+optimized JavaScript against Elm 0.19.1. The decimal case covers both a
+floating-point calculation and a fractional comparison threshold.
+
+Application-defined effect managers, unsupported port payloads and flags,
+GLSL, pure eager value cycles, recursive local value initialization,
 incomplete case decisions, and
 unresolved higher-order main types return explicit unsupported-feature errors.
 Debug metadata requires a known message type: an explicit Program signature

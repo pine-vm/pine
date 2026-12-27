@@ -53,6 +53,9 @@ make request =
                                     ( entry.package, entry.name, "main" )
 
                                 extraFields module_ =
+                                    flagFields module_ ++ Interop.portFields environment module_
+
+                                flagFields module_ =
                                     case main of
                                         MainType.ProgramWithFlags wire ->
                                             if module_.file == entry.file then
@@ -539,6 +542,9 @@ visit mode environment requested nodes =
 
                                                                     EffectLeaf ->
                                                                         False
+
+                                                                    PortBinding _ ->
+                                                                        True
                                                             )
                                                         |> Maybe.withDefault False
                                             in

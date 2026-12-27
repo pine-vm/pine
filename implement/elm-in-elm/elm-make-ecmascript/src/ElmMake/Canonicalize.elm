@@ -92,8 +92,12 @@ definition module_ name =
                                 _ ->
                                     Nothing
 
-                        PortDeclaration _ ->
-                            Nothing
+                        PortDeclaration signature ->
+                            if signature.name == name then
+                                Just (PortBinding signature)
+
+                            else
+                                Nothing
 
                         InfixDeclaration _ ->
                             Nothing

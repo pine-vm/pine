@@ -4,6 +4,7 @@ import Dict
 import ElmMake.Canonicalize as Canonicalize
 import ElmMake.Effects as Effects
 import ElmMake.Errors as Errors
+import ElmMake.Interop as Interop
 import ElmMake.Model exposing (..)
 import ElmMake.SourceLocation as Location
 import ElmSyntax.Abstract.Declaration as AbstractDeclaration
@@ -158,7 +159,11 @@ moduleFeatures module_ =
     in
     case module_.syntax.moduleDefinition of
         ModuleSyntax.PortModule _ ->
-            reject Ports
+            if List.any isPort module_.syntax.declarations && module_.package == "author/project" then
+                Ok ()
+
+            else
+                reject Ports
 
         ModuleSyntax.EffectModule _ ->
             if Effects.isTrusted module_ then
@@ -168,22 +173,21 @@ moduleFeatures module_ =
                 reject EffectManagers
 
         ModuleSyntax.NormalModule _ ->
-            if
-                List.any
-                    (\item ->
-                        case item of
-                            AbstractDeclaration.PortDeclaration _ ->
-                                True
-
-                            _ ->
-                                False
-                    )
-                    module_.syntax.declarations
-            then
+            if List.any isPort module_.syntax.declarations then
                 reject Ports
 
             else
                 Ok ()
+
+
+isPort : AbstractDeclaration.Declaration -> Bool
+isPort item =
+    case item of
+        AbstractDeclaration.PortDeclaration _ ->
+            True
+
+        _ ->
+            False
 
 
 validateTopBindings : Module -> List (Node Declaration) -> Result MakeError ()
@@ -324,6 +328,15 @@ declaration scope node =
 
         PortDeclaration _ signature ->
             annotation scope signature.typeAnnotation
+                |> Result.andThen
+                    (\_ ->
+                        case Canonicalize.definition scope.module_ (Node.value signature.name) of
+                            Just (PortBinding binding) ->
+                                Interop.resolvePort scope.environment scope.module_ binding |> Result.map (always ())
+
+                            _ ->
+                                Err (Errors.internal CompilerInvariant "Missing port signature")
+                    )
 
         ChoiceTypeDeclaration choice ->
             Errors.collect (Node.value >> .arguments >> Errors.collect (annotation scope)) (separated choice.constructors) |> Result.map (\_ -> ())

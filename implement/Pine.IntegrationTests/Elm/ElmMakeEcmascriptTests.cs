@@ -479,7 +479,7 @@ public class ElmMakeEcmascriptTests
             """
             port module Main exposing (main)
             import Html
-            port send : String -> Cmd msg
+            port send : (String -> String) -> Cmd msg
             main = Html.text ""
             """;
 

@@ -30,3 +30,4 @@ static-html-text-empty/expect/0-19-1/src/Main.elm.html
 static-html-text-empty/expect/0-19-1/src/Main.elm.optimize.html
 static-html-text-empty/expect/0-19-1/src/Main.elm.optimize.js
 structured-flags/expect/0-19-1/src/Main.elm.optimize.js
+typed-ports/expect/0-19-1/src/Main.elm.optimize.js

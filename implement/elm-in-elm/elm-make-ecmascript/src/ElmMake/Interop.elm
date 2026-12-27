@@ -1,4 +1,4 @@
-module ElmMake.Interop exposing (Codec, Payload(..), decoder, fields, payload)
+module ElmMake.Interop exposing (Codec, Payload(..), decoder, fields, payload, portCodec, portFields, resolvePort)
 
 import ElmMake.EmissionMode as EmissionMode
 import ElmMake.Errors as Errors
@@ -8,6 +8,8 @@ import ElmMake.JavaScriptSyntax as JS
 import ElmMake.Model exposing (..)
 import ElmMake.SourceLocation as Location
 import ElmMake.Types as Types
+import ElmSyntax.Abstract.Declaration exposing (Declaration(..))
+import ElmSyntax.Abstract.Expression exposing (Signature)
 import Set
 
 
@@ -212,3 +214,169 @@ decoder mode wire =
                     JS.Call (JS.Ref ("_Utils_Tuple" ++ String.fromInt (List.length items))) (List.map (\( name, _, _ ) -> JS.Ref name) locals)
             in
             List.foldr (bind "index") (success tuple) locals
+
+
+type Port
+    = Incoming Payload
+    | Outgoing Payload
+
+
+resolvePort : Environment -> Module -> Signature -> Result MakeError Port
+resolvePort environment owner signature =
+    let
+        invalid =
+            Err (Errors.unsupported (Location.File owner.file) Ports)
+
+        resolve =
+            payload environment owner Ports
+    in
+    Types.resolve environment owner signature.typeAnnotation
+        |> Result.andThen
+            (\tipe ->
+                case tipe of
+                    Types.FunctionTypeAnnotation item (Types.Typed ( "elm/core", "Platform.Cmd", "Cmd" ) [ Types.GenericType _ ]) ->
+                        resolve item |> Result.map Outgoing
+
+                    Types.FunctionTypeAnnotation (Types.FunctionTypeAnnotation item (Types.GenericType msg)) (Types.Typed ( "elm/core", "Platform.Sub", "Sub" ) [ Types.GenericType target ]) ->
+                        if msg == target then
+                            resolve item |> Result.map Incoming
+
+                        else
+                            invalid
+
+                    _ ->
+                        invalid
+            )
+
+
+{-| Even unused ports affect the module's optimized field ranking. Signatures
+have already been checked when validating the import closure.
+-}
+portFields : Environment -> Module -> List String
+portFields environment owner =
+    let
+        collect declaration =
+            case declaration of
+                PortDeclaration signature ->
+                    case resolvePort environment owner signature of
+                        Ok (Incoming wire) ->
+                            fields wire
+
+                        Ok (Outgoing wire) ->
+                            fields wire
+
+                        Err _ ->
+                            []
+
+                _ ->
+                    []
+    in
+    List.concatMap collect owner.syntax.declarations
+
+
+portCodec : Mode -> String -> Port -> Codec
+portCodec mode name direction =
+    let
+        ( constructor, codec ) =
+            case direction of
+                Incoming wire ->
+                    ( "_Platform_incomingPort", decoder mode wire )
+
+                Outgoing wire ->
+                    ( "_Platform_outgoingPort", encoder mode wire )
+    in
+    { expression = JS.Call (JS.Ref constructor) [ JS.Literal (Literals.string name), codec.expression ]
+    , dependencies = codec.dependencies
+    }
+
+
+encoder : Mode -> Payload -> Codec
+encoder mode wire =
+    let
+        encode name =
+            ( "elm/json", "Json.Encode", name )
+
+        identity =
+            ( "elm/core", "Basics", "identity" )
+
+        function body =
+            JS.Function [ "$" ] [ JS.Return body ]
+
+        argument =
+            JS.Ref "$"
+    in
+    case wire of
+        Empty ->
+            { expression = function (ref (encode "null")), dependencies = [ encode "null" ] }
+
+        Scalar name ->
+            let
+                target =
+                    if name == "value" then
+                        identity
+
+                    else
+                        encode name
+            in
+            { expression = ref target, dependencies = [ target ] }
+
+        Collection name item ->
+            let
+                nested =
+                    encoder mode item
+            in
+            { expression = JS.Call (ref (encode name)) [ nested.expression ]
+            , dependencies = encode name :: nested.dependencies
+            }
+
+        Optional item ->
+            let
+                destruct =
+                    ( "elm/core", "Maybe", "destruct" )
+
+                nested =
+                    encoder mode item
+            in
+            { expression = function (JS.call (ref destruct) [ ref (encode "null"), nested.expression, argument ])
+            , dependencies = destruct :: encode "null" :: nested.dependencies
+            }
+
+        Object entries ->
+            let
+                pair ( key, item ) =
+                    let
+                        nested =
+                            encoder mode item
+                    in
+                    { expression =
+                        JS.Call (JS.Ref "_Utils_Tuple2")
+                            [ JS.Literal (Literals.string key)
+                            , JS.Call nested.expression [ JS.Access argument (EmissionMode.field mode key) ]
+                            ]
+                    , dependencies = nested.dependencies
+                    }
+
+                pairs =
+                    List.map pair entries
+            in
+            { expression = function (JS.Call (ref (encode "object")) [ list (List.map .expression pairs) ])
+            , dependencies = encode "object" :: List.concatMap .dependencies pairs
+            }
+
+        Product items ->
+            let
+                parts =
+                    List.indexedMap (\i item -> ( Names.field i, encoder mode item )) items
+
+                bindings =
+                    List.map (\( key, _ ) -> JS.Var key (JS.Access argument key)) parts
+
+                values =
+                    List.map (\( key, nested ) -> JS.Call nested.expression [ JS.Ref key ]) parts
+
+                result =
+                    JS.call (ref (encode "list")) [ ref identity, list values ]
+            in
+            { expression = JS.Function [ "$" ] (bindings ++ [ JS.Return result ])
+            , dependencies = encode "list" :: identity :: List.concatMap (Tuple.second >> .dependencies) parts
+            }

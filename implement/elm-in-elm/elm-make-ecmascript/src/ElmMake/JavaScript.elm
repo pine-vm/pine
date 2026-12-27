@@ -5,6 +5,7 @@ import ElmMake.Canonicalize as Canonicalize
 import ElmMake.CoreCalls as CoreCalls
 import ElmMake.EmissionMode as EmissionMode
 import ElmMake.Errors as Errors
+import ElmMake.Interop as Interop
 import ElmMake.JavaScriptLiterals as Literals
 import ElmMake.JavaScriptNames as Names
 import ElmMake.JavaScriptSyntax as JS
@@ -952,6 +953,11 @@ compileDefinitionFrom offset scope name definition =
 
         compile =
             case definition of
+                PortBinding signature ->
+                    Interop.resolvePort scope.environment scope.module_ signature
+                        |> Result.map (Interop.portCodec scope.mode name)
+                        |> Result.map (\codec -> ( codec.expression, { initial | dependencies = Set.fromList codec.dependencies } ))
+
                 EffectLeaf ->
                     Err (Errors.internal CompilerInvariant "An effect leaf must be normalized to its manager before emission.")
 

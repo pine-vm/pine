@@ -2,7 +2,7 @@ module ElmMake.Model exposing (..)
 
 import Dict exposing (Dict)
 import ElmMake.SourceLocation as Location
-import ElmSyntax.Abstract.Expression exposing (Expression)
+import ElmSyntax.Abstract.Expression exposing (Expression, Signature)
 import ElmSyntax.Abstract.File exposing (File)
 import ElmSyntax.Abstract.Pattern exposing (Pattern)
 import ElmSyntax.Concrete.File as Concrete
@@ -167,6 +167,7 @@ type Definition
     = Function (List Pattern) Expression
     | Constructor Int
     | EffectLeaf
+    | PortBinding Signature
 
 
 type alias Scope =

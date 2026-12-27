@@ -623,7 +623,7 @@ public class ElmMakeEcmascriptErrorTests
 
         foreach (var source in new[]
         {
-            "port module Main exposing (main)\nimport Html\nport send : String -> Cmd msg\nmain = Html.text \"\"\n",
+            "port module Main exposing (main)\nimport Html\nport send : (String -> String) -> Cmd msg\nmain = Html.text \"\"\n",
         })
         {
             var scenario =
