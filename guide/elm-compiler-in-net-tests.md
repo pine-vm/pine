@@ -424,6 +424,22 @@ On a non-whitespace character, assert that both slice tests execute but the
 string payload is projected only once. A slot transfer may carry the value
 across the branch; do not prescribe a slot number.
 
+### Share a Scanned Location Across a Call Boundary
+
+Shrink `skipTriviaAfterWhitespace` to one comment-marker check. A producer
+uses `skipInlineWhitespace` and returns `(offset, 1, offset + 1)`; omit
+newline tracking to isolate the sharing problem. Pass the source and tuple
+to a function that tests `String.left 2 (String.dropLeft offset source)`.
+Return `(offset, column)` on `"--"` and `(offset, row)` otherwise.
+Also exercise a scalar consumer that returns `offset + column` or
+`offset + row`, so that reuse does not depend on a multi-slot return.
+
+For each consumer, run both branches with a multi-character whitespace
+prefix and tail-loop optimization enabled. Assert the result, one executed
+whitespace scan, and no invocation or additional frame. Extending a
+four-space prefix to 64 spaces before the same marker adds 60 logical
+instructions and does not change the number of physical dispatches.
+
 ### Find an Item by a Captured Key
 
 ```Elm

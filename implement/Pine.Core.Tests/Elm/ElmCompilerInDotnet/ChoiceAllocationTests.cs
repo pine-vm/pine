@@ -155,9 +155,9 @@ public class ChoiceAllocationTests
             var call = code.Single(op => ReferenceEquals(op.LinkedStackFrameInstructions, producer));
             call.Slots!.Outputs.Should().HaveCount(2);
 
-            frames.Should().Contain(
-                frame => frame.Parameters.ParamsPaths.Count == 2 &&
-                    frame.ReturnLayout.SlotCount == 2);
+            frames.Length.Should().BeLessThanOrEqualTo(
+                3,
+                "the small choice-mapping worker can consume and return the spread values in the caller");
         }
     }
 

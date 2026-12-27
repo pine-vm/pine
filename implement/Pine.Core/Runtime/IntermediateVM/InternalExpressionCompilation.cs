@@ -13,6 +13,8 @@ namespace Pine.Core.Runtime.IntermediateVM;
 
 internal static partial class InternalExpressionCompilation
 {
+    private const int MaxInlineFrameInstructions = 2_048;
+
     private static bool DuplicatesArgumentEvaluations(
         Expression.Eval call,
         Expression body,
@@ -189,8 +191,10 @@ internal static partial class InternalExpressionCompilation
                 requireStaticClosure,
                 enableVmScanFusion);
 
+        // A separately linked recursive region has its own call inliner. In the ordinary
+        // tail-loop path, only splice callees that lower without calls.
         var optimizedGraph =
-            enableTailRecursionOptimization
+            enableTailRecursionOptimization && (disableReduction || requireStaticClosure)
             ?
             graph
             :
@@ -203,6 +207,7 @@ internal static partial class InternalExpressionCompilation
                 enableDirectInvocation,
                 skipDirectInvocation,
                 enableVmScanFusion,
+                requireCallFree: enableTailRecursionOptimization,
                 activeExpressions: [rootExpression, reducedExpression],
                 remainingDepth: 8);
 
@@ -290,11 +295,13 @@ internal static partial class InternalExpressionCompilation
         bool enableDirectInvocation,
         Func<PineValue, bool>? skipDirectInvocation,
         bool enableVmScanFusion,
+        bool requireCallFree,
         ImmutableHashSet<Expression> activeExpressions,
-        int remainingDepth)
+        int remainingDepth,
+        int frameBudget = MaxInlineFrameInstructions)
     {
         const int MaxCalleeInstructions = 256;
-        const int MaxFrameInstructions = 2_048;
+        const int InstructionsPerCallBoundarySlot = 6;
 
         if (remainingDepth is 0)
         {
@@ -310,7 +317,8 @@ internal static partial class InternalExpressionCompilation
                 continue;
             }
 
-            if (invoke.Instruction is not
+            if (invoke.Instruction is
+                not
                 { Kind: StackInstructionKind.Invoke_StackFrame_Const, OptimizedInvocation: { } direct } ||
                 ExpressionTemplatePlan.TryParseTemplate(direct.ExpressionEncoded, parseCache) is not null)
             {
@@ -325,6 +333,24 @@ internal static partial class InternalExpressionCompilation
                 skipInlining(target, null))
             {
                 continue;
+            }
+
+            callerInstructionCount ??=
+                graph.CountLogicalWorkUpTo(frameBudget) ?? frameBudget + 1;
+
+            var available = Math.Min(MaxCalleeInstructions, frameBudget - callerInstructionCount.Value);
+
+            if (available <= 2)
+            {
+                break;
+            }
+
+            // Bound replicated code by the call boundary it replaces, irrespective of
+            // how the argument and return values happen to be represented.
+            if (requireCallFree)
+            {
+                var boundary = 1L + invoke.Inputs.Length + direct.ReturnLayout.SlotCount;
+                available = (int)Math.Min(available, InstructionsPerCallBoundarySlot * boundary);
             }
 
             var callBlock = graph.Blocks[blockIndex];
@@ -370,6 +396,23 @@ internal static partial class InternalExpressionCompilation
                     returnLayout: direct.ReturnLayout,
                     enableVmScanFusion: enableVmScanFusion);
 
+            if (requireCallFree &&
+                (calleeGraph.CountLogicalWorkUpTo(available) is null ||
+                calleeGraph.Blocks.Any(
+                    block => block.Terminator switch
+                    {
+                        PineControlFlowTerminator.TailInvoke => true,
+
+                        PineControlFlowTerminator.Invoke nested =>
+                        nested.Instruction.OptimizedInvocation is null,
+
+                        _ =>
+                        false
+                    })))
+            {
+                continue;
+            }
+
             var callee =
                 InlineStaticInvocations(
                     calleeGraph,
@@ -380,22 +423,18 @@ internal static partial class InternalExpressionCompilation
                     enableDirectInvocation,
                     skipDirectInvocation,
                     enableVmScanFusion,
+                    requireCallFree,
                     activeExpressions.Add(target),
-                    remainingDepth - 1)
+                    remainingDepth - 1,
+                    frameBudget: requireCallFree ? available : MaxInlineFrameInstructions)
                 .ForwardConstantBooleanBranches();
 
-            if (callee.CountLogicalWorkUpTo(MaxCalleeInstructions) is not { } calleeInstructionCount ||
-                calleeInstructionCount <= 2)
-            {
-                continue;
-            }
-
-            callerInstructionCount ??=
-                graph.CountLogicalWorkUpTo(MaxFrameInstructions) ?? MaxFrameInstructions + 1;
-
-            var available = Math.Min(MaxCalleeInstructions, MaxFrameInstructions - callerInstructionCount.Value);
-
-            if (calleeInstructionCount > available)
+            if (callee.CountLogicalWorkUpTo(available) is not { } calleeInstructionCount ||
+                calleeInstructionCount <= 2 ||
+                callee.Blocks.Any(
+                    block =>
+                    block.Terminator is PineControlFlowTerminator.TailInvoke ||
+                    requireCallFree && block.Terminator is PineControlFlowTerminator.Invoke))
             {
                 continue;
             }
@@ -1254,7 +1293,8 @@ internal static partial class InternalExpressionCompilation
                         return false;
                     }
 
-                    if (parseCache.ParseInternalExpressionWithoutResultAllocation(peValue).Expression is not { } peParsed)
+                    if (parseCache.ParseInternalExpressionWithoutResultAllocation(peValue).Expression is
+                        not { } peParsed)
                     {
                         return false;
                     }
