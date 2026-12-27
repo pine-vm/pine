@@ -16,7 +16,8 @@ internal partial class InternalPineIRCompiler
         PineVMParseCache parseCache)
     {
         if (SequenceScanExpressionTemplate.Recognize(encoded) is not { } whileMatching ||
-            environment is not Expression.List { Items: [Expression.Literal self, var source, var offset, var stepValue, Expression.Literal keyList] } ||
+            environment is
+            not Expression.List { Items: [Expression.Literal self, var source, var offset, var stepValue, Expression.Literal keyList] } ||
             self.Value != encoded ||
             keyList.Value is not PineValue.ListValue keys ||
             !SequenceScanExpressionTemplate.ValidKeys(keys) ||

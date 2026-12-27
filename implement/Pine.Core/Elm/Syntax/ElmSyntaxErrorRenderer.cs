@@ -229,7 +229,8 @@ public static partial class ElmSyntaxErrorRenderer
 
     /// <summary>Returns a replacement for the entire diagnostic range when it denotes a surrogate pair.</summary>
     public static string? UnicodeEscapeReplacement(ParseError error) =>
-        error.Kind is ErrorKind.Parse
+        error.Kind is
+        ErrorKind.Parse
         {
             Problem: ElmSyntaxProblem.Escape { Problem: EscapeProblem.UnicodeSurrogate, PairedScalar: { } scalar }
         }

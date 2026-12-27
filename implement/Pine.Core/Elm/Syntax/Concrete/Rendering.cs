@@ -885,7 +885,8 @@ public class Rendering
         context.AdvanceToLocation(choiceTypeDecl.TypeDeclaration.EqualsTokenLocation);
         context.Append("=");
 
-        if (choiceTypeDecl.TypeDeclaration.Constructors is not
+        if (choiceTypeDecl.TypeDeclaration.Constructors is
+            not
             SeparatedSyntaxList<Node<ValueConstructor>>.NonEmpty constructors)
         {
             return;

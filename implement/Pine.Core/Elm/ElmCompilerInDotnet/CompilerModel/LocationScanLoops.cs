@@ -24,9 +24,11 @@ internal static class LocationScanLoops
     internal static LocationScan? Recognize(
         FunctionId id, Function function, IReadOnlyDictionary<FunctionId, Function> functions)
     {
-        if (function.Parameters is not
+        if (function.Parameters is
+            not
             [Pattern.VarPattern source, Pattern.VarPattern offset, Pattern.VarPattern row, Pattern.VarPattern column] ||
-            function.Body is not Expression.Match
+            function.Body is
+            not Expression.Match
             {
                 Branches:
                 [
@@ -37,7 +39,8 @@ internal static class LocationScanLoops
             StringWindowWidth(outer.Value, source.Binding, offset.Binding, functions) != 8 ||
             StringWindowWidth(narrow.Value, source.Binding, offset.Binding, functions) != 4 ||
             narrow.Branches.Count is < 3 or > 9 ||
-            narrow.Branches[^1] is not
+            narrow.Branches[^1] is
+            not
             {
                 Pattern: Pattern.AllPattern,
                 Body: Expression.List { Items: [var finalOffset, var finalRow, var finalColumn] }
@@ -95,7 +98,8 @@ internal static class LocationScanLoops
             IsIncrement(nextRow, row.Binding, 1) && IsInteger(nextColumn, 1);
 
         (Expression Row, Expression Column)? Advance(Expression expression, int step) =>
-            expression is Expression.Application
+            expression is
+            Expression.Application
             {
                 Function: Expression.ReferenceExpression { Reference: Reference.Function self },
                 Arguments: [var input, var nextOffset, var nextRow, var nextColumn]

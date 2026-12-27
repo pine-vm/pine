@@ -49,7 +49,8 @@ internal static partial class PineCSharpSourceSimplification
             var variable = group.First();
 
             if (group.Count() != 1 || retained.Contains(name) || pinned.Contains(name) ||
-                variable.Parent is not VariableDeclarationSyntax
+                variable.Parent is
+                not VariableDeclarationSyntax
                 {
                     Variables.Count: 1,
                     Parent: LocalDeclarationStatementSyntax
@@ -61,9 +62,10 @@ internal static partial class PineCSharpSourceSimplification
                 definition.Type.IsVar ||
                 references[name].Any(
                     reference => reference.Ancestors().TakeWhile(node => node != body).Any(
-                        node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or
-                            RefExpressionSyntax or
-                            InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }
+                        node => node is
+                        AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or
+                        RefExpressionSyntax or
+                        InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }
                         )))
             {
                 continue;

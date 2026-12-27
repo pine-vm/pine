@@ -290,8 +290,9 @@ public sealed partial record PineControlFlowGraph
                 }
 
                 if (operation.Results.Length is 1 &&
-                    instruction.Kind is StackInstructionKind.Local_Get or StackInstructionKind.Push_Literal or
-                        StackInstructionKind.Local_Get_Skip_Head_Const &&
+                    instruction.Kind is
+                    StackInstructionKind.Local_Get or StackInstructionKind.Push_Literal or
+                    StackInstructionKind.Local_Get_Skip_Head_Const &&
                     (instruction.Kind is StackInstructionKind.Push_Literal || instruction.LocalIndices.Length is 1))
                 {
                     reloads[operation.Results[0]] = instruction;
@@ -404,7 +405,8 @@ public sealed partial record PineControlFlowGraph
             var block = Blocks[id.Value];
             var (values, locals) = TraceFiniteMapValues(block, states[id.Value]!);
 
-            if (block.Terminator is PineControlFlowTerminator.ValueMap { Map.Count: <= MaxComposedValueMapCases } valueMap &&
+            if (block.Terminator is
+                PineControlFlowTerminator.ValueMap { Map.Count: <= MaxComposedValueMapCases } valueMap &&
                 FiniteSet(valueMap.Map.Values) is { } mapped)
             {
                 values[valueMap.Result] = mapped;

@@ -514,7 +514,8 @@ public class CompilerModelHashTests
         var options = Model.CompilerModelJson.CreateOptions();
 
         foreach (var value in Samples().Where(
-            value => value is Model.Expression or Model.Pattern or
+            value => value is
+            Model.Expression or Model.Pattern or
             Model.FunctionId or Model.BindingId or Model.Reference or Model.ParameterConstraint or Model.Function or Model.CompiledCallable))
         {
             var type =
@@ -586,7 +587,8 @@ public class CompilerModelHashTests
     }
 
     private static bool HasContents(object value) =>
-        value is not (
+        value is
+        not (
         Model.Pattern.AllPattern or Model.Pattern.UnitPattern or Shape.IntType or Shape.FloatType or
         Shape.StringType or Shape.CharType or Shape.BoolType or Shape.Self);
 

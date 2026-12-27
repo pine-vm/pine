@@ -1121,7 +1121,8 @@ public class PineCSharpCompilerTests
         SyntaxFactory.ParseCompilationUnit(compilation.MethodsSource).DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
             .Count(
-            call => call.Expression is MemberAccessExpressionSyntax
+            call => call.Expression is
+            MemberAccessExpressionSyntax
             { Name.Identifier.ValueText: "ThrowIfCancellationRequested" }).Should().Be(3);
 
         EmitGraph(graph).MethodsSource.Should().NotContain("ThrowIfCancellationRequested");

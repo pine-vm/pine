@@ -1755,7 +1755,8 @@ public class ElmSyntaxParser
 
                     var errorLocation = error.Location;
 
-                    if (error.Kind is ErrorKind.Parse { Problem: ElmSyntaxProblem.Grammar { Branch: SyntaxErrorBranch.DefBody } } &&
+                    if (error.Kind is
+                        ErrorKind.Parse { Problem: ElmSyntaxProblem.Grammar { Branch: SyntaxErrorBranch.DefBody } } &&
                         declarations.Count is not 0)
                     {
                         errorLocation = declStartToken.Start;

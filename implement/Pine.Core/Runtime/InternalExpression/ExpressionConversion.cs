@@ -260,7 +260,8 @@ public static class ExpressionConversion
 
     private static bool TryHeadSkip(Canonical expression, out int count, out Canonical input)
     {
-        if (expression is Canonical.Builtin
+        if (expression is
+            Canonical.Builtin
             {
                 Function: "skip",
                 Input: Canonical.List { Items: [Canonical.Litral literal, var sequence] }

@@ -278,7 +278,8 @@ public static class FromFullSyntaxModel
         FullTypes.TypeAnnotation.Tupled tupled)
     {
         // Unwrap single-element tuples (parenthesized types)
-        if (tupled.TypeAnnotations is SeparatedSyntaxList<Node<FullTypes.TypeAnnotation>>.NonEmpty { Rest.Count: 0 } nonEmpty)
+        if (tupled.TypeAnnotations is
+            SeparatedSyntaxList<Node<FullTypes.TypeAnnotation>>.NonEmpty { Rest.Count: 0 } nonEmpty)
         {
             // Single element - unwrap it
             return Convert(nonEmpty.First.Value);

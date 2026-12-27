@@ -33,8 +33,9 @@ public partial class ExpressionCompiler
                 if (NativeBasicsArity(nativeRef.Name) is { } arity && application.Arguments.Count > arity)
                     return true;
             }
-            else if (application.Function is not Model.Expression.ReferenceExpression
-            { Reference: Reference.Constructor })
+            else if (application.Function is
+                not Model.Expression.ReferenceExpression
+                { Reference: Reference.Constructor })
             {
                 return true;
             }
@@ -168,13 +169,15 @@ public partial class ExpressionCompiler
 
         if (arguments.Count is 2 &&
             (function is Model.Expression.PrefixOperator { Name: "&&" or "||" } ||
-            function is Model.Expression.ReferenceExpression
+            function is
+            Model.Expression.ReferenceExpression
             { Reference: Reference.Native { Name: { Namespaces: ["Basics"], DeclName: "and" or "or" } } }))
         {
             return
                 CompileDebugBoolean(
                     function is Model.Expression.PrefixOperator { Name: "&&" } ||
-                    function is Model.Expression.ReferenceExpression { Reference: Reference.Native { Name.DeclName: "and" } },
+                    function is
+                    Model.Expression.ReferenceExpression { Reference: Reference.Native { Name.DeclName: "and" } },
                     arguments[0],
                     arguments[1],
                     context,

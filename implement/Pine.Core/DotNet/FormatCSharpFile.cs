@@ -1230,7 +1230,8 @@ public static class FormatCSharpFile
             return false;
         }
 
-        if (current is BaseTypeDeclarationSyntax or MethodDeclarationSyntax or
+        if (current is
+            BaseTypeDeclarationSyntax or MethodDeclarationSyntax or
             ConstructorDeclarationSyntax or PropertyDeclarationSyntax or
             EventDeclarationSyntax or IndexerDeclarationSyntax or
             OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax or
@@ -1240,7 +1241,8 @@ public static class FormatCSharpFile
             return true;
         }
 
-        if (prev is BaseTypeDeclarationSyntax or MethodDeclarationSyntax or
+        if (prev is
+            BaseTypeDeclarationSyntax or MethodDeclarationSyntax or
             ConstructorDeclarationSyntax or PropertyDeclarationSyntax or
             EventDeclarationSyntax or IndexerDeclarationSyntax or
             OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax or
@@ -1893,7 +1895,8 @@ public static class FormatCSharpFile
         {
             if (statement.DescendantTrivia().Any(
                 trivia => trivia.GetStructure() is DirectiveTriviaSyntax directive &&
-                    (directive is IfDirectiveTriviaSyntax or ElifDirectiveTriviaSyntax or
+                    (directive is
+                        IfDirectiveTriviaSyntax or ElifDirectiveTriviaSyntax or
                         ElseDirectiveTriviaSyntax or EndIfDirectiveTriviaSyntax) &&
                     (trivia.SpanStart >= statement.SpanStart ||
                     directive.GetRelatedDirectives().Any(
@@ -2724,7 +2727,8 @@ public static class FormatCSharpFile
                 // and the arg list itself is wide enough to justify breaking.
                 var argExpr = node.Arguments[0].Expression;
 
-                if (argExpr is CollectionExpressionSyntax or InitializerExpressionSyntax or
+                if (argExpr is
+                    CollectionExpressionSyntax or InitializerExpressionSyntax or
                     InvocationExpressionSyntax or ObjectCreationExpressionSyntax or
                     SimpleLambdaExpressionSyntax or ParenthesizedLambdaExpressionSyntax)
                 {
@@ -3502,7 +3506,8 @@ public static class FormatCSharpFile
         // reflects the original tree, which may differ between passes.
         var openLeadingTrivia = node.OpenBraceToken.LeadingTrivia;
 
-        if (node.Parent is ObjectCreationExpressionSyntax { ArgumentList: not null } or
+        if (node.Parent is
+            ObjectCreationExpressionSyntax { ArgumentList: not null } or
             ImplicitObjectCreationExpressionSyntax)
         {
             openLeadingTrivia =
@@ -4094,7 +4099,8 @@ public static class FormatCSharpFile
             }
 
             // Only break if expression is complex (invocation, member access chain)
-            if (node.Expression is InvocationExpressionSyntax or MemberAccessExpressionSyntax or
+            if (node.Expression is
+                InvocationExpressionSyntax or MemberAccessExpressionSyntax or
                 ElementAccessExpressionSyntax or ConditionalAccessExpressionSyntax)
             {
                 var dotBreakIndent = GetMemberAccessContinuationIndent(node, ctx);
@@ -4320,7 +4326,8 @@ public static class FormatCSharpFile
     {
         SyntaxNode chainTop = node;
 
-        while (chainTop.Parent is MemberAccessExpressionSyntax or InvocationExpressionSyntax or
+        while (chainTop.Parent is
+            MemberAccessExpressionSyntax or InvocationExpressionSyntax or
             ElementAccessExpressionSyntax or ConditionalAccessExpressionSyntax)
         {
             chainTop = chainTop.Parent;
@@ -4348,7 +4355,8 @@ public static class FormatCSharpFile
         // head's own indent level which the parent already set to ctx.IndentLevel.
         var ancestor = chainTop.Parent;
 
-        while (ancestor is BinaryExpressionSyntax or ParenthesizedExpressionSyntax or
+        while (ancestor is
+            BinaryExpressionSyntax or ParenthesizedExpressionSyntax or
             PrefixUnaryExpressionSyntax)
         {
             ancestor = ancestor.Parent;
@@ -4872,7 +4880,8 @@ public static class FormatCSharpFile
             var operand = fr.WithLeadingTrivia(EnsureLeadingBreaks(node.Right.GetLeadingTrivia(), 1, rightIndent));
 
             return
-                operand is LiteralExpressionSyntax { Token.RawKind: (int)SyntaxKind.MultiLineRawStringLiteralToken } or
+                operand is
+                LiteralExpressionSyntax { Token.RawKind: (int)SyntaxKind.MultiLineRawStringLiteralToken } or
                 InterpolatedStringExpressionSyntax
                 { StringStartToken.RawKind: (int)SyntaxKind.InterpolatedMultiLineRawStringStartToken }
                 ?
@@ -5230,7 +5239,8 @@ public static class FormatCSharpFile
     }
 
     private static bool ShouldDescendWhenReindentingRawStrings(SyntaxNode node) =>
-        node is not (
+        node is
+        not (
             ArgumentListSyntax or
             CollectionExpressionSyntax or
             InitializerExpressionSyntax or

@@ -338,7 +338,8 @@ public partial class ElmCompiler
 
         foreach (var root in rootDeclarations)
         {
-            if (canonicalizedDeclarations.Declarations[root].Value.Value is not ConcreteSyntax.Declaration.FunctionDeclaration)
+            if (canonicalizedDeclarations.Declarations[root].Value.Value is
+                not ConcreteSyntax.Declaration.FunctionDeclaration)
             {
                 return
                     new CompilationError.Message(
@@ -393,7 +394,8 @@ public partial class ElmCompiler
 
         foreach (var (owner, references) in canonicalizedDeclarations.References.OrderBy(entry => entry.Key))
         {
-            if (references.FirstOrDefault(reference => reference.IsTypeOnly && !reference.IsTypeReference) is { } reference)
+            if (references.FirstOrDefault(reference => reference.IsTypeOnly && !reference.IsTypeReference) is
+                { } reference)
             {
                 return
                     new CompilationError.Message(

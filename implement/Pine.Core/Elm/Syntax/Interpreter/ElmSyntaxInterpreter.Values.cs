@@ -154,7 +154,8 @@ public partial class ElmSyntaxInterpreter
     /// structural <see cref="PineValueInProcess"/> operations (Evaluate / AsInteger / AreEqual).
     /// </summary>
     private static bool IsOpaque(PineValueInProcess value) =>
-        value is ElmClosureInProcess or ElmChoiceTagConstructorInProcess or ElmRecordTypeConstructorInProcess or ElmRecordAccessChainInProcess;
+        value is
+        ElmClosureInProcess or ElmChoiceTagConstructorInProcess or ElmRecordTypeConstructorInProcess or ElmRecordAccessChainInProcess;
 
     /// <summary>
     /// True when <paramref name="value"/> is itself opaque (see <see cref="IsOpaque"/>) or embeds an

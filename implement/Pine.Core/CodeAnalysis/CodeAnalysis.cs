@@ -733,7 +733,8 @@ public class CodeAnalysis
                         return null;
                     }
 
-                    if (ReducePineExpression.TryEvalIndependent(parseAndEval.Encoded, parseCache).Value is not { } childExprValue)
+                    if (ReducePineExpression.TryEvalIndependent(parseAndEval.Encoded, parseCache).Value is
+                        not { } childExprValue)
                     {
                         return null;
                     }

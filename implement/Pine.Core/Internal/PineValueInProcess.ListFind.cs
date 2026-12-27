@@ -29,7 +29,8 @@ public partial class PineValueInProcess
             if (options.Predicate.EvalCount is not 0)
                 throw new FormatException("List_Find predicates must be free of Eval nodes.");
 
-            if (options.Predicate is Expression.Builtin
+            if (options.Predicate is
+                Expression.Builtin
                 { Function: nameof(BuiltinFunction.equal), Input: Expression.List { Items.Count: 2 } pair } &&
                 (TryProjectedEquality(pair.Items[0], pair.Items[1], inputs.Length, out _itemField, out _keyCapture) ||
                 TryProjectedEquality(pair.Items[1], pair.Items[0], inputs.Length, out _itemField, out _keyCapture)))
@@ -258,7 +259,8 @@ public partial class PineValueInProcess
                     if (!BuiltinFunctions.TryFromName(builtin.Function, out _))
                         throw new FormatException($"Unknown Pine builtin in List_Find predicate: {builtin.Function}.");
 
-                    if (builtin is { Function: nameof(BuiltinFunction.equal), Input: Expression.List { Items.Count: 2 } pair })
+                    if (builtin is
+                        { Function: nameof(BuiltinFunction.equal), Input: Expression.List { Items.Count: 2 } pair })
                     {
                         var left = Prepare(pair.Items[0]);
                         var right = Prepare(pair.Items[1]);

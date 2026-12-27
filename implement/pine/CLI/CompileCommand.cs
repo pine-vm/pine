@@ -140,7 +140,8 @@ public static class CompileCommand
 
         IReadOnlyList<IReadOnlyList<string>>? ReadElmJsonSourceDirectories()
         {
-            if (loadCompositionResult.tree.GetNodeAtPath(["elm.json"]) is not
+            if (loadCompositionResult.tree.GetNodeAtPath(["elm.json"]) is
+                not
                 FileTree.FileNode elmJsonFile)
             {
                 return null;

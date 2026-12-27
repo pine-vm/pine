@@ -37,7 +37,8 @@ public sealed partial record PineControlFlowGraph
             if (operation is not { Instruction.Kind: StackInstructionKind.Length, Results.Length: 1 } ||
                 block.Operations[index + 1] is not { Inputs.Length: 1 } comparison ||
                 comparison.Inputs[0] != operation.Results[0] ||
-                comparison.Instruction.Kind is not (StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const) ||
+                comparison.Instruction.Kind is
+                not (StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const) ||
                 comparison.Instruction.Literal is not { } literal ||
                 IntegerEncoding.ParseSignedIntegerStrict(literal.Evaluate()).IsOkOrNullable() is not { } length)
             {
@@ -94,7 +95,8 @@ public sealed partial record PineControlFlowGraph
             case PineControlFlowTerminator.Switch { Kind: PineSwitchKind.Equal, Cases.Length: 1 } choice
             when !choice.Arguments.Contains(lengthValue):
                 return
-                    IntegerEncoding.ParseSignedIntegerStrict(choice.Cases[0].Literal).IsOkOrNullable() is { } switchLength
+                    IntegerEncoding.ParseSignedIntegerStrict(choice.Cases[0].Literal).IsOkOrNullable() is
+                    { } switchLength
                     ?
                     (switchLength,
                     new(

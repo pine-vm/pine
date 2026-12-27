@@ -498,7 +498,8 @@ public sealed partial record PineControlFlowGraph(
                 graph.RewriteBlocks(
                     static block =>
                     {
-                        if (block.Terminator is PineControlFlowTerminator.Jump
+                        if (block.Terminator is
+                            PineControlFlowTerminator.Jump
                             {
                                 IsFallThrough: false,
                                 Target: var target
@@ -540,7 +541,8 @@ public sealed partial record PineControlFlowGraph(
 
             if (block.Id != Entry &&
                 block.Operations.IsEmpty &&
-                block.Terminator is PineControlFlowTerminator.Jump
+                block.Terminator is
+                PineControlFlowTerminator.Jump
                 {
                     IsFallThrough: true,
                     Target: var target,
@@ -631,7 +633,8 @@ public sealed partial record PineControlFlowGraph(
         {
             var block = blocks?[blockIndex] ?? Blocks[blockIndex];
 
-            if (block.Terminator is PineControlFlowTerminator.Jump
+            if (block.Terminator is
+                PineControlFlowTerminator.Jump
                 {
                     IsFallThrough: false,
                     Target: var target
@@ -816,7 +819,8 @@ public sealed partial record PineControlFlowGraph(
                 var provider = Blocks[providerId.Value];
 
                 if (provider.Id == Entry ||
-                    provider.Operations is not
+                    provider.Operations is
+                    not
                     [
                     {
                         Instruction.Kind: StackInstructionKind.Push_Literal,
@@ -827,7 +831,8 @@ public sealed partial record PineControlFlowGraph(
                     ] ||
                     !PineValueInProcess.AreEqual(booleanLiteral, PineKernelValues.TrueValue) &&
                     !PineValueInProcess.AreEqual(booleanLiteral, PineKernelValues.FalseValue) ||
-                    provider.Terminator is not PineControlFlowTerminator.Jump
+                    provider.Terminator is
+                    not PineControlFlowTerminator.Jump
                     {
                         Target: var jumpTarget,
                         Arguments: var jumpArguments
@@ -1145,7 +1150,8 @@ public sealed partial record PineControlFlowGraph(
     {
         if (block.Terminator is not PineControlFlowTerminator.ConditionalJump conditional ||
             block.Operations is not { Length: > 0 } operations ||
-            operations[^1] is not
+            operations[^1] is
+            not
             {
                 Inputs.Length: 1,
                 Results.Length: 1

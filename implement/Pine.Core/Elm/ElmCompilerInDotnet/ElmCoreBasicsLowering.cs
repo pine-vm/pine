@@ -24,7 +24,8 @@ public static class ElmCoreBasicsLowering
         IReadOnlyList<TypeInference.InferredType> argumentTypes,
         TypeInference.InferredType? expectedType)
     {
-        if (application.Function is not Expression.Identifier
+        if (application.Function is
+            not Expression.Identifier
             {
                 QualifiedName.Namespaces: ["Basics"]
             } functionIdentifier ||

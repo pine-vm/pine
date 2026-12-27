@@ -188,8 +188,11 @@ public static class FunctionBlockOptimization
                         if (HasLiteralPrefix(node))
                             summaries[function].Producers++;
 
-                        else if (node is not (Expression.Conditional or Expression.ConditionalChain or Expression.Switch or Expression.Label))
+                        else if (node is
+                            not (Expression.Conditional or Expression.ConditionalChain or Expression.Switch or Expression.Label))
+                        {
                             summaries[function].Blocked = true;
+                        }
                     }
 
                     var remaining = pendingChildren.Count;
@@ -308,7 +311,8 @@ public static class FunctionBlockOptimization
             return dispatch.SelectBranch(literal.Value);
         }
 
-        if (dispatch.Selector is not Expression.Conditional
+        if (dispatch.Selector is
+            not Expression.Conditional
             {
                 FalseBranch: Expression.Literal whenFalse,
                 TrueBranch: Expression.Literal whenTrue
@@ -332,8 +336,9 @@ public static class FunctionBlockOptimization
     }
 
     private static bool HasLiteralPrefix(Expression node) =>
-        node is Expression.Literal { Value: PineValue.ListValue { Items.Length: > 0 } } or
-            Expression.List { Items: [Expression.Literal, ..] };
+        node is
+        Expression.Literal { Value: PineValue.ListValue { Items.Length: > 0 } } or
+        Expression.List { Items: [Expression.Literal, ..] };
 
     private static bool IsResultChild(Expression shape, int index) =>
         shape switch
@@ -387,7 +392,8 @@ public static class FunctionBlockOptimization
                     }
                 }
 
-                if (condition is not Expression.Conditional
+                if (condition is
+                    not Expression.Conditional
                     {
                         TrueBranch: Expression.Literal yes,
                         FalseBranch: Expression.Literal no

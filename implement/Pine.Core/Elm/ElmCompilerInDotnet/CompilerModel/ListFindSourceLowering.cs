@@ -102,7 +102,8 @@ internal sealed class ListFindSourceLowering(
                 body is not Source.IfBlock guard || !Negative(guard.Condition, index) || !Nothing(guard.ThenBlock) ||
                 guard.ElseBlock is not Source.CaseExpression search || !Drop(search.Expression, index, items) ||
                 ConsCase(search) is not { } step ||
-                step.Pattern is not SourcePattern.UnConsPattern
+                step.Pattern is
+                not SourcePattern.UnConsPattern
                 { Head: SourcePattern.VarPattern head, Tail: SourcePattern.AllPattern })
             {
                 return null;
@@ -114,7 +115,8 @@ internal sealed class ListFindSourceLowering(
         else if (body is Source.CaseExpression cons && Local(cons.Expression, items))
         {
             if (ConsCase(cons) is not { } step ||
-                step.Pattern is not SourcePattern.UnConsPattern
+                step.Pattern is
+                not SourcePattern.UnConsPattern
                 { Head: SourcePattern.VarPattern head, Tail: SourcePattern.VarPattern rest })
             {
                 return null;
@@ -150,7 +152,8 @@ internal sealed class ListFindSourceLowering(
             BinaryBuiltin(bounds.Condition, "int_is_sorted_asc") is [var next, var length] &&
             Offset(next, expr => Local(expr, index), 1) &&
             Length(length, items) && Nothing(bounds.ElseBlock) &&
-            bounds.ThenBlock is Source.LetExpression
+            bounds.ThenBlock is
+            Source.LetExpression
             {
                 Declarations: [LetDeclaration.LetFunction { Function.Declaration: { Arguments.Count: 0 } binding }],
                 Expression: var match
@@ -249,7 +252,8 @@ internal sealed class ListFindSourceLowering(
     private bool Length(Source expression, string items) =>
         Builtin(expression, "length") is { } input && Local(input, items) ||
         Call(expression) is { Arguments: [var argument] } call && Local(argument, items) &&
-        resolveFunction(call.Name)?.Function.Declaration is { Arguments: [SourcePattern.VarPattern arg], Expression: var body } &&
+        resolveFunction(call.Name)?.Function.Declaration is
+        { Arguments: [SourcePattern.VarPattern arg], Expression: var body } &&
         Builtin(body, "length") is { } source && Local(source, arg.Name);
 
     private static bool Negative(Source condition, string index) =>
@@ -324,7 +328,8 @@ internal sealed class ListFindSourceLowering(
         };
 
     private static Source? Builtin(Source expression, string name) =>
-        expression is Source.Application
+        expression is
+        Source.Application
         {
             Function: Source.Identifier { QualifiedName.Namespaces: ["Pine_builtin" or "Pine_kernel"] } identifier,
             Arguments: [var input]

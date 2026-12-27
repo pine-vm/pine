@@ -673,8 +673,9 @@ public class OptimizationOpportunityFinderTests
                 withSpecialized)
             .Where(
                 o =>
-                !(o.Category is OpportunityCategory.RecordAccess
-                              or OpportunityCategory.RecordUpdate &&
+                !(o.Category is
+                    OpportunityCategory.RecordAccess
+                    or OpportunityCategory.RecordUpdate &&
                 o.ContainingDecl.FullName.StartsWith("Test.hot", System.StringComparison.Ordinal)))
             .ToImmutableHashSet();
 
@@ -2212,7 +2213,8 @@ public class OptimizationOpportunityFinderTests
                 pipelineResults.CanonicalDeclarations)
             .Where(
                 opportunity =>
-                opportunity.Category is not (OpportunityCategory.BasicsArithmetic or OpportunityCategory.BasicsAppend or
+                opportunity.Category is
+                not (OpportunityCategory.BasicsArithmetic or OpportunityCategory.BasicsAppend or
                     OpportunityCategory.BasicsCompare or OpportunityCategory.BasicsEq))
             .Union(OptimizationOpportunityFinder.FindResidualBasicsOpportunities(pipelineResults))
             .Where(
@@ -2259,8 +2261,9 @@ public class OptimizationOpportunityFinderTests
         OptimizationOpportunityRenderer.RenderOpportunities(
             opportunities.Where(
                 opportunity =>
-                opportunity.Category is OpportunityCategory.RecordAccess or OpportunityCategory.RecordUpdate or
-                    OpportunityCategory.BasicsArithmetic or OpportunityCategory.BasicsAppend or OpportunityCategory.BasicsEq))
+                opportunity.Category is
+                OpportunityCategory.RecordAccess or OpportunityCategory.RecordUpdate or
+                OpportunityCategory.BasicsArithmetic or OpportunityCategory.BasicsAppend or OpportunityCategory.BasicsEq))
             .Should().BeEmpty();
 
         renderedCounts.ShouldBeWithDiff(

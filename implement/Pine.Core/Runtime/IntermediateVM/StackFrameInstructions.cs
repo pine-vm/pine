@@ -138,7 +138,8 @@ public record StackFrameInstructions
 
     internal static int IncludeLocals(int count, StackInstruction instruction, int index)
     {
-        if (instruction.Kind is StackInstructionKind.Local_Get or
+        if (instruction.Kind is
+            StackInstructionKind.Local_Get or
             StackInstructionKind.Local_Get_Skip_Head_Const or
             StackInstructionKind.Local_Set or
             StackInstructionKind.Local_Set_Literal or

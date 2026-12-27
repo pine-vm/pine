@@ -284,7 +284,8 @@ internal sealed class PineCSharpFunctionPlan
                         }
 
                         if (edges[target] is not [var next] ||
-                            block.Terminator is not (PineControlFlowTerminator.Jump or PineControlFlowTerminator.Invoke))
+                            block.Terminator is
+                            not (PineControlFlowTerminator.Jump or PineControlFlowTerminator.Invoke))
                         {
                             break;
                         }
@@ -347,7 +348,8 @@ internal sealed class PineCSharpFunctionPlan
     {
         if (block.Terminator is not PineControlFlowTerminator.Switch { Kind: PineSwitchKind.Equal } choice ||
             block.Operations.IsEmpty ||
-            block.Operations[^1] is not
+            block.Operations[^1] is
+            not
             {
                 Instruction:
                 {

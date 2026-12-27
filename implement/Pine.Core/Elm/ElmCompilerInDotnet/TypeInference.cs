@@ -105,7 +105,8 @@ public static partial class TypeInference
             };
 
         string Argument(InferredType item) =>
-            item is InferredType.FunctionType or InferredType.ListType or InferredType.ChoiceType { TypeArguments.Count: > 0 }
+            item is
+            InferredType.FunctionType or InferredType.ListType or InferredType.ChoiceType { TypeArguments.Count: > 0 }
             ?
             "(" + Render(item) + ")"
             :
@@ -661,7 +662,8 @@ public static partial class TypeInference
                 return type is InferredType.IntType or InferredType.FloatType or InferredType.NumberType;
 
             case TypeVariableConstraint.Comparable:
-                if (type is InferredType.IntType or InferredType.FloatType or InferredType.NumberType
+                if (type is
+                    InferredType.IntType or InferredType.FloatType or InferredType.NumberType
                     or InferredType.CharType or InferredType.StringType)
                 {
                     return true;
@@ -1714,7 +1716,8 @@ public static partial class TypeInference
                 // must resolve them first
                 if (funcRef.QualifiedName.Namespaces.Count is 1 && funcRef.QualifiedName.Namespaces[0] is "Basics")
                 {
-                    if (CoreLibraryModule.CoreBasics.GetBasicsFunctionInfo(funcRef.QualifiedName.DeclName) is { } basicsFuncInfo &&
+                    if (CoreLibraryModule.CoreBasics.GetBasicsFunctionInfo(funcRef.QualifiedName.DeclName) is
+                        { } basicsFuncInfo &&
                         basicsFuncInfo.FunctionType.Count > 0)
                     {
                         // FunctionType contains [arg1Type, arg2Type, ..., returnType]
@@ -2627,7 +2630,8 @@ public static partial class TypeInference
 
                     if (funcRef.QualifiedName.Namespaces.Count is 1 && funcRef.QualifiedName.Namespaces[0] is "Basics")
                     {
-                        if (CoreLibraryModule.CoreBasics.GetBasicsFunctionInfo(funcRef.QualifiedName.DeclName) is { } basicsFuncInfo)
+                        if (CoreLibraryModule.CoreBasics.GetBasicsFunctionInfo(funcRef.QualifiedName.DeclName) is
+                            { } basicsFuncInfo)
                         {
                             // The FunctionType contains [arg1Type, arg2Type, ..., returnType]
                             // We need just the parameter types (excluding return type)

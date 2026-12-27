@@ -1349,11 +1349,13 @@ internal static class ExpressionReduction
         Expression sliceExpression,
         Expression literalExpression)
     {
-        if (Expression.TryGetBuiltinInput(sliceExpression, BuiltinId.Take) is not { IsList: true, Length: 2 } takeArguments ||
+        if (Expression.TryGetBuiltinInput(sliceExpression, BuiltinId.Take) is
+            not { IsList: true, Length: 2 } takeArguments ||
             takeArguments.Items[0] is not Expression.Literal takeCountLiteral ||
             Kernel.SignedIntegerFromValueRelaxed(takeCountLiteral.Value) is not { } takeCount ||
             takeCount < 0 ||
-            literalExpression is not Expression.Literal
+            literalExpression is
+            not Expression.Literal
             {
                 Value: PineValue.ListValue expectedValues
             } ||
@@ -3060,7 +3062,8 @@ internal static class ExpressionReduction
 
     private static bool IsSortedUnderCondition(Expression expression, ExpressionInput conditionOperands)
     {
-        if (Expression.TryGetBuiltinInput(expression, BuiltinId.IntIsSortedAsc) is not { IsList: true } expressionOperands)
+        if (Expression.TryGetBuiltinInput(expression, BuiltinId.IntIsSortedAsc) is
+            not { IsList: true } expressionOperands)
         {
             return false;
         }

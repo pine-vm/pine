@@ -191,8 +191,9 @@ public static class LoadFromGitHubOrGitLab
         location.path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
 
     private static bool IsGitLoadError(Exception error) =>
-        error is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
-            HttpRequestException or OperationCanceledException or IGitContextException;
+        error is
+        ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
+        HttpRequestException or OperationCanceledException or IGitContextException;
 
     private static Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>> GetRepositoryFilesPartialForCommitDefault(
         GetRepositoryFilesPartialForCommitRequest request)

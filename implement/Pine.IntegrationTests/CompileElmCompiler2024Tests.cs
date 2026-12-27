@@ -635,11 +635,17 @@ public class CompileElmCompiler2024Tests
 
             var parseAsRecordResult = ElmValueEncoding.ParsePineValueAsRecordTagged(parseAsTagOk.Value.Item2.Span[0]);
 
-            if (parseAsRecordResult is Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Err parseAsRecordErr)
+            if (parseAsRecordResult is
+                Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Err parseAsRecordErr)
+            {
                 return "Failed to parse as record: " + parseAsRecordErr.Value;
+            }
 
-            if (parseAsRecordResult is not Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Ok parseAsRecordOk)
+            if (parseAsRecordResult is
+                not Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Ok parseAsRecordOk)
+            {
                 throw new Exception("Unexpected result type: " + parseAsRecordResult.GetType().FullName);
+            }
 
             var environmentValueField =
                 parseAsRecordOk.Value

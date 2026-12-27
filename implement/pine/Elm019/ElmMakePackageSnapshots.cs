@@ -105,7 +105,8 @@ public sealed class ElmMakePackageSnapshots(string testDataDirectory)
             if (expectation.Kind is ElmMakeExpectationKind.ErrorsOmittingDetails && loaded.Count is 0 &&
                 resolution.Failures.All(
                     failure =>
-                    failure.Kind is ElmResolutionFailureKind.InvalidManifest or ElmResolutionFailureKind.CompilerIncompatible &&
+                    failure.Kind is
+                    ElmResolutionFailureKind.InvalidManifest or ElmResolutionFailureKind.CompilerIncompatible &&
                     failure.PackageName.Length is 0))
             {
                 return new(manifestPath, loaded);

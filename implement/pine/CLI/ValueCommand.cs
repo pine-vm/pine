@@ -414,6 +414,7 @@ public static class ValueCommand
     }
 
     internal static bool IsInputError(Exception exception) =>
-        exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
-            InvalidOperationException or PineTreeBinaryEncoding.DecodeException or JsonException;
+        exception is
+        IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
+        InvalidOperationException or PineTreeBinaryEncoding.DecodeException or JsonException;
 }

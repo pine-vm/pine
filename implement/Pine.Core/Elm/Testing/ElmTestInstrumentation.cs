@@ -456,8 +456,11 @@ public sealed class ElmTestInstrumentation : IDisposable
                 if (cache.ParseExpression(value).IsOkOrNull() is { } wrapper)
                     GetEntry(wrapper).Names.Add(module.moduleName + "." + name);
 
-                if (FunctionRecord.ParseFunctionRecordTagged(value, cache).IsOkOrNull() is { ParameterCount: > 0 } function)
+                if (FunctionRecord.ParseFunctionRecordTagged(value, cache).IsOkOrNull() is
+                    { ParameterCount: > 0 } function)
+                {
                     GetEntry(function.InnerFunction).Names.Add(module.moduleName + "." + name);
+                }
             }
         }
     }
@@ -948,7 +951,8 @@ public sealed class ElmTestInstrumentation : IDisposable
             if (!_owner.RecordDiagnostics)
             {
                 if (evaluationEvent.Kind is EvaluationEventKind.EvaluationStopped &&
-                    evaluationEvent.StopReason is EvaluationErrorReason.QuotaExhausted or EvaluationErrorReason.CancellationRequested)
+                    evaluationEvent.StopReason is
+                    EvaluationErrorReason.QuotaExhausted or EvaluationErrorReason.CancellationRequested)
                 {
                     _owner.AnnounceStop(
                         _owner._stopReason ?? _owner.DescribeStopReason(evaluationEvent.StopReason));

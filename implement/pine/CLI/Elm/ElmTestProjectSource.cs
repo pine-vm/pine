@@ -48,7 +48,8 @@ internal sealed class ElmTestProjectSource(string directory, bool ownsDirectory,
                 "Remote Elm projects require an HTTP(S) GitHub or GitLab tree URL without credentials, query, or fragment.");
         }
 
-        if (LoadFromGitHubOrGitLab.ParseUrl(source)?.inRepository is not
+        if (LoadFromGitHubOrGitLab.ParseUrl(source)?.inRepository is
+            not
             { objectType: LoadFromGitHubOrGitLab.GitObjectType.tree })
         {
             throw new IOException("Invalid GitHub or GitLab project tree URL.");

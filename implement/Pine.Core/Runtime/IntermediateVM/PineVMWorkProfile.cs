@@ -1307,7 +1307,8 @@ public sealed class PineVMWorkProfile : IDisposable
         var repeatFrontier = false;
 
         if (references is not null &&
-            expression is Expression.Litral or Expression.List or Expression.Environment or Retained.Literal or Retained.List or Retained.Environment)
+            expression is
+            Expression.Litral or Expression.List or Expression.Environment or Retained.Literal or Retained.List or Retained.Environment)
         {
             Count(Metric.ConstructorEntries);
 

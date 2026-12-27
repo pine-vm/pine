@@ -333,7 +333,8 @@ public partial class Canonicalization
 
             foreach (var declaration in file.Declarations)
             {
-                if (declaration.Value is not Declaration.FunctionDeclaration
+                if (declaration.Value is
+                    not Declaration.FunctionDeclaration
                     { Function.Signature: { } signature } function ||
                     !publicValues.Contains(function.Function.Declaration.Value.Name.Value))
                 {

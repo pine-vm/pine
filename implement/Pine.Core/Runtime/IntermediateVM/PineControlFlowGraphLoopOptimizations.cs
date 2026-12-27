@@ -115,9 +115,11 @@ public sealed partial record PineControlFlowGraph
             header.Parameters is not [var invariant] ||
             header.Operations is not [var compare] ||
             compare.Inputs is not [var input] || input != invariant ||
-            compare.Instruction.Kind is not (StackInstructionKind.Int_Less_Than_Const or
+            compare.Instruction.Kind is
+            not (StackInstructionKind.Int_Less_Than_Const or
                 StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const) ||
-            header.Terminator is not PineControlFlowTerminator.ConditionalJump
+            header.Terminator is
+            not PineControlFlowTerminator.ConditionalJump
             { BranchArguments.IsEmpty: true, FallThroughArguments.IsEmpty: true } condition ||
             !loop.Blocks.Contains(condition.FallThrough) || loop.Blocks.Contains(condition.Branch) ||
             Blocks[entry.Value].Terminator is not PineControlFlowTerminator.Jump { Arguments: [var initial] } incoming ||
@@ -129,7 +131,8 @@ public sealed partial record PineControlFlowGraph
         var preheader = Blocks[entry.Value];
 
         if (preheader.Operations.IsEmpty ||
-            preheader.Operations[^1].Instruction is not
+            preheader.Operations[^1].Instruction is
+            not
             { Kind: StackInstructionKind.Local_Set, PopCount: 0, LocalIndices: [var local] })
         {
             return null;
@@ -144,7 +147,8 @@ public sealed partial record PineControlFlowGraph
 
             foreach (var operation in block.Operations)
             {
-                if (operation.Instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
+                if (operation.Instruction.Kind is
+                    StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
                     StackInstructionKind.Local_Int_Add_Const && operation.Instruction.LocalIndices.Contains(local))
                 {
                     return null;
@@ -156,10 +160,12 @@ public sealed partial record PineControlFlowGraph
         {
             var block = Blocks[backedge.Source.Value];
 
-            if (block.Terminator is not PineControlFlowTerminator.Jump
+            if (block.Terminator is
+                not PineControlFlowTerminator.Jump
                 { IsFallThrough: false, Arguments: [var argument] } jump ||
                 block.Operations.IsEmpty ||
-                block.Operations[^1] is not
+                block.Operations[^1] is
+                not
                 {
                     Instruction: { Kind: StackInstructionKind.Local_Get, LocalIndices: [var source] },
                     Results: [var result]
@@ -271,7 +277,8 @@ public sealed partial record PineControlFlowGraph
         PineControlFlowLoop loop, Dictionary<int, int> writes, HashSet<int> invariant)
     {
         if (loop.Backedges.Any(
-            edge => Blocks[edge.Source.Value].Terminator is not PineControlFlowTerminator.Jump
+            edge => Blocks[edge.Source.Value].Terminator is
+            not PineControlFlowTerminator.Jump
             { Arguments.IsEmpty: true }))
         {
             return null;

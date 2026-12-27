@@ -401,11 +401,12 @@ public sealed partial record PineControlFlowGraph
                             return;
                         }
 
-                        if (kind is StackInstructionKind.Local_Set or
-                        StackInstructionKind.Local_Set_Literal or
-                        StackInstructionKind.Local_Get or
-                        StackInstructionKind.Local_Get_Skip_Head_Const or
-                        StackInstructionKind.Pop)
+                        if (kind is
+                            StackInstructionKind.Local_Set or
+                            StackInstructionKind.Local_Set_Literal or
+                            StackInstructionKind.Local_Get or
+                            StackInstructionKind.Local_Get_Skip_Head_Const or
+                            StackInstructionKind.Pop)
                         {
                             return;
                         }
@@ -1070,8 +1071,9 @@ public sealed partial record PineControlFlowGraph
                 var result = operation.Results[resultIndex];
 
                 var origin =
-                    instruction.Kind is StackInstructionKind.Build_List or StackInstructionKind.Build_List_With_Prefix or
-                        StackInstructionKind.Push_Literal && candidateByResult.TryGetValue(result, out var candidate)
+                    instruction.Kind is
+                    StackInstructionKind.Build_List or StackInstructionKind.Build_List_With_Prefix or
+                    StackInstructionKind.Push_Literal && candidateByResult.TryGetValue(result, out var candidate)
                     ?
                     candidateOrigins[candidate]
                     :

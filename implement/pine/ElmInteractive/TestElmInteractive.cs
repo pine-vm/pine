@@ -317,7 +317,8 @@ public partial class TestElmInteractive
                                     {
                                         if (sessionStep.step.ExpectedResponse is { } expectedResponse)
                                         {
-                                            if (submissionResultOk.InteractiveResponse?.DisplayText is not { } responseDisplayText)
+                                            if (submissionResultOk.InteractiveResponse?.DisplayText is
+                                                not { } responseDisplayText)
                                             {
                                                 return
                                                     ContinueWithErrorMessage(

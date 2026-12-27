@@ -38,7 +38,8 @@ internal sealed partial class PineCSharpEmitter
             {
                 var instruction = operation.Instruction;
 
-                if (instruction.Kind is StackInstructionKind.Local_Set or
+                if (instruction.Kind is
+                    StackInstructionKind.Local_Set or
                     StackInstructionKind.Local_Set_Literal or StackInstructionKind.Local_Int_Add_Const)
                 {
                     foreach (var local in instruction.LocalIndices)

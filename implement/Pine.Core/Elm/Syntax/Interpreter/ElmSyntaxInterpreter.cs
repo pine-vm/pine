@@ -1526,8 +1526,11 @@ public partial class ElmSyntaxInterpreter
                                             localBindings: letBindings),
                                         kstack: kstack);
 
-                                if (beginNextResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } beginNextErr)
+                                if (beginNextResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                    { } beginNextErr)
+                                {
                                     return beginNextErr;
+                                }
 
                                 break;
                             }
@@ -1628,8 +1631,11 @@ public partial class ElmSyntaxInterpreter
                                     applicationCache: applicationCache,
                                     expressionObserver: expressionObserver);
 
-                            if (recordResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } recordError)
+                            if (recordResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                { } recordError)
+                            {
                                 return recordError;
+                            }
 
                             break;
                         }
@@ -1699,8 +1705,11 @@ public partial class ElmSyntaxInterpreter
                                     applicationCache: applicationCache,
                                     expressionObserver: expressionObserver);
 
-                            if (prefixResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } prefixError)
+                            if (prefixResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                { } prefixError)
+                            {
                                 return prefixError;
+                            }
 
                             break;
                         }
@@ -1899,8 +1908,11 @@ public partial class ElmSyntaxInterpreter
                                         applicationCache: applicationCache,
                                         expressionObserver: expressionObserver);
 
-                                if (localResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } localErr)
+                                if (localResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                    { } localErr)
+                                {
                                     return localErr;
+                                }
 
                                 break;
                             }
@@ -1956,8 +1968,11 @@ public partial class ElmSyntaxInterpreter
                                         applicationCache: applicationCache,
                                         expressionObserver: expressionObserver);
 
-                                if (localOpResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } localOpErr)
+                                if (localOpResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                    { } localOpErr)
+                                {
                                     return localOpErr;
+                                }
 
                                 break;
                             }
@@ -1976,8 +1991,11 @@ public partial class ElmSyntaxInterpreter
                                     applicationCache: applicationCache,
                                     expressionObserver: expressionObserver);
 
-                            if (opApplyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } opApplyErr)
+                            if (opApplyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                { } opApplyErr)
+                            {
                                 return opApplyErr;
+                            }
 
                             break;
                         }
@@ -2047,8 +2065,11 @@ public partial class ElmSyntaxInterpreter
                                     applicationCache: applicationCache,
                                     expressionObserver: expressionObserver);
 
-                            if (afterCallApplyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } afterCallApplyErr)
+                            if (afterCallApplyResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                { } afterCallApplyErr)
+                            {
                                 return afterCallApplyErr;
+                            }
 
                             break;
                         }
@@ -2067,8 +2088,11 @@ public partial class ElmSyntaxInterpreter
                                     outerEnv: letBindFunction.Outer,
                                     kstack: kstack);
 
-                            if (beginNextResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } beginNextErr)
+                            if (beginNextResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                { } beginNextErr)
+                            {
                                 return beginNextErr;
+                            }
 
                             break;
                         }
@@ -2098,8 +2122,11 @@ public partial class ElmSyntaxInterpreter
                                     outerEnv: letBindDestructure.Outer,
                                     kstack: kstack);
 
-                            if (beginNextResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is { } beginNextErr)
+                            if (beginNextResult.MoveTo(ref currentExpr, ref currentEnv, ref currentValue) is
+                                { } beginNextErr)
+                            {
                                 return beginNextErr;
+                            }
 
                             break;
                         }

@@ -193,7 +193,8 @@ public class ElmInteractive
             {
                 if (blobValue.Bytes.Length is > 1 and < 3)
                 {
-                    if (IntegerEncoding.ParseSignedIntegerStrict(blobValue.Bytes.Span) is Result<string, System.Numerics.BigInteger>.Ok asInt)
+                    if (IntegerEncoding.ParseSignedIntegerStrict(blobValue.Bytes.Span) is
+                        Result<string, System.Numerics.BigInteger>.Ok asInt)
                     {
                         return
                             new PineValueMappedForTransport(

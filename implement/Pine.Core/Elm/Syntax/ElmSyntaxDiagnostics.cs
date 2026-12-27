@@ -150,7 +150,8 @@ internal static class ElmSyntaxDiagnostics
             new Diagnostic(
                 error,
                 new Range(reader.Tokens[begin].Start, last),
-                error.Kind is ErrorKind.Parse
+                error.Kind is
+                ErrorKind.Parse
                 {
                     Problem: ElmSyntaxProblem.Grammar { Branch: SyntaxErrorBranch.DeclExpecting }
                 });
@@ -1248,7 +1249,8 @@ internal static class ElmSyntaxDiagnostics
     }
 
     private static bool Keyword(ReadOnlySpan<char> text) =>
-        text is "module" or "exposing" or "import" or "as" or
+        text is
+        "module" or "exposing" or "import" or "as" or
         "type" or "port" or "if" or "then" or "else" or "let" or "in" or "case" or "of";
 
     private static readonly SearchValues<char> s_identifierCharacters =

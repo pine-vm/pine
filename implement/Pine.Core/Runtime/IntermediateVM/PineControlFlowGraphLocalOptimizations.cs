@@ -153,8 +153,9 @@ public sealed partial record PineControlFlowGraph
     }
 
     private static bool WritesLocal(StackInstruction instruction, int index) =>
-        instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
-            StackInstructionKind.Local_Int_Add_Const &&
+        instruction.Kind is
+        StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
+        StackInstructionKind.Local_Int_Add_Const &&
         instruction.LocalIndices.Contains(index);
 
     /// <summary>

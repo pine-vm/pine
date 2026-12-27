@@ -13,13 +13,15 @@ internal static class FixedWidthWord
 
     internal static bool ReadsWords(this StackInstructionKind kind) =>
         kind.IsWordInstruction() &&
-        kind is not
+        kind is
+        not
             (StackInstructionKind.Word_Load_Const or StackInstructionKind.Word_From_Integer or
              StackInstructionKind.Word_From_Blob);
 
     internal static bool WritesWord(this StackInstructionKind kind) =>
         kind.IsWordInstruction() &&
-        kind is not
+        kind is
+        not
             (StackInstructionKind.Word_To_Integer_Signed or StackInstructionKind.Word_To_Integer_Unsigned or
              StackInstructionKind.Word_To_Blob);
 

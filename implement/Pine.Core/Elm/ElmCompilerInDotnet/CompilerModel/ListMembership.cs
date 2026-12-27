@@ -44,7 +44,8 @@ internal static class ListMembership
                 }
             }
 
-            if (function.Body is Expression.Application
+            if (function.Body is
+                Expression.Application
                 {
                     Function: Expression.ReferenceExpression { Reference: Reference.Function helper },
                     Arguments: [var zero, var needle, var source]
@@ -63,9 +64,11 @@ internal static class ListMembership
     private static Loop? RecognizeIndexed(
         FunctionId id, Function function, IReadOnlyDictionary<FunctionId, Function> functions)
     {
-        if (function.Parameters is not
+        if (function.Parameters is
+            not
             [Pattern.VarPattern index, Pattern.VarPattern item, Pattern.VarPattern items] ||
-            function.Body is not Expression.Conditional
+            function.Body is
+            not Expression.Conditional
             {
                 Condition: var guard, Then: Expression.Conditional test, Else: var fallback
             } ||
@@ -117,7 +120,8 @@ internal static class ListMembership
     private static bool IsLength(
         Expression expression, BindingId items, IReadOnlyDictionary<FunctionId, Function> functions) =>
         BuiltinInput(expression, "length") is { } input && IsLocal(input, items) ||
-        expression is Expression.Application
+        expression is
+        Expression.Application
         {
             Function: Expression.ReferenceExpression { Reference: Reference.Function reference },
             Arguments: [var argument]
@@ -136,7 +140,8 @@ internal static class ListMembership
     }
 
     private static ValueList<Expression>? ArgumentsTo(Expression expression, FunctionId id) =>
-        expression is Expression.Application
+        expression is
+        Expression.Application
         {
             Function: Expression.ReferenceExpression { Reference: Reference.Function reference }
         } application && reference.Id == id

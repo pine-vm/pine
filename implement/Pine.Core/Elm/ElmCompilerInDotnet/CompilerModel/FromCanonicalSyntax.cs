@@ -535,7 +535,8 @@ public static class FromCanonicalSyntax
                     return Expand(fieldType, context);
             }
 
-            if (expression is AST.Expression.Application
+            if (expression is
+                AST.Expression.Application
                 {
                     Function: AST.Expression.RecordAccessFunction accessor,
                     Arguments.Count: 1
@@ -564,8 +565,11 @@ public static class FromCanonicalSyntax
 
         private Expression Rewrite(AST.Expression expression, Context context)
         {
-            if (BuiltinOperatorLowering.TryLowerNumericAndAppend(expression, operand => Infer(operand, context)) is { } lowered)
+            if (BuiltinOperatorLowering.TryLowerNumericAndAppend(expression, operand => Infer(operand, context)) is
+                { } lowered)
+            {
                 return Rewrite(lowered, context);
+            }
 
             switch (expression)
             {
@@ -881,8 +885,9 @@ public static class FromCanonicalSyntax
             RecordOperationProvenance.UnknownRecordLayout;
 
         private static bool IsKnownNonRecord(Type type) =>
-            type is Type.IntType or Type.FloatType or Type.StringType or Type.CharType or Type.BoolType or
-                Type.NumberType or Type.TupleType or Type.FunctionType or Type.ListType;
+            type is
+            Type.IntType or Type.FloatType or Type.StringType or Type.CharType or Type.BoolType or
+            Type.NumberType or Type.TupleType or Type.FunctionType or Type.ListType;
 
         private Expression RewriteLet(AST.Expression.LetExpression let, Context outer)
         {

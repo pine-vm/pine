@@ -6,7 +6,8 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 internal static class ResolvedExpressionFacts
 {
     internal static ValueList<Expression>? NativeArguments(Expression expression, string module, string function) =>
-        expression is Expression.Application
+        expression is
+        Expression.Application
         {
             Function: Expression.ReferenceExpression { Reference: Reference.Native reference }
         } application && reference.Name.Namespaces is [var name] && name == module &&

@@ -660,8 +660,9 @@ public sealed partial record PineControlFlowGraph
                         {
                             var instruction = operation.Instruction;
 
-                            if (instruction.Kind is StackInstructionKind.Local_Get or
-                                    StackInstructionKind.Local_Get_Skip_Head_Const &&
+                            if (instruction.Kind is
+                                StackInstructionKind.Local_Get or
+                                StackInstructionKind.Local_Get_Skip_Head_Const &&
                                 instruction.LocalIndices is [var slot] &&
                                 trace.CanonicalLocal(slot) is var canonical && canonical != slot)
                             {
@@ -895,9 +896,10 @@ public sealed partial record PineControlFlowGraph
                         StackInstructionKind.Local_Get_Skip_Head_Const;
 
                     var discardResult =
-                        last?.Instruction.Kind is StackInstructionKind.Head_Generic or
-                            StackInstructionKind.Skip_Head_Const or StackInstructionKind.Length or
-                            StackInstructionKind.Length_Equal_Const ||
+                        last?.Instruction.Kind is
+                        StackInstructionKind.Head_Generic or
+                        StackInstructionKind.Skip_Head_Const or StackInstructionKind.Length or
+                        StackInstructionKind.Length_Equal_Const ||
                         last is not null && trace.ConstantComparisonResult(last) is not null;
 
                     // An immediately preceding, pure stack push can be dropped together with
@@ -1010,9 +1012,10 @@ public sealed partial record PineControlFlowGraph
     }
 
     private static bool IsShapePredicate(StackInstructionKind kind) =>
-        kind is StackInstructionKind.Is_List_Value or StackInstructionKind.Is_Blob_Value or
-            StackInstructionKind.Length_Equal_Const or StackInstructionKind.Int_Less_Than_Const or
-            StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const;
+        kind is
+        StackInstructionKind.Is_List_Value or StackInstructionKind.Is_Blob_Value or
+        StackInstructionKind.Length_Equal_Const or StackInstructionKind.Int_Less_Than_Const or
+        StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const;
 
     private static ValueFlowTrace TraceValueFacts(
         PineBasicBlock block,

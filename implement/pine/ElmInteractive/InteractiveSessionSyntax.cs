@@ -63,7 +63,8 @@ public sealed class InteractiveSessionSyntax : IInteractiveSession
                 case ElmInterpreterSubmission.Declaration declaration:
                     nextEnvironment = declaration.Environment;
 
-                    if (nextEnvironment.Program.Declarations[declaration.Name] is not
+                    if (nextEnvironment.Program.Declarations[declaration.Name] is
+                        not
                         ElmSyntaxInterpreter.PreparedDeclaration.FunctionDeclaration)
                     {
                         _environment = nextEnvironment;

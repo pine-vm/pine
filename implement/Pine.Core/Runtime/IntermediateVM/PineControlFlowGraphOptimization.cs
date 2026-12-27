@@ -407,8 +407,9 @@ public sealed partial record PineControlFlowGraph
 
             if (graph.Blocks.Length == 1 &&
                 graph.Blocks[0].Terminator is PineControlFlowTerminator.Return or PineControlFlowTerminator.TailInvoke &&
-                pass is OptimizationPass.EmptyBlocks or OptimizationPass.JumpsToReturn or
-                    OptimizationPass.Unreachable or OptimizationPass.ForwardJumps)
+                pass is
+                OptimizationPass.EmptyBlocks or OptimizationPass.JumpsToReturn or
+                OptimizationPass.Unreachable or OptimizationPass.ForwardJumps)
             {
                 SkippedPasses++;
                 return graph;

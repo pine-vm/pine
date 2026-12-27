@@ -48,7 +48,8 @@ internal static class ListFindExpressionTemplate
 
     internal static Search? Recognize(Retained expression)
     {
-        if (expression is not Retained.Eval
+        if (expression is
+            not Retained.Eval
             {
                 Encoded: Retained.Literal loop,
                 Environment: Retained.List { Items: [_, _, _, _, Retained.Literal field, Retained.Literal prefix, Retained.Literal miss] }

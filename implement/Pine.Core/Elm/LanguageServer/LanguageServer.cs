@@ -1161,7 +1161,8 @@ public partial class LanguageServer(
 
         await Task.Yield();
 
-        if (await GetLanguageServiceStateAsync("closing document", CancellationToken.None) is not { } languageServiceState)
+        if (await GetLanguageServiceStateAsync("closing document", CancellationToken.None) is
+            not { } languageServiceState)
         {
             return;
         }
@@ -1367,7 +1368,8 @@ public partial class LanguageServer(
 
     private async Task ProcessFileChangesAsync(IReadOnlyList<FileEvent> changes)
     {
-        if (await GetLanguageServiceStateAsync("processing file changes", CancellationToken.None) is not { } languageServiceState)
+        if (await GetLanguageServiceStateAsync("processing file changes", CancellationToken.None) is
+            not { } languageServiceState)
         {
             return;
         }

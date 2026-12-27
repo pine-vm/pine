@@ -1261,7 +1261,8 @@ public partial class PineVM : ICancellablePineVM
                         try
                         {
                             valueComputedInLeaf =
-                                _cancellablePrecompiledLeaves?.TryGetValue(expressionValue, out var cancellableLeaf) is true
+                                _cancellablePrecompiledLeaves?.TryGetValue(expressionValue, out var cancellableLeaf) is
+                                true
                                 ?
                                 cancellableLeaf(environmentValue, cancellationToken)
                                 :
@@ -2172,8 +2173,11 @@ public partial class PineVM : ICancellablePineVM
                     else if (opcode is VmOpcode.Copy_Slot)
                         profile.Count(PineVMWorkProfile.Metric.SlotCopies);
 
-                    if (opcode is VmOpcode.Build_List or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals)
+                    if (opcode is
+                        VmOpcode.Build_List or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals)
+                    {
                         profile.Count(PineVMWorkProfile.Metric.PhysicalListBuilds);
+                    }
                 }
 
                 switch (opcode)
@@ -3799,7 +3803,8 @@ public partial class PineVM : ICancellablePineVM
 
                             if (jumpOffset < 0)
                             {
-                                if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } loopLimitError)
+                                if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                    { } loopLimitError)
                                 {
                                     return loopLimitError;
                                 }
@@ -3899,7 +3904,8 @@ public partial class PineVM : ICancellablePineVM
 
                                 if (jumpOffset < 0)
                                 {
-                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } loopLimitError)
+                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                        { } loopLimitError)
                                     {
                                         return loopLimitError;
                                     }
@@ -3935,7 +3941,8 @@ public partial class PineVM : ICancellablePineVM
 
                                 if (jumpOffset < 0)
                                 {
-                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } loopLimitError)
+                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                        { } loopLimitError)
                                     {
                                         return loopLimitError;
                                     }
@@ -3983,7 +3990,8 @@ public partial class PineVM : ICancellablePineVM
                             currentFrame.InstructionPointer += jumpOffset;
 
                             if (jumpOffset < 0 &&
-                                IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } loopLimitError)
+                                IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                { } loopLimitError)
                             {
                                 return loopLimitError;
                             }
@@ -4011,7 +4019,8 @@ public partial class PineVM : ICancellablePineVM
 
                                 if (jumpOffset < 0)
                                 {
-                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } loopLimitError)
+                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                        { } loopLimitError)
                                     {
                                         return loopLimitError;
                                     }
@@ -4098,7 +4107,8 @@ public partial class PineVM : ICancellablePineVM
 
                                 if (matchedJumpOffset < 0)
                                 {
-                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } loopLimitError)
+                                    if (IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                        { } loopLimitError)
                                     {
                                         return loopLimitError;
                                     }
@@ -4136,7 +4146,8 @@ public partial class PineVM : ICancellablePineVM
                                 currentFrame.InstructionPointer += jump;
 
                                 if (jump < 0 &&
-                                    IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } jumpError)
+                                    IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is
+                                    { } jumpError)
                                 {
                                     return jumpError;
                                 }
@@ -5143,8 +5154,11 @@ public partial class PineVM : ICancellablePineVM
 
                     for (var i = 1; i < equalInputList.Items.Count; ++i)
                     {
-                        if (EvalDirect(equalInputList.Items[i], envValue, ref evalWorkCounters) is not { } nextItemValue)
+                        if (EvalDirect(equalInputList.Items[i], envValue, ref evalWorkCounters) is
+                            not { } nextItemValue)
+                        {
                             return null;
+                        }
 
                         if (!PineValueInProcess.AreEqual(firstItemValue, nextItemValue))
                             return PineValueInProcess.KernelFalseValue;
@@ -5182,7 +5196,8 @@ public partial class PineVM : ICancellablePineVM
 
                         if (!skipCount.HasValue)
                         {
-                            if (EvalDirect(skipInputListExpr.Items[0], envValue, ref evalWorkCounters) is { } skipInputValue)
+                            if (EvalDirect(skipInputListExpr.Items[0], envValue, ref evalWorkCounters) is
+                                { } skipInputValue)
                             {
                                 skipCount = (int?)skipInputValue.AsInteger();
                             }
@@ -5190,7 +5205,8 @@ public partial class PineVM : ICancellablePineVM
 
                         if (skipCount.HasValue)
                         {
-                            if (EvalDirect(skipInputListExpr.Items[1], envValue, ref evalWorkCounters) is { } skipSubjectValue)
+                            if (EvalDirect(skipInputListExpr.Items[1], envValue, ref evalWorkCounters) is
+                                { } skipSubjectValue)
                             {
                                 if (skipCount <= 0)
                                 {

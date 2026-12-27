@@ -218,7 +218,8 @@ namespace Pine
             {
                 var loadFromGitHost = LoadFromGitHubOrGitLab.LoadFromUrl(projectState.@base);
 
-                if (loadFromGitHost is Result<string, LoadFromGitHubOrGitLab.LoadFromUrlSuccess>.Err loadFromGitHostError)
+                if (loadFromGitHost is
+                    Result<string, LoadFromGitHubOrGitLab.LoadFromUrlSuccess>.Err loadFromGitHostError)
                 {
                     return "Failed to load from Git host: " + loadFromGitHostError;
                 }

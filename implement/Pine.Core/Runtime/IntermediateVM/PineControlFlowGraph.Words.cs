@@ -24,7 +24,8 @@ public sealed partial record PineControlFlowGraph
                 decoding = concat;
             }
 
-            if (value.Producer?.Kind is not
+            if (value.Producer?.Kind is
+                not
                 (Kind.Bit_And_Const or Kind.Bit_Or_Const or Kind.Bit_Xor_Binary or
                  Kind.Bit_And_Binary or Kind.Bit_Or_Binary or Kind.Bit_Not or
                  Kind.Bit_Shift_Left_Const or Kind.Bit_Shift_Right_Const or
@@ -145,7 +146,8 @@ public sealed partial record PineControlFlowGraph
                 // A sign-prefixed, masked word decodes to a nonnegative Pine count
                 // below the width. Do not apply modulo shifts to general Pine counts.
                 if (node.Uses != 1 || !TryUnsignedInteger(node, out var operand, out var prefix) ||
-                    operand is not
+                    operand is
+                    not
                     { Producer: { Kind: Kind.Bit_And_Const, Literal.EvaluatedOrNull: PineValue.BlobValue mask } } word ||
                     !FixedWidthWord.IsShiftCountMask(mask, wordWidth) ||
                     !Visit(word, wordWidth, slot, depth))
@@ -187,7 +189,8 @@ public sealed partial record PineControlFlowGraph
 
             if (node.Producer is { Kind: Kind.Int_Add_Const, IntegerLiteral.IsZero: true } &&
                 node.Inputs[0] is { Uses: 1, Producer.Kind: Kind.Concat_Binary } prefix &&
-                prefix.Inputs[0].Producer is { Kind: Kind.Push_Literal, Literal.EvaluatedOrNull: PineValue.BlobValue sign } &&
+                prefix.Inputs[0].Producer is
+                { Kind: Kind.Push_Literal, Literal.EvaluatedOrNull: PineValue.BlobValue sign } &&
                 sign.Bytes.Span is [4])
             {
                 word = prefix.Inputs[1];
@@ -212,7 +215,8 @@ public sealed partial record PineControlFlowGraph
                     return null;
                 }
 
-                if (producer.Kind is not (Kind.Bit_And_Binary or Kind.Bit_Or_Binary or Kind.Bit_Xor_Binary or
+                if (producer.Kind is
+                    not (Kind.Bit_And_Binary or Kind.Bit_Or_Binary or Kind.Bit_Xor_Binary or
                     Kind.Bit_Not or Kind.Bit_Shift_Left_Const or Kind.Bit_Shift_Right_Const or
                     Kind.Bit_Shift_Left_Binary or Kind.Bit_Shift_Right_Binary))
                 {

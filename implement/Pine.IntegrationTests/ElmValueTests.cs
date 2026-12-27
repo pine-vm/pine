@@ -304,7 +304,8 @@ public class ElmValueTests
             "Failed parsing as record".Should().BeNull(parseAsRecordErr.Value);
         }
 
-        if (parseResult is not Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Ok parseAsRecordOk)
+        if (parseResult is
+            not Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Ok parseAsRecordOk)
         {
             throw new System.Exception(
                 "Unexpected parse result type: " + parseResult.GetType().FullName);
@@ -456,7 +457,8 @@ public class ElmValueTests
         var taggedParseResult =
             ElmValueEncoding.ParsePineValueAsRecordTagged_2025(legacyEncoded);
 
-        if (taggedParseResult is not Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Ok taggedOk)
+        if (taggedParseResult is
+            not Result<string, IReadOnlyList<(string fieldName, PineValue fieldValue)>>.Ok taggedOk)
         {
             throw new System.Exception(
                 "Legacy parser failed: " + taggedParseResult.GetType().FullName);

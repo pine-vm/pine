@@ -603,7 +603,8 @@ public sealed partial record PineControlFlowGraph
 
                 if (literalPc >= 0 &&
                     (node.Word is not null ||
-                    producer.Kind is Kind.Eval_Const or Kind.Eval_Binary or Kind.Eval_Multi or Kind.Invoke_StackFrame_Const))
+                    producer.Kind is
+                    Kind.Eval_Const or Kind.Eval_Binary or Kind.Eval_Multi or Kind.Invoke_StackFrame_Const))
                 {
                     FinishLiteralRun();
                 }
@@ -879,14 +880,18 @@ public sealed partial record PineControlFlowGraph
                 if (_relativeWordJumps?.Contains(pc) is true)
                     continue;
 
-                if (operation.Opcode is VmOpcode.Jump_Const or VmOpcode.Jump_If_Equal_Const or
+                if (operation.Opcode is
+                    VmOpcode.Jump_Const or VmOpcode.Jump_If_Equal_Const or
                     VmOpcode.Jump_If_Length_Equal_Const or VmOpcode.Select_Value_Const &&
                     operation.Immediate is { } jump)
                 {
                     _code[pc] = operation with { Immediate = _targets[jump] - pc };
                 }
-                else if (operation.Opcode is VmOpcode.Switch_Jump_If_Equal_Const or VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const)
+                else if (operation.Opcode is
+                    VmOpcode.Switch_Jump_If_Equal_Const or VmOpcode.Switch_Jump_If_Slice_Skip_Var_Equal_Const)
+                {
                     Operands.RelocateSwitch(operation, _targets, pc);
+                }
             }
 
             return [.. _code];

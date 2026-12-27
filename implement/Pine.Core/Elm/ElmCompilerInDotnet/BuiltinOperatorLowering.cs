@@ -573,7 +573,8 @@ public static class BuiltinOperatorLowering
         rewrittenArguments = [.. rewrittenApplication.Arguments];
 
         if (context.Configuration.LowerElmCoreBasics &&
-            rewrittenApplication.Function is AbstractSyntax.Expression.Identifier
+            rewrittenApplication.Function is
+            AbstractSyntax.Expression.Identifier
             {
                 QualifiedName.Namespaces: ["Basics"],
                 QualifiedName.DeclName: "min" or "max" or "negate" or "abs" or "clamp"
@@ -610,8 +611,11 @@ public static class BuiltinOperatorLowering
                 return rewrittenApplication;
             }
 
-            if (TryLowerNumericAndAppend(loweredOp, left, right, leftType, rightType, expectedType) is { } loweredNumeric)
+            if (TryLowerNumericAndAppend(loweredOp, left, right, leftType, rightType, expectedType) is
+                { } loweredNumeric)
+            {
                 return loweredNumeric;
+            }
 
             if (loweredOp is LoweredOperator.Equal)
             {
@@ -656,7 +660,8 @@ public static class BuiltinOperatorLowering
                 }
 
             }
-            else if (loweredOp is LoweredOperator.IntLt or LoweredOperator.IntGt or LoweredOperator.IntLe or LoweredOperator.IntGe)
+            else if (loweredOp is
+                LoweredOperator.IntLt or LoweredOperator.IntGt or LoweredOperator.IntLe or LoweredOperator.IntGe)
             {
                 if (ProvesIntegerBuiltin(leftType, rightType))
                 {
@@ -677,7 +682,8 @@ public static class BuiltinOperatorLowering
 
                 if (right is AbstractSyntax.Expression.IfBlock conditional &&
                     conditional.ElseBlock.Equals(BuildBasicsBoolReference(value: false)) &&
-                    TryMergeChainedIntIsSortedAsc(left, conditional.Condition, constantBoundsOnly: true) is { } mergedCondition)
+                    TryMergeChainedIntIsSortedAsc(left, conditional.Condition, constantBoundsOnly: true) is
+                    { } mergedCondition)
                 {
                     return conditional with { Condition = mergedCondition };
                 }
@@ -735,7 +741,8 @@ public static class BuiltinOperatorLowering
         }
 
         if (TryMapBuiltinOperator(function) is not { } operationKind ||
-            operationKind is not (LoweredOperator.IntAdd or LoweredOperator.IntSub or
+            operationKind is
+            not (LoweredOperator.IntAdd or LoweredOperator.IntSub or
                 LoweredOperator.IntMul or LoweredOperator.Append))
         {
             return null;
@@ -800,7 +807,8 @@ public static class BuiltinOperatorLowering
     private static AbstractSyntax.Expression.Application? TryLowerPipe(
         AbstractSyntax.Expression.Application application)
     {
-        if (application.Function is not AbstractSyntax.Expression.Identifier
+        if (application.Function is
+            not AbstractSyntax.Expression.Identifier
             {
                 QualifiedName.Namespaces: ["Basics"],
                 QualifiedName.DeclName: "apR" or "apL"
@@ -1171,7 +1179,8 @@ public static class BuiltinOperatorLowering
 
         foreach (var declaration in letExpression.Declarations)
         {
-            if (declaration is LetDeclaration.LetFunction
+            if (declaration is
+                LetDeclaration.LetFunction
                 {
                     Function.Signature: null,
                     Function.Declaration:

@@ -378,7 +378,8 @@ public class ElmTimeJsonAdapter
                 return "Exposed functions declaration not found in root module " + RootModuleName;
             }
 
-            if (parseCache.ParseExpression(exposedFunctionsDeclDictValue).IsOkOrNull() is { } exposedFunctionsDeclDictValueExpr)
+            if (parseCache.ParseExpression(exposedFunctionsDeclDictValue).IsOkOrNull() is
+                { } exposedFunctionsDeclDictValueExpr)
             {
                 if (exposedFunctionsDeclDictValueExpr.ReferencesEnvironment)
                 {
@@ -1379,7 +1380,8 @@ public class ElmTimeJsonAdapter
                 [
                 .. parsed.Imports.Where(
                     import =>
-                    string.Join(".", import.Value.ModuleName.Value) is not ("Platform" or "Platform.Cmd" or "Platform.Sub"))
+                    string.Join(".", import.Value.ModuleName.Value) is
+                    not ("Platform" or "Platform.Cmd" or "Platform.Sub"))
                 ],
             };
 

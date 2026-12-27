@@ -160,7 +160,8 @@ public partial class Canonicalization
             // with any already-collected operators (e.g., from imported module infix declarations)
             ImmutableDictionary<string, (IReadOnlyList<string> ModuleName, string FunctionName)>.Builder mergedOperatorToFunction;
 
-            if (OperatorToFunction is ImmutableDictionary<string, (IReadOnlyList<string> ModuleName, string FunctionName)> concreteOperators)
+            if (OperatorToFunction is
+                ImmutableDictionary<string, (IReadOnlyList<string> ModuleName, string FunctionName)> concreteOperators)
             {
                 mergedOperatorToFunction = concreteOperators.ToBuilder();
             }

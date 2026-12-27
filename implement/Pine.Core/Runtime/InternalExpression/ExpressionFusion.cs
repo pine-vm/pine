@@ -97,7 +97,8 @@ internal static class ExpressionFusion
 
     private static (BuiltinFunction Function, Expression Left, Expression Right)? TryBinary(Expression expression)
     {
-        if (expression is Expression.Builtin
+        if (expression is
+            Expression.Builtin
             { Input: Expression.List { Items: [var left, var right] } } builtin)
         {
             return (builtin.Function, left, right);
@@ -108,7 +109,8 @@ internal static class ExpressionFusion
 
     private static (int Count, Expression Input)? TryHeadSkip(Expression expression)
     {
-        if (expression is Expression.Builtin
+        if (expression is
+            Expression.Builtin
             {
                 Function: BuiltinFunction.Head,
                 Input: Expression.Builtin

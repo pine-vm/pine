@@ -229,7 +229,8 @@ internal static class ElmBitwiseLowering
         Expression Child(IR.Expression operand, int depth)
         {
             if (depth < 5 && operations < 24 &&
-                operand is IR.Expression.Application { Function: IR.Expression.Identifier { Reference: Reference.Function func } } call &&
+                operand is
+                IR.Expression.Application { Function: IR.Expression.Identifier { Reference: Reference.Function func } } call &&
                 TryOperation(func.Id, call.Arguments, out var operation, out var shift))
             {
                 return Build(operation, shift, call.Arguments, depth + 1);

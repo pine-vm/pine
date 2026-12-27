@@ -420,7 +420,8 @@ internal static class ScanLoops
             return SequenceKind.List;
         }
 
-        if (function.Parameters is [Pattern.NamedPattern { Name.DeclName: "String", Arguments: [Pattern.VarPattern characters] }] &&
+        if (function.Parameters is
+            [Pattern.NamedPattern { Name.DeclName: "String", Arguments: [Pattern.VarPattern characters] }] &&
             BuiltinArguments(function.Body, "concat") is [var sign, var magnitude] &&
             BuiltinArguments(sign, "take") is [var signWidth, var positive] &&
             IsInteger(signWidth, 1) && IsInteger(positive, 0) &&
@@ -440,7 +441,8 @@ internal static class ScanLoops
             Pattern.VarPattern count,
             Pattern.NamedPattern { Name.DeclName: "String", Arguments: [Pattern.VarPattern chars] } input
         ] &&
-        function.Body is Expression.Application
+        function.Body is
+        Expression.Application
         {
             Function: Expression.ReferenceExpression { Reference: Reference.Constructor constructor },
             Arguments: [var output]
@@ -517,7 +519,8 @@ internal static class ScanLoops
         BindingId offset,
         BindingId? end = null)
     {
-        if (expression is not Expression.Application
+        if (expression is
+            not Expression.Application
             {
                 Function: Expression.ReferenceExpression { Reference: Reference.Function function },
                 Arguments: var arguments
@@ -554,7 +557,8 @@ internal static class ScanLoops
 
     private static (Function Function, ValueList<Expression> Args)? Call(
         Expression expression, IReadOnlyDictionary<FunctionId, Function> functions) =>
-        expression is Expression.Application { Function: Expression.ReferenceExpression { Reference: Reference.Function call } } application &&
+        expression is
+        Expression.Application { Function: Expression.ReferenceExpression { Reference: Reference.Function call } } application &&
         functions.TryGetValue(call.Id, out var function) && function.Parameters.Count == application.Arguments.Count
         ?
         (function, application.Arguments)

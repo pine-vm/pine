@@ -378,14 +378,16 @@ public static class ElmTestDiscovery
             }
 
             // Invalid describes can return an anonymous failing unit instead of a labeled batch.
-            if (origin is ElmModuleOrigin.Substitution { ReplacedPackage.Name: "elm-explorations/test", ModuleName: "Test" } &&
+            if (origin is
+                ElmModuleOrigin.Substitution { ReplacedPackage.Name: "elm-explorations/test", ModuleName: "Test" } &&
                 name.DeclName == "describe")
             {
                 describeExpression = function.Function.Declaration.Expression;
             }
 
             // Library internals should not steal navigation from the source that constructs a test.
-            if (origin is ElmModuleOrigin.Substitution
+            if (origin is
+                ElmModuleOrigin.Substitution
                 { ReplacedPackage.Name: "elm/core" or "elm-explorations/test" or "elm/random" })
             {
                 continue;

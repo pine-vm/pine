@@ -788,7 +788,8 @@ public static partial class OptimizationOpportunityFinder
                     null;
 
                 if (currentType is null ||
-                    TypeInference.TryUnify(currentType, suggestedType) is not
+                    TypeInference.TryUnify(currentType, suggestedType) is
+                    not
                     Result<string, TypeInference.InferredType>.Ok unified ||
                     InferredTypesEquivalent(unified.Value, currentType))
                 {
@@ -968,7 +969,8 @@ public static partial class OptimizationOpportunityFinder
                     .Select(argument => InferExpressionType(argument, context))
                     .ToList();
 
-                if (application.Function is Expression.Identifier
+                if (application.Function is
+                    Expression.Identifier
                     {
                         QualifiedName.Namespaces.Count: 0
                     } parameterIdentifier &&
@@ -991,7 +993,8 @@ public static partial class OptimizationOpportunityFinder
                         suggestions);
                 }
 
-                if (application.Function is Expression.Identifier
+                if (application.Function is
+                    Expression.Identifier
                     {
                         QualifiedName.Namespaces: ["Basics"],
                         QualifiedName.DeclName: "apR" or "apL"
@@ -1331,7 +1334,8 @@ public static partial class OptimizationOpportunityFinder
             (DeclQualifiedName FunctionName, int ParameterIndex),
             TypeInference.InferredType> suggestions)
     {
-        if (expression is Expression.Identifier
+        if (expression is
+            Expression.Identifier
             {
                 QualifiedName.Namespaces.Count: 0
             } localIdentifier &&
@@ -1351,7 +1355,8 @@ public static partial class OptimizationOpportunityFinder
         }
 
         if (expression is Expression.RecordAccessFunction recordAccessFunction &&
-            expectedType is TypeInference.InferredType.FunctionType
+            expectedType is
+            TypeInference.InferredType.FunctionType
             {
                 ArgumentType: TypeInference.InferredType.RecordType
             })
@@ -2408,7 +2413,8 @@ public static partial class OptimizationOpportunityFinder
             }
         }
 
-        if (expression is Expression.Application
+        if (expression is
+            Expression.Application
             {
                 Function: Expression.Identifier
                 {

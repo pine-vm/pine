@@ -98,7 +98,8 @@ internal sealed partial class PineCSharpEmitter
             PineCSharpCompiler.ValidateIdentifier(name, "method");
 
             if (name == options.ClassName ||
-                name is "PineValue" or "PineValueInProcess" or "SliceOffset" or "BigInteger" or
+                name is
+                "PineValue" or "PineValueInProcess" or "SliceOffset" or "BigInteger" or
                 "BlobMemory" or "ListMemory" or "Kernel" or "Specialized" ||
                 name.StartsWith("Loop_", StringComparison.Ordinal))
             {

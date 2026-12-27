@@ -1231,7 +1231,8 @@ internal partial class InternalPineIRCompiler
         }
 
         if (!context.RequireStaticClosure && sliceSkipVar is null && CanWriteMembershipResult(returnLayout) &&
-            TryCompileFixedMembership(comparedExpression, cases, defaultBranch, context, prior, parseCache) is { } membership)
+            TryCompileFixedMembership(comparedExpression, cases, defaultBranch, context, prior, parseCache) is
+            { } membership)
         {
             return membership;
         }
@@ -1275,7 +1276,8 @@ internal partial class InternalPineIRCompiler
             var nodes = afterCondition.Fragment.Nodes;
 
             if (nodes.Count > afterSource.Fragment.Nodes.Count &&
-                nodes[^1] is PineControlFlowNode.Operation
+                nodes[^1] is
+                PineControlFlowNode.Operation
                 {
                     Instruction:
                     {
@@ -1667,13 +1669,15 @@ internal partial class InternalPineIRCompiler
             if (!bindReturnOnly && !skipDirectInvocation)
             {
                 if (context.EnableVmScanFusion &&
-                    TryCompileSequenceScanCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is { } scan)
+                    TryCompileSequenceScanCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is
+                    { } scan)
                 {
                     return scan;
                 }
 
                 if (!context.RequireStaticClosure &&
-                    TryCompileRecordFieldCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is { } recordField)
+                    TryCompileRecordFieldCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is
+                    { } recordField)
                 {
                     return recordField;
                 }
@@ -2468,7 +2472,8 @@ internal partial class InternalPineIRCompiler
                     }
 
                     {
-                        if (TryParse_IndependentSignedIntegerRelaxed(addition.Left, parseCache) is { } skipSourceAddValue &&
+                        if (TryParse_IndependentSignedIntegerRelaxed(addition.Left, parseCache) is
+                            { } skipSourceAddValue &&
                             skipSourceAddValue.IsZero &&
                             ContinueForAddZeroOperand(addition.Right) is { } specialized)
                         {
@@ -2477,7 +2482,8 @@ internal partial class InternalPineIRCompiler
                     }
 
                     {
-                        if (TryParse_IndependentSignedIntegerRelaxed(addition.Right, parseCache) is { } skipSourceAddValue &&
+                        if (TryParse_IndependentSignedIntegerRelaxed(addition.Right, parseCache) is
+                            { } skipSourceAddValue &&
                             skipSourceAddValue.IsZero &&
                             ContinueForAddZeroOperand(addition.Left) is { } specialized)
                         {
@@ -3835,8 +3841,11 @@ internal partial class InternalPineIRCompiler
         if (expression is Expression.Literal or Expression.Environment)
             return false;
 
-        if (expression is Expression.Builtin or Expression.BuiltinBinary or Expression.Length_Equal_Binary or Expression.HeadSkip)
+        if (expression is
+            Expression.Builtin or Expression.BuiltinBinary or Expression.Length_Equal_Binary or Expression.HeadSkip)
+        {
             return true;
+        }
 
         if (expression is Expression.Eval)
             return true;

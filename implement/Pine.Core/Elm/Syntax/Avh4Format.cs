@@ -993,17 +993,18 @@ public class Avh4Format
     private static bool CanRemoveParentheses(
         ExpressionSyntax expr,
         bool preserveApplicationParens) =>
-        expr is ExpressionSyntax.StringLiteral
-            or ExpressionSyntax.CharLiteral
-            or ExpressionSyntax.IntegerLiteral
-            or ExpressionSyntax.FloatLiteral
-            or ExpressionSyntax.Identifier
-            or ExpressionSyntax.UnitExpr
-            or ExpressionSyntax.RecordExpr
-            or ExpressionSyntax.ListExpr
-            or ExpressionSyntax.TupledExpression
-            or ExpressionSyntax.RecordAccess
-            or ExpressionSyntax.RecordAccessFunction
+        expr is
+        ExpressionSyntax.StringLiteral
+        or ExpressionSyntax.CharLiteral
+        or ExpressionSyntax.IntegerLiteral
+        or ExpressionSyntax.FloatLiteral
+        or ExpressionSyntax.Identifier
+        or ExpressionSyntax.UnitExpr
+        or ExpressionSyntax.RecordExpr
+        or ExpressionSyntax.ListExpr
+        or ExpressionSyntax.TupledExpression
+        or ExpressionSyntax.RecordAccess
+        or ExpressionSyntax.RecordAccessFunction
         || (!preserveApplicationParens && expr is ExpressionSyntax.Application);
 
     #endregion

@@ -64,7 +64,8 @@ internal partial class InternalPineIRCompiler
 
         // A local store after the membership operation can make its Boolean available to other consumers.
         if ((!jumpOnMatch && jumpLiteral != PineKernelValues.FalseValue) ||
-            nodes is not [.., PineControlFlowNode.Operation
+            nodes is
+            not [.., PineControlFlowNode.Operation
             {
                 Instruction: { Kind: StackInstructionKind.Equal_Any_Const, Literal: { } literal }
             }] ||

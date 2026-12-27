@@ -393,7 +393,8 @@ internal sealed class InstructionOperands
             throw new FormatException($"Unexpected word width for {opcode}.");
         }
 
-        if (opcode is VmOpcode.Load_Literals or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals or
+        if (opcode is
+            VmOpcode.Load_Literals or VmOpcode.Build_List_With_Prefix or VmOpcode.Build_List_With_Literals or
             VmOpcode.Build_List_Or_Reuse &&
             instruction.Literal is { } list && list.ListItemsOrNull() is null)
         {

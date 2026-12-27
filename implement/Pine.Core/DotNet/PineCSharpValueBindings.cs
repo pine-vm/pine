@@ -70,7 +70,8 @@ internal sealed partial class PineCSharpEmitter
                     var operation = block.Operations[index];
                     var instruction = operation.Instruction;
 
-                    if (instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
+                    if (instruction.Kind is
+                        StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
                         StackInstructionKind.Local_Int_Add_Const)
                     {
                         foreach (var slot in instruction.LocalIndices)
@@ -139,7 +140,8 @@ internal sealed partial class PineCSharpEmitter
 
                         if (operationIndex + 1 == block.Operations.Length &&
                             block.Terminator is PineControlFlowTerminator.ConditionalJump &&
-                            operation.Instruction.Kind is StackInstructionKind.Int_Less_Than_Binary or
+                            operation.Instruction.Kind is
+                            StackInstructionKind.Int_Less_Than_Binary or
                             StackInstructionKind.Int_Less_Than_Const or StackInstructionKind.Int_Less_Than_Or_Equal_Binary or
                             StackInstructionKind.Int_Less_Than_Or_Equal_Const or StackInstructionKind.Int_Greater_Than_Or_Equal_Const)
                         {
@@ -169,7 +171,8 @@ internal sealed partial class PineCSharpEmitter
             Dictionary<PineVirtualValueId, ValueBinding>? BindLeadingStore(PineBasicBlock block)
             {
                 if (block.Operations.IsEmpty ||
-                    block.Operations[0].Instruction is not
+                    block.Operations[0].Instruction is
+                    not
                     { Kind: StackInstructionKind.Local_Set, LocalIndices: { Length: > 0 } destinations } store ||
                     store.PopCount != destinations.Length ||
                     block.Parameters.Length < destinations.Length)
@@ -232,7 +235,8 @@ internal sealed partial class PineCSharpEmitter
                 var operation = block.Operations[index];
                 var instruction = operation.Instruction;
 
-                if (instruction.Kind is StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
+                if (instruction.Kind is
+                    StackInstructionKind.Local_Set or StackInstructionKind.Local_Set_Literal or
                     StackInstructionKind.Local_Int_Add_Const)
                 {
                     foreach (var slot in instruction.LocalIndices)

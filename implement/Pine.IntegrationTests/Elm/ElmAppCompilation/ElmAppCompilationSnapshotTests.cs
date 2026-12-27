@@ -745,7 +745,8 @@ public class ElmAppCompilationSnapshotTests
                 "Text contents in file " + pathText + " differ only in encoding (e.g., UTF-8 vs UTF-16).";
         }
 
-        if (RenderTextDifference(actualText: actualText, expectedText: expectedText, pathText: pathText) is not { } textDifference)
+        if (RenderTextDifference(actualText: actualText, expectedText: expectedText, pathText: pathText) is
+            not { } textDifference)
         {
             throw new NotImplementedException(
                 "Could not render text difference for file " + pathText +

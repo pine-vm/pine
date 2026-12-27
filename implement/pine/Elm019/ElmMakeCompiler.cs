@@ -329,7 +329,8 @@ public static class ElmMakeCompiler
         if (value is ElmValue.ElmTag { TagName: "Ok", Arguments: [ElmValue.ElmString text] })
             return text.Value;
 
-        if (value is ElmValue.ElmTag
+        if (value is
+            ElmValue.ElmTag
             {
                 TagName: "Err",
                 Arguments: [ElmValue.ElmTag { TagName: "CompilerErrors", Arguments: [var first, ElmValue.ElmList diagnostics] }]
@@ -338,7 +339,8 @@ public static class ElmMakeCompiler
             return new ElmMakeError.Diagnostics(new(DecodeProblem(first), diagnostics.Items.Select(DecodeProblem)));
         }
 
-        if (value is ElmValue.ElmTag { TagName: "Err", Arguments: [ElmValue.ElmTag { Arguments: [ElmValue.ElmRecord error] } tag] })
+        if (value is
+            ElmValue.ElmTag { TagName: "Err", Arguments: [ElmValue.ElmTag { Arguments: [ElmValue.ElmRecord error] } tag] })
         {
             var fields = error.Fields.ToDictionary(field => field.FieldName, field => field.Value);
 

@@ -4676,7 +4676,8 @@ public class CSharpFormatTests
             var loop =
                 tree.GetRoot().DescendantNodes().OfType<StatementSyntax>()
                 .First(
-                    statement => statement is WhileStatementSyntax or ForStatementSyntax or
+                    statement => statement is
+                    WhileStatementSyntax or ForStatementSyntax or
                     ForEachStatementSyntax or ForEachVariableStatementSyntax or DoStatementSyntax);
 
             var body =

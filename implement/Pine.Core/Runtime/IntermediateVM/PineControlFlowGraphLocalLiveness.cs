@@ -217,8 +217,9 @@ public sealed partial record PineControlFlowGraph
     }
 
     private static ImmutableArray<int> ReadLocals(StackInstruction instruction) =>
-        instruction.Kind is StackInstructionKind.Local_Get or
-            StackInstructionKind.Local_Get_Skip_Head_Const or StackInstructionKind.Local_Int_Add_Const
+        instruction.Kind is
+        StackInstructionKind.Local_Get or
+        StackInstructionKind.Local_Get_Skip_Head_Const or StackInstructionKind.Local_Int_Add_Const
         ?
         instruction.LocalIndices
         :
@@ -237,8 +238,9 @@ public sealed partial record PineControlFlowGraph
     }
 
     private static ImmutableArray<int> WrittenLocals(StackInstruction instruction) =>
-        instruction.Kind is StackInstructionKind.Local_Set or
-            StackInstructionKind.Local_Set_Literal or StackInstructionKind.Local_Int_Add_Const
+        instruction.Kind is
+        StackInstructionKind.Local_Set or
+        StackInstructionKind.Local_Set_Literal or StackInstructionKind.Local_Int_Add_Const
         ?
         instruction.LocalIndices
         :

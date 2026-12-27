@@ -410,7 +410,8 @@ public partial class ElmCompiler
                     declarations.Where(
                         entry => entry.Key.DeclName is "String" &&
                             bundledModuleNames.Contains(string.Join(".", entry.Key.Namespaces)) &&
-                            entry.Value is Abstract.Declaration.ChoiceTypeDeclaration
+                            entry.Value is
+                            Abstract.Declaration.ChoiceTypeDeclaration
                             {
                                 TypeDeclaration.Generics.Count: 0,
                                 TypeDeclaration.Constructors: [var constructor, ..]
@@ -437,7 +438,8 @@ public partial class ElmCompiler
         foreach (var (name, canonical) in canonicalized.Declarations)
         {
             if (declarationsWithNamingErrors.Contains(name) ||
-                declarations[name] is not Abstract.Declaration.FunctionDeclaration { Function.Signature: not null } function)
+                declarations[name] is
+                not Abstract.Declaration.FunctionDeclaration { Function.Signature: not null } function)
             {
                 continue;
             }
@@ -500,7 +502,8 @@ public partial class ElmCompiler
             .Where(
                 file => file is not null &&
                     file.Declarations.Any(
-                        declaration => declaration.Value is Declaration.ChoiceTypeDeclaration
+                        declaration => declaration.Value is
+                        Declaration.ChoiceTypeDeclaration
                         {
                             TypeDeclaration.Name.Value: "String"
                         }))

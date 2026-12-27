@@ -645,7 +645,8 @@ public static class RunCommand
 
                 token.ThrowIfCancellationRequested();
 
-                if (FunctionRecord.ParseFunctionRecordTagged(result, caches.ParsedExpressions).IsOkOrNull() is { ParameterCount: > 0 })
+                if (FunctionRecord.ParseFunctionRecordTagged(result, caches.ParsedExpressions).IsOkOrNull() is
+                    { ParameterCount: > 0 })
                 {
                     throw new ArgumentException(
                         "The selected function returned another function after all inputs were applied.");
@@ -718,7 +719,8 @@ public static class RunCommand
 
     private static void WriteFailure(TextWriter error, CommandLineColorMode color, Exception exception)
     {
-        if (exception is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
+        if (exception is
+            ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
             ElmDependencyResolutionException or ElmCompilationException or InvalidOperationException)
         {
             var console = FormatCommandShared.CreateSystemConsole(error, color);

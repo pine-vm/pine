@@ -180,7 +180,8 @@ public class PineCSharpEmissionTests
 
         foreach (var variable in syntax.DescendantNodes().OfType<VariableDeclaratorSyntax>().Where(
             variable =>
-            variable.Initializer?.Value is MemberAccessExpressionSyntax
+            variable.Initializer?.Value is
+            MemberAccessExpressionSyntax
             { Expression: IdentifierNameSyntax receiver } &&
             receiver.Identifier.ValueText.StartsWith("call_", StringComparison.Ordinal)))
         {

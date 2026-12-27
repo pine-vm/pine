@@ -427,8 +427,11 @@ public partial class PineVM
 
                     for (var i = 1; i < equalInputList.Items.Length; ++i)
                     {
-                        if (EvalDirect(equalInputList.Items[i], envValue, ref evalWorkCounters) is not { } nextItemValue)
+                        if (EvalDirect(equalInputList.Items[i], envValue, ref evalWorkCounters) is
+                            not { } nextItemValue)
+                        {
                             return null;
+                        }
 
                         if (!PineValueInProcess.AreEqual(firstItemValue, nextItemValue))
                             return PineValueInProcess.KernelFalseValue;
@@ -482,7 +485,8 @@ public partial class PineVM
 
                         if (!skipCount.HasValue)
                         {
-                            if (EvalDirect(skipInputListExpr.Items[0], envValue, ref evalWorkCounters) is { } skipInputValue)
+                            if (EvalDirect(skipInputListExpr.Items[0], envValue, ref evalWorkCounters) is
+                                { } skipInputValue)
                             {
                                 skipCount = (int?)skipInputValue.AsInteger();
                             }
@@ -490,7 +494,8 @@ public partial class PineVM
 
                         if (skipCount.HasValue)
                         {
-                            if (EvalDirect(skipInputListExpr.Items[1], envValue, ref evalWorkCounters) is { } skipSubjectValue)
+                            if (EvalDirect(skipInputListExpr.Items[1], envValue, ref evalWorkCounters) is
+                                { } skipSubjectValue)
                             {
                                 if (skipCount <= 0)
                                 {

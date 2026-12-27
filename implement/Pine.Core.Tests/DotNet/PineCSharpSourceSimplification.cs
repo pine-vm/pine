@@ -279,7 +279,8 @@ internal static partial class PineCSharpSourceSimplification
 
             for (var index = statements.Count - 2; index >= 0; --index)
             {
-                if (statements[index] is not LocalDeclarationStatementSyntax
+                if (statements[index] is
+                    not LocalDeclarationStatementSyntax
                     {
                         Modifiers.Count: 0,
                         UsingKeyword.RawKind: 0,
@@ -316,7 +317,8 @@ internal static partial class PineCSharpSourceSimplification
         // another operand or run conditionally. Keep the original implicit conversion.
         private StatementSyntax? Forward(StatementSyntax next, string name, string type, ExpressionSyntax value)
         {
-            if (next is ExpressionStatementSyntax
+            if (next is
+                ExpressionStatementSyntax
                 {
                     Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } assignment
                 } expression && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
@@ -364,7 +366,8 @@ internal static partial class PineCSharpSourceSimplification
             .GroupBy(variable => variable.Identifier.ValueText))
         {
             if (retainedLocals.Contains(group.Key) || group.Count() != 1 ||
-                group.First() is not
+                group.First() is
+                not
                 {
                     Initializer.Value: { } initializer,
                     Parent: VariableDeclarationSyntax
@@ -391,7 +394,8 @@ internal static partial class PineCSharpSourceSimplification
             var use = uses.First();
 
             if (IsWrite(use) ||
-                use.Parent is RefExpressionSyntax or ArgumentSyntax { RefKindKeyword.RawKind: not 0 } or
+                use.Parent is
+                RefExpressionSyntax or ArgumentSyntax { RefKindKeyword.RawKind: not 0 } or
                 ArgumentSyntax
                 {
                     Parent.Parent: InvocationExpressionSyntax
@@ -464,7 +468,8 @@ internal static partial class PineCSharpSourceSimplification
                 }
             }
 
-            if (statement is ExpressionStatementSyntax
+            if (statement is
+                ExpressionStatementSyntax
                 { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target, Right: IdentifierNameSyntax input } })
             {
                 var name = target.Identifier.ValueText;
@@ -735,14 +740,16 @@ internal static partial class PineCSharpSourceSimplification
                 return member.Name.Identifier.ValueText == "Abs";
 
             return
-                member.Name.Identifier.ValueText is "AsInteger" or "GetElementAt" or
+                member.Name.Identifier.ValueText is
+                "AsInteger" or "GetElementAt" or
                 "GetLength" or "LengthEqual" or "Evaluate" or "EvaluateIfBlob" or "EvaluateIfList" or
                 "IsBlob" or "IsList" or "Equals" &&
                 member.Expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(
                     identifier =>
                     types.TryGetValue(identifier.Identifier.ValueText, out var type) &&
-                    type is "PineValueInProcess" or "PineValue" or
-                        "PineValue.BlobValue" or "PineValue.ListValue" or "BigInteger" or "BigInteger?");
+                    type is
+                    "PineValueInProcess" or "PineValue" or
+                    "PineValue.BlobValue" or "PineValue.ListValue" or "BigInteger" or "BigInteger?");
         }
     }
 
@@ -835,8 +842,11 @@ internal static partial class PineCSharpSourceSimplification
 
     private static bool FallsThrough(StatementSyntax statement)
     {
-        if (statement is ReturnStatementSyntax or ThrowStatementSyntax or GotoStatementSyntax or ContinueStatementSyntax)
+        if (statement is
+            ReturnStatementSyntax or ThrowStatementSyntax or GotoStatementSyntax or ContinueStatementSyntax)
+        {
             return false;
+        }
 
         if (statement is LabeledStatementSyntax label)
             return FallsThrough(label.Statement);
@@ -852,7 +862,8 @@ internal static partial class PineCSharpSourceSimplification
             return
                 loop.Statement.DescendantNodesAndSelf().OfType<BreakStatementSyntax>().Any(
                     exit => exit.Ancestors().First(
-                        node => node is WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax or
+                        node => node is
+                        WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax or
                         CommonForEachStatementSyntax or SwitchStatementSyntax) == loop);
         }
 
@@ -898,7 +909,8 @@ internal static partial class PineCSharpSourceSimplification
                 continue;
             }
 
-            if (item is ExpressionStatementSyntax
+            if (item is
+                ExpressionStatementSyntax
                 { Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target, Right: IdentifierNameSyntax source } })
             {
                 values[target.Identifier.ValueText] = values.GetValueOrDefault(source.Identifier.ValueText, source);
@@ -926,7 +938,8 @@ internal static partial class PineCSharpSourceSimplification
     }
 
     private static bool IsBigIntegerConstant(ExpressionSyntax expression) =>
-        expression is MemberAccessExpressionSyntax
+        expression is
+        MemberAccessExpressionSyntax
         {
             Expression: IdentifierNameSyntax { Identifier.ValueText: "BigInteger" },
             Name.Identifier.ValueText: "Zero" or "One" or "MinusOne"
@@ -1071,8 +1084,9 @@ internal static partial class PineCSharpSourceSimplification
             var nodes = region.SelectMany(statement => statement.DescendantNodesAndSelf()).ToArray();
 
             if (nodes.Any(
-                node => node is LabeledStatementSyntax or LocalFunctionStatementSyntax or
-                    LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }))
+                node => node is
+                LabeledStatementSyntax or LocalFunctionStatementSyntax or
+                LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }))
             {
                 return false;
             }
@@ -1133,8 +1147,9 @@ internal static partial class PineCSharpSourceSimplification
         SyntaxFactory.PrefixUnaryExpression(SyntaxKind.LogicalNotExpression, LogicalOperand(condition));
 
     private static ExpressionSyntax LogicalOperand(ExpressionSyntax expression) =>
-        expression is IdentifierNameSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax or
-            MemberAccessExpressionSyntax or LiteralExpressionSyntax or PrefixUnaryExpressionSyntax
+        expression is
+        IdentifierNameSyntax or InvocationExpressionSyntax or ParenthesizedExpressionSyntax or
+        MemberAccessExpressionSyntax or LiteralExpressionSyntax or PrefixUnaryExpressionSyntax
         ?
         expression
         :
@@ -1244,7 +1259,8 @@ internal static partial class PineCSharpSourceSimplification
             name = "";
             value = null!;
 
-            if (arm is not ExpressionStatementSyntax
+            if (arm is
+                not ExpressionStatementSyntax
                 {
                     Expression: AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } assignment
                 } ||
@@ -1261,11 +1277,13 @@ internal static partial class PineCSharpSourceSimplification
         private static bool IsTrivialBoolean(VariableDeclaratorSyntax variable) =>
             IsPlainBoolean(variable) &&
             (variable.Initializer is null ||
-            variable.Initializer.Value.Kind() is SyntaxKind.DefaultLiteralExpression or SyntaxKind.TrueLiteralExpression or
-                SyntaxKind.FalseLiteralExpression);
+            variable.Initializer.Value.Kind() is
+            SyntaxKind.DefaultLiteralExpression or SyntaxKind.TrueLiteralExpression or
+            SyntaxKind.FalseLiteralExpression);
 
         private static bool IsPlainBoolean(VariableDeclaratorSyntax variable) =>
-            variable.Parent is VariableDeclarationSyntax
+            variable.Parent is
+            VariableDeclarationSyntax
             {
                 Variables.Count: 1,
                 Type: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.BoolKeyword },
@@ -1366,7 +1384,8 @@ internal static partial class PineCSharpSourceSimplification
                 loopBody.Statements.FirstOrDefault() is not IfStatementSyntax { Else: null } guard ||
                 TryExit(guard.Statement) is null ||
                 guard.Condition is not BinaryExpressionSyntax comparison ||
-                comparison.Kind() is not (
+                comparison.Kind() is
+                not (
                     SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or
                     SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression or
                     SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression) ||

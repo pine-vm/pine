@@ -1085,8 +1085,9 @@ public sealed class LanguageServerTestingService(
         new("versionUnavailable", "Version is not retained. Rediscover a commit or supply its file tree: " + version);
 
     private static bool IsPreparationError(Exception exception) =>
-        exception is ElmDependencyResolutionException or ElmCompilationException or
-            InvalidOperationException or ArgumentException or IOException or System.Text.Json.JsonException;
+        exception is
+        ElmDependencyResolutionException or ElmCompilationException or
+        InvalidOperationException or ArgumentException or IOException or System.Text.Json.JsonException;
 
     /// <summary>Cancels active work and releases session-owned cache learning.</summary>
     public void Dispose()

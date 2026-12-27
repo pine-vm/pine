@@ -137,7 +137,8 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
                     () => PerformProcessTaskRequestToVolatileProcessAndEncode(requestToVolatileProcess.Request));
         }
 
-        if (cmd is WebServiceInterface.Command.WriteToVolatileProcessNativeStdInCommand writeToVolatileProcessNativeStdInCommand)
+        if (cmd is
+            WebServiceInterface.Command.WriteToVolatileProcessNativeStdInCommand writeToVolatileProcessNativeStdInCommand)
         {
             return
                 CreateTaskAsync(
@@ -147,7 +148,8 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
                         writeToVolatileProcessNativeStdInCommand.Write));
         }
 
-        if (cmd is WebServiceInterface.Command.ReadAllFromVolatileProcessNativeCommand readAllFromVolatileProcessNativeCommand)
+        if (cmd is
+            WebServiceInterface.Command.ReadAllFromVolatileProcessNativeCommand readAllFromVolatileProcessNativeCommand)
         {
             return
                 CreateTaskAsync(
