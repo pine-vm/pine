@@ -5,6 +5,7 @@ import ElmMake.Model exposing (Flavor(..))
 
 {-| Calling-convention helpers compatible with Elm compiler 0.19.1.
 The layout follows Generate.JavaScript.Functions in elm/compiler (BSD-3-Clause).
+Keep the output independent of the line endings in this Elm source file.
 -}
 functions : String
 functions =
@@ -87,6 +88,7 @@ function A9(fun, a, b, c, d, e, f, g, h, i) {
 }
 
 """
+        |> String.replace "\r\n" "\n"
 
 
 script : Flavor -> String -> String -> String -> String

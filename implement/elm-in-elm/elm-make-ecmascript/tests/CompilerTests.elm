@@ -18,6 +18,7 @@ import ElmMake.Kernel as Kernel
 import ElmMake.LocalDeclarations as LocalDeclarations
 import ElmMake.MainType as MainType
 import ElmMake.Model exposing (..)
+import ElmMake.Runtime as Runtime
 import ElmMake.SourceLocation as Location
 import ElmMake.StronglyConnected as StronglyConnected
 import ElmMake.Types as Types
@@ -554,6 +555,11 @@ tests =
 
                     _ ->
                         Expect.fail "Expected an unsupported flags capability"
+        , test "runtime helpers use LF even in a CRLF checkout" <|
+            \_ ->
+                Runtime.functions
+                    |> String.contains "\r"
+                    |> Expect.equal False
         , test "Program initialization carries its decoder dependency and calling convention" <|
             \_ ->
                 EntryPoint.compile developmentMode "0" MainType.ProgramWithUnitFlags ( "author/project", "Main", "main" )
