@@ -1,20 +1,53 @@
 # Pine Language
 
-The Pine language is a side‑effect‑free compilation target.
+Pine is a side-effect-free compilation target. A program is a Pine value.
+Evaluating it takes one other Pine value, the **environment**. A program can
+construct, inspect and run another program using the same operations it uses
+on ordinary data.
 
-Pine's design lets runtimes automatically distribute work across local threads, heterogeneous hardware, and multiple machines, without requiring developers to code for concurrency, memory management, or network boundaries.
+For example, the following program returns the first item of its environment.
 
-Pine is designed for meta-programming: expressions are encoded as ordinary Pine values, allowing programs to construct, inspect, and transform other programs, then evaluate them using `Eval`. Variable and function bindings do not rely on symbolic references in the core language; instead, expressions access an explicit environment value. Frontends can represent names as data and implement their own name-resolution rules.
+```text
+["Builtin", "head", ["Environment"]]
+```
 
-## Value Model
+Given the environment `[7, 9]`, it returns `7`. Given the very same program as
+its environment, it returns the blob `"Builtin"`.
 
-The Pine value model consists of two kinds of values:
+## Values
 
 ```Elm
 type Value
     = BlobValue Bytes
     | ListValue (List Value)
 ```
+
+Every Pine value is a tree built from two kinds of nodes.
+
+- A **blob** is a sequence of bytes.
+- A **list** is a sequence of values.
+
+`<04 FF>` denotes a blob of two hexadecimal bytes. `[a, b]` denotes a list of
+two values. The empty blob `<>` and the empty list `[]` are distinct.
+
+The following notation abbreviates values throughout this specification.
+
+| Notation | Representation |
+| --- | --- |
+| `"s"` | A blob containing the Unicode scalar values of the text between the quotes, each encoded in four bytes, big-endian, without a byte order mark or normalization. For example, `"A"` is `<00 00 00 41>`. |
+| `True`, `False` | The one-byte blobs `<04>` and `<02>`, respectively. |
+| Decimal integer | A sign byte followed by the shortest nonempty big-endian encoding of the unsigned magnitude. The sign byte is `04` for zero or positive integers and `02` for negative integers. Thus `0` is `<04 00>` and `-257` is `<02 01 01>`. |
+
+Operations that read an integer accept either sign byte followed by **at
+least one** magnitude byte. They accept leading zero bytes and both signs of
+zero. Integer results always use the canonical representation above.
+Arithmetic is exact and unbounded. The one-byte Booleans are invalid integers.
+
+Equality is structural. Blobs must have identical bytes. Lists must have
+equal lengths and recursively equal items in order. Values of different
+kinds are unequal. In particular, `<02 00>` and `0` are unequal even though
+they decode to the same integer.
+
 
 ## Expression Model
 
