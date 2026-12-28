@@ -183,10 +183,9 @@ quota. Divergence does not denote `[]`.
 
 ### Builtin Expression
 
-A `Builtin` expression maps the given input value with one of the 17 built-in functions of the Pine language:
+A `Builtin` expression maps the given input value with one of the 15 built-in functions of the Pine language:
 
 + `equal`
-+ `negate`
 + `length`
 + `head`
 + `skip`
@@ -195,7 +194,6 @@ A `Builtin` expression maps the given input value with one of the 17 built-in fu
 + `concat`
 + `int_add`
 + `int_mul`
-+ `int_is_sorted_asc`
 + `bit_and`
 + `bit_or`
 + `bit_xor`
