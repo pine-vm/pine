@@ -824,6 +824,20 @@ internal partial class InternalPineIRCompiler
             case Expression.BuiltinBinary binary:
                 return CompileBuiltin(binary.Function, ExpressionInput.FromBinary(binary), context, prior, parseCache);
 
+            case Expression.IntegerComparison comparison:
+
+                // Both the canonical sum and the less-than instructions consume right before left.
+                var afterRightOperand = CompileExpressionTransitive(comparison.Right, context, prior, parseCache);
+
+                return
+                    CompileExpressionTransitive(comparison.Left, context, afterRightOperand, parseCache)
+                    .AppendInstruction(
+                        comparison.Strict
+                        ?
+                        StackInstruction.Int_Less_Than_Binary
+                        :
+                        StackInstruction.Int_Less_Than_Or_Equal_Binary);
+
             case Expression.Length_Equal_Binary length:
                 return CompileLengthEqual(length, context, prior, parseCache);
 
@@ -1349,7 +1363,7 @@ internal partial class InternalPineIRCompiler
             null,
 
             Expression.Literal or Expression.List or Expression.Eval or Expression.Conditional or Expression.ConditionalChain or Expression.Switch or
-            Expression.Environment or Expression.Label or Expression.Length_Equal_Binary or Expression.HeadSkip or
+            Expression.Environment or Expression.Label or Expression.IntegerComparison or Expression.Length_Equal_Binary or Expression.HeadSkip or
             Expression.Call or Expression.LetFunctions =>
             null,
 
@@ -3766,7 +3780,7 @@ internal partial class InternalPineIRCompiler
             return false;
 
         if (expression is
-            Expression.Builtin or Expression.BuiltinBinary or Expression.Length_Equal_Binary or Expression.HeadSkip)
+            Expression.Builtin or Expression.BuiltinBinary or Expression.IntegerComparison or Expression.Length_Equal_Binary or Expression.HeadSkip)
         {
             return true;
         }

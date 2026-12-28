@@ -25,7 +25,9 @@ public static partial class ExpressionBinary
         Length_Equal_Binary,
         HeadSkip,
         Switch,
-        ConditionalChain
+        ConditionalChain,
+        IntGreaterThan,
+        IntGreaterThanOrEqual
     }
 
     private static class ConstructorExpressions
@@ -69,7 +71,9 @@ public static partial class ExpressionBinary
             "7577b17aa5ba759567b72843ac379167a409a9e2115ea47421fab31ad147a479" +
             "b9937055783274d3a36bf45b4cf2a56c3be282325678742baf38769ef1d22f09" +
             "470ad261d51114ed33e148f61e53a4327482035834df118d85ee761ce2b9472f" +
-            "c750b95a6b0d23d09598492f34da8c0bbc0b8c9c8c129d84430c0dc32b79cf75");
+            "c750b95a6b0d23d09598492f34da8c0bbc0b8c9c8c129d84430c0dc32b79cf75" +
+            "173ca34293e672cac3e5d55e3157fb87d8dc35f1d7547847b1e8af3eb7b0815f" +
+            "75a5c9683ce1ae114103828028dd20c1d9665f5babaa8af2372d2f3e4bbf9300");
 
     private static ReadOnlySpan<byte> ConstructorHash(Constructor constructor) =>
         s_constructorHashes.AsSpan((int)constructor * 32, 32);
@@ -140,6 +144,15 @@ public static partial class ExpressionBinary
                 Builtin("equal", At(2), Number(1)),
                 Call("equal", Tag("List", At(1), Call("length", At(0)))),
                 Call("equal", Tag("List", Call("length", At(0)), At(1)))),
+
+            Constructor.IntGreaterThan or Constructor.IntGreaterThanOrEqual =>
+            Expression.IntegerComparison.Expand<Canonical>(
+                At(0),
+                At(1),
+                constructor is Constructor.IntGreaterThan,
+                Tag("Litral", Number(-1)),
+                static (function, input) => Call(BuiltinFunctions.ToName(function), input),
+                static items => Tag("List", items)),
 
             Constructor.HeadSkip => Call("head", Call("skip", Tag("List", Tag("Litral", At(0)), At(1)))),
             Constructor.Switch => SwitchConstructor(),

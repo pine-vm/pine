@@ -68,6 +68,7 @@ internal static class EnvironmentSubstitution
                 throw Expression.UnloweredFunctionBindings();
 
             case Expression.BuiltinBinary:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Switch:

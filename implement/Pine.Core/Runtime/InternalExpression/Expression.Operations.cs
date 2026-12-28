@@ -130,19 +130,26 @@ public abstract partial record Expression
     public static Literal LiteralInstance(PineValue value) => new(value);
 
     /// <summary>Creates normalized retained builtin syntax without changing its canonical expansion.</summary>
-    public static Expression BuiltinInst(BuiltinFunction function, Expression input) =>
-        input is List { Items: [var left, var right] }
-        ?
-        BuiltinBinaryInst(function, left, right)
-        :
-        function is BuiltinFunction.Head &&
-        TryGetBuiltinInput(input, BuiltinFunction.Skip) is { IsList: true, Length: 2 } skip &&
-        skip[0] is Literal { Value: PineValue.BlobValue count } &&
-        ExpressionBinary.TryCanonicalInt32(count.Bytes.Span, out var integer)
-        ?
-        new HeadSkip(integer, skip[1])
-        :
-        new Builtin(function, input);
+    public static Expression BuiltinInst(BuiltinFunction function, Expression input)
+    {
+        if (input is List { Items: [var left, var right] })
+            return BuiltinBinaryInst(function, left, right);
+
+        if (function is BuiltinFunction.Head)
+        {
+            if (TryGetBuiltinInput(input, BuiltinFunction.Skip) is { IsList: true, Length: 2 } skip &&
+                skip[0] is Literal { Value: PineValue.BlobValue count } &&
+                ExpressionBinary.TryCanonicalInt32(count.Bytes.Span, out var integer))
+            {
+                return new HeadSkip(integer, skip[1]);
+            }
+
+            if (IntegerComparison.MatchHeadInput(input) is { } comparison)
+                return new IntegerComparison(comparison.Left, comparison.Right, comparison.Strict);
+        }
+
+        return new Builtin(function, input);
+    }
 
     /// <summary>Creates a static pair call, giving more specific fusions priority.</summary>
     public static Expression BuiltinBinaryInst(BuiltinFunction function, Expression left, Expression right)
@@ -165,8 +172,8 @@ public abstract partial record Expression
             Builtin builtin => (builtin.Function, (ExpressionInput)builtin.Input),
             BuiltinBinary binary => (binary.Function, ExpressionInput.FromBinary(binary)),
 
-            Literal or List or Eval or Conditional or ConditionalChain or Switch or Environment or Label or Length_Equal_Binary or HeadSkip or
-            Call or LetFunctions =>
+            Literal or List or Eval or Conditional or ConditionalChain or Switch or Environment or Label or
+            Length_Equal_Binary or HeadSkip or IntegerComparison or Call or LetFunctions =>
             null,
 
             null => null,
@@ -304,6 +311,11 @@ public abstract partial record Expression
             case BuiltinBinary equal:
                 pending.Push(equal.Left);
                 pending.Push(equal.Right);
+                break;
+
+            case IntegerComparison comparison:
+                pending.Push(comparison.Left);
+                pending.Push(comparison.Right);
                 break;
 
             case Length_Equal_Binary length:

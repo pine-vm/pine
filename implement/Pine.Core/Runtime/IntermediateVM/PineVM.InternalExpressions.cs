@@ -340,6 +340,26 @@ public partial class PineVM
                 head.Count <= 0 ? PineValueInProcess.Head(source) : source.GetElementAt(head.Count);
         }
 
+        if (expression is Retained.IntegerComparison comparison)
+        {
+            var right = EvalDirect(comparison.Right, envValue, ref evalWorkCounters);
+
+            if (right is null)
+                return null;
+
+            var left = EvalDirect(comparison.Left, envValue, ref evalWorkCounters);
+
+            if (left is null)
+                return null;
+
+            return
+                right.AsInteger() is { } b && left.AsInteger() is { } a
+                ?
+                PineValueInProcess.CreateBool(comparison.Strict ? a > b : a >= b)
+                :
+                PineValueInProcess.EmptyList;
+        }
+
         if (expression is Retained.Length_Equal_Binary length)
         {
             var first =

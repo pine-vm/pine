@@ -176,6 +176,7 @@ internal sealed class ReturnShapeInference(int remainingWork)
                         case Expression.Environment:
                         case Expression.Builtin:
                         case Expression.BuiltinBinary:
+                        case Expression.IntegerComparison:
                         case Expression.Length_Equal_Binary:
                         case Expression.HeadSkip:
                             return s_dynamic;

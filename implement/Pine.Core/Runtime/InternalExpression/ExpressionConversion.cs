@@ -117,6 +117,15 @@ public static class ExpressionConversion
                             new Expression.BuiltinBinary(function, converted[left], converted[right]);
                     }
                     else if (fusePopularShapes && function is BuiltinFunction.Head &&
+                        TryIntegerComparison(builtin.Input) is { } comparison)
+                    {
+                        result =
+                            new Expression.IntegerComparison(
+                                converted[comparison.Left],
+                                converted[comparison.Right],
+                                comparison.Strict);
+                    }
+                    else if (fusePopularShapes && function is BuiltinFunction.Head &&
                         TryHeadSkip(builtin.Input, out var count, out var input))
                     {
                         result = new Expression.HeadSkip(count, converted[input]);
@@ -209,6 +218,11 @@ public static class ExpressionConversion
                         pending.Push((left, false));
                     }
                 }
+                else if (fuse && builtin.Function is "head" && TryIntegerComparison(builtin.Input) is { } comparison)
+                {
+                    pending.Push((comparison.Left, false));
+                    pending.Push((comparison.Right, false));
+                }
                 else if (fuse && builtin.Function is "head" && TryHeadSkip(builtin.Input, out _, out var input))
                     pending.Push((input, false));
 
@@ -256,6 +270,26 @@ public static class ExpressionConversion
         other = right;
         lengthOnLeft = default;
         return false;
+    }
+
+    private static (Canonical Left, Canonical Right, bool Strict)? TryIntegerComparison(Canonical input)
+    {
+        if (input is Canonical.Builtin { Function: "int_add", Input: Canonical.List sum } &&
+            sum.Items.Count is 2 or 3 &&
+            sum.Items[0] is
+            Canonical.Builtin
+            {
+                Function: "int_mul",
+                Input: Canonical.List { Items: [var right, Canonical.Litral factor] }
+            } &&
+            factor.Value.Equals(Expression.IntegerComparison.MinusOne) &&
+            (sum.Items.Count is 2 ||
+            sum.Items[2] is Canonical.Litral offset && offset.Value.Equals(Expression.IntegerComparison.MinusOne)))
+        {
+            return (sum.Items[1], right, sum.Items.Count is 3);
+        }
+
+        return null;
     }
 
     private static bool TryHeadSkip(Canonical expression, out int count, out Canonical input)
@@ -353,6 +387,15 @@ public static class ExpressionConversion
                     Canonical.BuiltinInst(
                         BuiltinFunctions.ToName(equal.Function),
                         Canonical.ListInst([converted[equal.Left], converted[equal.Right]])),
+
+                    Expression.IntegerComparison comparison =>
+                    Expression.IntegerComparison.Expand<Canonical>(
+                        converted[comparison.Left],
+                        converted[comparison.Right],
+                        comparison.Strict,
+                        Canonical.LitralInst(Expression.IntegerComparison.MinusOne),
+                        static (function, input) => Canonical.BuiltinInst(BuiltinFunctions.ToName(function), input),
+                        static items => Canonical.ListInst(items)),
 
                     Expression.Length_Equal_Binary length =>
                     ExpandLengthEqual(length, converted[length.Sequence], converted[length.Other]),
@@ -472,6 +515,11 @@ public static class ExpressionConversion
             case Expression.BuiltinBinary equal:
                 pending.Push((equal.Right, false));
                 pending.Push((equal.Left, false));
+                break;
+
+            case Expression.IntegerComparison comparison:
+                pending.Push((comparison.Left, false));
+                pending.Push((comparison.Right, false));
                 break;
 
             case Expression.Length_Equal_Binary length:

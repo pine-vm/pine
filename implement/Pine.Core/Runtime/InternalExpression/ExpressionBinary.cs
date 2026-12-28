@@ -188,6 +188,12 @@ public static partial class ExpressionBinary
                     _writer.Integer(length.LengthOnLeft ? 1 : 0);
                     break;
 
+                case Expression.IntegerComparison comparison:
+                    Start(comparison.Strict ? Constructor.IntGreaterThan : Constructor.IntGreaterThanOrEqual, 2);
+                    WriteExpression(comparison.Left, depth + 1);
+                    WriteExpression(comparison.Right, depth + 1);
+                    break;
+
                 case Expression.HeadSkip head:
                     Start(Constructor.HeadSkip, 2);
                     _writer.Integer(head.Count);

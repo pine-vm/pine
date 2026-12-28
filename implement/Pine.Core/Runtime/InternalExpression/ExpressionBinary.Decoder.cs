@@ -234,6 +234,16 @@ public static partial class ExpressionBinary
 
                 return new Expression.Length_Equal_Binary(sequence, other, lengthOnLeft is 1);
 
+            case Constructor.IntGreaterThan:
+            case Constructor.IntGreaterThanOrEqual:
+                Arity(ref reader, count, 2);
+
+                return
+                    new Expression.IntegerComparison(
+                        Read(ref reader),
+                        Read(ref reader),
+                        kind is Constructor.IntGreaterThan);
+
             case Constructor.HeadSkip:
                 Arity(ref reader, count, 2);
                 return new Expression.HeadSkip(Int32(ref reader), Read(ref reader));

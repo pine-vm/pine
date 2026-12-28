@@ -45,6 +45,11 @@ internal static class ExpressionFusion
                 else if (TryHeadSkip(work.Node) is { } head)
                     pending.Push((head.Input, false));
 
+                else if (TryIntegerComparison(work.Node) is { } operands)
+                {
+                    pending.Push((operands.Left, false));
+                    pending.Push((operands.Right, false));
+                }
                 else
                     ExpressionConversion.PushRetainedChildren(work.Node, pending);
 
@@ -81,6 +86,17 @@ internal static class ExpressionFusion
                 continue;
             }
 
+            if (TryIntegerComparison(work.Node) is { } comparison)
+            {
+                mapped[work.Node] =
+                    new Expression.IntegerComparison(
+                        Child(comparison.Left),
+                        Child(comparison.Right),
+                        comparison.Strict);
+
+                continue;
+            }
+
             mapped[work.Node] =
                 work.Node is Expression.Conditional conditional
                 ?
@@ -106,6 +122,13 @@ internal static class ExpressionFusion
 
         return null;
     }
+
+    private static (Expression Left, Expression Right, bool Strict)? TryIntegerComparison(Expression expression) =>
+        expression is Expression.Builtin { Function: BuiltinFunction.Head } head
+        ?
+        Expression.IntegerComparison.MatchHeadInput(head.Input)
+        :
+        null;
 
     private static (int Count, Expression Input)? TryHeadSkip(Expression expression)
     {
@@ -194,6 +217,9 @@ internal static class ExpressionFusion
                     equal
                     :
                     Expression.BuiltinBinaryInst(equal.Function, left, right);
+
+            case Expression.IntegerComparison integer:
+                return integer.Update(child(integer.Left), child(integer.Right));
 
             case Expression.Length_Equal_Binary length:
                 var sequence = child(length.Sequence);

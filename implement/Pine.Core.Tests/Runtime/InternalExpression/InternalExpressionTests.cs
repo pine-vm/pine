@@ -689,6 +689,10 @@ public class InternalExpressionTests
             Expression.BuiltinBinary binary =>
             "BuiltinBinary(" + binary.Function + ", " + Render(binary.Left) + ", " + Render(binary.Right) + ")",
 
+            Expression.IntegerComparison comparison =>
+            (comparison.Strict ? "IntGreaterThan(" : "IntGreaterThanOrEqual(") +
+            Render(comparison.Left) + ", " + Render(comparison.Right) + ")",
+
             Expression.Length_Equal_Binary length =>
             "Length_Equal_Binary(" + Render(length.Sequence) + ", " + Render(length.Other) + ", " +
             length.LengthOnLeft +
@@ -759,9 +763,163 @@ public class InternalExpressionTests
             Call("equal", Canonical.BuiltinInst("length", Canonical.EnvironmentInstance), Integer(1), Integer(2))
         ];
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Integer_comparison_fuses_only_the_exact_expansion_and_preserves_metadata(bool strict)
+    {
+        var left = Path(IntegerEncoding.EncodeSignedInteger(1));
+        var right = Canonical.BuiltinInst("head", Canonical.EnvironmentInstance);
+        var product = Call("int_mul", right, Integer(-1));
+        var sum = strict ? Call("int_add", product, left, Integer(-1)) : Call("int_add", product, left);
+        var source = Canonical.BuiltinInst("head", sum);
+        var a = ExpressionConversion.FromCanonical(left);
+        var b = ExpressionConversion.FromCanonical(right);
+        var expected = strict ? Expression.IntGreaterThan(a, b) : Expression.IntGreaterThanOrEqual(a, b);
+        var general = ExpressionConversion.FromCanonical(source, fusePopularShapes: false);
+        var value = ExpressionEncoding2026.EncodeExpressionAsValue(source);
+
+        general.Should().BeOfType<Expression.Builtin>();
+        ExpressionFusion.Fuse(general).Should().Be(expected);
+        ExpressionConversion.FromCanonical(source).Should().Be(expected);
+        ExpressionConversion.ToCanonical(expected).Should().Be(source);
+        ExpressionValueEncoding.EncodeExpressionAsValue(expected).Should().Be(value);
+
+        ExpressionValueEncoding.ParseExpressionFromValue(value, fusePopularShapes: false)
+            .Extract(error => throw new Exception(error)).Should().Be(general);
+
+        new PineVMParseCache().ParseInternalExpression(value)
+            .Extract(error => throw new Exception(error)).Should().Be(expected);
+
+        Expression.BuiltinInst(BuiltinFunction.Head, ExpressionConversion.FromCanonical(sum)).Should().Be(expected);
+        expected.SubexpressionCount.Should().Be(source.SubexpressionCount);
+        expected.MaxDepth.Should().Be(source.MaxDepth);
+        expected.BuiltinCount.Should().Be(source.BuiltinCount);
+        expected.ReferencesEnvironment.Should().BeTrue();
+        ExpressionReduction.IsKnownBooleanExpression(expected).Should().BeFalse();
+
+        var instructions =
+            InternalExpressionCompilation.ControlFlowGraphFromExpression(
+                expected,
+                [],
+                null,
+                StaticFunctionInterface.Generic,
+                new PineVMParseCache())
+            .LowerToStackInstructions();
+
+        instructions.Select(op => op.Kind).Should().Contain(
+            strict ? StackInstructionKind.Int_Less_Than_Binary : StackInstructionKind.Int_Less_Than_Or_Equal_Binary);
+    }
+
+    [Fact]
+    public void Comparison_fusion_preserves_near_misses_and_rejects_malformed_wrappers()
+    {
+        var env = Canonical.EnvironmentInstance;
+        var noncanonical = Canonical.LitralInst(PineValue.Blob([2, 0, 1]));
+        var product = Call("int_mul", env, Integer(-1));
+
+        foreach (var sum in new[]
+        {
+            Call("int_add", Call("int_mul", env, noncanonical), env),
+            Call("int_add", Call("int_mul", env, Integer(-1), env), env),
+            Call("int_add", Call("int_mul", Integer(-1), env), env),
+            Call("int_add", Call("int_mul", env, Integer(1)), env),
+            Call("int_add", product, env, noncanonical),
+            Call("int_add", product, env, Integer(0)),
+            Call("int_add", product, env, Integer(-1), Integer(-1))
+        })
+        {
+            var source = Canonical.BuiltinInst("head", sum);
+            var value = ExpressionEncoding2026.EncodeExpressionAsValue(source);
+
+            var result =
+                ExpressionValueEncoding.ParseExpressionFromValue(value)
+                .Extract(error => throw new Exception(error));
+
+            result.Should().BeOfType<Expression.Builtin>();
+            result.Should().Be(ExpressionConversion.FromCanonical(source));
+            ExpressionValueEncoding.EncodeExpressionAsValue(result).Should().Be(value);
+        }
+
+        var malformed =
+            Canonical.BuiltinInst("head", Call("int_add", product, new Canonical.Malformed(PineValue.EmptyBlob)));
+
+        var encoded = ExpressionEncoding2026.EncodeExpressionAsValue(malformed);
+        ExpressionValueEncoding.ParseExpressionFromValue(encoded).IsErr().Should().BeTrue();
+        var retained = new PineVMParseCache().ParseInternalExpressionWithoutResultAllocation(encoded).Executable;
+        retained.Should().Be(ExpressionConversion.FromCanonical(malformed));
+        retained.ContainsMalformed.Should().BeTrue();
+        ExpressionValueEncoding.EncodeExpressionAsValue(retained, preserveMalformed: true).Should().Be(encoded);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Integer_comparison_agrees_with_canonical_execution_including_invalid_inputs(bool strict)
+    {
+        var left = Path(IntegerEncoding.EncodeSignedInteger(0));
+        var right = Path(IntegerEncoding.EncodeSignedInteger(1));
+
+        var comparison =
+            new Expression.IntegerComparison(
+                ExpressionConversion.FromCanonical(left),
+                ExpressionConversion.FromCanonical(right),
+                strict);
+
+        var source = ExpressionConversion.ToCanonical(comparison);
+        var vm = CreateSwitchTestVM();
+        var cache = new PineVMParseCache();
+        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+
+        PineValue[] values =
+            [
+            IntegerEncoding.EncodeSignedInteger(-1),
+            IntegerEncoding.EncodeSignedInteger(0),
+            IntegerEncoding.EncodeSignedInteger(1),
+            IntegerEncoding.EncodeSignedInteger(BigInteger.One << 129),
+            IntegerEncoding.EncodeSignedInteger(-(BigInteger.One << 129)),
+            PineValue.Blob([2, 0]),
+            PineValue.Blob([4, 0, 1]),
+            PineKernelValues.TrueValue,
+            PineValue.Blob([3, 42]),
+            PineValue.EmptyBlob,
+            PineValue.EmptyList
+            ];
+
+        foreach (var a in values)
+        {
+            foreach (var b in values)
+            {
+                var environment = PineValue.List([a, b]);
+                var expected = interpreter.EvaluateExpressionDefault(source, environment);
+
+                var direct = VM.EvalDirect(comparison, PineValueInProcess.Create(environment));
+                (direct?.value.Evaluate()).Should().Be(expected);
+
+                vm.EvaluateExpression(source, environment).Extract(error => throw new Exception(error))
+                    .Should().Be(expected);
+
+                var closed =
+                    EnvironmentSubstitution.SubstituteEnvironmentNode(comparison, new Expression.Literal(environment));
+
+                ExpressionReduction.TryEvaluateExpressionIndependent(closed, cache)
+                    .Extract(error => throw new Exception(error)).Should().Be(expected);
+
+                ExpressionReduction.ReduceExpressionBottomUp(closed, ReductionConfig.Default, cache)
+                    .Should().Be(new Expression.Literal(expected));
+            }
+        }
+    }
+
     private static Expression[] RetainedCorpus() =>
         [
             .. CanonicalCorpus().Select(expression => ExpressionConversion.FromCanonical(expression)),
+            Expression.IntGreaterThan(
+                Expression.Environment.Instance,
+                new Expression.HeadSkip(1, Expression.Environment.Instance)),
+            Expression.IntGreaterThanOrEqual(
+                new Expression.HeadSkip(2, Expression.Environment.Instance),
+                Expression.Environment.Instance),
             ExpressionConversion.FromCanonical(ConditionalChainSource(3)),
             ExpressionConversion.FromCanonical(
                 Canonical.ConditionalInst(

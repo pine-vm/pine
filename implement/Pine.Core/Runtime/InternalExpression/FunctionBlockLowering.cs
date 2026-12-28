@@ -130,6 +130,7 @@ public static class FunctionBlockLowering
             case Expression.ConditionalChain:
             case Expression.Switch:
             case Expression.Label:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
                 if (insideFunction && layout is EnvironmentLayout.FlatArguments &&
@@ -153,7 +154,7 @@ public static class FunctionBlockLowering
             Expression.Builtin { Function: BuiltinFunction.Head } head => (0, head.Input),
 
             Expression.Literal or Expression.List or Expression.Environment or Expression.Eval or Expression.Builtin or
-            Expression.Conditional or Expression.Label or Expression.BuiltinBinary or Expression.Length_Equal_Binary or
+            Expression.Conditional or Expression.Label or Expression.BuiltinBinary or Expression.IntegerComparison or Expression.Length_Equal_Binary or
             Expression.Switch or Expression.ConditionalChain or Expression.Call or Expression.LetFunctions =>
             null,
 

@@ -817,7 +817,7 @@ internal static partial class InternalExpressionCompilation
                     Expression.Literal or Expression.Environment =>
                     expression,
 
-                    Expression.BuiltinBinary or Expression.Length_Equal_Binary or Expression.HeadSkip =>
+                    Expression.BuiltinBinary or Expression.IntegerComparison or Expression.Length_Equal_Binary or Expression.HeadSkip =>
                     ExpressionFusion.Rebuild(
                         expression,
                         child => InlineEvalRecursiveWithCache(child, conditionCount, tryInlineEval, cache)),
@@ -1078,6 +1078,7 @@ internal static partial class InternalExpressionCompilation
                     Expression.Literal => 0,
                     Expression.Environment => 0,
                     Expression.BuiltinBinary equal => Add(costs[equal.Left], costs[equal.Right]),
+                    Expression.IntegerComparison comparison => Add(costs[comparison.Right], costs[comparison.Left]),
                     Expression.Length_Equal_Binary length => Add(costs[length.Sequence], costs[length.Other]),
                     Expression.HeadSkip head => costs[head.Input],
 
@@ -1124,6 +1125,7 @@ internal static partial class InternalExpressionCompilation
                 Expression.Literal => [],
                 Expression.Environment => [],
                 Expression.BuiltinBinary equal => [equal.Left, equal.Right],
+                Expression.IntegerComparison comparison => [comparison.Right, comparison.Left],
                 Expression.Length_Equal_Binary length => [length.Sequence, length.Other],
                 Expression.HeadSkip head => [head.Input],
 

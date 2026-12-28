@@ -154,6 +154,15 @@ public static partial class ExpressionValueEncoding
                     Expression.BuiltinBinary equal =>
                     Builtin(equal.Function, List(encoded[equal.Left], encoded[equal.Right])),
 
+                    Expression.IntegerComparison comparison =>
+                    Expression.IntegerComparison.Expand<PineValue>(
+                        encoded[comparison.Left],
+                        encoded[comparison.Right],
+                        comparison.Strict,
+                        Literal(Expression.IntegerComparison.MinusOne),
+                        Builtin,
+                        List),
+
                     Expression.Length_Equal_Binary length => EncodeLengthEqual(length),
 
                     Expression.HeadSkip head =>

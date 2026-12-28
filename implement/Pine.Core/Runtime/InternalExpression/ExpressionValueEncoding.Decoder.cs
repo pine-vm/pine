@@ -11,13 +11,13 @@ public static partial class ExpressionValueEncoding
 {
     internal enum Kind
     {
-        Literal, List, Eval, Builtin, Conditional, Environment, Label, BuiltinBinary, Length_Equal_Binary, HeadSkip
+        Literal, List, Eval, Builtin, Conditional, Environment, Label, BuiltinBinary, Length_Equal_Binary, HeadSkip, IntegerComparison
     }
 
     private readonly record struct Shape(
         Kind Kind, ReadOnlyMemory<PineValue> Items = default, PineValue? Payload = null,
         PineValue? First = null, PineValue? Second = null, PineValue? Third = null,
-        BuiltinFunction Function = default, int Count = default, bool LengthOnLeft = true)
+        BuiltinFunction Function = default, int Count = default, bool LengthOnLeft = true, bool Strict = false)
     {
         internal int ChildCount =>
             Kind is Kind.List
@@ -148,6 +148,7 @@ public static partial class ExpressionValueEncoding
                 Kind.Label => new Expression.Label(shape.Payload!, Child(0)),
                 Kind.BuiltinBinary => new Expression.BuiltinBinary(shape.Function, Child(0), Child(1)),
                 Kind.Length_Equal_Binary => new Expression.Length_Equal_Binary(Child(0), Child(1), shape.LengthOnLeft),
+                Kind.IntegerComparison => new Expression.IntegerComparison(Child(1), Child(0), shape.Strict),
                 Kind.HeadSkip => new Expression.HeadSkip(shape.Count, Child(0)),
 
                 _ =>
@@ -246,9 +247,16 @@ public static partial class ExpressionValueEncoding
             return new(Kind.BuiltinBinary, First: left, Second: right, Function: builtin.Function);
         }
 
-        if (builtin.Function is BuiltinFunction.Head &&
-            TryBuiltin(builtin.First!, BuiltinFunction.Skip, out var skip) &&
-            TryPair(skip, out var count, out var input))
+        if (builtin.Function is not BuiltinFunction.Head)
+            return builtin;
+
+        var inner = ReadShape(builtin.First!, fuse: false);
+
+        if (!inner.IsOk || inner.Value.Kind is not Kind.Builtin)
+            return builtin;
+
+        if (inner.Value.Function is BuiltinFunction.Skip &&
+            TryPair(inner.Value.First!, out var count, out var input))
         {
             var literal = ReadShape(count, fuse: false);
 
@@ -260,8 +268,28 @@ public static partial class ExpressionValueEncoding
             }
         }
 
+        if (inner.Value.Function is BuiltinFunction.IntAdd &&
+            inner.Value.First is PineValue.ListValue terms && terms.Items.Length is 3 or 4 &&
+            terms.Items.Span[0].Equals(s_listTag) &&
+            TryBuiltin(terms.Items.Span[1], BuiltinFunction.IntMul, out var product) &&
+            TryPair(product, out var operand, out var factor) && IsMinusOne(factor) &&
+            (terms.Items.Length is 3 || IsMinusOne(terms.Items.Span[3])))
+        {
+            return
+                new(
+                    Kind.IntegerComparison,
+                    First: operand,
+                    Second: terms.Items.Span[2],
+                    Strict: terms.Items.Length is 4);
+        }
+
         return builtin;
     }
+
+    private static bool IsMinusOne(PineValue value) =>
+        value is PineValue.ListValue literal &&
+        literal.Items.Span is [var tag, var payload] &&
+        tag.Equals(s_literalTag) && payload.Equals(Expression.IntegerComparison.MinusOne);
 
     private static bool TryBuiltin(PineValue value, BuiltinFunction function, out PineValue input)
     {

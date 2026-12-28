@@ -22,6 +22,7 @@ Additional variants:
 | --- | --- | --- |
 | `BuiltinBinary(function, left, right)` | `Builtin(name(function), List([left, right]))` | No input-list node or child array; checked enum and two expression references |
 | `Length_Equal_Binary(sequence, other, lengthOnLeft)` | `Builtin("equal", List([Builtin("length", sequence), other]))`, or the reversed operand order | No length node, equality input-list node or child array; two expression references and an inline ordering flag |
+| `IntegerComparison(left, right, strict)` | `head(int_add([int_mul([right, -1]), left]))`, with a final `-1` summand for strict comparison | Two expression references and one flag replace the arithmetic and sign extraction wrappers |
 | `HeadSkip(count, input)` | `Builtin("head", Builtin("skip", List([Litral(count), input])))` | No skip node, input-list node/array or literal-count reference; count is an inline Int32 |
 | `Switch(selector, arms, default)` | False-branch chain of `Conditional` nodes testing binary `equal` against literal keys | One retained selector and an immutable ordered list of arms |
 | `ConditionalChain(conditions, falseBranch, trueBranch)` | True-branch chain of `Conditional` nodes with a shared false branch | One ordered list of conditions and one reference per branch |
@@ -44,6 +45,20 @@ noncanonical encodings, invalid counts and dynamic counts retain general
 head/skip syntax. No literal or label payload is silently regenerated.
 `ToCanonical` expands the fused wrappers back into their exact original
 canonical syntax.
+
+Use `Expression.IntGreaterThan(a, b)` and `Expression.IntGreaterThanOrEqual(a, b)`
+for integer comparisons. The first byte of a canonical sum is Pine true
+for a nonnegative result and Pine false otherwise. Thus testing the sign
+of `a - b - 1` implements `a > b`, including at equality. Testing the sign
+of `a - b` implements `a >= b`. Invalid integer inputs produce `[]`, so
+the optimizer cannot assume the result always has a Boolean encoding.
+
+The exact expansion puts `int_mul([b, -1])` first. Both `-1` constants
+must be literal blobs `02 01`. Fusion preserves the order of evaluation
+(`b` before `a`) and reconstructs the original syntax. The VM can therefore
+execute `b < a` or `b <= a` with the existing binary instructions. Other
+orderings, alternate integer encodings and `int_is_sorted_asc` retain
+their own syntax. The two comparison names are internal factories only.
 
 `Length_Equal_Binary` accepts arbitrary expressions for both the measured sequence
 and the other operand, not a precomputed length or constant-only comparison.
@@ -291,6 +306,10 @@ environment; binary builtins construct the canonical builtin/input-list
 encoding; head/skip constructs the literal count and general builtin layers.
 `Length_Equal_Binary` writes sequence, other operand and an inline integer ordering
 flag (0 or 1); its constructor chooses the matching operand order.
+`IntegerComparison` writes the left and right expressions in that order.
+Its two constructor programs, `IntGreaterThan` and `IntGreaterThanOrEqual`,
+encode strictness in the constructor identity. They use the same expansion
+as canonical conversion and direct value encoding.
 `Switch` writes the selector and default, followed by flat triples containing
 each literal key, its inline operand-order flag, and the corresponding branch.
 Its constructor reconstructs the canonical conditional chain.

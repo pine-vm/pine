@@ -106,6 +106,9 @@ internal static class ExpressionReduction
             Expression.BuiltinBinary equal =>
             TryEvalBuiltinBinary(equal, context),
 
+            Expression.IntegerComparison comparison =>
+            TryEvalIntegerComparison(comparison, context),
+
             Expression.Length_Equal_Binary length =>
             length.LengthOnLeft
             ?
@@ -176,6 +179,30 @@ internal static class ExpressionReduction
                 Kernel.ApplyFunctionGeneric(
                     BuiltinFunctions.ToName(binary.Function),
                     PineValue.List([left.Value!, right.Value!])));
+    }
+
+    private static ValueEvalResult TryEvalIntegerComparison(
+        Expression.IntegerComparison comparison,
+        IndependentEvaluation context)
+    {
+        var right = TryEvalIndependent(comparison.Right, context);
+
+        if (!right.IsOk)
+            return right;
+
+        var left = TryEvalIndependent(comparison.Left, context);
+
+        if (!left.IsOk)
+            return left;
+
+        return
+            ValueEvalResult.Ok(
+                Kernel.SignedIntegerFromValueRelaxed(right.Value!) is { } b &&
+                Kernel.SignedIntegerFromValueRelaxed(left.Value!) is { } a
+                ?
+                Kernel.ValueFromBool(comparison.Strict ? a > b : a >= b)
+                :
+                PineValue.EmptyList);
     }
 
     private static ValueEvalResult TryEvalBinary(
@@ -925,6 +952,9 @@ internal static class ExpressionReduction
 
                 return AttemptReduceViaEval();
 
+            case Expression.IntegerComparison:
+                return AttemptReduceViaEval();
+
             case Expression.HeadSkip head:
                 return TryReduceSelectListItem(head.Input, head.Count) ?? AttemptReduceViaEval();
 
@@ -1170,6 +1200,7 @@ internal static class ExpressionReduction
             case Expression.Builtin:
             case Expression.Environment:
             case Expression.BuiltinBinary:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Call:
@@ -1480,7 +1511,8 @@ internal static class ExpressionReduction
             Expression.BuiltinBinary binary => binary.Function is BuiltinId.Equal or BuiltinId.IntIsSortedAsc,
             Expression.Length_Equal_Binary => true,
 
-            Expression.Environment or Expression.Eval or Expression.HeadSkip or Expression.List or
+            // A comparison can also return [] for an invalid integer.
+            Expression.IntegerComparison or Expression.Environment or Expression.Eval or Expression.HeadSkip or Expression.List or
             Expression.Call or Expression.LetFunctions =>
             false,
 
@@ -2009,6 +2041,19 @@ internal static class ExpressionReduction
                             left.referencesOriginalEnv || right.referencesOriginalEnv);
                     }
 
+                case Expression.IntegerComparison comparison:
+                    {
+                        var right =
+                            TransformPineExpressionWithOptionalReplacement(findReplacement, comparison.Right, cache);
+
+                        var left =
+                            TransformPineExpressionWithOptionalReplacement(findReplacement, comparison.Left, cache);
+
+                        return
+                            (comparison.Update(left.expr, right.expr),
+                            right.referencesOriginalEnv || left.referencesOriginalEnv);
+                    }
+
                 case Expression.Length_Equal_Binary length:
                     {
                         var sequence =
@@ -2234,7 +2279,7 @@ internal static class ExpressionReduction
                 // No further children to reduce.
                 Expression.Environment => expression,
 
-                Expression.Length_Equal_Binary or Expression.HeadSkip =>
+                Expression.IntegerComparison or Expression.Length_Equal_Binary or Expression.HeadSkip =>
                 ReduceBuiltinChildrenBottomUp(expression, parseCache, reducedExpressionCache, config),
 
                 Expression.Call or Expression.LetFunctions =>
@@ -2292,6 +2337,9 @@ internal static class ExpressionReduction
                     binary
                     :
                     Expression.BuiltinBinaryInst(binary.Function, left, right);
+
+            case Expression.IntegerComparison comparison:
+                return comparison.Update(ReduceChild(comparison.Left), ReduceChild(comparison.Right));
 
             case Expression.Length_Equal_Binary length:
                 var sequence = ReduceChild(length.Sequence);
@@ -2996,6 +3044,9 @@ internal static class ExpressionReduction
                         :
                         Expression.BuiltinBinaryInst(binary.Function, left, right);
 
+                case Expression.IntegerComparison comparison:
+                    return comparison.Update(Rewrite(comparison.Left), Rewrite(comparison.Right));
+
                 case Expression.Length_Equal_Binary length:
                     var sequence = Rewrite(length.Sequence);
                     var other = Rewrite(length.Other);
@@ -3235,6 +3286,7 @@ internal static class ExpressionReduction
 
             case Expression.Eval:
             case Expression.Environment:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Call:
@@ -3350,6 +3402,7 @@ internal static class ExpressionReduction
 
             case Expression.Eval:
             case Expression.Environment:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Call:
@@ -3452,6 +3505,7 @@ internal static class ExpressionReduction
 
             case Expression.Eval:
             case Expression.Environment:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Call:
@@ -3523,6 +3577,7 @@ internal static class ExpressionReduction
             case Expression.Builtin:
             case Expression.Environment:
             case Expression.BuiltinBinary:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Call:
@@ -3626,6 +3681,7 @@ internal static class ExpressionReduction
             case Expression.Builtin:
             case Expression.Environment:
             case Expression.BuiltinBinary:
+            case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
             case Expression.Call:

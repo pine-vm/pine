@@ -181,6 +181,7 @@ public static class FunctionBlockOptimization
                 case Expression.ConditionalChain:
                 case Expression.Switch:
                 case Expression.Label:
+                case Expression.IntegerComparison:
                 case Expression.Length_Equal_Binary:
                 case Expression.HeadSkip:
                     if (resultOf is { } function)
@@ -234,6 +235,7 @@ public static class FunctionBlockOptimization
                 case Expression.ConditionalChain:
                 case Expression.Switch:
                 case Expression.Label:
+                case Expression.IntegerComparison:
                 case Expression.Length_Equal_Binary:
                 case Expression.HeadSkip:
                     var childIndex = 0;
@@ -348,7 +350,7 @@ public static class FunctionBlockOptimization
             Expression.Label => index == 0,
 
             Expression.Literal or Expression.Environment or Expression.List or Expression.Eval or Expression.Builtin or
-            Expression.BuiltinBinary or Expression.Length_Equal_Binary or Expression.HeadSkip or
+            Expression.BuiltinBinary or Expression.IntegerComparison or Expression.Length_Equal_Binary or Expression.HeadSkip or
             Expression.Call or Expression.LetFunctions =>
             false,
 

@@ -747,6 +747,7 @@ public sealed class PineVMWorkProfile : IDisposable
             case Retained.Builtin:
             case Retained.BuiltinBinary:
             case Retained.HeadSkip:
+            case Retained.IntegerComparison:
             case Retained.Length_Equal_Binary:
             case Retained.Eval:
                 throw new InvalidOperationException("Only pure constructor nodes can have memo hits.");
@@ -1290,7 +1291,8 @@ public sealed class PineVMWorkProfile : IDisposable
                 Expression.Conditional or Retained.Conditional or Retained.ConditionalChain or Retained.Switch =>
                 Metric.EvalDirectConditional,
 
-                Expression.Builtin or Retained.Builtin or Retained.BuiltinBinary or Retained.HeadSkip or Retained.Length_Equal_Binary =>
+                Expression.Builtin or Retained.Builtin or Retained.BuiltinBinary or Retained.HeadSkip or
+                Retained.IntegerComparison or Retained.Length_Equal_Binary =>
                 Metric.EvalDirectBuiltin,
 
                 Expression.Label or Retained.Label => Metric.EvalDirectStringTag,

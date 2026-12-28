@@ -207,7 +207,7 @@ public abstract partial record Expression
             (binary.Left, literal.Value, false),
 
             Literal or List or Eval or Builtin or Conditional or ConditionalChain or Switch or Environment or Label or
-            BuiltinBinary or Length_Equal_Binary or HeadSkip or Call or LetFunctions =>
+            BuiltinBinary or Length_Equal_Binary or IntegerComparison or HeadSkip or Call or LetFunctions =>
             null,
 
             _ =>
