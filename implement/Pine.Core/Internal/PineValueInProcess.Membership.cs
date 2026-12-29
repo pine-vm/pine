@@ -8,11 +8,18 @@ namespace Pine.Core.Internal;
 
 public partial class PineValueInProcess
 {
-    /// <summary>Tests structural membership in a list of keys. A non-list has no members.</summary>
+    /// <summary>Tests structural membership among list elements or single-byte blobs.</summary>
     public bool EqualAny(PineValueInProcess members)
     {
         while (members._evaluated is null && members.DeferredTemplateValueOrNull?.NonListView is { } view)
             members = view;
+
+        if (members.IsBlob())
+        {
+            return
+                members.GetLength() > 0 && EvaluateIfBlob() is { Bytes.Length: 1 } probe &&
+                members.EvaluateIfBlob()!.Bytes.Span.Contains(probe.Bytes.Span[0]);
+        }
 
         if (members._evaluated is { } evaluated)
             return evaluated is PineValue.ListValue list && EqualAnyConst(list);

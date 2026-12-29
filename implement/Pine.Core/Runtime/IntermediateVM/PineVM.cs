@@ -2254,9 +2254,15 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.Equal_Any_List_Binary:
                     case VmOpcode.Equal_Any_Binary:
                         {
-                            var found = currentFrame.Read(input0).EqualAny(currentFrame.Read(input1));
+                            var members = currentFrame.Read(input1);
+
+                            var found =
+                                (operation.Opcode == VmOpcode.Equal_Any_Binary || members.IsList()) &&
+                                currentFrame.Read(input0).EqualAny(members);
+
                             currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
                             continue;
                         }
@@ -2409,14 +2415,20 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
+                    case VmOpcode.Scan_Slice_While_Clamped_Const:
+                    case VmOpcode.Scan_Slice_Until_Clamped_Const:
                     case VmOpcode.Scan_Slice_While_Const:
                     case VmOpcode.Scan_Slice_Until_Const:
                         {
                             var offset = currentFrame.Read(input1);
 
+                            var clamped =
+                                operation.Opcode is
+                                VmOpcode.Scan_Slice_While_Clamped_Const or VmOpcode.Scan_Slice_Until_Clamped_Const;
+
                             if (offset.AsInteger() is not { } start)
                             {
-                                currentFrame.WriteResult(output, PineValueInProcess.EmptyList);
+                                currentFrame.WriteResult(output, clamped ? PineValueInProcess.EmptyList : offset);
                                 continue;
                             }
 
@@ -2429,8 +2441,47 @@ public partial class PineVM : ICancellablePineVM
                             var source = currentFrame.Read(input0);
                             var plan = operands.ScanPlan(operation.Data);
                             var step = operation.Immediate!.Value;
-                            var whileMatching = operation.Opcode == VmOpcode.Scan_Slice_While_Const;
+
+                            var whileMatching =
+                                operation.Opcode is
+                                VmOpcode.Scan_Slice_While_Const or VmOpcode.Scan_Slice_While_Clamped_Const;
+
                             long cursor = start.Sign < 0 ? 0 : (int)start;
+
+                            if (!clamped && start.Sign < 0)
+                            {
+                                if (CheckCancellation() is { } cancelled)
+                                    return cancelled;
+
+                                // Every negative offset tests the same prefix. If it advances,
+                                // jump to the first nonnegative offset on the original stride.
+                                plan.Scan(source, 0, step, whileMatching, 1, out var advancesAtZero);
+
+                                if (advancesAtZero == 0)
+                                {
+                                    currentFrame.WriteResult(output, offset);
+                                    continue;
+                                }
+
+                                var jumps = System.Numerics.BigInteger.DivRem(-start, step, out var remainder);
+
+                                if (!remainder.IsZero)
+                                {
+                                    jumps++;
+                                    cursor = step - (int)remainder;
+                                }
+
+                                // One beyond the largest configurable quota suffices even for
+                                // arbitrary-precision offsets that cannot fit in the counters.
+                                var work = (long)System.Numerics.BigInteger.Min(jumps, int.MaxValue + 1L);
+                                loopIterationCount += work;
+                                currentFrame.LoopIterationCount += work;
+                                instructionCount += work;
+                                currentFrame.InstructionCount += work;
+
+                                if (EnforceLoopIterationCountLimit() is { } quotaError)
+                                    return quotaError;
+                            }
 
                             do
                             {
@@ -3056,7 +3107,7 @@ public partial class PineVM : ICancellablePineVM
                             if (skipCountValue.AsInteger() is { } skipCount)
                             {
                                 var skipCountInt =
-                                    skipCount < 0 ? 0 : (int)skipCount;
+                                    Math.Max(0, int.CreateSaturating(skipCount));
 
                                 resultValue =
                                     PineValueInProcess.Slice(skipCountInt, takeCount, sourceValue);
@@ -4068,11 +4119,7 @@ public partial class PineVM : ICancellablePineVM
                                 var multipliedSkipCount = skipCountInteger * skipCountMultiplier;
 
                                 var skipCountInt =
-                                    multipliedSkipCount < 0
-                                    ?
-                                    0
-                                    :
-                                    (int)multipliedSkipCount;
+                                    Math.Max(0, int.CreateSaturating(multipliedSkipCount));
 
                                 for (var caseIndex = 0; caseIndex < switchCases.Length; ++caseIndex)
                                 {
@@ -4552,7 +4599,7 @@ public partial class PineVM : ICancellablePineVM
                             if (skipCountValue.AsInteger() is { } skipCount)
                             {
                                 var skipCountInt =
-                                    skipCount < 0 ? 0 : (int)skipCount;
+                                    Math.Max(0, int.CreateSaturating(skipCount));
 
                                 resultValue =
                                     slicedValue.SliceSkipVarEqualConst(

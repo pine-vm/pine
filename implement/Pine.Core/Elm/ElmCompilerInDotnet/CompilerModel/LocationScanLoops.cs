@@ -4,6 +4,7 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 
+using ScanSliceBody = Pine.Core.Runtime.InternalExpression.Expression.ScanSliceBody;
 using PineExpression = Pine.Core.PineLanguage.Expression;
 
 using static Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel.ResolvedExpressionFacts;
@@ -136,12 +137,11 @@ internal static class LocationScanLoops
 
         var afterInline =
             CanonicalCodePointOffset(
-                SequenceScanExpressionTemplate.Build(
+                ScanSliceBody.While.CallWith(
                     blob,
                     Kernel("int_add", byteOffset, Integer(8)),
-                    PineValue.List([.. plan.InlineKeys]),
-                    step: 4,
-                    whileMatching: true));
+                    Integer(4),
+                    PineExpression.LitralInst(PineValue.List([.. plan.InlineKeys]))));
 
         var afterRun =
             new PineExpression.Eval(

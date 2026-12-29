@@ -3,6 +3,7 @@ using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.InternalExpression;
 using System;
 
+using ScanSliceBody = Pine.Core.Runtime.InternalExpression.Expression.ScanSliceBody;
 using Expression = Pine.Core.PineLanguage.Expression;
 using BuiltinFunction = Pine.Core.PineLanguage.BuiltinFunction;
 
@@ -14,6 +15,7 @@ namespace Pine.Core.CodeGen.Pine;
 /// </summary>
 public static class SequenceScanExpressionTemplate
 {
+    // Preserve recognition of previously emitted scans with explicit offset normalization.
     private static readonly PineValue s_matchKeys = ExpressionEncoding.EncodeExpressionAsValue(BuildMatchKeys());
 
     private static readonly Expression s_whileBody = BuildLoop(whileMatching: true);
@@ -28,7 +30,7 @@ public static class SequenceScanExpressionTemplate
         s_retained =
         new(() => (ExpressionConversion.FromCanonical(s_whileBody), ExpressionConversion.FromCanonical(s_untilBody)));
 
-    /// <summary>Starts the scan at a list-item or byte offset, clamping negative offsets to zero.</summary>
+    /// <summary>Builds a fixed-key scan with independent step, using Pine skip semantics at each offset.</summary>
     public static Expression Build(
         Expression sequence,
         Expression offset,
@@ -41,15 +43,11 @@ public static class SequenceScanExpressionTemplate
         if (!ValidKeys(keys))
             throw new ArgumentException("Scan keys must be nonempty list or blob windows.", nameof(keys));
 
-        var code = Expression.LitralInst(whileMatching ? s_scanWhile : s_scanUntil);
-
-        return
-            new Expression.Eval(
-                code,
-                Expression.ListInst([code, sequence, offset, Integer(step), Expression.LitralInst(keys)]));
+        var body = whileMatching ? ScanSliceBody.While : ScanSliceBody.Until;
+        return body.CallWith(sequence, offset, Integer(step), Expression.LitralInst(keys));
     }
 
-    internal static bool? Recognize(PineValue expression) =>
+    internal static bool? RecognizeLegacy(PineValue expression) =>
         expression == s_scanWhile
         ?
         true
@@ -60,7 +58,7 @@ public static class SequenceScanExpressionTemplate
         :
         null;
 
-    internal static bool IsScanBody(Runtime.InternalExpression.Expression expression) =>
+    internal static bool IsLegacyBody(Runtime.InternalExpression.Expression expression) =>
         expression == s_retained.Value.While || expression == s_retained.Value.Until;
 
     internal static bool ValidKeys(PineValue.ListValue keys)

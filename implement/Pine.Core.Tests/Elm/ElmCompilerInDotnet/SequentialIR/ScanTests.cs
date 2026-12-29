@@ -1,6 +1,5 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
-using Pine.Core.CodeGen.Pine;
 using Pine.Core.Elm;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
@@ -9,6 +8,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
+
+using Retained = Pine.Core.Runtime.InternalExpression;
+using ScanSliceBody = Pine.Core.Runtime.InternalExpression.Expression.ScanSliceBody;
 
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.SequentialIR;
 
@@ -102,6 +104,25 @@ public class ScanTests
                 _ => { },
                 enableTailRecursionOptimization: true,
                 reportExecutedStackInstruction: (in ExecutedStackInstruction step) => _executed.Add(step.Instruction));
+    }
+
+    [Theory]
+    [InlineData("scanWhile", true)]
+    [InlineData("scanUntil", false)]
+    public void Emitted_scan_binds_the_expected_body_and_step(string name, bool whileMatching)
+    {
+        var body = Retained.ExpressionConversion.FromCanonical(s_functions.Value[name].InnerFunction);
+
+        var scan =
+            Retained.Expression.EnumerateSelfAndDescendants(body)
+            .Select(Retained.RecognizedCall.TryRecognize)
+            .OfType<Retained.RecognizedCall.ScanSlice>().Single();
+
+        scan.Body.Should().BeSameAs(whileMatching ? ScanSliceBody.While : ScanSliceBody.Until);
+        scan.Step.Should().Be(new Retained.Expression.Literal(Encode(ElmValue.Integer(3))));
+
+        scan.Keys.Should().Be(
+            new Retained.Expression.Literal(PineValue.List([Encode(IntList([1])), Encode(IntList([2, 3]))])));
     }
 
     [Fact]
@@ -251,12 +272,11 @@ public class ScanTests
         var keys = PineValue.List([Encode(IntList([1])), Encode(IntList([2, 3]))]);
 
         var expression =
-            SequenceScanExpressionTemplate.Build(
+            ScanSliceBody.Until.CallWith(
                 Expression.EnvironmentInstance,
                 Expression.LitralInst(Encode(ElmValue.Integer(1))),
-                keys,
-                step: 3,
-                whileMatching: false);
+                Expression.LitralInst(Encode(ElmValue.Integer(3))),
+                Expression.LitralInst(keys));
 
         var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
 

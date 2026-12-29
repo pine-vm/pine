@@ -109,9 +109,28 @@ allocated destination. Other continuations use the normal edge schedule.
 Flattened returns borrow any already contiguous range. A successful `Select_Value_Const` defines
 its last output on the fall-through edge only.
 
-`Equal_Any_Binary` and `Equal_Any_Const` write whether a value equals any item
-in a slot-supplied or literal list, respectively. A non-list in the dynamic
-members slot counts as an empty list. `Slice_Skip_Var_Equal_Any_Const` uses
+The engine recognizes three shared conditional programs. The following frames
+are frontend conventions. Each call has the form `Eval(code, [code, ...])`,
+where both occurrences of `code` produce the same encoded Pine expression.
+
+| Internal body | Environment | Advances when |
+| --- | --- | --- |
+| `EqualAnyBody.Instance` | `[self, item, sequence]` | The head differs from the item |
+| `ScanSliceBody.While` | `[self, sequence, offset, step, keys]` | A prefix matches |
+| `ScanSliceBody.Until` | `[self, sequence, offset, step, keys]` | No prefix matches |
+
+Use the body's `CallWith` method to emit a portable call and
+`RecognizedCall.TryRecognize` to inspect one. Recognition requires an exact
+frame with matching self. The body alone is an open program that may call
+different code from slot zero. Scans accept computed keys and strides.
+The compiler selects the scan instructions for nonempty literal lists of
+nonempty keys and a positive constant Int32 step. Other calls retain ordinary
+Pine evaluation.
+
+`Equal_Any_Binary` compares the probe to list items or to individual bytes
+as single-byte blobs. `Equal_Any_Const` uses a literal list. The earlier
+list-guarded composition still lowers to `Equal_Any_List_Binary`, for which
+a blob has no members. `Slice_Skip_Var_Equal_Any_Const` uses
 each non-empty literal key's width to compare a window without
 materializing a slice. The window starts at the slot-supplied skip count
 times the literal multiplier, clamped to zero; invalid offsets and short
@@ -126,10 +145,17 @@ It returns the input unchanged for a non-list or invalid index.
 `Scan_Slice_While_Const` and `Scan_Slice_Until_Const` start at a slot-supplied
 byte or list-item offset and advance by an independent positive constant step.
 They return the first visited non-match or match, respectively, or the first
-visited offset at or beyond the sequence end. Negative starting offsets are
-clamped to zero; non-integer offsets return the empty list. Each key sets its
-own window width; shorter remaining windows do not match. Each advance counts
-as one loop iteration and one unit of logical work, and the VM checks
+visited offset at or beyond the sequence end. The exit test is
+`equal(length(skip(offset, sequence)), 0)`. A non-integer offset or an
+empty remainder returns the supplied offset unchanged. Negative offsets
+inspect the prefix at zero. If advancing, the VM skips repeated tests of
+that prefix and resumes at the first nonnegative offset on the same stride.
+The older `Scan_Slice_While_Clamped_Const` and `Scan_Slice_Until_Clamped_Const`
+variants preserve the explicit clamp and invalid-offset result (`[]`) of the
+previous templates. Each key sets its own window width. Shorter remaining
+windows do not match. Each advance counts as one loop iteration and one unit
+of logical work (the negative-prefix shortcut caps its charge at one above
+the largest configurable iteration limit). The VM checks
 cancellation between bounded chunks. The VM compiler selects these instructions
 from portable Pine scan templates with fixed keys and stride, and uses the
 until scan for open-record field names. Parser leaves can use the same scan

@@ -11,22 +11,22 @@ namespace Pine.Core.CodeGen.Pine;
 
 internal static class ListMembershipExpressionTemplate
 {
-    private static readonly Lazy<PineValue> s_body = new(() => ExpressionEncoding.EncodeExpressionAsValue(BuildBody()));
+    internal static PineExpression Emit(PineExpression item, PineExpression items) =>
+        InternalExpression.EqualAnyBody.Instance.CallWith(item, items);
 
-    private static readonly Lazy<InternalExpression> s_internalBody =
-        new(() => new PineVMParseCache().ParseInternalExpressionWithoutResultAllocation(EncodedBody).Expression!);
+    // Older programs explicitly reject blob sequences. Keep that exact encoding
+    // available for recognition, independently of the current emitter.
+    private static readonly Lazy<PineValue> s_legacy =
+        new(() => ExpressionEncoding.EncodeExpressionAsValue(BuildLegacyBody()));
 
-    internal static PineValue EncodedBody => s_body.Value;
+    private static readonly Lazy<InternalExpression> s_legacyBody =
+        new(() => new PineVMParseCache().ParseInternalExpressionWithoutResultAllocation(LegacyEncodedBody).Expression!);
 
-    internal static bool IsBody(InternalExpression expression) => expression == s_internalBody.Value;
+    internal static PineValue LegacyEncodedBody => s_legacy.Value;
 
-    internal static PineExpression Emit(PineExpression item, PineExpression items)
-    {
-        var body = PineExpression.LitralInst(EncodedBody);
-        return new PineExpression.Eval(body, PineExpression.ListInst([body, item, items]));
-    }
+    internal static bool IsLegacyBody(InternalExpression expression) => expression == s_legacyBody.Value;
 
-    private static PineExpression BuildBody()
+    private static PineExpression BuildLegacyBody()
     {
         var self = Argument(0);
         var item = Argument(1);

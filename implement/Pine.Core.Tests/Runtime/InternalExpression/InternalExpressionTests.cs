@@ -984,6 +984,199 @@ public class InternalExpressionTests
             .Extract(error => throw new Exception(error)).Should().Be(PineKernelValues.TrueValue);
     }
 
+    private static StackInstructionKind[] LowerCall(Canonical call) =>
+        [
+        .. InternalExpressionCompilation.ControlFlowGraphFromExpression(
+            ExpressionConversion.FromCanonical(call),
+            [],
+            null,
+            StaticFunctionInterface.Generic,
+            new PineVMParseCache())
+        .LowerToStackInstructions().Select(op => op.Kind)
+        ];
+
+    [Fact]
+    public void Equal_any_compilation_preserves_list_and_byte_membership()
+    {
+        var item = Path(IntegerEncoding.EncodeSignedInteger(0));
+        var sequence = Path(IntegerEncoding.EncodeSignedInteger(1));
+        var body = Expression.EqualAnyBody.Instance;
+        var call = body.CallWith(item, sequence);
+        LowerCall(call).Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_Binary);
+
+        var a = PineValue.Blob([7]);
+        var b = PineValue.Blob([8]);
+        var pair = PineValue.Blob([7, 8]);
+        var nested = PineValue.List([pair]);
+        var members = PineValue.List([a, b, nested, a]);
+        var fixedCall = body.CallWith(item, Canonical.LitralInst(members));
+        LowerCall(fixedCall).Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_Const);
+        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var vm = CreateSwitchTestVM();
+
+        foreach (var needle in new PineValue[] { a, b, pair, nested, PineValue.EmptyBlob, PineValue.EmptyList })
+        {
+            foreach (var values in new PineValue[] { members, pair, PineValue.EmptyBlob, PineValue.EmptyList })
+            {
+                var environment = PineValue.List([needle, values]);
+                var expected = interpreter.EvaluateExpressionDefault(call, environment);
+
+                vm.EvaluateExpression(call, environment).Extract(error => throw new Exception(error)).Should().Be(
+                    expected);
+
+                if (values == members)
+                {
+                    vm.EvaluateExpression(fixedCall, environment)
+                        .Extract(error => throw new Exception(error)).Should().Be(expected);
+                }
+            }
+        }
+
+        var oldBody = Canonical.LitralInst(Core.CodeGen.Pine.ListMembershipExpressionTemplate.LegacyEncodedBody);
+        var legacy = new Canonical.Eval(oldBody, Canonical.ListInst([oldBody, item, sequence]));
+        LowerCall(legacy).Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_List_Binary);
+
+        vm.EvaluateExpression(legacy, PineValue.List([a, pair])).Extract(error => throw new Exception(error))
+            .Should().Be(PineKernelValues.FalseValue);
+    }
+
+    [Fact]
+    public void Equal_any_fuses_tagged_slices_only_when_all_keys_have_the_same_tag_and_width()
+    {
+        var source = Path(IntegerEncoding.EncodeSignedInteger(0));
+        var offset = Path(IntegerEncoding.EncodeSignedInteger(1));
+        var slice = Call("take", Integer(2), Call("skip", Call("int_mul", offset, Integer(2)), source));
+        var item = Canonical.ListInst([Integer(7), Integer(8), slice]);
+
+        static PineValue Tagged(int tag, PineValue field) =>
+            PineValue.List([IntegerEncoding.EncodeSignedInteger(7), IntegerEncoding.EncodeSignedInteger(tag), field]);
+
+        Canonical Member(PineValue secondKey) =>
+            Expression.EqualAnyBody.Instance.CallWith(
+                item,
+                Canonical.LitralInst(PineValue.List([Tagged(8, PineValue.Blob([1, 2])), secondKey])));
+
+        var member = Member(Tagged(8, PineValue.Blob([3, 4])));
+        var branch = Canonical.ConditionalInst(member, Integer(5), Integer(6));
+        var truncated = Member(Tagged(8, PineValue.Blob([3])));
+        var differentTag = Member(Tagged(9, PineValue.Blob([3, 4])));
+
+        LowerCall(member).Should().ContainSingle(op => op == StackInstructionKind.Slice_Skip_Var_Equal_Any_Const);
+
+        LowerCall(branch).Should().ContainSingle(
+            op => op == StackInstructionKind.Switch_Jump_If_Slice_Skip_Var_Equal_Const);
+
+        LowerCall(truncated).Should().Contain(StackInstructionKind.Equal_Any_Const);
+        LowerCall(differentTag).Should().Contain(StackInstructionKind.Equal_Any_Const);
+
+        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var vm = CreateSwitchTestVM();
+
+        PineValue[] offsets =
+            [
+            .. new[] { -1, 0, 1, 2, 3 }.Select(n => IntegerEncoding.EncodeSignedInteger(n)),
+            PineValue.EmptyList, IntegerEncoding.EncodeSignedInteger(BigInteger.One << 130)
+            ];
+
+        foreach (var call in new[] { member, branch, truncated, differentTag })
+        {
+            foreach (var start in offsets)
+            {
+                var environment = PineValue.List([PineValue.Blob([1, 2, 3, 4, 3]), start]);
+                var expected = interpreter.EvaluateExpressionDefault(call, environment);
+
+                vm.EvaluateExpression(call, environment).Extract(error => throw new Exception(error)).Should().Be(
+                    expected);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Scans_preserve_skip_semantics_and_use_a_separate_stride(bool whileMatching)
+    {
+        var body = whileMatching ? Expression.ScanSliceBody.While : Expression.ScanSliceBody.Until;
+        var source = Path(IntegerEncoding.EncodeSignedInteger(0));
+        var start = Path(IntegerEncoding.EncodeSignedInteger(1));
+        var a = PineValue.Blob([1]);
+        var b = PineValue.Blob([2]);
+        var keys = PineValue.List([a, PineValue.Blob([2, 1]), PineValue.List([a]), PineValue.List([b, a])]);
+        var call = body.CallWith(source, start, Integer(3), Canonical.LitralInst(keys));
+
+        var opcode =
+            whileMatching ? StackInstructionKind.Scan_Slice_While_Const : StackInstructionKind.Scan_Slice_Until_Const;
+
+        LowerCall(call).Should().ContainSingle(op => op == opcode);
+        LowerCall(body.CallWith(source, start, Integer(3), Canonical.EnvironmentInstance)).Should().NotContain(opcode);
+        LowerCall(body.CallWith(source, start, Integer(0), Canonical.LitralInst(keys))).Should().NotContain(opcode);
+        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var vm = CreateSwitchTestVM();
+
+        PineValue[] sequences =
+            [
+            PineValue.EmptyBlob, PineValue.EmptyList,
+            PineValue.Blob([1, 2, 1, 2]), PineValue.Blob([3, 1, 3, 2, 1]),
+            PineValue.List([a, b, a, b]), PineValue.List([b, b, a, b, a])
+            ];
+
+        PineValue[] offsets =
+            [
+            .. new[] { -7, -6, -1, 0, 1, 2, 3, 4, 5, 6 }.Select(n => IntegerEncoding.EncodeSignedInteger(n)),
+            PineValue.Blob([4, 0, 1]), PineValue.Blob([2, 0]), PineValue.Blob([255]), PineValue.List([a]),
+            IntegerEncoding.EncodeSignedInteger(BigInteger.One << 130)
+            ];
+
+        foreach (var sequence in sequences)
+        {
+            foreach (var offset in offsets)
+            {
+                var environment = PineValue.List([sequence, offset]);
+                var expected = interpreter.EvaluateExpressionDefault(call, environment);
+
+                vm.EvaluateExpression(call, environment).Extract(error => throw new Exception(error)).Should().Be(
+                    expected);
+            }
+        }
+
+        // Constant specialization must remain optional. Run with both keys
+        // and stride supplied by the caller, including an empty set of keys.
+        var runtimeCall =
+            body.CallWith(
+                source,
+                start,
+                Path(IntegerEncoding.EncodeSignedInteger(2)),
+                Path(IntegerEncoding.EncodeSignedInteger(3)));
+
+        LowerCall(runtimeCall).Should().NotContain(opcode);
+
+        foreach (var runtimeKeys in new[] { keys, PineValue.EmptyList })
+        {
+            var frame =
+                PineValue.List(
+                    [
+                    sequences[2],
+                    IntegerEncoding.EncodeSignedInteger(-1),
+                    IntegerEncoding.EncodeSignedInteger(2),
+                    runtimeKeys
+                    ]);
+
+            vm.EvaluateExpression(runtimeCall, frame).Extract(error => throw new Exception(error))
+                .Should().Be(interpreter.EvaluateExpressionDefault(runtimeCall, frame));
+        }
+
+        // -(2^130) is congruent to 2 modulo 3. Offset 2 stops both examples.
+        var huge = IntegerEncoding.EncodeSignedInteger(-(BigInteger.One << 130));
+        var input = PineValue.List([whileMatching ? PineValue.Blob([1, 1, 3]) : PineValue.Blob([3, 3, 1]), huge]);
+
+        vm.EvaluateExpressionOnCustomStack(call, input, VM.EvaluationConfig.Unbounded)
+            .Extract(error => throw new Exception(error.ToString())).ReturnValue.Evaluate()
+            .Should().Be(IntegerEncoding.EncodeSignedInteger(2));
+
+        vm.EvaluateExpressionOnCustomStack(call, input, VM.EvaluationConfig.Default)
+            .IsErr().Should().BeTrue();
+    }
+
     private static Expression[] RetainedCorpus() =>
         [
             .. CanonicalCorpus().Select(expression => ExpressionConversion.FromCanonical(expression)),

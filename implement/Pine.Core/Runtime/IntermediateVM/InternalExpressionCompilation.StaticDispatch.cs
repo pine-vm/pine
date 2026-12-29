@@ -165,8 +165,9 @@ internal static partial class InternalExpressionCompilation
         private bool SkipVmInlining(Expression callee, PineValueClass? constraint) =>
             skipInlining(callee, constraint) ||
             ListFindExpressionTemplate.Recognize(callee) is not null ||
-            ListMembershipExpressionTemplate.IsBody(callee) ||
-            SequenceScanExpressionTemplate.IsScanBody(callee) ||
+            callee is Expression.RecursiveBody ||
+            ListMembershipExpressionTemplate.IsLegacyBody(callee) ||
+            SequenceScanExpressionTemplate.IsLegacyBody(callee) ||
             InternalPineIRCompiler.IsRecordFieldHelper(callee);
 
         private StaticFunction PrepareFunction(Expression expression, PineValueClass? constraint)

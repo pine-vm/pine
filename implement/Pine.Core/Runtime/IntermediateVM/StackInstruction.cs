@@ -514,7 +514,7 @@ public enum StackInstructionKind
     /// <summary>Evaluate input 1 as Pine code once per item of input 0, with the item as its environment.</summary>
     List_Map,
 
-    /// <summary>Test whether input 0 equals any item in the list in input 1. A non-list has no members.</summary>
+    /// <summary>Test whether input 0 equals any item or single-byte blob in input 1.</summary>
     Equal_Any_Binary,
 
     /// <summary>Test whether input 0 equals any item in the literal list.</summary>
@@ -576,6 +576,13 @@ public enum StackInstructionKind
     Word_Shift_Right_Unsigned,
     /// <summary>Shifts right and fills vacated bits with the sign bit.</summary>
     Word_Shift_Right_Signed,
+
+    /// <summary>List-only membership for the earlier template with an explicit list guard.</summary>
+    Equal_Any_List_Binary,
+    /// <summary>Scan while matching with the earlier template's explicit offset normalization.</summary>
+    Scan_Slice_While_Clamped_Const,
+    /// <summary>Scan until matching with the earlier template's explicit offset normalization.</summary>
+    Scan_Slice_Until_Clamped_Const,
 }
 
 /// <summary>
@@ -2078,6 +2085,7 @@ public record StackInstruction(
             or StackInstructionKind.Skip_Head_Binary
             or StackInstructionKind.Equal_Binary
             or StackInstructionKind.Equal_Any_Binary
+            or StackInstructionKind.Equal_Any_List_Binary
             or StackInstructionKind.Not_Equal_Binary
             or StackInstructionKind.Int_Less_Than_Binary
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
@@ -2094,6 +2102,8 @@ public record StackInstruction(
             or StackInstructionKind.Logical_And_Binary
             or StackInstructionKind.Scan_Slice_While_Const
             or StackInstructionKind.Scan_Slice_Until_Const
+            or StackInstructionKind.Scan_Slice_While_Clamped_Const
+            or StackInstructionKind.Scan_Slice_Until_Clamped_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
             new(InputCount: 2, OutputCount: 1),
@@ -2256,6 +2266,7 @@ public record StackInstruction(
             or StackInstructionKind.Reverse
             or StackInstructionKind.Equal_Binary
             or StackInstructionKind.Equal_Any_Binary
+            or StackInstructionKind.Equal_Any_List_Binary
             or StackInstructionKind.Not_Equal_Binary
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value
@@ -2603,6 +2614,7 @@ public record StackInstruction(
                 ?? throw new Exception("Missing IntegerLiteral for Slice_Skip_Var_Equal_Any_Const instruction")
                 ]),
 
+            StackInstructionKind.Scan_Slice_While_Clamped_Const or StackInstructionKind.Scan_Slice_Until_Clamped_Const or
             StackInstructionKind.Scan_Slice_While_Const or StackInstructionKind.Scan_Slice_Until_Const =>
             InstructionDisplay.WithoutDetailLines(
                 [

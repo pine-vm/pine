@@ -15,6 +15,8 @@ using System.Linq;
 using System.Text;
 using Xunit;
 
+using ScanSliceBody = Pine.Core.Runtime.InternalExpression.Expression.ScanSliceBody;
+
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.SequentialIR;
 
 public class ParserStringScanTests
@@ -239,12 +241,11 @@ public class ParserStringScanTests
     public void Evaluation_closed_VM_compilation_retains_the_scan()
     {
         var expression =
-            SequenceScanExpressionTemplate.Build(
+            ScanSliceBody.While.CallWith(
                 ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance),
                 ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance),
-                PineValue.List([StringEncoding.BlobValueFromString(" ")]),
-                step: 4,
-                whileMatching: true);
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(4)),
+                Expression.LitralInst(PineValue.List([StringEncoding.BlobValueFromString(" ")])));
 
         var compiled =
             ExpressionCompilation.CompileExpression(

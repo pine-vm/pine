@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
+using ExpressionReduction = Pine.Core.Runtime.InternalExpression.ExpressionReduction;
+using RecognizedCall = Pine.Core.Runtime.InternalExpression.RecognizedCall;
 using Expression = Pine.Core.Runtime.InternalExpression.Expression;
 
 namespace Pine.Core.Runtime.IntermediateVM;
@@ -67,7 +69,11 @@ internal partial class InternalPineIRCompiler
             nodes is
             not [.., PineControlFlowNode.Operation
             {
-                Instruction: { Kind: StackInstructionKind.Equal_Any_Const, Literal: { } literal }
+                Instruction:
+                {
+                    Kind: StackInstructionKind.Equal_Any_Const or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,
+                    Literal: { } literal
+                } instruction
             }] ||
             literal.Evaluate() is not PineValue.ListValue keys)
         {
@@ -83,16 +89,78 @@ internal partial class InternalPineIRCompiler
                 cases.Add(new(key, BranchIndex: 0));
         }
 
+        var slice = instruction.Kind is StackInstructionKind.Slice_Skip_Var_Equal_Any_Const;
+
         var fused =
             new PineControlFlowNode.Switch(
-                Kind: PineSwitchKind.Equal,
+                Kind: slice ? PineSwitchKind.SliceSkipVarEqual : PineSwitchKind.Equal,
                 Cases: cases.ToImmutable(),
                 Default: jumpOnMatch ? fallThrough : branch,
                 Branches: [jumpOnMatch ? branch : fallThrough],
-                SkipCountMultiplier: 1,
+                SkipCountMultiplier: slice ? instruction.IntegerLiteral!.Value : 1,
                 ResultCount: resultCount);
 
         return condition with { Fragment = new(nodes.SetItem(nodes.Count - 1, fused)) };
+    }
+
+    // Inlining an Elm string predicate can expose a slice wrapped in a single-field
+    // tag. Project it only if every key has the same wrapper.
+    private static NodeCompilationResult CompileLiteralMembership(
+        Expression selector,
+        PineValue.ListValue keys,
+        CompilationContext context,
+        NodeCompilationResult prior,
+        PineVMParseCache parseCache)
+    {
+        if (selector is Expression.List &&
+            ExpressionReduction.TryUnwrapSingleFieldTagFromAllBranches(selector, parseCache) is { } tag)
+        {
+            var projected = new PineValue[keys.Items.Length];
+
+            for (var i = 0; i < keys.Items.Length; i++)
+            {
+                var literal = Expression.LiteralInstance(keys.Items.Span[i]);
+
+                if (ExpressionReduction.TryUnwrapSingleFieldTagFromAllBranches(literal, parseCache)
+                    is not { inner: Expression.Literal field } tagged ||
+                    tagged.marker != tag.marker || tagged.tag != tag.tag)
+                {
+                    return CompilePlainMembership();
+                }
+
+                projected[i] = field.Value;
+            }
+
+            selector = tag.inner;
+            keys = PineValue.List(projected);
+        }
+
+        // A shorter key could match a truncated last slice, but must never
+        // match a prefix of a full-width window.
+        if (keys.Items.Length > 0 &&
+            TryParseConstantWidthSlice(selector, parseCache) is { } slice &&
+            AllKeysHaveWidth(keys, slice.Width))
+        {
+            var (inputs, multiplier) = CompileSliceInputs(slice.Source, slice.Offset, context, prior, parseCache);
+            return inputs.AppendInstruction(StackInstruction.Slice_Skip_Var_Equal_Any_Const(keys, multiplier));
+        }
+
+        return CompilePlainMembership();
+
+        NodeCompilationResult CompilePlainMembership() =>
+            CompileExpressionTransitive(selector, context, prior, parseCache)
+            .AppendInstruction(StackInstruction.Equal_Any_Const(keys));
+    }
+
+    private static bool AllKeysHaveWidth(PineValue.ListValue keys, System.Numerics.BigInteger width)
+    {
+        foreach (var key in keys.Items.Span)
+        {
+            if (Internal.BuiltinFunctionSpecialized.length_as_int(key) != width)
+                return false;
+        }
+
+        return true;
     }
 
     private static NodeCompilationResult? TryCompileVariableMembership(
@@ -101,20 +169,36 @@ internal partial class InternalPineIRCompiler
         NodeCompilationResult prior,
         PineVMParseCache parseCache)
     {
+        context = context with { IsTailPosition = false };
+
+        if (RecognizedCall.TryRecognize(eval) is RecognizedCall.EqualAny call)
+        {
+            if (call.Sequence is Expression.Literal { Value: PineValue.ListValue keys })
+            {
+                return CompileLiteralMembership(call.Item, keys, context, prior, parseCache);
+            }
+
+            var probe = CompileExpressionTransitive(call.Item, context, prior, parseCache);
+
+            return
+                CompileExpressionTransitive(call.Sequence, context, probe, parseCache)
+                .AppendInstruction(StackInstruction.Equal_Any_Binary);
+        }
+
+        // The older list-only body returns False for every blob.
         if (eval.ContainsMalformed ||
             eval.Encoded is not Expression.Literal { Value: var encoded } ||
-            encoded != ListMembershipExpressionTemplate.EncodedBody ||
+            encoded != ListMembershipExpressionTemplate.LegacyEncodedBody ||
             eval.Environment is not Expression.List { Items: [Expression.Literal self, var item, var items] } ||
             self.Value != encoded)
         {
             return null;
         }
 
-        context = context with { IsTailPosition = false };
         var afterItem = CompileExpressionTransitive(item, context, prior, parseCache);
 
         return
             CompileExpressionTransitive(items, context, afterItem, parseCache)
-            .AppendInstruction(StackInstruction.Equal_Any_Binary);
+            .AppendInstruction(new StackInstruction(StackInstructionKind.Equal_Any_List_Binary));
     }
 }

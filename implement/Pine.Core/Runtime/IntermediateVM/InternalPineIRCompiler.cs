@@ -1181,19 +1181,7 @@ internal partial class InternalPineIRCompiler
         (Expression sourceExpr, Expression skipCountExpr)? sliceSkipVar = null;
 
         if (TryParseConstantWidthSlice(comparedExpression, parseCache) is { } slice &&
-            cases.All(
-                switchCase =>
-                switchCase.Literal switch
-                {
-                    PineValue.BlobValue blobValue =>
-                    blobValue.Bytes.Length == slice.Width,
-
-                    PineValue.ListValue listValue =>
-                    listValue.Items.Length == slice.Width,
-
-                    _ =>
-                    false
-                }))
+            cases.All(arm => Internal.BuiltinFunctionSpecialized.length_as_int(arm.Literal) == slice.Width))
         {
             sliceSkipVar = (slice.Source, slice.Offset);
         }
@@ -1215,44 +1203,13 @@ internal partial class InternalPineIRCompiler
 
         if (sliceSkipVar is { } parsedSliceSkipVar)
         {
-            var source = parsedSliceSkipVar.sourceExpr;
-            var sourceContext = context with { IsTailPosition = false };
-
-            var afterSource =
-                CompileExpressionTransitive(
-                    source,
-                    sourceContext,
+            (afterCondition, skipCountMultiplier) =
+                CompileSliceInputs(
+                    parsedSliceSkipVar.sourceExpr,
+                    parsedSliceSkipVar.skipCountExpr,
+                    context,
                     prior,
                     parseCache);
-
-            afterCondition =
-                CompileExpressionTransitive(
-                    parsedSliceSkipVar.skipCountExpr,
-                    context with { IsTailPosition = false },
-                    afterSource,
-                    parseCache);
-
-            var nodes = afterCondition.Fragment.Nodes;
-
-            if (nodes.Count > afterSource.Fragment.Nodes.Count &&
-                nodes[^1] is
-                PineControlFlowNode.Operation
-                {
-                    Instruction:
-                    {
-                        Kind: StackInstructionKind.Int_Mul_Const,
-                        IntegerLiteral: { } multiplier
-                    }
-                })
-            {
-                skipCountMultiplier = multiplier;
-
-                afterCondition =
-                    afterCondition with
-                    {
-                        Fragment = afterCondition.Fragment with { Nodes = nodes.RemoveAt(nodes.Count - 1) }
-                    };
-            }
         }
         else
         {
@@ -1313,6 +1270,33 @@ internal partial class InternalPineIRCompiler
                     Branches: caseBranchFragments.MoveToImmutable(),
                     SkipCountMultiplier: skipCountMultiplier,
                     ResultCount: returnLayout?.SlotCount ?? 1));
+    }
+
+    private static (NodeCompilationResult Compiled, BigInteger Multiplier) CompileSliceInputs(
+        Expression source,
+        Expression offset,
+        CompilationContext context,
+        NodeCompilationResult prior,
+        PineVMParseCache parseCache)
+    {
+        context = context with { IsTailPosition = false };
+        var afterSource = CompileExpressionTransitive(source, context, prior, parseCache);
+        var compiled = CompileExpressionTransitive(offset, context, afterSource, parseCache);
+        var nodes = compiled.Fragment.Nodes;
+
+        if (nodes.Count > afterSource.Fragment.Nodes.Count &&
+            nodes[^1] is
+            PineControlFlowNode.Operation
+            {
+                Instruction: { Kind: StackInstructionKind.Int_Mul_Const, IntegerLiteral: { } multiplier }
+            })
+        {
+            return
+                (compiled with { Fragment = compiled.Fragment with { Nodes = nodes.RemoveAt(nodes.Count - 1) } },
+                multiplier);
+        }
+
+        return (compiled, 1);
     }
 
     private static (Expression Source, Expression Offset, BigInteger Width)? TryParseConstantWidthSlice(

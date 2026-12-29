@@ -7,6 +7,7 @@ using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -39,26 +40,61 @@ internal static class MembershipLowering
         var listLimit = Math.Min(configuration.MaxExpandedListLength, HardMaxExpandedListLength);
         var valueLimit = Math.Min(configuration.MaxSubstitutedValueSize, HardMaxSubstitutedValueSize);
 
+        // Only substitute small closed lists. The backend decides whether to
+        // use constant membership, a switch, or the ordinary recursive call.
         if (listLimit > 0 && valueLimit > 0 &&
-            item.EvalCount == 0 && item.SubexpressionCount <= 16 &&
             TryGetList(items, listLimit, valueLimit, configuration.MaxClosedEvaluationWork, parseCache) is { } members)
         {
-            Expression result = Expression.LitralInst(PineKernelValues.FalseValue);
-
-            for (var i = members.Items.Length - 1; i >= 0; --i)
-            {
-                result =
-                    Expression.ConditionalInst(
-                        condition:
-                        BuiltinHelpers.ApplyBuiltinEqualBinary(item, Expression.LitralInst(members.Items.Span[i])),
-                        trueBranch: Expression.LitralInst(PineKernelValues.TrueValue),
-                        falseBranch: result);
-            }
-
-            return result;
+            items = Expression.LitralInst(members);
         }
 
         return ListMembershipExpressionTemplate.Emit(item, items);
+    }
+
+    // A case whose tests are already structural Pine equality needs no further Elm type proof.
+    internal static Expression? TryEmitBooleanCase(
+        Expression scrutinee, Expression branches, ElmSyntaxOptimizationConfig.ListMembershipOptimization configuration)
+    {
+        // Keep compound selectors visible to the existing case optimizations
+        // (for example, projecting the backing blob from String.slice).
+        if (scrutinee.EvalCount != 0 || scrutinee.SubexpressionCount > 16 ||
+            branches is not Expression.Conditional { FalseBranch: Expression.Conditional })
+        {
+            return null;
+        }
+
+        var keys = new List<PineValue>();
+
+        while (branches is
+            Expression.Conditional
+            {
+                Condition: Expression.Builtin
+                {
+                    Function: nameof(BuiltinFunction.equal),
+                    Input: Expression.List { Items: [var tested, Expression.Litral key] }
+                },
+                TrueBranch: Expression.Litral yes,
+                FalseBranch: var rest
+            } && tested == scrutinee && yes.Value == PineKernelValues.TrueValue)
+        {
+            if (keys.Count >= Math.Min(configuration.MaxExpandedListLength, HardMaxExpandedListLength))
+                return null;
+
+            keys.Add(key.Value);
+            branches = rest;
+        }
+
+        if (branches is not Expression.Litral no || no.Value != PineKernelValues.FalseValue)
+            return null;
+
+        var members = PineValue.List([.. keys]);
+
+        return
+            Size(members) <= Math.Min(configuration.MaxSubstitutedValueSize, HardMaxSubstitutedValueSize)
+            ?
+            ListMembershipExpressionTemplate.Emit(scrutinee, Expression.LitralInst(members))
+            :
+            null;
     }
 
     private static PineValue.ListValue? TryGetList(

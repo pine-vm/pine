@@ -1,9 +1,9 @@
-using Pine.Core.CodeGen.Pine;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using System.Collections.Generic;
 
+using ScanSliceBody = Pine.Core.Runtime.InternalExpression.Expression.ScanSliceBody;
 using PineExpression = Pine.Core.PineLanguage.Expression;
 
 using static Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel.ResolvedExpressionFacts;
@@ -322,7 +322,8 @@ internal static class ScanLoops
 
         var end = plan.Kind is SequenceKind.StringWithEndArgument ? BuiltinHelpers.BuildPathToParameter(2) : null;
         var scanSequence = end is null ? sequence : Kernel("take", Kernel("int_mul", end, Integer(4)), sequence);
-        var scan = SequenceScanExpressionTemplate.Build(scanSequence, start, plan.Keys, plan.Step, plan.WhileMatching);
+        var scanBody = plan.WhileMatching ? ScanSliceBody.While : ScanSliceBody.Until;
+        var scan = scanBody.CallWith(scanSequence, start, Integer(plan.Step), PineExpression.LitralInst(plan.Keys));
         var nonnegative = Kernel("int_is_sorted_asc", zero, offset);
         var length = Unary("length", sequence);
 

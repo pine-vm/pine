@@ -274,8 +274,8 @@ public static class Compilation
                     choices.ToImmutable(),
                     disableGenericApplicationChainConsolidation)
                 {
-                    MembershipOptimization =
-                    external.Values.Any(callable => callable.Membership is not null) ? membershipOptimization : null,
+                    // Literal Boolean case arms can form membership even without an external call.
+                    MembershipOptimization = membershipOptimization,
                     SequenceScan =
                     enableSequenceScans && members.Count == 1 &&
                     Array.IndexOf(dependencies[members[0]], members[0]) >= 0

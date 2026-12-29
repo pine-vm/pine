@@ -7,6 +7,8 @@ using System;
 using System.Linq;
 using Xunit;
 
+using Retained = Pine.Core.Runtime.InternalExpression;
+
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.Symmetry;
 
 public class MembershipTests
@@ -73,6 +75,31 @@ public class MembershipTests
 
     private const string ClosedList = "(List.range 8 11 |> List.map ((*) 2 >> (+) 1))";
 
+    private static Retained.RecognizedCall.EqualAny InspectMembership(PineValue function)
+    {
+        var record =
+            FunctionRecord.ParseFunctionRecordTagged(function, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error));
+
+        var body = Retained.ExpressionConversion.FromCanonical(record.InnerFunction);
+
+        return
+            Retained.Expression.EnumerateSelfAndDescendants(body)
+            .Select(Retained.RecognizedCall.TryRecognize)
+            .OfType<Retained.RecognizedCall.EqualAny>().Single();
+    }
+
+    [Fact]
+    public void List_member_and_tail_recursion_emit_the_same_dynamic_membership()
+    {
+        const string Signature = "test : Int -> List Int -> Bool\ntest key keys = ";
+        var member = Compile(Signature + "List.member key keys");
+        var tail = Compile(Signature + "contains key keys\n\n" + Tail);
+        var call = InspectMembership(member);
+        call.Sequence.ReferencesEnvironment.Should().BeTrue();
+        InspectMembership(tail).Should().Be(call);
+    }
+
     [Fact]
     public void Membership_literal_emission_symmetry()
     {
@@ -89,6 +116,10 @@ public class MembershipTests
                         23 -> True
                         _ -> False
                 """);
+
+        var call = InspectMembership(expected);
+        var keys = call.Sequence.Should().BeOfType<Retained.Expression.Literal>().Subject;
+        keys.Value.Should().BeOfType<PineValue.ListValue>().Which.Items.Length.Should().Be(5);
 
         const string Values = "[ 13, 17, 19, 21, 23 ]";
         Compile("test : Int -> Bool\ntest item = contains item " + Values + "\n\n" + Tail).Should().Be(expected);

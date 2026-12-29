@@ -1056,7 +1056,7 @@ internal static class ExpressionReduction
         return Expression.BuiltinBinaryInst(BuiltinId.Equal, left.Value.inner, right.Value.inner);
     }
 
-    private static (PineValue? marker, PineValue tag, Expression inner)? TryUnwrapSingleFieldTagFromAllBranches(
+    internal static (PineValue? marker, PineValue tag, Expression inner)? TryUnwrapSingleFieldTagFromAllBranches(
         Expression expression,
         PineVMParseCache parseCache)
     {
@@ -2535,6 +2535,19 @@ internal static class ExpressionReduction
             return null;
 
         var evalCountBefore = evalExpr.Environment.EvalCount;
+
+        // Inlining a pure predicate that only forwards to a fixed membership
+        // call preserves that one Eval and exposes the selector to slice fusion.
+        if (evalCountBefore == 0 &&
+            RecognizedCall.TryRecognize(innerExpr) is
+            RecognizedCall.EqualAny
+            {
+                Item.EvalCount: 0, Sequence: Expression.Literal { Value: PineValue.ListValue }
+            })
+        {
+            var predicate = EnvironmentSubstitution.SubstituteEnvironmentNode(innerExpr, evalExpr.Environment);
+            return ReduceExpressionBottomUp(predicate, config, parseCache, reducedExpressionCache);
+        }
 
         if (innerExpr.EvalCount > 0)
         {

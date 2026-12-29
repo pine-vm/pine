@@ -155,6 +155,12 @@ public class PatternCompiler
                 "CompileCaseBlock: unexpected result type from inlined compilation: " + inlinedResult.GetType().Name);
         }
 
+        if (context.ResolvedFunctions.MembershipOptimization is { } membership &&
+            MembershipLowering.TryEmitBooleanCase(scrutineeExpr, inlinedExpr, membership) is { } call)
+        {
+            return call;
+        }
+
         if (ShouldShareCaseScrutinee(scrutineeExpr, inlinedExpr))
         {
             return CompileViaInvocation();

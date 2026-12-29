@@ -443,6 +443,37 @@ public partial class StackInstructionTextFormatTests
             .Should().Be(PineValue.EmptyList);
     }
 
+    [Fact]
+    public void Legacy_scans_preserve_explicit_offset_normalization()
+    {
+        var keys = PineValue.List([PineValue.Blob([1])]);
+        var source = PineValue.Blob([1, 2]);
+        var expression = Expression.EnvironmentInstance;
+
+        foreach (var kind in new[]
+        {
+            StackInstructionKind.Scan_Slice_While_Clamped_Const,
+            StackInstructionKind.Scan_Slice_Until_Clamped_Const
+        })
+        {
+            var frame =
+                RoundTripValueOperation(
+                    new StackInstruction(kind, Literal: PineValueInProcess.Create(keys), SkipCount: 2)
+                    {
+                        Slots = new([0, 1], [2])
+                    },
+                    StaticFunctionInterface.FromPathsSorted([[0], [1]]));
+
+            Execute(expression, frame, PineValue.List([source, PineValue.Blob([255])])).Should().Be(
+                PineValue.EmptyList);
+
+            Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(-1)]))
+                .Should().Be(
+                IntegerEncoding.EncodeSignedInteger(
+                    kind == StackInstructionKind.Scan_Slice_While_Clamped_Const ? 2 : 0));
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

@@ -679,9 +679,12 @@ test lookup name maybeModule =
 
 Some of these transformations are gated by Elm compiler parameters.
 
-For example, mapping a `List.member` invocation with a fixed list to a chain of equality checks:
-This transformation simplifies downstream transformation to forms that are more efficient at runtime, but it also increases code size in the canonical representation.
-Therefore the Elm compiler offers configuring bounds for such transformations:
+When structural equality is proven, the frontend lowers a membership loop
+to `EqualAnyBody.Instance.CallWith(item, items)`. A Boolean case with a
+common selector, literal equality tests returning true and a false default
+can emit the same call. The compiler can replace a small closed expression
+for the items with its value. The VM can then select constant membership or
+a fused switch. The frontend bounds the work and size of substitution.
 
 + In the case of membership checks, a bound on the number of list items.
 + In the case of evaluation of closed expressions, a bound for work attempting evaluation.
@@ -689,8 +692,10 @@ Therefore the Elm compiler offers configuring bounds for such transformations:
 
 `SyntaxOptimizationEnabled.ListMembership` exposes these bounds as
 `MaxExpandedListLength`, `MaxClosedEvaluationWork`, and `MaxSubstitutedValueSize`.
-An over-budget list is evaluated at runtime rather than substituted into the
-comparison chain. Set `ListMembership` to `null` to disable the frontend lowering.
+The original expression for an over-budget list remains in the call.
+Set `ListMembership` to `null` to disable the frontend lowering.
+The static tests inspect the emitted calls with `RecognizedCall.TryRecognize`
+before the VM specializes their operands.
 
 ## Elm to Sequential IR Tests
 

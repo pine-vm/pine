@@ -11,12 +11,12 @@ Frames:
 9: depth=1 body=2
 
 Instruction bodies:
-Body 0 (expr-0x7a1e60c0-no-constraint):
+Body 0 (expr-0xaf133137-no-constraint):
 0: s0 <- Load_Literal (List [3] (3 | hash 0xa3bd1ddb))
-1: s0 <- Invoke_StackFrame_Const (hash 0x5a598d58, 1) s0
+1: s0 <- Invoke_StackFrame_Const (hash 0x59945cae, 1) s0
 2: Return (1) s0
 
-Body 1 (expr-0x5a598d58-no-constraint):
+Body 1 (expr-0x59945cae-no-constraint):
    0: s1 <- Skip_Head_Const (2) s0
    1: s2 <- Take_Const (8) s1
    2: Switch_Jump_If_Equal_Const (3) s2
@@ -2004,10 +2004,10 @@ jumps_arriving_from 1 (1005)
 1008: s37 <- Build_List (9) s26, s27, s28, s29, s30, s31, s32, s33, s34
 jumps_arriving_from 1 (1007)
 1009: s38 <- Build_List (1) s36
-1010: s37 <- Invoke_StackFrame_Const (hash 0xa000cb57, 3) s35, s38, s37
+1010: s37 <- Invoke_StackFrame_Const (hash 0xfb4f7135, 3) s35, s38, s37
 1011: Return (1) s37
 
-Body 2 (expr-0xa000cb57-0xcb4d1306):
+Body 2 (expr-0xfb4f7135-0xcb284a69):
   0: s39 <- Int_Add_Const (1) s0
   1: s5 <- Skip_Head_Const (8) s2
   2: s3 <- Skip_Head_Const (2) s5
@@ -2631,7 +2631,7 @@ jumps_arriving_from 1 (381)
 jumps_arriving_from 1 (384)
 387: s39 <- Build_List (9) s29, s30, s31, s32, s33, s34, s35, s36, s37
 jumps_arriving_from 1 (386)
-388: s39 <- Invoke_StackFrame_Const (hash 0xa000cb57, 3) s0, s38, s39
+388: s39 <- Invoke_StackFrame_Const (hash 0xfb4f7135, 3) s0, s38, s39
 389: Return (1) s39
 
 Body 3 (expr-0xa8ed44e5-0x75e5989a):

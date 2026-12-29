@@ -35,7 +35,7 @@ public abstract record ElmSyntaxOptimizationConfig
     /// <summary>Bounds the work and emitted code size of membership specialization.</summary>
     public sealed record ListMembershipOptimization
     {
-        /// <summary>Maximum number of items to expand as comparisons.</summary>
+        /// <summary>Maximum number of items to collect into a literal membership list.</summary>
         public int MaxExpandedListLength { get; init; } = 16;
 
         /// <summary>Work budget for trying to evaluate a closed list. Zero skips evaluation.</summary>

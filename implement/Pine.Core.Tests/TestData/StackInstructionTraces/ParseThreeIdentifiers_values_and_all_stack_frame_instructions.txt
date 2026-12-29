@@ -3,12 +3,12 @@ Frames:
 1: depth=2 body=1
 
 Instruction bodies:
-Body 0 (expr-0xabdb6123-no-constraint):
+Body 0 (expr-0xc0cccf34-no-constraint):
 0: s0 <- Load_Literal (List [3] (3 | hash 0x05e49246))
-1: s0, s1, s2 <- Invoke_StackFrame_Const (hash 0x7765f4e4, 1) s0
+1: s0, s1, s2 <- Invoke_StackFrame_Const (hash 0x59ac0650, 1) s0
 2: Return (3) s0, s1, s2
 
-Body 1 (expr-0x7765f4e4-no-constraint):
+Body 1 (expr-0x59ac0650-no-constraint):
   0: s1 <- Skip_Head_Const (2) s0
   1: s24 <- Take_Const (4) s1
   2: Switch_Jump_If_Equal_Const (3) s24
