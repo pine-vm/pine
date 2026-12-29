@@ -2254,15 +2254,9 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case VmOpcode.Equal_Any_List_Binary:
                     case VmOpcode.Equal_Any_Binary:
                         {
-                            var members = currentFrame.Read(input1);
-
-                            var found =
-                                (operation.Opcode == VmOpcode.Equal_Any_Binary || members.IsList()) &&
-                                currentFrame.Read(input0).EqualAny(members);
-
+                            var found = currentFrame.Read(input0).EqualAny(currentFrame.Read(input1));
                             currentFrame.WriteResult(output, PineValueInProcess.CreateBool(found));
                             continue;
                         }

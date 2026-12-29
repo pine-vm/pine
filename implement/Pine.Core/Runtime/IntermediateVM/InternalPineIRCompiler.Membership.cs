@@ -172,20 +172,8 @@ internal partial class InternalPineIRCompiler
         context = context with { IsTailPosition = false };
 
         if (RecognizedCall.TryRecognize(eval) is RecognizedCall.EqualAny call)
-        {
-            if (call.Sequence is Expression.Literal { Value: PineValue.ListValue keys })
-            {
-                return CompileLiteralMembership(call.Item, keys, context, prior, parseCache);
-            }
+            return CompileMembership(call.Item, call.Sequence);
 
-            var probe = CompileExpressionTransitive(call.Item, context, prior, parseCache);
-
-            return
-                CompileExpressionTransitive(call.Sequence, context, probe, parseCache)
-                .AppendInstruction(StackInstruction.Equal_Any_Binary);
-        }
-
-        // The older list-only body returns False for every blob.
         if (eval.ContainsMalformed ||
             eval.Encoded is not Expression.Literal { Value: var encoded } ||
             encoded != ListMembershipExpressionTemplate.LegacyEncodedBody ||
@@ -195,10 +183,52 @@ internal partial class InternalPineIRCompiler
             return null;
         }
 
-        var afterItem = CompileExpressionTransitive(item, context, prior, parseCache);
+        // The old body rejects blobs. Only a one-byte probe can distinguish
+        // that behavior from ordinary membership when the sequence is unknown.
+        if (items is Expression.List or Expression.Literal { Value: PineValue.ListValue } ||
+            item is Expression.List or Expression.Literal { Value: not PineValue.BlobValue { Bytes.Length: 1 } })
+        {
+            return CompileMembership(item, items);
+        }
+
+        // Bind both arguments before the guard, just as Pine evaluates the Eval environment.
+        var (afterItem, itemSlot) = CompileExpressionTransitiveAsLocal(item, context, prior, parseCache);
+
+        var (afterItems, itemsSlot) =
+            CompileExpressionTransitiveAsLocal(
+                items,
+                context,
+                afterItem.AppendInstruction(StackInstruction.Pop),
+                parseCache);
+
+        var miss =
+            PineControlFlowFragment.Empty.AppendOperations(
+                [
+                StackInstruction.Push_Literal(PineKernelValues.FalseValue)
+                ]);
+
+        var search =
+            PineControlFlowFragment.Empty.AppendOperations(
+                [
+                StackInstruction.Local_Get(itemSlot),
+                StackInstruction.Local_Get(itemsSlot),
+                StackInstruction.Equal_Any_Binary
+                ]);
 
         return
-            CompileExpressionTransitive(items, context, afterItem, parseCache)
-            .AppendInstruction(new StackInstruction(StackInstructionKind.Equal_Any_List_Binary));
+            afterItems.AppendInstruction(StackInstruction.Is_List_Value)
+            .AppendNode(new PineControlFlowNode.Conditional(PineKernelValues.TrueValue, miss, search));
+
+        NodeCompilationResult CompileMembership(Expression probe, Expression sequence)
+        {
+            if (sequence is Expression.Literal { Value: PineValue.ListValue keys })
+                return CompileLiteralMembership(probe, keys, context, prior, parseCache);
+
+            var afterProbe = CompileExpressionTransitive(probe, context, prior, parseCache);
+
+            return
+                CompileExpressionTransitive(sequence, context, afterProbe, parseCache)
+                .AppendInstruction(StackInstruction.Equal_Any_Binary);
+        }
     }
 }

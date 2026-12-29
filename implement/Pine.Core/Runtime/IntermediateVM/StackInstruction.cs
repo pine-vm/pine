@@ -577,8 +577,6 @@ public enum StackInstructionKind
     /// <summary>Shifts right and fills vacated bits with the sign bit.</summary>
     Word_Shift_Right_Signed,
 
-    /// <summary>List-only membership for the earlier template with an explicit list guard.</summary>
-    Equal_Any_List_Binary,
     /// <summary>Scan while matching with the earlier template's explicit offset normalization.</summary>
     Scan_Slice_While_Clamped_Const,
     /// <summary>Scan until matching with the earlier template's explicit offset normalization.</summary>
@@ -2085,7 +2083,6 @@ public record StackInstruction(
             or StackInstructionKind.Skip_Head_Binary
             or StackInstructionKind.Equal_Binary
             or StackInstructionKind.Equal_Any_Binary
-            or StackInstructionKind.Equal_Any_List_Binary
             or StackInstructionKind.Not_Equal_Binary
             or StackInstructionKind.Int_Less_Than_Binary
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
@@ -2266,7 +2263,6 @@ public record StackInstruction(
             or StackInstructionKind.Reverse
             or StackInstructionKind.Equal_Binary
             or StackInstructionKind.Equal_Any_Binary
-            or StackInstructionKind.Equal_Any_List_Binary
             or StackInstructionKind.Not_Equal_Binary
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value

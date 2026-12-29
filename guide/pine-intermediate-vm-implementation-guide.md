@@ -129,8 +129,11 @@ Pine evaluation.
 
 `Equal_Any_Binary` compares the probe to list items or to individual bytes
 as single-byte blobs. `Equal_Any_Const` uses a literal list. The earlier
-list-guarded composition still lowers to `Equal_Any_List_Binary`, for which
-a blob has no members. `Slice_Skip_Var_Equal_Any_Const` uses
+list-guarded composition returns false for every blob. When a byte match
+is possible, the compiler preserves that guard with `Is_List_Value`
+before the shared membership instruction.
+
+`Slice_Skip_Var_Equal_Any_Const` uses
 each non-empty literal key's width to compare a window without
 materializing a slice. The window starts at the slot-supplied skip count
 times the literal multiplier, clamped to zero; invalid offsets and short

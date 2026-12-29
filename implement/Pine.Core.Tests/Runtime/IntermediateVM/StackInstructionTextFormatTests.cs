@@ -260,7 +260,7 @@ public partial class StackInstructionTextFormatTests
     }
 
     [Fact]
-    public void Dynamic_membership_reads_the_member_list_from_a_slot_and_persists()
+    public void Dynamic_membership_reads_a_list_or_blob_from_a_slot_and_persists()
     {
         var frame =
             RoundTripValueOperation(
@@ -281,6 +281,9 @@ public partial class StackInstructionTextFormatTests
 
         Execute(expression, frame, PineValue.List([PineValue.EmptyList, probe]))
             .Should().Be(PineKernelValues.FalseValue);
+
+        Execute(expression, frame, PineValue.List([PineValue.Blob([4, 7]), PineValue.Blob([7])]))
+            .Should().Be(PineKernelValues.TrueValue);
 
         Execute(expression, frame, PineValue.List([PineValue.Blob([4, 7]), probe]))
             .Should().Be(PineKernelValues.FalseValue);

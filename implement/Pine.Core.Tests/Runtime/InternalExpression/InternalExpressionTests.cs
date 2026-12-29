@@ -1002,7 +1002,9 @@ public class InternalExpressionTests
         var sequence = Path(IntegerEncoding.EncodeSignedInteger(1));
         var body = Expression.EqualAnyBody.Instance;
         var call = body.CallWith(item, sequence);
-        LowerCall(call).Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_Binary);
+        var instructions = LowerCall(call);
+        instructions.Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_Binary);
+        instructions.Should().NotContain(StackInstructionKind.Is_List_Value);
 
         var a = PineValue.Blob([7]);
         var b = PineValue.Blob([8]);
@@ -1031,13 +1033,56 @@ public class InternalExpressionTests
                 }
             }
         }
+    }
 
-        var oldBody = Canonical.LitralInst(Core.CodeGen.Pine.ListMembershipExpressionTemplate.LegacyEncodedBody);
-        var legacy = new Canonical.Eval(oldBody, Canonical.ListInst([oldBody, item, sequence]));
-        LowerCall(legacy).Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_List_Binary);
+    [Fact]
+    public void Older_membership_guards_only_when_a_probe_could_match_a_blob()
+    {
+        var code = Canonical.LitralInst(Core.CodeGen.Pine.ListMembershipExpressionTemplate.LegacyEncodedBody);
+        var item = Path(IntegerEncoding.EncodeSignedInteger(0));
+        var values = Path(IntegerEncoding.EncodeSignedInteger(1));
 
-        vm.EvaluateExpression(legacy, PineValue.List([a, pair])).Extract(error => throw new Exception(error))
-            .Should().Be(PineKernelValues.FalseValue);
+        Canonical Legacy(Canonical probe, Canonical sequence) =>
+            new Canonical.Eval(code, Canonical.ListInst([code, probe, sequence]));
+
+        var call = Legacy(item, values);
+        var instructions = LowerCall(call);
+        instructions.Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_Binary);
+        instructions.Should().ContainSingle(op => op == StackInstructionKind.Is_List_Value);
+
+        var a = PineValue.Blob([7]);
+        var pair = PineValue.Blob([7, 8]);
+        var list = PineValue.List([a, pair]);
+        var fixedList = Legacy(item, Canonical.LitralInst(list));
+        LowerCall(fixedList).Should().Contain(StackInstructionKind.Equal_Any_Const);
+
+        var fixedProbe = Legacy(Canonical.LitralInst(pair), values);
+        var listArgument = Legacy(item, Canonical.ListInst([values]));
+
+        foreach (var known in new[] { fixedProbe, listArgument })
+        {
+            var ops = LowerCall(known);
+            ops.Should().Contain(StackInstructionKind.Equal_Any_Binary);
+            ops.Should().NotContain(StackInstructionKind.Is_List_Value);
+        }
+
+        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var vm = CreateSwitchTestVM();
+
+        foreach (var expression in new[] { call, fixedList, fixedProbe, listArgument, Legacy(Canonical.LitralInst(a), values) })
+        {
+            foreach (var needle in new PineValue[] { a, pair, list })
+            {
+                foreach (var sequence in new PineValue[] { list, pair, PineValue.EmptyList, PineValue.EmptyBlob })
+                {
+                    var environment = PineValue.List([needle, sequence]);
+                    var expected = interpreter.EvaluateExpressionDefault(expression, environment);
+
+                    vm.EvaluateExpression(expression, environment).Extract(error => throw new Exception(error))
+                        .Should().Be(expected);
+                }
+            }
+        }
     }
 
     [Fact]
