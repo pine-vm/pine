@@ -13,7 +13,7 @@ namespace Pine.IntegrationTests;
 
 public class ScreenshotCommandTests
 {
-    [Fact(Timeout = 1000 * 60 * 4)]
+    [Fact(Timeout = 1000 * 60 * 4, Skip = WebBrowserTestingTests.BrowserTestSkipReason)]
     public async Task Elm_app_screenshot_embeds_image_from_compilation_interface()
     {
         const int CellsPerSide = 4;

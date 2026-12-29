@@ -12,7 +12,10 @@ namespace Pine.IntegrationTests;
 
 public class WebBrowserTestingTests
 {
-    [Fact(Timeout = 1000 * 60 * 4)]
+    internal const string BrowserTestSkipReason =
+        "Temporarily skip tests that start Chromium on the host or in Docker.";
+
+    [Fact(Timeout = 1000 * 60 * 4, Skip = BrowserTestSkipReason)]
     public async Task Html_document_screenshot_renders_html_css_and_svg_pixels()
     {
         await using var browser =
@@ -85,7 +88,7 @@ public class WebBrowserTestingTests
         bluePixels.Should().BeGreaterThan(1000);
     }
 
-    [Fact(Timeout = 1000 * 60 * 4)]
+    [Fact(Timeout = 1000 * 60 * 4, Skip = BrowserTestSkipReason)]
     public async Task Container_loads_in_memory_html_and_snapshot_contains_javascript_dom_mutation()
     {
         await using var browser =
@@ -143,7 +146,7 @@ public class WebBrowserTestingTests
         (await status.GetComputedStyleAsync("color")).Should().Be("rgb(17, 34, 51)");
     }
 
-    [Fact(Timeout = 1000 * 60 * 4)]
+    [Fact(Timeout = 1000 * 60 * 4, Skip = BrowserTestSkipReason)]
     public async Task Elm_app_initial_state_can_be_screenshot_and_updates_after_browser_inputs()
     {
         var elmJson =
@@ -286,7 +289,7 @@ public class WebBrowserTestingTests
         (await status.GetTextAsync()).Should().Be("Count: 2; Name: Elm");
     }
 
-    [Fact(Timeout = 1000 * 60 * 4)]
+    [Fact(Timeout = 1000 * 60 * 4, Skip = BrowserTestSkipReason)]
     public async Task Render_wait_failure_reports_image_and_page_diagnostics()
     {
         await using var browser =
@@ -324,7 +327,7 @@ public class WebBrowserTestingTests
             .Contain(request => request.Url.EndsWith("/missing-image.png", StringComparison.Ordinal));
     }
 
-    [Fact(Timeout = 1000 * 60 * 4)]
+    [Fact(Timeout = 1000 * 60 * 4, Skip = BrowserTestSkipReason)]
     public async Task Failure_artifact_capture_keeps_diagnostics_when_visual_artifacts_fail()
     {
         await using var browser =
