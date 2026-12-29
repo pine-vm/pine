@@ -66,6 +66,12 @@ public static partial class ExpressionValueEncoding
             if (encoded.ContainsKey(node))
                 continue;
 
+            if (node is Expression.RecursiveBody body)
+            {
+                encoded.Add(node, body.Encoded);
+                continue;
+            }
+
             if (!next.Expanded)
             {
                 pending.Push((node, true));

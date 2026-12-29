@@ -911,9 +911,85 @@ public class InternalExpressionTests
         }
     }
 
+    [Fact]
+    public void Loop_bodies_round_trip_as_singletons_and_keep_their_open_recursion()
+    {
+        Expression.RecursiveBody[] bodies =
+            [Expression.EqualAnyBody.Instance, Expression.ScanSliceBody.While, Expression.ScanSliceBody.Until];
+
+        bodies.Select(body => body.Encoded).Distinct().Should().HaveCount(3);
+
+        foreach (var body in bodies)
+        {
+            var source = ExpressionConversion.ToCanonical(body);
+            var value = ExpressionEncoding.EncodeExpressionAsValue(source);
+            var general = ExpressionConversion.FromCanonical(source, fusePopularShapes: false);
+
+            body.Encoded.Should().Be(value);
+            body.SubexpressionCount.Should().Be(source.SubexpressionCount);
+            body.ReferencesEnvironment.Should().BeTrue();
+            ExpressionConversion.FromCanonical(source).Should().BeSameAs(body);
+            ExpressionFusion.Fuse(general).Should().BeSameAs(body);
+
+            new PineVMParseCache().ParseInternalExpression(value)
+                .Extract(error => throw new Exception(error)).Should().BeSameAs(body);
+
+            ExpressionBinary.Decode(Encode(body), out _).Should().BeSameAs(body);
+            Encode(body).Length.Should().BeLessThan(Encode(general).Length);
+            general.Should().BeOfType<Expression.Conditional>();
+
+            var changed =
+                Canonical.ConditionalInst(
+                    ((Canonical.Conditional)source).Condition,
+                    Integer(22),
+                    Integer(23));
+
+            ExpressionConversion.FromCanonical(changed).Should().NotBeAssignableTo<Expression.RecursiveBody>();
+        }
+    }
+
+    [Fact]
+    public void Recognition_checks_the_complete_call_and_keeps_dynamic_operands()
+    {
+        var env = Canonical.EnvironmentInstance;
+        var member = Expression.EqualAnyBody.Instance.CallWith(Integer(7), env);
+        var retained = (Expression.Eval)ExpressionConversion.FromCanonical(member);
+        var recognized = RecognizedCall.TryRecognize(retained).Should().BeOfType<RecognizedCall.EqualAny>().Subject;
+        recognized.Sequence.Should().Be(Expression.EnvironmentInstance);
+
+        foreach (var body in new[] { Expression.ScanSliceBody.While, Expression.ScanSliceBody.Until })
+        {
+            var scan = ExpressionConversion.FromCanonical(body.CallWith(env, Integer(0), env, env));
+            var call = RecognizedCall.TryRecognize(scan).Should().BeOfType<RecognizedCall.ScanSlice>().Subject;
+            call.Body.Should().BeSameAs(body);
+            call.Keys.Should().Be(Expression.EnvironmentInstance);
+            call.Step.Should().Be(Expression.EnvironmentInstance);
+        }
+
+        var self = retained.Encoded;
+        RecognizedCall.TryRecognize(new Expression.Eval(self, Expression.ListInst([self, self]))).Should().BeNull();
+        var badSelf = new Expression.Literal(Expression.ScanSliceBody.While.Encoded);
+
+        RecognizedCall.TryRecognize(new Expression.Eval(self, Expression.ListInst([badSelf, self, self])))
+            .Should().BeNull();
+
+        // The supplied self is a constant function. It must run after the first miss.
+        var yes = Canonical.LitralInst(PineKernelValues.TrueValue);
+        var otherSelf = Canonical.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(yes));
+        var frame = Canonical.ListInst([otherSelf, Integer(7), Canonical.ListInst([Integer(8)])]);
+        var callOther = new Canonical.Eval(member.Encoded, frame);
+        RecognizedCall.TryRecognize(ExpressionConversion.FromCanonical(callOther)).Should().BeNull();
+
+        CreateSwitchTestVM().EvaluateExpression(callOther, PineValue.EmptyList)
+            .Extract(error => throw new Exception(error)).Should().Be(PineKernelValues.TrueValue);
+    }
+
     private static Expression[] RetainedCorpus() =>
         [
             .. CanonicalCorpus().Select(expression => ExpressionConversion.FromCanonical(expression)),
+            Expression.EqualAnyBody.Instance,
+            Expression.ScanSliceBody.While,
+            Expression.ScanSliceBody.Until,
             Expression.IntGreaterThan(
                 Expression.Environment.Instance,
                 new Expression.HeadSkip(1, Expression.Environment.Instance)),

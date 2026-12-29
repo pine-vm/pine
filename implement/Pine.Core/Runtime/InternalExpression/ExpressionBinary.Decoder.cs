@@ -167,6 +167,18 @@ public static partial class ExpressionBinary
 
                 return new Expression.Builtin((BuiltinFunction)function, Read(ref reader));
 
+            case Constructor.EqualAnyBody:
+                Arity(ref reader, count, 0);
+                return Expression.EqualAnyBody.Instance;
+
+            case Constructor.ScanSliceWhileBody:
+                Arity(ref reader, count, 0);
+                return Expression.ScanSliceBody.While;
+
+            case Constructor.ScanSliceUntilBody:
+                Arity(ref reader, count, 0);
+                return Expression.ScanSliceBody.Until;
+
             case Constructor.Conditional:
                 Arity(ref reader, count, 3);
                 return new Expression.Conditional(Read(ref reader), Read(ref reader), Read(ref reader));

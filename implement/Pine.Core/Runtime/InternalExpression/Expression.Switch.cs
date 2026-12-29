@@ -194,6 +194,12 @@ public abstract partial record Expression
             }
         }
 
+        if (condition is Length_Equal_Binary && falseBranch is Conditional &&
+            RecursiveBody.Recognize(condition, falseBranch, trueBranch) is { } body)
+        {
+            return body;
+        }
+
         return new Conditional(condition, falseBranch, trueBranch);
     }
 

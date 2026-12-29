@@ -126,7 +126,7 @@ public abstract partial record Expression
     }
 
     /// <summary>Only the exact Pine true value chooses the true branch.</summary>
-    public sealed record Conditional : Expression
+    public record Conditional : Expression
     {
         /// <summary>The tested expression.</summary>
         public Expression Condition { get; }

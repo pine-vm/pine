@@ -133,6 +133,21 @@ public static partial class ExpressionBinary
                     WriteExpression(builtin.Input, depth + 1);
                     break;
 
+                case Expression.EqualAnyBody:
+                    Start(Constructor.EqualAnyBody, 0);
+                    break;
+
+                case Expression.ScanSliceBody scan:
+                    Start(
+                        scan == Expression.ScanSliceBody.While
+                        ?
+                        Constructor.ScanSliceWhileBody
+                        :
+                        Constructor.ScanSliceUntilBody,
+                        0);
+
+                    break;
+
                 case Expression.Conditional conditional:
                     Start(Constructor.Conditional, 3);
                     WriteExpression(conditional.Condition, depth + 1);

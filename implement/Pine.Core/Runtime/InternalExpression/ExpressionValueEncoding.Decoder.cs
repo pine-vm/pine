@@ -88,6 +88,13 @@ public static partial class ExpressionValueEncoding
 
                 if (shape.IsOk)
                 {
+                    if (fusePopularShapes && shape.Value.Kind is Kind.Conditional &&
+                        Expression.RecursiveBody.Recognize(work.Node) is { } body)
+                    {
+                        parsed[work.Node] = new(body, null);
+                        continue;
+                    }
+
                     pending.Push(work with { Shape = shape.Value, Expanded = true });
 
                     for (var index = shape.Value.ChildCount - 1; index >= 0; index--)

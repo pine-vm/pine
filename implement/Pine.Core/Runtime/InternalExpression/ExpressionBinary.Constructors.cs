@@ -27,7 +27,10 @@ public static partial class ExpressionBinary
         Switch,
         ConditionalChain,
         IntGreaterThan,
-        IntGreaterThanOrEqual
+        IntGreaterThanOrEqual,
+        EqualAnyBody,
+        ScanSliceWhileBody,
+        ScanSliceUntilBody
     }
 
     private static class ConstructorExpressions
@@ -73,7 +76,10 @@ public static partial class ExpressionBinary
             "470ad261d51114ed33e148f61e53a4327482035834df118d85ee761ce2b9472f" +
             "c750b95a6b0d23d09598492f34da8c0bbc0b8c9c8c129d84430c0dc32b79cf75" +
             "173ca34293e672cac3e5d55e3157fb87d8dc35f1d7547847b1e8af3eb7b0815f" +
-            "75a5c9683ce1ae114103828028dd20c1d9665f5babaa8af2372d2f3e4bbf9300");
+            "75a5c9683ce1ae114103828028dd20c1d9665f5babaa8af2372d2f3e4bbf9300" +
+            "63c3a836e955eac6dffb7aa4682407c992b07c60443654c31722ea822bf2f27e" +
+            "2947e79c458c0d1b935a9be913775facfeed8acd71b8ece49a4949c47f87e413" +
+            "91ea5b18a05fc2719bf4489dc7919a0ef7acfc2dec6f3ccf0f569d5af3f2de7d");
 
     private static ReadOnlySpan<byte> ConstructorHash(Constructor constructor) =>
         s_constructorHashes.AsSpan((int)constructor * 32, 32);
@@ -133,6 +139,9 @@ public static partial class ExpressionBinary
             Tag("Builtin", BuiltinName(At(0)), At(1)),
 
             Constructor.Conditional => Tag("Conditional", At(0), At(1), At(2)),
+            Constructor.EqualAnyBody => Literal(Expression.EqualAnyBody.Instance.Encoded),
+            Constructor.ScanSliceWhileBody => Literal(Expression.ScanSliceBody.While.Encoded),
+            Constructor.ScanSliceUntilBody => Literal(Expression.ScanSliceBody.Until.Encoded),
             Constructor.Environment => Tag("Environment"),
             Constructor.Label => Tag("Label", At(0), At(1)),
 
