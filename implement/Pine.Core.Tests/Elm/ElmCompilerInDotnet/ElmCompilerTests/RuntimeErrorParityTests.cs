@@ -50,7 +50,7 @@ public class RuntimeErrorParityTests
                 disableInlining);
 
         var parseCache = new PineVMParseCache();
-        var vm = DirectInterpreter.WithoutEvalCaching(parseCache);
+        var vm = ExpressionInterpreter.WithoutEvalCaching(parseCache);
 
         var functions =
             compiled.Modules.Single(module => module.moduleName is "Test").moduleContent.FunctionDeclarations;
@@ -122,7 +122,7 @@ public class RuntimeErrorParityTests
 
         foreach (var vm in new IPineVM[]
         {
-            DirectInterpreter.WithoutEvalCaching(parseCache),
+            ExpressionInterpreter.WithoutEvalCaching(parseCache),
             ElmCompilerTestHelper.PineVMForProfiling(_ => { }),
         })
         {
@@ -187,7 +187,7 @@ public class RuntimeErrorParityTests
                 disableInlining);
 
         var parseCache = new PineVMParseCache();
-        var vm = DirectInterpreter.WithoutEvalCaching(parseCache);
+        var vm = ExpressionInterpreter.WithoutEvalCaching(parseCache);
 
         var functions =
             compiled.Modules.Single(module => module.moduleName is "Test").moduleContent.FunctionDeclarations;
@@ -265,7 +265,7 @@ public class RuntimeErrorParityTests
 
         foreach (var vm in new IPineVM[]
         {
-            DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()),
+            ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()),
             ElmCompilerTestHelper.PineVMForProfiling(_ => { }),
         })
         {

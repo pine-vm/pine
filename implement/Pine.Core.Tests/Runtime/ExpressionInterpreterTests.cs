@@ -11,8 +11,42 @@ using Xunit;
 
 namespace Pine.Core.Tests.Runtime;
 
-public class DirectInterpreterTests
+public class ExpressionInterpreterTests
 {
+    [Fact]
+    public void Head_after_skip_matches_generic_builtins_on_blobs_and_lists()
+    {
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var blob = PineValue.Blob(new byte[] { 65, 66 });
+        var list = PineValue.List(PineValue.EmptyBlob, blob);
+
+        PineValue[] counts =
+            [
+            IntegerEncoding.EncodeSignedInteger(-1),
+            IntegerEncoding.EncodeSignedInteger(0),
+            IntegerEncoding.EncodeSignedInteger(1),
+            IntegerEncoding.EncodeSignedInteger(2),
+            IntegerEncoding.EncodeSignedInteger(System.Numerics.BigInteger.One << 80),
+            PineValue.EmptyList
+            ];
+
+        foreach (var count in counts)
+        {
+            var expression =
+                Expression.BuiltinInst(
+                    "head",
+                    Expression.BuiltinInst(
+                        "skip",
+                        Expression.ListInst([Expression.LitralInst(count), Expression.EnvironmentInstance])));
+
+            foreach (var input in new[] { blob, list, PineValue.EmptyBlob, PineValue.EmptyList })
+            {
+                var expected = interpreter.EvaluateBuiltinExpressionGeneric(input, expression);
+                interpreter.EvaluateExpressionDefault(expression, input).Should().Be(expected);
+            }
+        }
+    }
+
     [Fact]
     public void Direct_counters_include_recursive_kinds_but_only_one_external_entry()
     {
@@ -36,7 +70,7 @@ public class DirectInterpreterTests
                         falseBranch: new Expression.Eval(Expression.EnvironmentInstance, Expression.EnvironmentInstance))
                     ]));
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
         interpreter.EvaluateExpression(expression, PineValue.EmptyList).IsOkOrNull().Should().NotBeNull();
 
         EvalWorkCountersFormatting.FormatCounts(interpreter.Counters).ShouldBeWithDiff(
@@ -62,14 +96,14 @@ public class DirectInterpreterTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 1
-            DirectInterpreterExpressionCount: 10
-            DirectInterpreterLiteralCount: 3
-            DirectInterpreterListCount: 2
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 1
-            DirectInterpreterConditionalCount: 1
-            DirectInterpreterEnvironmentCount: 2
+            ExpressionInterpreterInvocationCount: 1
+            ExpressionInterpreterExpressionCount: 10
+            ExpressionInterpreterLiteralCount: 3
+            ExpressionInterpreterListCount: 2
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 1
+            ExpressionInterpreterConditionalCount: 1
+            ExpressionInterpreterEnvironmentCount: 2
             """);
     }
 
@@ -83,10 +117,10 @@ public class DirectInterpreterTests
         for (var i = 1; i < depth; ++i)
             expression = Expression.ListInst([expression]);
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
         interpreter.EvaluateListExpression(expression, PineValue.EmptyList);
-        interpreter.Counters.DirectInterpreterInvocationCount.Should().Be(1);
-        interpreter.Counters.DirectInterpreterExpressionCount.Should().Be(depth + 1);
+        interpreter.Counters.ExpressionInterpreterInvocationCount.Should().Be(1);
+        interpreter.Counters.ExpressionInterpreterExpressionCount.Should().Be(depth + 1);
         interpreter.Counters.BuildListItemCount.Should().Be(depth);
     }
 
@@ -100,24 +134,24 @@ public class DirectInterpreterTests
                 Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(target)),
                 Expression.LitralInst(PineValue.EmptyList));
 
-        var interpreter = DirectInterpreter.WithLocalEvalCache(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache());
         interpreter.EvaluateParseAndEvalExpression(expression, PineValue.EmptyList);
         var first = interpreter.Counters;
         interpreter.EvaluateExpressionDefault(expression, PineValue.EmptyList);
         var second = EvalWorkCounters.Subtract(interpreter.Counters, first);
-        first.DirectInterpreterExpressionCount.Should().Be(6);
+        first.ExpressionInterpreterExpressionCount.Should().Be(6);
         first.BuildListItemCount.Should().Be(2);
-        second.DirectInterpreterInvocationCount.Should().Be(1);
-        second.DirectInterpreterExpressionCount.Should().Be(3);
-        second.DirectInterpreterEvalCount.Should().Be(1);
-        second.DirectInterpreterLiteralCount.Should().Be(2);
+        second.ExpressionInterpreterInvocationCount.Should().Be(1);
+        second.ExpressionInterpreterExpressionCount.Should().Be(3);
+        second.ExpressionInterpreterEvalCount.Should().Be(1);
+        second.ExpressionInterpreterLiteralCount.Should().Be(2);
         second.BuildListItemCount.Should().Be(0);
     }
 
     [Fact]
     public void Direct_interpreter_substitutes_once_without_replay()
     {
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
         var invalid =
             new Expression.Eval(
@@ -125,9 +159,9 @@ public class DirectInterpreterTests
                 Expression.LitralInst(PineValue.EmptyList));
 
         interpreter.EvaluateExpressionDefault(invalid, PineValue.EmptyList).Should().Be(PineValue.EmptyList);
-        interpreter.Counters.DirectInterpreterInvocationCount.Should().Be(1);
-        interpreter.Counters.DirectInterpreterExpressionCount.Should().Be(4);
-        interpreter.Counters.DirectInterpreterEvalCount.Should().Be(1);
+        interpreter.Counters.ExpressionInterpreterInvocationCount.Should().Be(1);
+        interpreter.Counters.ExpressionInterpreterExpressionCount.Should().Be(4);
+        interpreter.Counters.ExpressionInterpreterEvalCount.Should().Be(1);
     }
 
     [Fact]
@@ -140,10 +174,10 @@ public class DirectInterpreterTests
                 Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(targetExpression)),
                 Expression.EmptyList);
 
-        var evalCache = new Dictionary<DirectInterpreter.EvalCacheEntryKey, PineValue>();
+        var evalCache = new Dictionary<ExpressionInterpreter.EvalCacheEntryKey, PineValue>();
 
         var interpreter =
-            DirectInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache);
+            ExpressionInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache);
 
         interpreter.EvaluateExpressionDefault(expression, PineValue.EmptyList)
             .Should().Be(IntegerEncoding.EncodeSignedInteger(42));

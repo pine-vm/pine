@@ -34,7 +34,7 @@ public class ElmCompilerTestHelper
         IReadOnlyList<IReadOnlyList<string>> rootFilePaths,
         ElmSyntaxOptimizationConfig? syntaxOptimization = null,
         bool disableGenericApplicationChainConsolidation = false,
-        IDictionary<DirectInterpreter.EvalCacheEntryKey, PineValue>? directInterpreterEvalCache = null,
+        IDictionary<ExpressionInterpreter.EvalCacheEntryKey, PineValue>? expressionInterpreterEvalCache = null,
         bool includeBundledKernelModules = true,
         IPineVM? evaluationVm = null) =>
         ElmSourceCompilation.CompileInteractiveEnvironmentFromFiles(
@@ -48,11 +48,11 @@ public class ElmCompilerTestHelper
             ElmSourceCompilation.EvaluateZeroParameterRoots(
                 compilation.compiledEnvValue,
                 evaluationVm ??
-                (directInterpreterEvalCache is null
+                (expressionInterpreterEvalCache is null
                 ?
-                DirectInterpreter.WithLocalEvalCache(new PineVMParseCache())
+                ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache())
                 :
-                DirectInterpreter.WithSharedEvalCache(new PineVMParseCache(), directInterpreterEvalCache)))
+                ExpressionInterpreter.WithSharedEvalCache(new PineVMParseCache(), expressionInterpreterEvalCache)))
             .Map(environment => (environment, compilation.pipelineStageResults)));
 
     private static readonly FrozenSet<string> s_pineBuiltinModuleNamesDefault =

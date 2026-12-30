@@ -136,7 +136,7 @@ public class ExpressionCompilationInlineEvalTests
                 [ExpressionEncoding.EncodeExpressionAsValue(producerBody), IntegerEncoding.EncodeSignedInteger(7)]);
 
         var actual =
-            DirectInterpreter.WithoutEvalCaching(parseCache)
+            ExpressionInterpreter.WithoutEvalCaching(parseCache)
             .EvaluateExpression(inlined, environment).Extract(error => throw new Exception(error));
 
         actual.Should().Be(

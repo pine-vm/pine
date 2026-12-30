@@ -133,7 +133,7 @@ public class ElmTimeJsonAdapter
             var evaluatedRoots =
                 ElmSourceCompilation.EvaluateZeroParameterRoots(
                     compiledApp,
-                    DirectInterpreter.WithLocalEvalCache(parseCache));
+                    ExpressionInterpreter.WithLocalEvalCache(parseCache));
 
             if (evaluatedRoots.IsErrOrNull() is { } evaluationError)
                 return "Failed evaluating JSON adapter roots: " + evaluationError;
@@ -389,7 +389,7 @@ public class ElmTimeJsonAdapter
                 }
 
                 var interpreter =
-                    DirectInterpreter.WithLocalEvalCache(parseCache);
+                    ExpressionInterpreter.WithLocalEvalCache(parseCache);
 
                 exposedFunctionsDeclDictValue =
                     interpreter.EvaluateExpression(exposedFunctionsDeclDictValueExpr, PineValue.EmptyList)

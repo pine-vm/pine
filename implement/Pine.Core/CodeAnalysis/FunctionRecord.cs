@@ -539,14 +539,14 @@ public record FunctionRecord(
     internal static Result<string, FunctionRecord> ParseCurriedTemplateForm(
         PineValue encodedWrapper,
         PineVMParseCache parseCache,
-        DirectInterpreterCounters? counters = null)
+        ExpressionInterpreterCounters? counters = null)
     {
         var interpreter =
             counters is null
             ?
-            DirectInterpreter.WithLocalEvalCache(parseCache)
+            ExpressionInterpreter.WithLocalEvalCache(parseCache)
             :
-            DirectInterpreter.WithLocalEvalCache(parseCache, counters);
+            ExpressionInterpreter.WithLocalEvalCache(parseCache, counters);
 
         var probeArguments = new List<PineValue>();
         var visitedValues = new HashSet<PineValue>();

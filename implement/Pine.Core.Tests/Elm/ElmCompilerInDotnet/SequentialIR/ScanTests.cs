@@ -282,7 +282,7 @@ public class ScanTests
                 Expression.LitralInst(Encode(ElmValue.Integer(3))),
                 Expression.LitralInst(keys));
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
         interpreter.EvaluateExpression(expression, Encode(IntList([0, 2])))
             .Extract(error => throw new InvalidOperationException(error))

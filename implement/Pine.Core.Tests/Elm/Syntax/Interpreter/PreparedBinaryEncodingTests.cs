@@ -168,7 +168,7 @@ public partial class PreparedBinaryEncodingTests
     public void Prepared_binary_roundtrips_all_variants_and_matches_ordinary_Pine_evaluation()
     {
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         PineValue Reference(byte[] bytes) =>
             PineTreeBinaryEncoding.DecodeRoot(

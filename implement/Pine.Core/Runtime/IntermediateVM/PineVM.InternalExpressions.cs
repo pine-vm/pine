@@ -496,11 +496,11 @@ public partial class PineVM
                         if (skipInputListExpr.Items.Length is not 2)
                             return null;
 
-                        int? skipCount = null;
+                        System.Numerics.BigInteger? skipCount = null;
 
                         if (skipInputListExpr.Items[0] is Retained.Literal skipCountLiteral)
                         {
-                            skipCount = (int?)BuiltinFunction.SignedIntegerFromValueRelaxed(skipCountLiteral.Value);
+                            skipCount = BuiltinFunction.SignedIntegerFromValueRelaxed(skipCountLiteral.Value);
                         }
 
                         if (!skipCount.HasValue)
@@ -508,7 +508,7 @@ public partial class PineVM
                             if (EvalDirect(skipInputListExpr.Items[0], envValue, ref evalWorkCounters) is
                                 { } skipInputValue)
                             {
-                                skipCount = (int?)skipInputValue.AsInteger();
+                                skipCount = skipInputValue.AsInteger();
                             }
                         }
 
@@ -522,7 +522,7 @@ public partial class PineVM
                                     return PineValueInProcess.Head(skipSubjectValue);
                                 }
 
-                                return skipSubjectValue.GetElementAt((int)skipCount);
+                                return skipSubjectValue.GetElementAt(int.CreateSaturating(skipCount.Value));
                             }
                         }
                     }
@@ -545,7 +545,7 @@ public partial class PineVM
                                             return PineValueInProcess.Head(skipSubjectValue);
                                         }
 
-                                        return skipSubjectValue.GetElementAt((int)skipCount);
+                                        return skipSubjectValue.GetElementAt(int.CreateSaturating(skipCount));
                                     }
                                 }
                             }

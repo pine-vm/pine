@@ -94,7 +94,7 @@ public class InternalExpressionTests
                 new Dictionary<(Expression, ReductionConfig), Expression>());
 
         Render(reduced).Should().Be(snapshot);
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         foreach (var value in new[]
         {
@@ -168,7 +168,7 @@ public class InternalExpressionTests
     public void Fused_direct_evaluation_matches_the_canonical_oracle_for_every_builtin()
     {
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         foreach (var function in Enum.GetValues<BuiltinFunction>())
         {
@@ -594,7 +594,7 @@ public class InternalExpressionTests
                 Path(IntegerEncoding.EncodeSignedInteger(int.MaxValue))
             ];
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
         foreach (var canonical in cases.Concat(
             Enum.GetValues<BuiltinFunction>().Select(
@@ -817,7 +817,7 @@ public class InternalExpressionTests
         var sum = Call("int_add", value, Integer(1));
         var check = Expression.PrefixCheck.CallWith(value, sign);
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         foreach (var prefix in new[] { sign, negative })
         {
@@ -1066,7 +1066,7 @@ public class InternalExpressionTests
         var source = ExpressionConversion.ToCanonical(comparison);
         var vm = CreateSwitchTestVM();
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         PineValue[] values =
             [
@@ -1210,7 +1210,7 @@ public class InternalExpressionTests
         var members = PineValue.List([a, b, nested, a]);
         var fixedCall = body.CallWith(item, Canonical.LitralInst(members));
         LowerCall(fixedCall).Should().ContainSingle(op => op == StackInstructionKind.Equal_Any_Const);
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
         var vm = CreateSwitchTestVM();
 
         foreach (var needle in new PineValue[] { a, b, pair, nested, PineValue.EmptyBlob, PineValue.EmptyList })
@@ -1263,7 +1263,7 @@ public class InternalExpressionTests
             ops.Should().NotContain(StackInstructionKind.Is_List_Value);
         }
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
         var vm = CreateSwitchTestVM();
 
         foreach (var expression in new[] { call, fixedList, fixedProbe, listArgument, Legacy(Canonical.LitralInst(a), values) })
@@ -1311,7 +1311,7 @@ public class InternalExpressionTests
         LowerCall(truncated).Should().Contain(StackInstructionKind.Equal_Any_Const);
         LowerCall(differentTag).Should().Contain(StackInstructionKind.Equal_Any_Const);
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
         var vm = CreateSwitchTestVM();
 
         PineValue[] offsets =
@@ -1352,7 +1352,7 @@ public class InternalExpressionTests
         LowerCall(call).Should().ContainSingle(op => op == opcode);
         LowerCall(body.CallWith(source, start, Integer(3), Canonical.EnvironmentInstance)).Should().NotContain(opcode);
         LowerCall(body.CallWith(source, start, Integer(0), Canonical.LitralInst(keys))).Should().NotContain(opcode);
-        var interpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
         var vm = CreateSwitchTestVM();
 
         PineValue[] sequences =
@@ -1827,7 +1827,7 @@ public class InternalExpressionTests
     public void Binary_and_canonical_symmetries_hold_for_every_retained_variant_and_builtin()
     {
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         ValueResult<string, PineValue> Evaluate(PineValue expression, PineValue environment) =>
             interpreter.EvaluateExpressionDefault(
@@ -2157,7 +2157,7 @@ public class InternalExpressionTests
     public void Canonical_expansion_keeps_evaluation_order_and_failure_semantics()
     {
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
         var encodedIdentity = ExpressionEncoding.EncodeExpressionAsValue(Canonical.EnvironmentInstance);
 
         Canonical[] expressions =

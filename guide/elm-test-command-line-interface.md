@@ -347,7 +347,7 @@ deterministic evaluation work counters.
 `Summary.Counters` and each phase's `Total` are `EvalWorkCounters`, excluding cached
 metadata derivations. `Summary.CachedWorkCounters` aggregates the separate cached
 work in each phase. Currently these count template recognition attempts and their
-direct-interpreter work, not all parsing or compilation. With shared caches,
+expression-interpreter work, not all parsing or compilation. With shared caches,
 cached work attribution depends on cache state and worker races, so it is not a
 deterministic per-VM execution measure.
 

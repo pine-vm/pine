@@ -214,7 +214,7 @@ public static partial class ExpressionValueEncoding
         }
     }
 
-    internal static ValueResult<string, Kind> ReadHeader(PineValue tag, int fieldCount)
+    internal static ValueResult<string, Kind> ReadHeader(PineValue tag, int fieldCount, bool describeUnknown = true)
     {
         if (tag.Equals(s_literalTag))
             return fieldCount is 1 ? Kind.Literal : "Invalid literal arity.";
@@ -236,6 +236,9 @@ public static partial class ExpressionValueEncoding
 
         if (tag.Equals(s_builtinTag))
             return fieldCount is 2 ? Kind.Builtin : "Invalid builtin arity.";
+
+        if (!describeUnknown)
+            return "Unknown expression tag.";
 
         var unknown = StringEncoding.StringFromValueWithoutResultAllocation(tag);
         return unknown.IsOk ? "Unknown expression tag: " + unknown.Value : "Invalid expression tag: " + unknown.Error;

@@ -86,7 +86,7 @@ public class TemplatePlanCacheTests
         for (var index = 0; index < reports.Length; ++index)
         {
             reports[index].ReturnValue.Evaluate().Should().Be(
-                DirectInterpreter.WithoutEvalCaching(new PineVMParseCache())
+                ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache())
                 .EvaluateExpressionDefault(BuildExpression(index), template));
         }
 

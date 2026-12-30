@@ -3,26 +3,47 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Buffers;
 using System.Numerics;
+using System.Threading;
 
 namespace Pine.Core.Internal;
 
 public partial class PineValueInProcess
 {
     /// <summary>Tests structural membership among list elements or single-byte blobs.</summary>
-    public bool EqualAny(PineValueInProcess members)
+    public bool EqualAny(PineValueInProcess members) => EqualAny(members, default);
+
+    internal bool EqualAny(PineValueInProcess members, CancellationToken cancellationToken)
     {
         while (members._evaluated is null && members.DeferredTemplateValueOrNull?.NonListView is { } view)
             members = view;
 
         if (members.IsBlob())
         {
-            return
-                members.GetLength() > 0 && EvaluateIfBlob() is { Bytes.Length: 1 } probe &&
-                members.EvaluateIfBlob()!.Bytes.Span.Contains(probe.Bytes.Span[0]);
+            if (members.GetLength() == 0 || EvaluateIfBlob() is not { Bytes.Length: 1 } probe)
+                return false;
+
+            var bytes = members.EvaluateIfBlob()!.Bytes.Span;
+            var needle = probe.Bytes.Span[0];
+
+            if (!cancellationToken.CanBeCanceled)
+                return bytes.Contains(needle);
+
+            while (!bytes.IsEmpty)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var count = Math.Min(65536, bytes.Length);
+
+                if (bytes[..count].Contains(needle))
+                    return true;
+
+                bytes = bytes[count..];
+            }
+
+            return false;
         }
 
         if (members._evaluated is { } evaluated)
-            return evaluated is PineValue.ListValue list && EqualAnyConst(list);
+            return evaluated is PineValue.ListValue list && EqualAnyConcrete(list.Items.Span, cancellationToken);
 
         if (members.DirectListOrNull is { } items)
         {
@@ -30,6 +51,9 @@ public partial class PineValueInProcess
 
             for (var index = 0; index < count; ++index)
             {
+                if ((index & 1023) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+
                 if (EqualForMembership(this, items[index]))
                     return true;
             }
@@ -38,7 +62,7 @@ public partial class PineValueInProcess
         }
 
         if (members.TryGetSliceListItems(out var slice))
-            return EqualAnyConcrete(slice);
+            return EqualAnyConcrete(slice, cancellationToken);
 
         if (members.ConcatBuilderOrNull is { } concat && concat.IsList())
         {
@@ -49,7 +73,7 @@ public partial class PineValueInProcess
                 var (segment, offset) = FindConcatSegment(concat, index);
                 var segmentItems = ((PineValue.ListValue)segment).Items.Span[offset..];
 
-                if (EqualAnyConcrete(segmentItems))
+                if (EqualAnyConcrete(segmentItems, cancellationToken))
                     return true;
 
                 index += segmentItems.Length;
@@ -95,14 +119,17 @@ public partial class PineValueInProcess
     public bool EqualAnyConst(PineValue.ListValue members) =>
         EqualAnyConcrete(members.Items.Span);
 
-    private bool EqualAnyConcrete(ReadOnlySpan<PineValue> members)
+    private bool EqualAnyConcrete(ReadOnlySpan<PineValue> members, CancellationToken cancellationToken = default)
     {
-        if (_evaluated is { } evaluated)
+        if (!cancellationToken.CanBeCanceled && _evaluated is { } evaluated)
             return members.Contains(evaluated);
 
-        foreach (var member in members)
+        for (var index = 0; index < members.Length; ++index)
         {
-            if (MatchesConstantWindow(0, member, whole: true))
+            if ((index & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
+            if (MatchesConstantWindow(0, members[index], whole: true))
                 return true;
         }
 

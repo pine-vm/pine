@@ -60,7 +60,7 @@ public class ReducePineExpressionGenericApplicationTests
 
     private static PineValue Evaluate(Expression expression)
     {
-        var interpreter = DirectInterpreter.WithoutEvalCaching(s_parseCache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(s_parseCache);
 
         return interpreter.EvaluateExpressionDefault(expression, PineValue.EmptyList);
     }

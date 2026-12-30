@@ -125,9 +125,9 @@ public class DeclarationDemandTests
             .Extract(error => throw new Exception(error));
 
         var value =
-            DirectInterpreter.WithSharedEvalCache(
+            ExpressionInterpreter.WithSharedEvalCache(
                 parseCache,
-                new Dictionary<DirectInterpreter.EvalCacheEntryKey, PineValue>())
+                new Dictionary<ExpressionInterpreter.EvalCacheEntryKey, PineValue>())
             .EvaluateExpression(executable, PineValue.EmptyList)
             .Extract(error => throw new Exception(error));
 

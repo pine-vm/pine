@@ -60,7 +60,7 @@ public class StaticRecursiveDispatchTests
         report.ReturnValue.Evaluate().Should().Be(NumberValue(mutual ? 37 : 29));
 
         report.ReturnValue.Evaluate().Should().Be(
-            DirectInterpreter.WithoutEvalCaching(new PineVMParseCache())
+            ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache())
             .EvaluateExpression(entry, environment).Extract(error => throw new Exception(error)));
 
         report.BuildListCount.Should().Be(0);
@@ -467,7 +467,7 @@ public class StaticRecursiveDispatchTests
         {
             Evaluate(CreateVM([], reduce: false, caches: caches), expression, environment).ReturnValue.Evaluate()
                 .Should().Be(
-                DirectInterpreter.WithoutEvalCaching(caches.ParsedExpressions)
+                ExpressionInterpreter.WithoutEvalCaching(caches.ParsedExpressions)
                 .EvaluateExpression(expression, environment).Extract(error => throw new Exception(error)));
         }
     }

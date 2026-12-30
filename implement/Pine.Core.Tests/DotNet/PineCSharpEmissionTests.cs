@@ -892,7 +892,7 @@ public class PineCSharpEmissionTests
     public void Pine_CSharp_leaf_and_host_agree_on_an_unused_malformed_argument()
     {
         var compilation = Compile("failing-unused-argument", "generic");
-        compilation.MethodsSource.Should().NotContain("DirectInterpreter");
+        compilation.MethodsSource.Should().NotContain("ExpressionInterpreter");
         using var assembly = Load(compilation);
 
         var leaf = assembly.CreateLeaf();

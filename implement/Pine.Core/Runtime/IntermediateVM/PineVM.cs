@@ -93,7 +93,7 @@ public partial class PineVM : ICancellablePineVM
 
     private sealed class DeferredTemplateMaterializationAccounting
     {
-        public DirectInterpreterCounters Counters { get; } = new();
+        public ExpressionInterpreterCounters Counters { get; } = new();
 
         public long MaterializationCount { get; private set; }
 
@@ -925,7 +925,7 @@ public partial class PineVM : ICancellablePineVM
         long evalCount = 0;
         long buildListCount = 0;
         long buildListItemCount = 0;
-        var planParsingCounters = new DirectInterpreterCounters();
+        var planParsingCounters = new ExpressionInterpreterCounters();
         var materializationAccounting = new DeferredTemplateMaterializationAccounting();
 
         using var materializationScope =
@@ -2599,9 +2599,6 @@ public partial class PineVM : ICancellablePineVM
                                 ??
                                 throw new Exception("Invalid operation form: Missing index value");
 
-                            var indexClamped =
-                                index < 0 ? 0 : index;
-
                             var sourceValue = currentFrame.Read(input0);
 
                             var fromIndexValue =
@@ -2622,13 +2619,8 @@ public partial class PineVM : ICancellablePineVM
 
                             if (indexValue.AsInteger() is { } skipCount)
                             {
-                                var skipCountInt = (int)skipCount;
-
-                                var skipCountClamped =
-                                    skipCountInt < 0 ? 0 : skipCountInt;
-
                                 resultValue =
-                                    sourceValue.GetElementAt((int)skipCount);
+                                    sourceValue.GetElementAt(int.CreateSaturating(skipCount));
                             }
 
                             currentFrame.WriteResult(output, resultValue);
@@ -2659,7 +2651,7 @@ public partial class PineVM : ICancellablePineVM
                             if (skipCountValue.AsInteger() is { } skipCount)
                             {
                                 resultValue =
-                                    PineValueInProcess.Skip((int)skipCount, sourceValue);
+                                    PineValueInProcess.Skip(int.CreateSaturating(skipCount), sourceValue);
                             }
 
                             currentFrame.WriteResult(output, resultValue);
@@ -2696,7 +2688,7 @@ public partial class PineVM : ICancellablePineVM
                             if (takeCountValue.AsInteger() is { } takeCount)
                             {
                                 resultValue =
-                                    PineValueInProcess.Take((int)takeCount, sourceValue);
+                                    PineValueInProcess.Take(int.CreateSaturating(takeCount), sourceValue);
                             }
 
                             currentFrame.WriteResult(output, resultValue);
@@ -3067,7 +3059,10 @@ public partial class PineVM : ICancellablePineVM
                                 if (skipCountValue.AsInteger() is { } skipCount)
                                 {
                                     resultValue =
-                                        PineValueInProcess.Slice((int)skipCount, (int)takeCount, sourceValue);
+                                        PineValueInProcess.Slice(
+                                            int.CreateSaturating(skipCount),
+                                            int.CreateSaturating(takeCount),
+                                            sourceValue);
                                 }
                             }
 
@@ -4642,7 +4637,7 @@ public partial class PineVM : ICancellablePineVM
     private ExpressionTemplatePlan? ResolveExpressionTemplatePlan(
         PineValue templateValue,
         Action reportPlanParse,
-        DirectInterpreterCounters counters)
+        ExpressionInterpreterCounters counters)
     {
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheProbes);
 
@@ -4669,7 +4664,7 @@ public partial class PineVM : ICancellablePineVM
     }
 
     private PineVMExpressionTemplatePlanCache.Resolution ParseTemplate(
-        PineValue value, Action reportPlanParse, DirectInterpreterCounters counters)
+        PineValue value, Action reportPlanParse, ExpressionInterpreterCounters counters)
     {
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheFactoryRuns);
         reportPlanParse();
@@ -5198,11 +5193,11 @@ public partial class PineVM : ICancellablePineVM
                         if (skipInputListExpr.Items.Count is not 2)
                             return null;
 
-                        int? skipCount = null;
+                        System.Numerics.BigInteger? skipCount = null;
 
                         if (skipInputListExpr.Items[0] is Expression.Litral skipCountLiteral)
                         {
-                            skipCount = (int?)BuiltinFunction.SignedIntegerFromValueRelaxed(skipCountLiteral.Value);
+                            skipCount = BuiltinFunction.SignedIntegerFromValueRelaxed(skipCountLiteral.Value);
                         }
 
                         if (!skipCount.HasValue)
@@ -5210,7 +5205,7 @@ public partial class PineVM : ICancellablePineVM
                             if (EvalDirect(skipInputListExpr.Items[0], envValue, ref evalWorkCounters) is
                                 { } skipInputValue)
                             {
-                                skipCount = (int?)skipInputValue.AsInteger();
+                                skipCount = skipInputValue.AsInteger();
                             }
                         }
 
@@ -5224,7 +5219,7 @@ public partial class PineVM : ICancellablePineVM
                                     return PineValueInProcess.Head(skipSubjectValue);
                                 }
 
-                                return skipSubjectValue.GetElementAt((int)skipCount);
+                                return skipSubjectValue.GetElementAt(int.CreateSaturating(skipCount.Value));
                             }
                         }
                     }
@@ -5247,7 +5242,7 @@ public partial class PineVM : ICancellablePineVM
                                             return PineValueInProcess.Head(skipSubjectValue);
                                         }
 
-                                        return skipSubjectValue.GetElementAt((int)skipCount);
+                                        return skipSubjectValue.GetElementAt(int.CreateSaturating(skipCount));
                                     }
                                 }
                             }

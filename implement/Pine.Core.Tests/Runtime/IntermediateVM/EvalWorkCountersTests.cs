@@ -50,12 +50,12 @@ public class EvalWorkCountersTests
         var cached =
             new CachedWorkCounters(
                 3,
-                new EvalWorkCounters(0, 0, 0, 0, DirectInterpreterExpressionCount: 11));
+                new EvalWorkCounters(0, 0, 0, 0, ExpressionInterpreterExpressionCount: 11));
 
         var formatted = CachedWorkCountersFormatting.FormatCounts(cached);
         formatted.Should().Contain("ExpressionTemplatePlanParseCount: 3");
         formatted.Should().Contain("ExpressionTemplatePlanParsing:");
-        formatted.Should().Contain("DirectInterpreterExpressionCount: 11");
+        formatted.Should().Contain("ExpressionInterpreterExpressionCount: 11");
 
         EvalWorkCountersFormatting.FormatCounts(default(EvalWorkCounters))
             .Should().NotContain("ExpressionTemplatePlanParseCount");
@@ -67,7 +67,9 @@ public class EvalWorkCountersTests
             .Should().Contain("CachedWorkCounters:").And.Contain(formatted);
 
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(origins));
-        json.RootElement.GetProperty("Total").GetProperty("DirectInterpreterExpressionCount").GetInt64().Should().Be(0);
+
+        json.RootElement
+            .GetProperty("Total").GetProperty("ExpressionInterpreterExpressionCount").GetInt64().Should().Be(0);
 
         json.RootElement.GetProperty("CachedWorkCounters").GetProperty("ExpressionTemplatePlanParseCount")
             .GetInt64().Should().Be(3);

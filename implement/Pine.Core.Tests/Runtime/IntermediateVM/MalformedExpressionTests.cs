@@ -125,6 +125,7 @@ public class MalformedExpressionTests
 
         foreach (var (code, expected) in cases)
         {
+            ValueInterpreterDifferentialTests.Check(code, empty, expected);
             var expression = Eval(code, Expression.EmptyList);
             var dynamicEval = new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList);
             var decoded = ExpressionEncoding2026.DecodeExpressionFromValue(code);
@@ -394,7 +395,7 @@ public class MalformedExpressionTests
 
         report.ReturnValue.Evaluate().Should().Be(s_seven);
         report.Counters.InstructionCount.Should().BePositive();
-        report.Counters.DirectInterpreterExpressionCount.Should().Be(0);
+        report.Counters.ExpressionInterpreterExpressionCount.Should().Be(0);
     }
 
     [Fact]
@@ -415,7 +416,7 @@ public class MalformedExpressionTests
             .Extract(error => throw new System.InvalidOperationException(error.ToString()));
 
         report.ReturnValue.Evaluate().Should().Be(IntegerEncoding.EncodeSignedInteger(2));
-        report.Counters.DirectInterpreterExpressionCount.Should().Be(0);
+        report.Counters.ExpressionInterpreterExpressionCount.Should().Be(0);
     }
 
     [Fact]
@@ -453,7 +454,7 @@ public class MalformedExpressionTests
     private static PineValue Node(string tag, params PineValue[] fields) =>
         PineValue.List([StringEncoding.ValueFromString(tag), .. fields]);
 
-    private static DirectInterpreter Direct() => DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+    private static ExpressionInterpreter Direct() => ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
     private static VM CreateVm(ReportEvaluationEvent? reportEvaluationEvent = null) =>
         VM.CreateCustom(

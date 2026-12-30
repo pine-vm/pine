@@ -59,7 +59,9 @@ public record ImmutableSliceBuilder(
             return this;
         }
 
-        var newSkipCount = checked(SkipCount + count);
+        // Every representable sequence is exhausted at int.MaxValue. Two
+        // individually valid skips can have a sum outside the range of int.
+        var newSkipCount = int.CreateSaturating((long)SkipCount + count);
 
         var newTakeCount = TakeCount;
 
@@ -129,7 +131,7 @@ public record ImmutableSliceBuilder(
         if (skipCount <= 0)
             return Take(takeCount);
 
-        var newSkipCount = checked(SkipCount + skipCount);
+        var newSkipCount = int.CreateSaturating((long)SkipCount + skipCount);
 
         var remainingTakeCount =
             TakeCount is { } currentTake
@@ -183,7 +185,7 @@ public record ImmutableSliceBuilder(
             skipCount = 0;
         }
 
-        return Skip((int)skipCount);
+        return Skip(int.CreateSaturating(skipCount));
     }
 
     /// <summary>
@@ -216,7 +218,7 @@ public record ImmutableSliceBuilder(
             takeCount = 0;
         }
 
-        return Take((int)takeCount);
+        return Take(int.CreateSaturating(takeCount));
     }
 
     /// <summary>
@@ -313,7 +315,7 @@ public record ImmutableSliceBuilder(
             takeCount = 0;
         }
 
-        return TakeLast((int)takeCount);
+        return TakeLast(int.CreateSaturating(takeCount));
     }
 
     /// <summary>
@@ -483,7 +485,7 @@ public record ImmutableSliceBuilder(
 
         // Optimize: instead of materializing the slice, directly get the element at the index
         // The actual index in the original is SkipCount + index
-        var actualSkipCount = checked(SkipCount + index);
+        var actualSkipCount = int.CreateSaturating((long)SkipCount + index);
 
         return
             Internal.BuiltinFunctionFused.SkipAndHead(

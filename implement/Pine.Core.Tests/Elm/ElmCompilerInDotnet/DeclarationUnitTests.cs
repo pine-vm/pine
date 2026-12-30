@@ -357,7 +357,7 @@ public class DeclarationUnitTests
         var evaluated =
             ElmSourceCompilation.EvaluateZeroParameterRoots(
                 result.compiledEnvValue,
-                Core.Runtime.DirectInterpreter.WithLocalEvalCache(new PineVMParseCache()))
+                Core.Runtime.ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache()))
             .Extract(error => throw new InvalidOperationException(error));
 
         var module =

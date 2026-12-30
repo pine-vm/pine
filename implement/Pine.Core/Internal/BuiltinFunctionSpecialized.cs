@@ -615,10 +615,16 @@ public static class BuiltinFunctionSpecialized
             return PineValue.EmptyList;
         }
 
-        var offsetBytes = (int)(shiftCount / 8);
-        var offsetBits = (int)(shiftCount % 8);
+        if (shiftCount.Sign <= 0)
+            return blobValue;
 
         var resultArray = new byte[blobValue.Bytes.Length];
+
+        if (shiftCount >= blobValue.Bytes.Length * 8L)
+            return PineValue.Blob(resultArray);
+
+        var offsetBytes = (int)(shiftCount / 8);
+        var offsetBits = (int)(shiftCount % 8);
 
         byte previousCarry = 0;
 
@@ -650,10 +656,16 @@ public static class BuiltinFunctionSpecialized
             return PineValue.EmptyList;
         }
 
-        var offsetBytes = (int)(shiftCount / 8);
-        var offsetBits = (int)(shiftCount % 8);
+        if (shiftCount.Sign <= 0)
+            return blobValue;
 
         var resultArray = new byte[blobValue.Bytes.Length];
+
+        if (shiftCount >= blobValue.Bytes.Length * 8L)
+            return PineValue.Blob(resultArray);
+
+        var offsetBytes = (int)(shiftCount / 8);
+        var offsetBits = (int)(shiftCount % 8);
 
         byte previousCarry = 0;
 

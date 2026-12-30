@@ -107,7 +107,7 @@ public class ReducePineExpressionTests
         var reduced =
             ReducePineExpression.ReduceExpressionBottomUp(subtraction, s_parseCache);
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(s_parseCache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(s_parseCache);
 
         var originalValue = interpreter.EvaluateExpressionDefault(subtraction, operand);
         var reducedValue = interpreter.EvaluateExpressionDefault(reduced, operand);

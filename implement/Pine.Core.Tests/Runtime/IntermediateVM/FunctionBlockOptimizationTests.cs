@@ -368,7 +368,7 @@ public class FunctionBlockOptimizationTests(ITestOutputHelper output)
     private static Retained.Literal Number(int number) => new(Int(number));
 
     private static PineValue Interpret(Canonical expression, PineValue environment) =>
-        DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()).EvaluateExpression(expression, environment)
+        ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()).EvaluateExpression(expression, environment)
         .Extract(error => throw new InvalidOperationException(error));
 
     private static EvaluationReport Run(VM vm, Canonical expression, PineValue environment) =>
