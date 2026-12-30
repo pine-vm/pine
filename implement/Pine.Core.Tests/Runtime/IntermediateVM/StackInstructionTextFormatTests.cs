@@ -447,7 +447,7 @@ public partial class StackInstructionTextFormatTests
     }
 
     [Fact]
-    public void Legacy_scans_preserve_explicit_offset_normalization()
+    public void Scans_preserve_invalid_offsets_and_the_original_stride()
     {
         var keys = PineValue.List([PineValue.Blob([1])]);
         var source = PineValue.Blob([1, 2]);
@@ -455,8 +455,8 @@ public partial class StackInstructionTextFormatTests
 
         foreach (var kind in new[]
         {
-            StackInstructionKind.Scan_Slice_While_Clamped_Const,
-            StackInstructionKind.Scan_Slice_Until_Clamped_Const
+            StackInstructionKind.Scan_Slice_While_Const,
+            StackInstructionKind.Scan_Slice_Until_Const
         })
         {
             var frame =
@@ -468,12 +468,12 @@ public partial class StackInstructionTextFormatTests
                     StaticFunctionInterface.FromPathsSorted([[0], [1]]));
 
             Execute(expression, frame, PineValue.List([source, PineValue.Blob([255])])).Should().Be(
-                PineValue.EmptyList);
+                PineValue.Blob([255]));
 
             Execute(expression, frame, PineValue.List([source, IntegerEncoding.EncodeSignedInteger(-1)]))
                 .Should().Be(
                 IntegerEncoding.EncodeSignedInteger(
-                    kind == StackInstructionKind.Scan_Slice_While_Clamped_Const ? 2 : 0));
+                    kind == StackInstructionKind.Scan_Slice_While_Const ? 1 : -1));
         }
     }
 

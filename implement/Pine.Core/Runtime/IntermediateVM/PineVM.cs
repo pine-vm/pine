@@ -2409,20 +2409,14 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case VmOpcode.Scan_Slice_While_Clamped_Const:
-                    case VmOpcode.Scan_Slice_Until_Clamped_Const:
                     case VmOpcode.Scan_Slice_While_Const:
                     case VmOpcode.Scan_Slice_Until_Const:
                         {
                             var offset = currentFrame.Read(input1);
 
-                            var clamped =
-                                operation.Opcode is
-                                VmOpcode.Scan_Slice_While_Clamped_Const or VmOpcode.Scan_Slice_Until_Clamped_Const;
-
                             if (offset.AsInteger() is not { } start)
                             {
-                                currentFrame.WriteResult(output, clamped ? PineValueInProcess.EmptyList : offset);
+                                currentFrame.WriteResult(output, offset);
                                 continue;
                             }
 
@@ -2436,13 +2430,11 @@ public partial class PineVM : ICancellablePineVM
                             var plan = operands.ScanPlan(operation.Data);
                             var step = operation.Immediate!.Value;
 
-                            var whileMatching =
-                                operation.Opcode is
-                                VmOpcode.Scan_Slice_While_Const or VmOpcode.Scan_Slice_While_Clamped_Const;
+                            var whileMatching = operation.Opcode is VmOpcode.Scan_Slice_While_Const;
 
                             long cursor = start.Sign < 0 ? 0 : (int)start;
 
-                            if (!clamped && start.Sign < 0)
+                            if (start.Sign < 0)
                             {
                                 if (CheckCancellation() is { } cancelled)
                                     return cancelled;

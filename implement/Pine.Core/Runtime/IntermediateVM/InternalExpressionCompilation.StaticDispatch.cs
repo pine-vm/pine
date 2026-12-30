@@ -167,7 +167,6 @@ internal static partial class InternalExpressionCompilation
             ListFindExpressionTemplate.Recognize(callee) is not null ||
             callee is Expression.RecursiveBody ||
             ListMembershipExpressionTemplate.IsLegacyBody(callee) ||
-            SequenceScanExpressionTemplate.IsLegacyBody(callee) ||
             InternalPineIRCompiler.IsRecordFieldHelper(callee);
 
         private StaticFunction PrepareFunction(Expression expression, PineValueClass? constraint)

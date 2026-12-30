@@ -576,11 +576,6 @@ public enum StackInstructionKind
     Word_Shift_Right_Unsigned,
     /// <summary>Shifts right and fills vacated bits with the sign bit.</summary>
     Word_Shift_Right_Signed,
-
-    /// <summary>Scan while matching with the earlier template's explicit offset normalization.</summary>
-    Scan_Slice_While_Clamped_Const,
-    /// <summary>Scan until matching with the earlier template's explicit offset normalization.</summary>
-    Scan_Slice_Until_Clamped_Const,
 }
 
 /// <summary>
@@ -2099,8 +2094,6 @@ public record StackInstruction(
             or StackInstructionKind.Logical_And_Binary
             or StackInstructionKind.Scan_Slice_While_Const
             or StackInstructionKind.Scan_Slice_Until_Const
-            or StackInstructionKind.Scan_Slice_While_Clamped_Const
-            or StackInstructionKind.Scan_Slice_Until_Clamped_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Any_Const
             or StackInstructionKind.Slice_Skip_Var_Equal_Const =>
             new(InputCount: 2, OutputCount: 1),
@@ -2610,7 +2603,6 @@ public record StackInstruction(
                 ?? throw new Exception("Missing IntegerLiteral for Slice_Skip_Var_Equal_Any_Const instruction")
                 ]),
 
-            StackInstructionKind.Scan_Slice_While_Clamped_Const or StackInstructionKind.Scan_Slice_Until_Clamped_Const or
             StackInstructionKind.Scan_Slice_While_Const or StackInstructionKind.Scan_Slice_Until_Const =>
             InstructionDisplay.WithoutDetailLines(
                 [

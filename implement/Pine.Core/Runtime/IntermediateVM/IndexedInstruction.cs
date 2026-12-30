@@ -306,12 +306,10 @@ internal sealed class InstructionOperands
             VmOpcode.Slice_Skip_Var_Equal_Any_Const =>
             throw new FormatException($"Expected a multiplier and non-empty membership keys for {opcode}."),
 
-            VmOpcode.Scan_Slice_While_Clamped_Const or VmOpcode.Scan_Slice_Until_Clamped_Const or
             VmOpcode.Scan_Slice_While_Const or VmOpcode.Scan_Slice_Until_Const when instruction.SkipCount is > 0 &&
                 instruction.Literal?.EvaluateIfList() is { } keys && HasNonEmptyKeys(keys) =>
             (instruction.SkipCount, Add(ref _scanPlans, new PineValueInProcess.SliceScanPlan(keys))),
 
-            VmOpcode.Scan_Slice_While_Clamped_Const or VmOpcode.Scan_Slice_Until_Clamped_Const or
             VmOpcode.Scan_Slice_While_Const or VmOpcode.Scan_Slice_Until_Const =>
             throw new FormatException($"Expected a positive scan step and non-empty membership keys for {opcode}."),
 
@@ -705,8 +703,6 @@ internal sealed class InstructionOperands
                 descriptor = new(kind, Literal: Literal(data), IntegerLiteral: Integer(immediate!.Value));
                 break;
 
-            case VmOpcode.Scan_Slice_While_Clamped_Const:
-            case VmOpcode.Scan_Slice_Until_Clamped_Const:
             case VmOpcode.Scan_Slice_While_Const:
             case VmOpcode.Scan_Slice_Until_Const:
                 descriptor = new(kind, Literal: PineValueInProcess.Create(ScanPlan(data).Keys), SkipCount: immediate);

@@ -153,9 +153,7 @@ visited offset at or beyond the sequence end. The exit test is
 empty remainder returns the supplied offset unchanged. Negative offsets
 inspect the prefix at zero. If advancing, the VM skips repeated tests of
 that prefix and resumes at the first nonnegative offset on the same stride.
-The older `Scan_Slice_While_Clamped_Const` and `Scan_Slice_Until_Clamped_Const`
-variants preserve the explicit clamp and invalid-offset result (`[]`) of the
-previous templates. Each key sets its own window width. Shorter remaining
+Each key sets its own window width. Shorter remaining
 windows do not match. Each advance counts as one loop iteration and one unit
 of logical work (the negative-prefix shortcut caps its charge at one above
 the largest configurable iteration limit). The VM checks

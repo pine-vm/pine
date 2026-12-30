@@ -31,28 +31,6 @@ internal partial class InternalPineIRCompiler
                     StackInstructionKind.Scan_Slice_Until_Const);
         }
 
-        // Previously emitted scans normalize the start before testing the first window.
-        if (SequenceScanExpressionTemplate.RecognizeLegacy(encoded) is { } whileMatching &&
-            environment is
-            Expression.List
-            {
-                ContainsMalformed: false,
-                Items: [Expression.Literal self, var source, var offset, var stepValue, var keyList]
-            } && self.Value == encoded)
-        {
-            return
-                Compile(
-                    source,
-                    offset,
-                    stepValue,
-                    keyList,
-                    whileMatching
-                    ?
-                    StackInstructionKind.Scan_Slice_While_Clamped_Const
-                    :
-                    StackInstructionKind.Scan_Slice_Until_Clamped_Const);
-        }
-
         return null;
 
         NodeCompilationResult? Compile(
