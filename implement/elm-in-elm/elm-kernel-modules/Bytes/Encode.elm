@@ -23,7 +23,7 @@ encodeBlob : Encoder -> Int
 encodeBlob builder =
     case builder of
         I8 n ->
-            if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+            if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
                 Pine_builtin.take [ 1, Pine_builtin.reverse n ]
 
             else
@@ -36,7 +36,7 @@ encodeBlob builder =
         I16 e n ->
             let
                 littleEndian =
-                    if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+                    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
                         Pine_builtin.take
                             [ 2
                             , Pine_builtin.concat
@@ -69,7 +69,7 @@ encodeBlob builder =
         I32 e n ->
             let
                 littleEndian =
-                    if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+                    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
                         Pine_builtin.take
                             [ 4
                             , Pine_builtin.concat
@@ -232,14 +232,14 @@ encodeCharAsBlob char =
         code =
             Char.toCode char
     in
-    if Pine_builtin.int_is_sorted_asc [ code, 0x7F ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x7F ]) then
         -- 1-byte encoding
         Pine_builtin.skip
             [ 1
             , code
             ]
 
-    else if Pine_builtin.int_is_sorted_asc [ code, 0x07FF ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x07FF ]) then
         -- 2-byte encoding
         let
             byte1 =
@@ -259,7 +259,7 @@ encodeCharAsBlob char =
             , Pine_builtin.bit_and [ byte2, maskSingleByte ]
             ]
 
-    else if Pine_builtin.int_is_sorted_asc [ code, 0xFFFF ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0xFFFF ]) then
         -- 3-byte encoding
         let
             byte1 =

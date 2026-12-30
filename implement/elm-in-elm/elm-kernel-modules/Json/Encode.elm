@@ -353,7 +353,7 @@ encodeStringUtf32ChunksFromBytes offset encodedChunks sourceBytes =
 
                     unicodeEscape : List Int
                     unicodeEscape =
-                        if Pine_builtin.int_is_sorted_asc [ 0, code, 0xFFFF ] then
+                        if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0xFFFF ]) then
                             Pine_builtin.concat
                                 [ [ '\\', 'u' ]
                                 , hex4 code
@@ -406,37 +406,26 @@ advanceUtf32OffsetForSimpleChars sourceBytes offset =
     if Pine_builtin.equal [ Pine_builtin.length nextChar, 0 ] then
         offset
 
+    else if List.member nextChar ([ '"', '\\' ] ++ Char.range '\u{0000}' '\u{001F}') then
+        offset
+
     else
-        case nextChar of
-            '"' ->
-                offset
+        let
+            code =
+                Char.toCode nextChar
+        in
+        if
+            -- Exclude out-of-range code points and the surrogate block D800-DFFF.
+            -- Keep the upper bits so supplementary characters like U+1D800 remain valid.
+            Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x0010FFFF ])
+                && not (Pine_builtin.equal [ Pine_builtin.bit_and [ code, 0x00FFF800 ], 0xD800 ])
+        then
+            advanceUtf32OffsetForSimpleChars
+                sourceBytes
+                (Pine_builtin.int_add [ offset, 4 ])
 
-            '\\' ->
-                offset
-
-            _ ->
-                if
-                    Pine_builtin.int_is_sorted_asc
-                        [ 0x20
-
-                        -- Prepend sign byte to nextChar to compare as Int
-                        , Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], nextChar ]
-                        , 0x0010FFFF
-                        ]
-                        && not
-                            (Pine_builtin.int_is_sorted_asc
-                                [ 0xD800
-                                , Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], nextChar ]
-                                , 0xDFFF
-                                ]
-                            )
-                then
-                    advanceUtf32OffsetForSimpleChars
-                        sourceBytes
-                        (Pine_builtin.int_add [ offset, 4 ])
-
-                else
-                    offset
+        else
+            offset
 
 
 float : Float -> Value

@@ -286,17 +286,17 @@ public partial class ElmParserFileTests
         result.counts.ShouldBeWithDiff(
             """
             InvocationCount: 126
-            BuildListCount: 210
-            BuildListItemCount: 1_192
+            BuildListCount: 209
+            BuildListItemCount: 1_189
             LoopIterationCount: 232
-            InstructionCount: 5_525
-            PhysicalDispatchCount: 3_142
-            SlotCopyCount: 1_127
+            InstructionCount: 5_530
+            PhysicalDispatchCount: 3_150
+            SlotCopyCount: 1_133
             FrameCount: 127
-            FrameSlotCount: 2_521
-            LogicalFrameSlotCount: 4_461
+            FrameSlotCount: 2_528
+            LogicalFrameSlotCount: 4_468
             ArgumentSlotCount: 595
-            PhysicalListBuildCount: 210
+            PhysicalListBuildCount: 209
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -329,17 +329,17 @@ public partial class ElmParserFileTests
         result.counts.ShouldBeWithDiff(
             """
             InvocationCount: 164
-            BuildListCount: 277
-            BuildListItemCount: 1_548
+            BuildListCount: 273
+            BuildListItemCount: 1_536
             LoopIterationCount: 241
-            InstructionCount: 7_032
-            PhysicalDispatchCount: 4_029
-            SlotCopyCount: 1_386
+            InstructionCount: 7_044
+            PhysicalDispatchCount: 4_045
+            SlotCopyCount: 1_393
             FrameCount: 165
-            FrameSlotCount: 3_233
-            LogicalFrameSlotCount: 5_654
+            FrameSlotCount: 3_236
+            LogicalFrameSlotCount: 5_657
             ArgumentSlotCount: 764
-            PhysicalListBuildCount: 277
+            PhysicalListBuildCount: 273
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

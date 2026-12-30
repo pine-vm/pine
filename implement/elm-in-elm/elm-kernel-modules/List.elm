@@ -49,12 +49,16 @@ singleton value =
 
 repeat : Int -> a -> List a
 repeat n value =
-    repeatHelp [] n value
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, -1 ] ] then
+        []
+
+    else
+        repeatHelp [] n value
 
 
 repeatHelp : List a -> Int -> a -> List a
 repeatHelp result n value =
-    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+    if Pine_builtin.equal [ n, 0 ] then
         result
 
     else
@@ -68,7 +72,7 @@ range lo hi =
 
 rangeHelp : Int -> Int -> List Int -> List Int
 rangeHelp lo hi list =
-    if Pine_builtin.int_is_sorted_asc [ lo, hi ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ lo, -1 ], hi ]) then
         rangeHelp lo (hi - 1) (cons hi list)
 
     else

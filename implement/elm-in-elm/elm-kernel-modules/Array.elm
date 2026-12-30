@@ -26,7 +26,7 @@ repeat n value =
 
 get : Int -> Array a -> Maybe a
 get index array =
-    if Pine_builtin.int_is_sorted_asc [ 0, index ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, index ], Pine_builtin.take [ 1, 0 ] ] then
         List.head (List.drop index array)
 
     else
@@ -36,8 +36,8 @@ get index array =
 set : Int -> a -> Array a -> Array a
 set index value array =
     if
-        Pine_builtin.negate (Pine_builtin.int_is_sorted_asc [ 0, index ])
-            || Pine_builtin.int_is_sorted_asc [ Pine_builtin.length array, index ]
+        Pine_builtin.equal [ Pine_builtin.take [ 1, index ], Pine_builtin.take [ 1, -1 ] ]
+            || Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ Pine_builtin.length array, -1 ], index ])
     then
         array
 
@@ -111,7 +111,7 @@ slice start end array =
             Pine_builtin.length array
 
         startNormalized =
-            if Pine_builtin.int_is_sorted_asc [ 0, start ] then
+            if Pine_builtin.equal [ Pine_builtin.take [ 1, start ], Pine_builtin.take [ 1, 0 ] ] then
                 start
 
             else
@@ -121,7 +121,7 @@ slice start end array =
                     ]
 
         endNormalized =
-            if Pine_builtin.int_is_sorted_asc [ 0, end ] then
+            if Pine_builtin.equal [ Pine_builtin.take [ 1, end ], Pine_builtin.take [ 1, 0 ] ] then
                 end
 
             else

@@ -97,6 +97,13 @@ public class CoreListFunctionTests
         result.Should().Be(ElmList(Integer(1), Integer(1), Integer(1)));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void Repeat_nonpositive_counts_are_empty(int count) =>
+        ApplyBinary(GetListFunction("repeat"), Integer(count), Integer(1)).Should().Be(ElmList());
+
     // ========== Tests for range ==========
     // range 3 6 == [3,4,5,6]
     // range 3 3 == [3]

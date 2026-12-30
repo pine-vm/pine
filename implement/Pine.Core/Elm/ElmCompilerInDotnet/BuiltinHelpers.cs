@@ -11,6 +11,15 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet;
 public static class BuiltinHelpers
 {
     /// <summary>
+    /// Tests the positive sign byte of a known Elm integer, including zero.
+    /// This is intentionally not a validator for arbitrary Pine blobs.
+    /// </summary>
+    internal static Expression.Builtin IntIsNonNegative(Expression integer) =>
+        Runtime.InternalExpression.Expression.PrefixCheck.CallWith(
+            integer,
+            Expression.LitralInst(PineValue.BlobSingleByte(4)));
+
+    /// <summary>
     /// Builds an expression that accesses a parameter at the given index.
     /// <para>
     /// The runtime environment is uniformly <c>[envFunctions, arg0, arg1, ...]</c>,

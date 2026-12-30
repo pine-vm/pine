@@ -69,8 +69,13 @@ shiftCount offset =
 
 toBytes : Int -> Int
 toBytes value =
-    if Pine_builtin.int_is_sorted_asc [ 0, value ] then
-        padLow32 (Pine_builtin.skip [ 1, Pine_builtin.int_add [ value, 0 ] ])
+    let
+        -- Normalize relaxed encodings, including negative zero, before testing the sign.
+        canonical =
+            Pine_builtin.int_add [ value, 0 ]
+    in
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, canonical ], Pine_builtin.take [ 1, 0 ] ] then
+        padLow32 (Pine_builtin.skip [ 1, canonical ])
 
     else
         Pine_builtin.bit_not

@@ -364,35 +364,13 @@ joinHelper acc sepBytes rest =
 
 slice : Int -> Int -> String -> String
 slice start end (String charsBlob) =
-    if Pine_builtin.int_is_sorted_asc [ 0, start, end ] then
-        let
-            sliceLength : Int
-            sliceLength =
-                Pine_builtin.int_add [ end, Pine_builtin.int_mul [ -1, start ] ]
-        in
-        String
-            (Pine_builtin.take
-                [ Pine_builtin.int_mul [ sliceLength, 4 ]
-                , Pine_builtin.skip
-                    [ Pine_builtin.int_mul [ start, 4 ]
-                    , charsBlob
-                    ]
-                ]
-            )
-
-    else
+    if
+        Pine_builtin.equal [ Pine_builtin.take [ 1, start ], Pine_builtin.take [ 1, -1 ] ]
+            || Pine_builtin.equal [ Pine_builtin.take [ 1, end ], Pine_builtin.take [ 1, -1 ] ]
+    then
         let
             absoluteIndex relativeIndex =
-                {-
-                   Instead of using integer comparison together with the literal 0,
-                   check the first byte if the sign is negative.
-                -}
-                if
-                    Pine_builtin.equal
-                        [ Pine_builtin.take [ 1, relativeIndex ]
-                        , Pine_builtin.take [ 1, -1 ]
-                        ]
-                then
+                if Pine_builtin.equal [ Pine_builtin.take [ 1, relativeIndex ], Pine_builtin.take [ 1, -1 ] ] then
                     Pine_builtin.int_add [ relativeIndex, Pine_builtin.length charsBlob ]
 
                 else
@@ -417,6 +395,22 @@ slice start end (String charsBlob) =
                 ]
             )
 
+    else
+        let
+            sliceLength : Int
+            sliceLength =
+                Pine_builtin.int_add [ end, Pine_builtin.int_mul [ -1, start ] ]
+        in
+        String
+            (Pine_builtin.take
+                [ Pine_builtin.int_mul [ sliceLength, 4 ]
+                , Pine_builtin.skip
+                    [ Pine_builtin.int_mul [ start, 4 ]
+                    , charsBlob
+                    ]
+                ]
+            )
+
 
 left : Int -> String -> String
 left n (String chars) =
@@ -430,11 +424,11 @@ left n (String chars) =
 
 right : Int -> String -> String
 right n string =
-    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
-        ""
+    if Pine_builtin.head (Pine_builtin.int_add [ n, -1 ]) then
+        slice -n (length string) string
 
     else
-        slice -n (length string) string
+        ""
 
 
 dropLeft : Int -> String -> String
@@ -449,11 +443,11 @@ dropLeft n (String chars) =
 
 dropRight : Int -> String -> String
 dropRight n string =
-    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
-        string
+    if Pine_builtin.head (Pine_builtin.int_add [ n, -1 ]) then
+        slice 0 -n string
 
     else
-        slice 0 -n string
+        string
 
 
 contains : String -> String -> Bool
@@ -621,7 +615,7 @@ parseUnsignedIntRec upper src offset0 =
 
 fromIntAsList : Int -> List Char
 fromIntAsList int =
-    if Pine_builtin.int_is_sorted_asc [ 0, int ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, int ], Pine_builtin.take [ 1, 0 ] ] then
         fromUnsignedIntAsList int
 
     else
@@ -635,7 +629,7 @@ fromUnsignedIntAsList int =
 
 fromUnsignedIntAsListHelper : Int -> List Char -> List Char
 fromUnsignedIntAsListHelper int lowerDigits =
-    if Pine_builtin.int_is_sorted_asc [ int, 0 ] then
+    if Pine_builtin.equal [ int, 0 ] then
         if lowerDigits == [] then
             [ '0' ]
 
@@ -854,16 +848,16 @@ padLeft n char ((String charsBytes) as string) =
                 , Pine_builtin.int_mul [ stringLength, -1 ]
                 ]
     in
-    if Pine_builtin.int_is_sorted_asc [ paddingLength, 0 ] then
-        string
-
-    else
+    if Pine_builtin.head (Pine_builtin.int_add [ paddingLength, -1 ]) then
         String
             (Pine_builtin.concat
                 [ Pine_builtin.concat (List.repeat paddingLength char)
                 , charsBytes
                 ]
             )
+
+    else
+        string
 
 
 padRight : Int -> Char -> String -> String
@@ -887,16 +881,16 @@ padRight n char ((String charsBytes) as string) =
                 , Pine_builtin.int_mul [ stringLength, -1 ]
                 ]
     in
-    if Pine_builtin.int_is_sorted_asc [ paddingLength, 0 ] then
-        string
-
-    else
+    if Pine_builtin.head (Pine_builtin.int_add [ paddingLength, -1 ]) then
         String
             (Pine_builtin.concat
                 [ charsBytes
                 , Pine_builtin.concat (List.repeat paddingLength char)
                 ]
             )
+
+    else
+        string
 
 
 pad : Int -> Char -> String -> String
@@ -931,10 +925,7 @@ pad n char ((String charsBytes) as string) =
                 , Pine_builtin.int_mul [ rightPadding, -1 ]
                 ]
     in
-    if Pine_builtin.int_is_sorted_asc [ totalPadding, 0 ] then
-        string
-
-    else
+    if Pine_builtin.head (Pine_builtin.int_add [ totalPadding, -1 ]) then
         String
             (Pine_builtin.concat
                 [ Pine_builtin.concat (List.repeat leftPadding char)
@@ -942,6 +933,9 @@ pad n char ((String charsBytes) as string) =
                 , Pine_builtin.concat (List.repeat rightPadding char)
                 ]
             )
+
+    else
+        string
 
 
 lines : String -> List String
@@ -1233,7 +1227,7 @@ fromFloatDecimal decimalPlacesMax ( numerator, denom ) =
                     -- 4) ROUND HALF-UP:
                     scaledIntRounded : Int
                     scaledIntRounded =
-                        if Pine_builtin.int_is_sorted_asc [ denom, Pine_builtin.int_mul [ leftover, 2 ] ] then
+                        if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ denom, -1 ], Pine_builtin.int_mul [ leftover, 2 ] ]) then
                             Pine_builtin.int_add [ 1, scaledInt ]
 
                         else
@@ -1249,7 +1243,7 @@ fromFloatDecimal decimalPlacesMax ( numerator, denom ) =
                     -- might round from "9.99" to "10.00".
                     overflowed : Bool
                     overflowed =
-                        Pine_builtin.int_is_sorted_asc [ scale, scaledIntRounded ]
+                        Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ scale, -1 ], scaledIntRounded ])
 
                     ( newIntPart, fractionDigits ) =
                         if overflowed then
@@ -1370,7 +1364,8 @@ scaleFractionalPart denom placesRemaining remainder scaledInt decimalPlaces =
 
 intPow : Int -> Int -> Int -> Int
 intPow acc base exponent =
-    if Pine_builtin.int_is_sorted_asc [ exponent, 0 ] then
+    -- Both callers supply a nonnegative count.
+    if Pine_builtin.equal [ exponent, 0 ] then
         acc
 
     else
@@ -1400,11 +1395,11 @@ toRationalComponentsLessSign charsBlob =
                         of
                             ( Just (Elm_Float numerator denom), Just exponentInt ) ->
                                 let
-                                    exponentIsNonPositive =
-                                        Pine_builtin.int_is_sorted_asc [ exponentInt, 0 ]
+                                    exponentIsNegative =
+                                        Pine_builtin.equal [ Pine_builtin.take [ 1, exponentInt ], Pine_builtin.take [ 1, -1 ] ]
 
                                     exponentMagnitude =
-                                        if exponentIsNonPositive then
+                                        if exponentIsNegative then
                                             Pine_builtin.int_mul [ -1, exponentInt ]
 
                                         else
@@ -1413,7 +1408,7 @@ toRationalComponentsLessSign charsBlob =
                                     powTen =
                                         intPow 1 10 exponentMagnitude
                                 in
-                                if exponentIsNonPositive then
+                                if exponentIsNegative then
                                     Just
                                         (Elm_Float
                                             numerator

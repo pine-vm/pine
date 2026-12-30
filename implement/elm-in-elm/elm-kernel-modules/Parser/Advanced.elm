@@ -529,14 +529,17 @@ keyword (Token kwd expecting) =
                 Bad False (fromState s expecting)
 
             else if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , isSubChar
-                        (\c ->
-                            Char.isAlphaNum c || Pine_builtin.equal [ c, '_' ]
-                        )
-                        newOffset
-                        srcBytes
+                Pine_builtin.equal
+                    [ Pine_builtin.take
+                        [ 1
+                        , isSubChar
+                            (\c ->
+                                Char.isAlphaNum c || Pine_builtin.equal [ c, '_' ]
+                            )
+                            newOffset
+                            srcBytes
+                        ]
+                    , Pine_builtin.take [ 1, 0 ]
                     ]
             then
                 Bad False (fromState s expecting)
@@ -770,9 +773,7 @@ finalizeInt invalid handler startOffset ( endOffset, n ) s =
             in
             if Pine_builtin.equal [ startOffset, endOffset ] then
                 Bad
-                    (Pine_builtin.negate
-                        (Pine_builtin.int_is_sorted_asc [ startOffset, sOffset ])
-                    )
+                    (Pine_builtin.negate (Pine_builtin.equal [ startOffset, sOffset ]))
                     (fromState s invalid)
 
             else
@@ -817,7 +818,7 @@ finalizeFloat invalid expecting intSettings floatSettings intPair s =
         floatOffset =
             consumeDotAndExp intOffset srcBytes
     in
-    if Pine_builtin.int_is_sorted_asc [ 0, floatOffset ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, floatOffset ], Pine_builtin.take [ 1, 0 ] ] then
         if Pine_builtin.equal [ sOffset, floatOffset ] then
             Bad False (fromState s expecting)
 
@@ -1086,9 +1087,7 @@ chompWhile isGood =
                         srcBytes
             in
             Good
-                (Pine_builtin.negate
-                    (Pine_builtin.int_is_sorted_asc [ newOffset, sOffset ])
-                )
+                (Pine_builtin.negate (Pine_builtin.equal [ newOffset, sOffset ]))
                 ()
                 (PState
                     srcBytes
@@ -1125,9 +1124,7 @@ chompUntil (Token str expecting) =
 
             else
                 Good
-                    (Pine_builtin.negate
-                        (Pine_builtin.int_is_sorted_asc [ newOffset, sOffset ])
-                    )
+                    (Pine_builtin.negate (Pine_builtin.equal [ newOffset, sOffset ]))
                     ()
                     (PState
                         srcBytes
@@ -1155,13 +1152,13 @@ chompUntilEndOr str =
 
                 adjustedOffset : Int
                 adjustedOffset =
-                    if Pine_builtin.int_is_sorted_asc [ 0, newOffset ] then
+                    if Pine_builtin.equal [ Pine_builtin.take [ 1, newOffset ], Pine_builtin.take [ 1, 0 ] ] then
                         newOffset
 
                     else
                         Pine_builtin.length srcBytes
             in
-            Good (Pine_builtin.negate (Pine_builtin.int_is_sorted_asc [ adjustedOffset, sOffset ]))
+            Good (Pine_builtin.negate (Pine_builtin.equal [ adjustedOffset, sOffset ]))
                 ()
                 (PState
                     srcBytes

@@ -338,6 +338,9 @@ public partial class KernelJsonFunctionTests
     [InlineData("\"\\uD800\"", "\"\\uD800\"")]
     [InlineData("\"\\uDC00\"", "\"\\uDC00\"")]
     [InlineData("\"\\uD83C\\uDF32\"", "\"🌲\"")]
+    [InlineData("\"\\uD7FF\"", "\"\uD7FF\"")]
+    [InlineData("\"\\uDBFF\\uDFFF\"", "\"\U0010FFFF\"")]
+    [InlineData("\"\\uD836\\uDC00\"", "\"\U0001D800\"")]
     public void Json_API_value_roundtrip_preserves_unicode_and_escapes_lone_surrogates(string json, string expected) =>
         ApplyUnary(GetTestFunction("decodeAndEncodeValue"), String(json))
         .Should().Be(OkOf(String(expected)));

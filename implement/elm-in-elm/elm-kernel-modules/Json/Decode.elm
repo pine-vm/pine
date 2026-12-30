@@ -1216,27 +1216,14 @@ parseJsonStringSimpleChars sourceBytes offset =
         -- We ran out of characters before finding a closing quote or escape
         offset
 
-    else if Pine_builtin.equal [ nextChar, '"' ] then
-        -- Found a quote or backslash escape, stop here
+    else if List.member nextChar ([ '"', '\\' ] ++ Char.range '\u{0000}' '\u{001F}') then
+        -- A quote, escape or unescaped control character ends the simple run.
         offset
 
-    else if Pine_builtin.equal [ nextChar, '\\' ] then
-        -- Found a backslash escape, stop here
-        offset
-
-    else if
-        Pine_builtin.int_is_sorted_asc
-            [ 0x20
-            , Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], nextChar ]
-            ]
-    then
-        -- Keep going to the next character
+    else
         parseJsonStringSimpleChars
             sourceBytes
             (Pine_builtin.int_add [ offset, 4 ])
-
-    else
-        offset
 
 
 parseEscape : Int -> Int -> ( Result String Int, Int )
@@ -1321,7 +1308,7 @@ parseUnicodeEscape sourceBytes offset =
     in
     if Pine_builtin.equal [ offsetAfterHex, 16 ] then
         -- We have a potential code unit, see if it's a high surrogate
-        if Pine_builtin.int_is_sorted_asc [ 0xD800, hi, 0xDBFF ] then
+        if Pine_builtin.equal [ Pine_builtin.bit_and [ hi, 0xFC00 ], 0xD800 ] then
             -- Possibly part of a surrogate pair; check the next 2 chars for "\u"
             if Pine_builtin.equal [ followingTwoChars, Pine_builtin.concat [ '\\', 'u' ] ] then
                 -- Parse the next 4 hex digits (the low surrogate)
@@ -1344,7 +1331,7 @@ parseUnicodeEscape sourceBytes offset =
                         offsetAfterHex2
                 in
                 if Pine_builtin.equal [ offset2, 16 ] then
-                    if Pine_builtin.int_is_sorted_asc [ 0xDC00, lo, 0xDFFF ] then
+                    if Pine_builtin.equal [ Pine_builtin.bit_and [ lo, 0xFC00 ], 0xDC00 ] then
                         -- Combine into a single code point
                         let
                             fullCodePoint =

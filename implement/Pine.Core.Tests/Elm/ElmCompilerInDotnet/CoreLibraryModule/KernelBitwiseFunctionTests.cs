@@ -63,16 +63,20 @@ public class KernelBitwiseFunctionTests
         observed.Should().Contain(StackInstructionKind.Word_To_Integer_Unsigned);
         Evaluate("dynamicSigned", -1, 0).Should().Be(IntegerEncoding.EncodeSignedInteger(-1));
 
-        PineValue Evaluate(string name, long first, long second)
+        EvaluateRaw("run", PineValue.Blob([2, 0, 0]), IntegerEncoding.EncodeSignedInteger(0))
+            .Should().Be(IntegerEncoding.EncodeSignedInteger(uint.MaxValue));
+
+        PineValue Evaluate(string name, long first, long second) =>
+            EvaluateRaw(name, IntegerEncoding.EncodeSignedInteger(first), IntegerEncoding.EncodeSignedInteger(second));
+
+        PineValue EvaluateRaw(string name, PineValue first, PineValue second)
         {
             var function =
                 FunctionRecord.ParseFunctionRecordTagged(functions[name], new PineVMParseCache())
                 .Extract(error => throw new InvalidOperationException(error.ToString()));
 
             var (expression, input) =
-                ElmInteractiveEnvironment.ApplyFunctionArgumentsForEvalExpr(
-                    function,
-                    [IntegerEncoding.EncodeSignedInteger(first), IntegerEncoding.EncodeSignedInteger(second)])
+                ElmInteractiveEnvironment.ApplyFunctionArgumentsForEvalExpr(function, [first, second])
                 .Extract(error => throw new InvalidOperationException(error));
 
             return

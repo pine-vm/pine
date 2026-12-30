@@ -1813,10 +1813,9 @@ public partial class CoreBasics
         var divisorIsZero =
             BuiltinHelpers.ApplyBuiltinEqualBinary(divisor, zero);
 
-        // Check signs: int_is_sorted_asc [0, x] means 0 <= x (x is non-negative)
-        var dividendNonNegative = BuiltinIntIsSortedAsc(zero, dividend);
+        var dividendNonNegative = BuiltinHelpers.IntIsNonNegative(dividend);
 
-        var divisorNonNegative = BuiltinIntIsSortedAsc(zero, divisor);
+        var divisorNonNegative = BuiltinHelpers.IntIsNonNegative(divisor);
 
         // Absolute values
         var absDividend =
@@ -2052,7 +2051,7 @@ public partial class CoreBasics
                     remainder =
                         remainderBy divisor dividend
                 in
-                if Pine_kernel.int_is_sorted_asc [ 0, remainder ] then
+                if Pine_kernel.equal [ Pine_kernel.take [ 1, remainder ], Pine_kernel.take [ 1, 0 ] ] then
                     remainder
                 else
                     Pine_kernel.int_add [ remainder, divisor ]
@@ -2069,7 +2068,7 @@ public partial class CoreBasics
         var remainder = Internal_Int_remainderBy(divisor, dividend);
 
         // Check if remainder is non-negative
-        var remainderNonNegative = BuiltinIntIsSortedAsc(zero, remainder);
+        var remainderNonNegative = BuiltinHelpers.IntIsNonNegative(remainder);
 
         // If remainder is non-negative, return it; otherwise add divisor
         var adjustedRemainder =
@@ -2323,7 +2322,7 @@ public partial class CoreBasics
         /*
         abs : number -> number
         abs n =
-            if Pine_kernel.int_is_sorted_asc [ 0, n ] then
+            if Pine_kernel.equal [ Pine_kernel.take [ 1, n ], Pine_kernel.take [ 1, 0 ] ] then
                 n
             else
                 Pine_kernel.int_mul [ -1, n ]
@@ -2342,7 +2341,7 @@ public partial class CoreBasics
 
         // For float: abs means absolute value of numerator
         var isNumeratorNonNegative =
-            BuiltinIntIsSortedAsc(LiteralInt(0), numerator);
+            BuiltinHelpers.IntIsNonNegative(numerator);
 
         var absNumerator =
             Expression.ConditionalInst(
@@ -2354,7 +2353,7 @@ public partial class CoreBasics
 
         // For non-float: check if n >= 0
         var isNonNegative =
-            BuiltinIntIsSortedAsc(LiteralInt(0), n);
+            BuiltinHelpers.IntIsNonNegative(n);
 
         var absInt =
             Expression.ConditionalInst(
@@ -2418,8 +2417,8 @@ public partial class CoreBasics
 
         var signsMatch =
             BuiltinHelpers.ApplyBuiltinEqualBinary(
-                BuiltinIntIsSortedAsc(LiteralInt(0), numerator),
-                BuiltinIntIsSortedAsc(LiteralInt(0), denominator));
+                BuiltinHelpers.IntIsNonNegative(numerator),
+                BuiltinHelpers.IntIsNonNegative(denominator));
 
         var floorFloat =
             Expression.ConditionalInst(
@@ -3098,7 +3097,7 @@ public partial class CoreBasics
                     falseBranch: divisor));
 
         var denominatorNonNegative =
-            BuiltinIntIsSortedAsc(LiteralInt(0), denominator);
+            BuiltinHelpers.IntIsNonNegative(denominator);
 
         var signAdjustedNumerator =
             Expression.ConditionalInst(

@@ -1357,6 +1357,7 @@ sortWithMerge left right compareFunc =
 module Char exposing (..)
 
 import Basics exposing ((&&), (<=), (>=), (||), Bool, Int)
+import List
 
 
 type alias Char =
@@ -1386,6 +1387,11 @@ fromCode code =
                 ]
             ]
         )
+
+
+range : Char -> Char -> List Char
+range low high =
+    List.map fromCode (List.range (toCode low) (toCode high))
 
 
 {-| Detect digits `0123456789`

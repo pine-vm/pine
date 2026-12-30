@@ -39,7 +39,10 @@ decode (Decoder decoder) bites =
         blobLength =
             Pine_builtin.length blob
     in
-    if Pine_builtin.int_is_sorted_asc [ 0, offset, blobLength ] then
+    if
+        Pine_builtin.equal [ Pine_builtin.take [ 1, offset ], Pine_builtin.take [ 1, 0 ] ]
+            && Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ offset, -1 ], blobLength ])
+    then
         Just result
 
     else
@@ -255,7 +258,7 @@ decodeBlobAsChars blob =
 
 decodeBlobAsCharsRec : Int -> Int -> List Char -> String
 decodeBlobAsCharsRec offset blob chars =
-    if Pine_builtin.int_is_sorted_asc [ Pine_builtin.length blob, offset ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ Pine_builtin.length blob, -1 ], offset ]) then
         String.fromList (List.reverse chars)
 
     else
@@ -277,13 +280,10 @@ decodeUtf8Char blob offset =
 
         firstByteInt =
             Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], firstByte ]
-
-        charCodeSingleByte =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], firstByte ]
     in
-    if Pine_builtin.int_is_sorted_asc [ firstByteInt, 0x7F ] then
+    if Pine_builtin.equal [ Pine_builtin.bit_and [ firstByteInt, 0x80 ], 0 ] then
         -- 1-byte character (ASCII)
-        ( charCodeSingleByte, 1 )
+        ( firstByteInt, 1 )
 
     else if Pine_builtin.equal [ Pine_builtin.bit_and [ firstByteInt, 0xE0 ], 0xC0 ] then
         -- 2-byte character

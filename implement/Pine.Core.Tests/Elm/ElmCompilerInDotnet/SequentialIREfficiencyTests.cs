@@ -7,10 +7,36 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Xunit;
 
+using Retained = Pine.Core.Runtime.InternalExpression;
+
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 
 public class SequentialIREfficiencyTests
 {
+    [Theory]
+    [InlineData("n >= 0", 4)]
+    [InlineData("0 <= n", 4)]
+    [InlineData("Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, -1 ] ]", 2)]
+    public void Integer_sign_tests_use_a_constant_prefix(string test, byte sign)
+    {
+        var module = "module Test exposing (test)\n\ntest : Int -> Bool\ntest n = " + test;
+        var environment = ElmCompilerTestHelper.CompileElmModules([module], disableInlining: false).parsedEnv;
+
+        var function =
+            environment.Modules.Single(m => m.moduleName is "Test").moduleContent.FunctionDeclarations["test"];
+
+        var cache = new PineVMParseCache();
+
+        var record =
+            FunctionRecord.ParseFunctionRecordTagged(function, cache).Extract(error => throw new Exception(error));
+
+        var prefix =
+            Retained.ExpressionConversion.FromCanonical(record.InnerFunction)
+            .Should().BeOfType<Retained.Expression.PrefixCheck>().Which;
+
+        prefix.Prefix.Should().Be(new Retained.Expression.Literal(PineValue.BlobSingleByte(sign)));
+    }
+
     [Fact]
     public void Tail_loop_parameter_updates_use_batched_instructions()
     {
@@ -170,35 +196,35 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x43aa790e-no-constraint (25):
-             0: s4 <- Int_In_Range_Const (0, 13) s0
-             1: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 11, 12) s4
+            expr-0xb131efb0-no-constraint (25):
+             0: s4 <- Take_Const (1) s0
+             1: Jump_If_Equal_Const (Blob [1] (0x02 | hash 0xf0989139), 8, 9) s4
              2: s4 <- Int_Mul_Const (4) s0
-             3: s5 <- Build_List_With_Prefix (1, 1) s1
+             3: s5 <- Int_Mul_Const (-1) s0
+             4: s5 <- Build_List_With_Prefix (1, 1) s5
+              Blob [2] (0x040d | int 13)
+             5: s5 <- Int_Add_Generic s5
+             6: s5 <- Int_Mul_Const (4) s5
+             7: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
+             8: Jump_Const (10, 18)
+            jumps_arriving_from 1 (1)
+             9: s4 <- Int_Mul_Const (4) s0
+            10: s5 <- Build_List_With_Prefix (1, 1) s1
               Blob [24] (0x0000004c000000690000007400000072000000610000006c | UTF32 "Litral")
-             4: s5 <- Build_List_With_Literals (4)
+            11: s5 <- Build_List_With_Literals (4)
               Blob [16] (0x0000004c000000690000007300000074 | UTF32 "List")
               List [2] (2 | hash 0x476058cb)
               s5
               List [1] (1 | hash 0xcb2c8951)
-             5: s5 <- Build_List_With_Prefix (2, 1) s5
+            12: s5 <- Build_List_With_Prefix (2, 1) s5
               Blob [16] (0x0000004500000076000000610000006c | UTF32 "Eval")
               List [2] (79 | hash 0x28d30c5c)
-             6: s4 <- Eval_Binary s4, s5
-             7: s6 <- Load_Literal (Blob [2] (0x0434 | int 52))
-             8: s5 <- Eval_Binary s6, s5
-             9: s5 <- Int_Sub_Binary s5, s4
-            10: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
-            11: Jump_Const (7, 18)
-            jumps_arriving_from 1 (1)
-            12: s4 <- Int_Mul_Const (4) s0
-            13: s5 <- Int_Mul_Const (-1) s0
-            14: s5 <- Build_List_With_Prefix (1, 1) s5
-              Blob [2] (0x040d | int 13)
-            15: s5 <- Int_Add_Generic s5
-            16: s5 <- Int_Mul_Const (4) s5
+            13: s4 <- Eval_Binary s4, s5
+            14: s6 <- Load_Literal (Blob [2] (0x0434 | int 52))
+            15: s5 <- Eval_Binary s6, s5
+            16: s5 <- Int_Sub_Binary s5, s4
             17: s4 <- Slice_Skip_Var_Take_Var s1, s4, s5
-            jumps_arriving_from 1 (11)
+            jumps_arriving_from 1 (8)
             18: Switch_Jump_If_Equal_Const (2) s4
               case Blob [16] (0x000000610000006c0000006600000061 | UTF32 "alfa"): jump (3, 21)
               case Blob [16] (0x00000062000000650000007400000061 | UTF32 "beta"): jump (5, 23)
@@ -272,7 +298,7 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x658be8d6-no-constraint (5):
+            expr-0x51ef52a8-no-constraint (5):
             0: s1 <- Take_Const (4) s0
             1: Switch_Jump_If_Equal_Const (2) s1
               case Blob [4] (0x00000041 | UTF32 "A"): jump (2, 3)
@@ -352,20 +378,19 @@ public class SequentialIREfficiencyTests
 
         renderedFrame.Should().Be(
             """
-            expr-0x2386c060-no-constraint (12):
-             0: s2 <- Load_Literal (Blob [2] (0x0400 | int 0))
-             1: s2 <- Slice_Skip_Var_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6)) s0, s2
-             2: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 5) s2
-             3: s2 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
-             4: Return (1) s2
-            jumps_arriving_from 1 (2)
-             5: s2 <- Int_Mul_Const (4) s0
-             6: s3 <- Int_Mul_Const (0) s0
-             7: s3 <- Int_Add_Const (1) s3
-             8: s3 <- Int_Mul_Const (4) s3
-             9: s2 <- Slice_Skip_Var_Take_Var s1, s2, s3
-            10: s2 <- Equal_Any_Const (List [2] (2 | hash 0xbb441c4d)) s2
-            11: Return (1) s2
+            expr-0x47ca7862-no-constraint (11):
+             0: s2 <- Take_Const (1) s0
+             1: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 4) s2
+             2: s2 <- Load_Literal (Blob [1] (0x02 | hash 0xf0989139))
+             3: Return (1) s2
+            jumps_arriving_from 1 (1)
+             4: s2 <- Int_Mul_Const (4) s0
+             5: s3 <- Int_Mul_Const (0) s0
+             6: s3 <- Int_Add_Const (1) s3
+             7: s3 <- Int_Mul_Const (4) s3
+             8: s2 <- Slice_Skip_Var_Take_Var s1, s2, s3
+             9: s2 <- Equal_Any_Const (List [2] (2 | hash 0xbb441c4d)) s2
+            10: Return (1) s2
             """);
     }
 

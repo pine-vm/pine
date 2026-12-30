@@ -324,7 +324,7 @@ internal static class ScanLoops
         var scanSequence = end is null ? sequence : Kernel("take", Kernel("int_mul", end, Integer(4)), sequence);
         var scanBody = plan.WhileMatching ? ScanSliceBody.While : ScanSliceBody.Until;
         var scan = scanBody.CallWith(scanSequence, start, Integer(plan.Step), PineExpression.LitralInst(plan.Keys));
-        var nonnegative = Kernel("int_is_sorted_asc", zero, offset);
+        var nonnegative = BuiltinHelpers.IntIsNonNegative(offset);
         var length = Unary("length", sequence);
 
         var result =

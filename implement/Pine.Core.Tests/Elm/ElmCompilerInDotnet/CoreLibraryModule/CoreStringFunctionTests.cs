@@ -335,6 +335,30 @@ public class CoreStringFunctionTests
     // slice  0 -7 "snakes on a plane!" == "snakes on a"
     // slice -6 -1 "snakes on a plane!" == "plane"
 
+    [Theory]
+    [InlineData(-2, 3, "🌲")]
+    [InlineData(1, -1, "b🌲")]
+    [InlineData(2, 1, "")]
+    [InlineData(-1, -2, "")]
+    [InlineData(0, 0, "")]
+    public void Slice_normalizes_each_index_independently(int start, int end, string expected) =>
+        ApplyTernary(GetStringFunction("slice"), Integer(start), Integer(end), String("ab🌲d"))
+        .Should().Be(String(expected));
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Nonpositive_widths_do_not_select_or_pad_characters(int width)
+    {
+        var text = String("ab");
+
+        ApplyBinary(GetStringFunction("right"), Integer(width), text).Should().Be(String(""));
+        ApplyBinary(GetStringFunction("dropRight"), Integer(width), text).Should().Be(text);
+
+        foreach (var name in new[] { "pad", "padLeft", "padRight" })
+            ApplyTernary(GetStringFunction(name), Integer(2 + width), Char('.'), text).Should().Be(text);
+    }
+
     [Fact]
     public void Slice_7_9()
     {

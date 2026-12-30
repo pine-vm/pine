@@ -268,7 +268,7 @@ idiv dividend divisor =
     else
         let
             ( dividendNegative, absDividend ) =
-                if Pine_builtin.int_is_sorted_asc [ 0, dividend ] then
+                if Pine_builtin.equal [ Pine_builtin.take [ 1, dividend ], Pine_builtin.take [ 1, 0 ] ] then
                     ( False
                     , dividend
                     )
@@ -279,7 +279,7 @@ idiv dividend divisor =
                     )
 
             ( divisorNegative, absDivisor ) =
-                if Pine_builtin.int_is_sorted_asc [ 0, divisor ] then
+                if Pine_builtin.equal [ Pine_builtin.take [ 1, divisor ], Pine_builtin.take [ 1, 0 ] ] then
                     ( False
                     , divisor
                     )
@@ -306,7 +306,7 @@ idivHelper dividend divisor quotient =
         scaledDivisor =
             Pine_builtin.int_mul [ divisor, 16 ]
     in
-    if Pine_builtin.int_is_sorted_asc [ scaledDivisor, dividend ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ scaledDivisor, -1 ], dividend ]) then
         let
             scaledQuotient =
                 idivHelper
@@ -328,7 +328,7 @@ idivHelper dividend divisor quotient =
         in
         Pine_builtin.int_add [ scaledQuotientSum, remainderQuotient ]
 
-    else if Pine_builtin.int_is_sorted_asc [ divisor, dividend ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ divisor, -1 ], dividend ]) then
         idivHelper
             (Pine_builtin.int_add
                 [ dividend
@@ -372,11 +372,11 @@ gcd a b =
 
 pow : Int -> Int -> Int
 pow base exponent =
-    if Pine_builtin.int_is_sorted_asc [ exponent, 0 ] then
-        1
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, exponent ], Pine_builtin.take [ 1, 0 ] ] then
+        powHelper base exponent 1
 
     else
-        powHelper base exponent 1
+        1
 
 
 powHelper : Int -> Int -> Int -> Int
@@ -533,65 +533,35 @@ compare a b =
                 compareStrings 0 stringA stringB
 
             ( Elm_Float numA denomA, Elm_Float numB denomB ) ->
-                let
-                    leftProduct =
-                        Pine_builtin.int_mul [ numA, denomB ]
-
-                    rightProduct =
-                        Pine_builtin.int_mul [ numB, denomA ]
-                in
-                if Pine_builtin.equal [ leftProduct, rightProduct ] then
-                    EQ
-
-                else if Pine_builtin.int_is_sorted_asc [ leftProduct, rightProduct ] then
-                    LT
-
-                else
-                    GT
+                compareInts (Pine_builtin.int_mul [ numA, denomB ]) (Pine_builtin.int_mul [ numB, denomA ])
 
             ( Elm_Float numA denomA, intB ) ->
-                let
-                    leftProduct =
-                        numA
-
-                    rightProduct =
-                        Pine_builtin.int_mul [ denomA, intB ]
-                in
-                if Pine_builtin.equal [ leftProduct, rightProduct ] then
-                    EQ
-
-                else if Pine_builtin.int_is_sorted_asc [ leftProduct, rightProduct ] then
-                    LT
-
-                else
-                    GT
+                compareInts numA (Pine_builtin.int_mul [ denomA, intB ])
 
             ( intA, Elm_Float numB denomB ) ->
-                let
-                    leftProduct =
-                        Pine_builtin.int_mul [ intA, denomB ]
-
-                    rightProduct =
-                        numB
-                in
-                if Pine_builtin.equal [ leftProduct, rightProduct ] then
-                    EQ
-
-                else if Pine_builtin.int_is_sorted_asc [ leftProduct, rightProduct ] then
-                    LT
-
-                else
-                    GT
+                compareInts (Pine_builtin.int_mul [ intA, denomB ]) numB
 
             _ ->
                 if isPineList a then
                     compareList a b
 
-                else if Pine_builtin.int_is_sorted_asc [ a, b ] then
+                else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ a, -1 ], b ]) then
                     LT
 
                 else
                     GT
+
+
+compareInts : Int -> Int -> Order
+compareInts a b =
+    if Pine_builtin.equal [ a, b ] then
+        EQ
+
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ a, -1 ], b ]) then
+        LT
+
+    else
+        GT
 
 
 compareList : List comparable -> List comparable -> Order
@@ -654,11 +624,13 @@ compareStrings offset stringA stringB =
             stringB
 
     else if
-        -- Pine_builtin.int_is_sorted_asc only works with signed integers. Therefore prepend sign to each character.
-        Pine_builtin.int_is_sorted_asc
-            [ Pine_builtin.concat [ 0, charA ]
-            , Pine_builtin.concat [ 0, charB ]
-            ]
+        -- Characters are unsigned. Prepend a positive sign before subtracting.
+        Pine_builtin.head
+            (Pine_builtin.int_add
+                [ Pine_builtin.int_mul [ Pine_builtin.concat [ 0, charA ], -1 ]
+                , Pine_builtin.concat [ 0, charB ]
+                ]
+            )
     then
         LT
 
@@ -676,7 +648,7 @@ modBy divisor dividend =
             remainder =
                 remainderBy divisor dividend
         in
-        if Pine_builtin.int_is_sorted_asc [ 0, remainder ] then
+        if Pine_builtin.equal [ Pine_builtin.take [ 1, remainder ], Pine_builtin.take [ 1, 0 ] ] then
             remainder
 
         else
@@ -737,7 +709,7 @@ negate n =
 -}
 abs : number -> number
 abs n =
-    if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
         n
 
     else
@@ -804,12 +776,7 @@ ratioFloor numerator denom =
     else if Pine_builtin.equal [ Pine_builtin.int_mul [ quotient, denom ], numerator ] then
         quotient
 
-    else if
-        Pine_builtin.equal
-            [ Pine_builtin.int_is_sorted_asc [ 0, numerator ]
-            , Pine_builtin.int_is_sorted_asc [ 0, denom ]
-            ]
-    then
+    else if Pine_builtin.equal [ Pine_builtin.head numerator, Pine_builtin.head denom ] then
         quotient
 
     else

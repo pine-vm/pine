@@ -23,12 +23,11 @@ consumeBaseHelper base offset charsBytes total =
             digit : Int
             digit =
                 Pine_builtin.int_add [ code, -48 ]
-
-            lastDigit : Int
-            lastDigit =
-                Pine_builtin.int_add [ base, -1 ]
         in
-        if Pine_builtin.int_is_sorted_asc [ 0, digit, lastDigit ] then
+        if
+            Pine_builtin.equal [ Pine_builtin.take [ 1, digit ], Pine_builtin.take [ 1, 0 ] ]
+                && Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ digit, -1 ], base, -1 ])
+        then
             consumeBaseHelper
                 base
                 (Pine_builtin.int_add [ offset, 4 ])
@@ -59,13 +58,13 @@ consumeBase16Helper offset charsBytes total =
                 Char.toCode char
 
             digit =
-                if Pine_builtin.int_is_sorted_asc [ 48, code, 57 ] then
+                if Char.isDigit char then
                     Just (Pine_builtin.int_add [ code, -48 ])
 
-                else if Pine_builtin.int_is_sorted_asc [ 65, code, 70 ] then
+                else if List.member char (Char.range 'A' 'F') then
                     Just (Pine_builtin.int_add [ code, -55 ])
 
-                else if Pine_builtin.int_is_sorted_asc [ 97, code, 102 ] then
+                else if List.member char (Char.range 'a' 'f') then
                     Just (Pine_builtin.int_add [ code, -87 ])
 
                 else
@@ -93,21 +92,13 @@ chompBase10Helper offset charsBytes =
         char =
             Pine_builtin.take [ 4, Pine_builtin.skip [ offset, charsBytes ] ]
     in
-    if Pine_builtin.equal [ Pine_builtin.length char, 0 ] then
-        offset
+    if Char.isDigit char then
+        chompBase10Helper
+            (Pine_builtin.int_add [ offset, 4 ])
+            charsBytes
 
     else
-        let
-            code =
-                Char.toCode char
-        in
-        if Pine_builtin.int_is_sorted_asc [ 48, code, 57 ] then
-            chompBase10Helper
-                (Pine_builtin.int_add [ offset, 4 ])
-                charsBytes
-
-        else
-            offset
+        offset
 
 
 isSubString : String -> Int -> Int -> Int -> Int -> ( Int, Int, Int )
@@ -268,7 +259,7 @@ countOffsetsInString ( offset, newlines, col ) ( charsBytes, end ) =
     if Pine_builtin.equal [ Pine_builtin.length currentChar, 0 ] then
         ( newlines, col )
 
-    else if Pine_builtin.int_is_sorted_asc [ end, offset ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ end, -1 ], offset ]) then
         ( newlines, col )
 
     else if Pine_builtin.equal [ currentChar, '\n' ] then

@@ -278,12 +278,14 @@ internal static class ElmBitwiseLowering
         var magnitudeForNegative =
             Kernel(nameof(BuiltinFunction.skip), s_one, Kernel(nameof(BuiltinFunction.int_add), integer, s_one));
 
-        var magnitudeForPositive =
-            Kernel(nameof(BuiltinFunction.skip), s_one, Kernel(nameof(BuiltinFunction.int_add), integer, s_zero));
+        // Match Bitwise.toBytes even for a relaxed negative zero.
+        var canonical = Kernel(nameof(BuiltinFunction.int_add), integer, s_zero);
+
+        var magnitudeForPositive = Kernel(nameof(BuiltinFunction.skip), s_one, canonical);
 
         return
             new Expression.Conditional(
-                Kernel(nameof(BuiltinFunction.int_is_sorted_asc), s_zero, integer),
+                BuiltinHelpers.IntIsNonNegative(canonical),
                 Expression.BuiltinInst(
                     nameof(BuiltinFunction.bit_not),
                     new Expression.Conditional(

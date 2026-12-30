@@ -871,9 +871,12 @@ public class CodeAnalysisTests
                 else if
                     Pine_kernel.equal
                         [ if
-                            Pine_kernel.int_is_sorted_asc
-                                [ 0
-                                , param_1
+                            Pine_kernel.equal
+                                [ Pine_kernel.take
+                                    [ 1
+                                    , param_1
+                                    ]
+                                , True
                                 ]
                           then
                             False
@@ -881,9 +884,12 @@ public class CodeAnalysisTests
                           else
                             True
                         , if
-                            Pine_kernel.int_is_sorted_asc
-                                [ 0
-                                , param_2
+                            Pine_kernel.equal
+                                [ Pine_kernel.take
+                                    [ 1
+                                    , param_2
+                                    ]
+                                , True
                                 ]
                           then
                             False
@@ -894,9 +900,12 @@ public class CodeAnalysisTests
                 then
                     Test.idivHelper
                         if
-                            Pine_kernel.int_is_sorted_asc
-                                [ 0
-                                , param_1
+                            Pine_kernel.equal
+                                [ Pine_kernel.take
+                                    [ 1
+                                    , param_1
+                                    ]
+                                , True
                                 ]
                         then
                             param_1
@@ -907,9 +916,12 @@ public class CodeAnalysisTests
                                 , -1
                                 ]
                         if
-                            Pine_kernel.int_is_sorted_asc
-                                [ 0
-                                , param_2
+                            Pine_kernel.equal
+                                [ Pine_kernel.take
+                                    [ 1
+                                    , param_2
+                                    ]
+                                , True
                                 ]
                         then
                             param_2
@@ -925,9 +937,12 @@ public class CodeAnalysisTests
                     Pine_kernel.int_mul
                         [ Test.idivHelper
                             if
-                                Pine_kernel.int_is_sorted_asc
-                                    [ 0
-                                    , param_1
+                                Pine_kernel.equal
+                                    [ Pine_kernel.take
+                                        [ 1
+                                        , param_1
+                                        ]
+                                    , True
                                     ]
                             then
                                 param_1
@@ -938,9 +953,12 @@ public class CodeAnalysisTests
                                     , -1
                                     ]
                             if
-                                Pine_kernel.int_is_sorted_asc
-                                    [ 0
-                                    , param_2
+                                Pine_kernel.equal
+                                    [ Pine_kernel.take
+                                        [ 1
+                                        , param_2
+                                        ]
+                                    , True
                                     ]
                             then
                                 param_2
