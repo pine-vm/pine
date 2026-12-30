@@ -40,8 +40,13 @@ public class ElmCoreBasicsLoweringTests
             Test.branchIndent : Int -> Test.Token -> Int
             Test.branchIndent indentMin token =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ indentMin, token.column ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ indentMin, -1 ]
+                            , token.column
+                            ]
+                        )
                 then
                     indentMin
 
@@ -93,8 +98,13 @@ public class ElmCoreBasicsLoweringTests
             Test.maximum : Int -> Int -> Int
             Test.maximum left right =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ left, right ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ left, -1 ]
+                            , right
+                            ]
+                        )
                 then
                     right
 
@@ -145,8 +155,12 @@ public class ElmCoreBasicsLoweringTests
             Test.absolute : Int -> Int
             Test.absolute value =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ 0, value ]
+                    Pine_builtin.equal
+                        [ Pine_builtin.take
+                            [ 1, value ]
+                        , Pine_builtin.take
+                            [ 1, 0 ]
+                        ]
                 then
                     value
 
@@ -175,12 +189,22 @@ public class ElmCoreBasicsLoweringTests
             Test.clamped : Int -> Int -> Int -> Int
             Test.clamped low high value =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ low, value ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ low, -1 ]
+                            , value
+                            ]
+                        )
                 then
                     if
-                        Pine_builtin.int_is_sorted_asc
-                            [ value, high ]
+                        Pine_builtin.head
+                            (Pine_builtin.int_add
+                                [ Pine_builtin.int_mul
+                                    [ value, -1 ]
+                                , high
+                                ]
+                            )
                     then
                         value
 
@@ -275,11 +299,16 @@ public class ElmCoreBasicsLoweringTests
             Test.minimumAfterIncrement : Int -> Int -> Int
             Test.minimumAfterIncrement left right =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ Pine_builtin.int_add
-                            [ left, 1 ]
-                        , right
-                        ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ Pine_builtin.int_add
+                                    [ left, 1 ]
+                                , -1
+                                ]
+                            , right
+                            ]
+                        )
                 then
                     Pine_builtin.int_add
                         [ left, 1 ]
@@ -313,12 +342,17 @@ public class ElmCoreBasicsLoweringTests
             Test.minimumAfterIncrement : Int -> Int -> Int
             Test.minimumAfterIncrement left right =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ Basics.add
-                            left
-                            1
-                        , right
-                        ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ Basics.add
+                                    left
+                                    1
+                                , -1
+                                ]
+                            , right
+                            ]
+                        )
                 then
                     Basics.add
                         left
@@ -326,7 +360,6 @@ public class ElmCoreBasicsLoweringTests
 
                 else
                     right
-
             """".Trim());
     }
 

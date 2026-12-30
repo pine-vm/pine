@@ -391,13 +391,10 @@ public static class ExpressionConversion
                         Canonical.ListInst([converted[equal.Left], converted[equal.Right]])),
 
                     Expression.IntegerComparison comparison =>
-                    Expression.IntegerComparison.Expand<Canonical>(
+                    Expression.IntegerComparison.CallWith(
                         converted[comparison.Left],
                         converted[comparison.Right],
-                        comparison.Strict,
-                        Canonical.LitralInst(Expression.IntegerComparison.MinusOne),
-                        static (function, input) => Canonical.BuiltinInst(BuiltinFunctions.ToName(function), input),
-                        static items => Canonical.ListInst(items)),
+                        comparison.Strict),
 
                     Expression.Length_Equal_Binary length =>
                     ExpandLengthEqual(length, converted[length.Sequence], converted[length.Other]),

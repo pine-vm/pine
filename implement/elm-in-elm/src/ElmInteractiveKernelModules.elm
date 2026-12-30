@@ -50,7 +50,7 @@ encodeBlob : Encoder -> Int
 encodeBlob builder =
     case builder of
         I8 n ->
-            if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+            if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
                 Pine_builtin.take [ 1, Pine_builtin.reverse n ]
 
             else
@@ -63,7 +63,7 @@ encodeBlob builder =
         I16 e n ->
             let
                 littleEndian =
-                    if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+                    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
                         Pine_builtin.take
                             [ 2
                             , Pine_builtin.concat
@@ -96,7 +96,7 @@ encodeBlob builder =
         I32 e n ->
             let
                 littleEndian =
-                    if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+                    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
                         Pine_builtin.take
                             [ 4
                             , Pine_builtin.concat
@@ -258,14 +258,14 @@ encodeCharAsBlob char =
         code =
             Char.toCode char
     in
-    if Pine_builtin.int_is_sorted_asc [ code, 0x7F ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x7F ]) then
         -- 1-byte encoding
         Pine_builtin.skip
             [ 1
             , code
             ]
 
-    else if Pine_builtin.int_is_sorted_asc [ code, 0x07FF ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x07FF ]) then
         -- 2-byte encoding
         let
             byte1 =
@@ -285,7 +285,7 @@ encodeCharAsBlob char =
             , Pine_builtin.bit_and [ byte2, maskSingleByte ]
             ]
 
-    else if Pine_builtin.int_is_sorted_asc [ code, 0xFFFF ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0xFFFF ]) then
         -- 3-byte encoding
         let
             byte1 =
@@ -507,14 +507,14 @@ encodeCharAsBlob char =
         code =
             Char.toCode char
     in
-    if Pine_builtin.int_is_sorted_asc [ code, 0x7F ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x7F ]) then
         -- 1-byte encoding
         Pine_builtin.skip
             [ 1
             , code
             ]
 
-    else if Pine_builtin.int_is_sorted_asc [ code, 0x07FF ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x07FF ]) then
         -- 2-byte encoding
         let
             byte1 =
@@ -534,7 +534,7 @@ encodeCharAsBlob char =
             , Pine_builtin.bit_and [ byte2, maskSingleByte ]
             ]
 
-    else if Pine_builtin.int_is_sorted_asc [ code, 0xFFFF ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0xFFFF ]) then
         -- 3-byte encoding
         let
             byte1 =
@@ -660,7 +660,10 @@ decode (Decoder decoder) bytes =
         blobLength =
             Pine_builtin.length blob
     in
-    if Pine_builtin.int_is_sorted_asc [ 0, offset, blobLength ] then
+    if
+        Pine_builtin.equal [ Pine_builtin.take [ 1, offset ], Pine_builtin.take [ 1, 0 ] ]
+            && Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ offset, -1 ], blobLength ])
+    then
         Just result
 
     else
@@ -870,7 +873,7 @@ decodeBlobAsChars blob =
 
 decodeBlobAsCharsRec : Int -> Int -> List Char -> String
 decodeBlobAsCharsRec offset blob chars =
-    if Pine_builtin.int_is_sorted_asc [ Pine_builtin.length blob, offset ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ Pine_builtin.length blob, -1 ], offset ]) then
         String.fromList (List.reverse chars)
 
     else
@@ -896,7 +899,7 @@ decodeUtf8Char blob offset =
         charCode =
             Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], firstByte ]
     in
-    if Pine_builtin.int_is_sorted_asc [ firstByteInt, 0x7F ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ firstByteInt, -1 ], 0x7F ]) then
         -- 1-byte character (ASCII)
         ( charCode, 1 )
 
@@ -3621,6 +3624,7 @@ maybe decoder =
 module Elm.Kernel.Parser exposing (..)
 
 import Char
+import List
 import String
 
 
@@ -3646,12 +3650,11 @@ consumeBaseHelper base offset charsBytes total =
             digit : Int
             digit =
                 Pine_builtin.int_add [ code, -48 ]
-
-            lastDigit : Int
-            lastDigit =
-                Pine_builtin.int_add [ base, -1 ]
         in
-        if Pine_builtin.int_is_sorted_asc [ 0, digit, lastDigit ] then
+        if
+            Pine_builtin.equal [ Pine_builtin.take [ 1, digit ], Pine_builtin.take [ 1, 0 ] ]
+                && Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ digit, -1 ], base, -1 ])
+        then
             consumeBaseHelper
                 base
                 (Pine_builtin.int_add [ offset, 4 ])
@@ -3682,13 +3685,13 @@ consumeBase16Helper offset charsBytes total =
                 Char.toCode char
 
             digit =
-                if Pine_builtin.int_is_sorted_asc [ 48, code, 57 ] then
+                if Char.isDigit char then
                     Just (Pine_builtin.int_add [ code, -48 ])
 
-                else if Pine_builtin.int_is_sorted_asc [ 65, code, 70 ] then
+                else if List.member char (Char.range 'A' 'F') then
                     Just (Pine_builtin.int_add [ code, -55 ])
 
-                else if Pine_builtin.int_is_sorted_asc [ 97, code, 102 ] then
+                else if List.member char (Char.range 'a' 'f') then
                     Just (Pine_builtin.int_add [ code, -87 ])
 
                 else
@@ -3716,21 +3719,13 @@ chompBase10Helper offset charsBytes =
         char =
             Pine_builtin.take [ 4, Pine_builtin.skip [ offset, charsBytes ] ]
     in
-    if Pine_builtin.equal [ Pine_builtin.length char, 0 ] then
-        offset
+    if Char.isDigit char then
+        chompBase10Helper
+            (Pine_builtin.int_add [ offset, 4 ])
+            charsBytes
 
     else
-        let
-            code =
-                Char.toCode char
-        in
-        if Pine_builtin.int_is_sorted_asc [ 48, code, 57 ] then
-            chompBase10Helper
-                (Pine_builtin.int_add [ offset, 4 ])
-                charsBytes
-
-        else
-            offset
+        offset
 
 
 isSubString : String -> Int -> Int -> Int -> Int -> ( Int, Int, Int )
@@ -3887,7 +3882,7 @@ countOffsetsInString ( offset, newlines, col ) ( charsBytes, end ) =
     if Pine_builtin.equal [ Pine_builtin.length currentChar, 0 ] then
         ( newlines, col )
 
-    else if Pine_builtin.int_is_sorted_asc [ end, offset ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ end, -1 ], offset ]) then
         ( newlines, col )
 
     else if Pine_builtin.equal [ currentChar, '
@@ -4453,14 +4448,17 @@ keyword (Token kwd expecting) =
                 Bad False (fromState s expecting)
 
             else if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , isSubChar
-                        (\\c ->
-                            Char.isAlphaNum c || Pine_builtin.equal [ c, '_' ]
-                        )
-                        newOffset
-                        srcBytes
+                Pine_builtin.equal
+                    [ Pine_builtin.take
+                        [ 1
+                        , isSubChar
+                            (\\c ->
+                                Char.isAlphaNum c || Pine_builtin.equal [ c, '_' ]
+                            )
+                            newOffset
+                            srcBytes
+                        ]
+                    , Pine_builtin.take [ 1, 0 ]
                     ]
             then
                 Bad False (fromState s expecting)
@@ -4695,7 +4693,7 @@ finalizeInt invalid handler startOffset ( endOffset, n ) s =
             if Pine_builtin.equal [ startOffset, endOffset ] then
                 Bad
                     (Pine_builtin.negate
-                        (Pine_builtin.int_is_sorted_asc [ startOffset, sOffset ])
+                        (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ startOffset, -1 ], sOffset ]))
                     )
                     (fromState s invalid)
 
@@ -4741,7 +4739,7 @@ finalizeFloat invalid expecting intSettings floatSettings intPair s =
         floatOffset =
             consumeDotAndExp intOffset srcBytes
     in
-    if Pine_builtin.int_is_sorted_asc [ 0, floatOffset ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, floatOffset ], Pine_builtin.take [ 1, 0 ] ] then
         if Pine_builtin.equal [ sOffset, floatOffset ] then
             Bad False (fromState s expecting)
 
@@ -4982,7 +4980,7 @@ chompWhile isGood =
             in
             Good
                 (Pine_builtin.negate
-                    (Pine_builtin.int_is_sorted_asc [ newOffset, sOffset ])
+                    (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ newOffset, -1 ], sOffset ]))
                 )
                 ()
                 (PState srcBytes newOffset sIndent sContext newRow newCol)
@@ -5013,7 +5011,7 @@ chompUntil (Token str expecting) =
             else
                 Good
                     (Pine_builtin.negate
-                        (Pine_builtin.int_is_sorted_asc [ newOffset, sOffset ])
+                        (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ newOffset, -1 ], sOffset ]))
                     )
                     ()
                     (PState srcBytes newOffset sIndent sContext newRow newCol)
@@ -5035,13 +5033,13 @@ chompUntilEndOr str =
 
                 adjustedOffset : Int
                 adjustedOffset =
-                    if Pine_builtin.int_is_sorted_asc [ 0, newOffset ] then
+                    if Pine_builtin.equal [ Pine_builtin.take [ 1, newOffset ], Pine_builtin.take [ 1, 0 ] ] then
                         newOffset
 
                     else
                         Pine_builtin.length srcBytes
             in
-            Good (Pine_builtin.negate (Pine_builtin.int_is_sorted_asc [ adjustedOffset, sOffset ]))
+            Good (Pine_builtin.negate (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ adjustedOffset, -1 ], sOffset ])))
                 ()
                 (PState srcBytes adjustedOffset sIndent sContext newRow newCol)
         )

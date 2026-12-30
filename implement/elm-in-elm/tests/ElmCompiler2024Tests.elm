@@ -336,14 +336,7 @@ emitClosureExpressionTests =
             [ ( "repeat_help"
               , { functionInnerExpr =
                     FirCompiler2024.ConditionalExpression
-                        (FirCompiler2024.KernelApplicationExpression
-                            "int_is_sorted_asc"
-                            (FirCompiler2024.ListExpression
-                                [ FirCompiler2024.ReferenceExpression [] "remainingCount"
-                                , FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)
-                                ]
-                            )
-                        )
+                        (FirCompiler2024.integerComparison False (FirCompiler2024.ReferenceExpression [] "remainingCount") (FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)))
                         (FirCompiler2024.FunctionApplicationExpression
                             (FirCompiler2024.ReferenceExpression [] "repeat_help")
                             [ FirCompiler2024.ListExpression
@@ -417,13 +410,7 @@ emitClosureExpressionTests =
         , environmentFunctions =
             [ ( "is_less_than_or_equal_to_zero"
               , { functionInnerExpr =
-                    FirCompiler2024.KernelApplicationExpression
-                        "int_is_sorted_asc"
-                        (FirCompiler2024.ListExpression
-                            [ FirCompiler2024.ReferenceExpression [] "num"
-                            , FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)
-                            ]
-                        )
+                    FirCompiler2024.integerComparison False (FirCompiler2024.ReferenceExpression [] "num") (FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0))
                 , functionParams =
                     [ [ ( "num", [] )
                       ]
@@ -706,14 +693,7 @@ emitClosureExpressionTests =
             [ ( "repeat_help"
               , { functionInnerExpr =
                     FirCompiler2024.ConditionalExpression
-                        (FirCompiler2024.KernelApplicationExpression
-                            "int_is_sorted_asc"
-                            (FirCompiler2024.ListExpression
-                                [ FirCompiler2024.ReferenceExpression [] "remainingCount"
-                                , FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)
-                                ]
-                            )
-                        )
+                        (FirCompiler2024.integerComparison False (FirCompiler2024.ReferenceExpression [] "remainingCount") (FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)))
                         (FirCompiler2024.FunctionApplicationExpression
                             (FirCompiler2024.ReferenceExpression [] "repeat_help")
                             [ FirCompiler2024.KernelApplicationExpression
@@ -774,14 +754,7 @@ emitClosureExpressionTests =
             [ ( "repeat_help"
               , { functionInnerExpr =
                     FirCompiler2024.ConditionalExpression
-                        (FirCompiler2024.KernelApplicationExpression
-                            "int_is_sorted_asc"
-                            (FirCompiler2024.ListExpression
-                                [ FirCompiler2024.ReferenceExpression [] "remainingCount"
-                                , FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)
-                                ]
-                            )
-                        )
+                        (FirCompiler2024.integerComparison False (FirCompiler2024.ReferenceExpression [] "remainingCount") (FirCompiler2024.LiteralExpression (Pine2024.valueFromInt 0)))
                         (FirCompiler2024.FunctionApplicationExpression
                             (FirCompiler2024.ReferenceExpression [] "repeat_help")
                             [ FirCompiler2024.KernelApplicationExpression

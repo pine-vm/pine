@@ -369,7 +369,7 @@ public class InliningCompilerIntegrationTests
                         Just acc
 
                     first :: rest ->
-                        if Pine_kernel.int_is_sorted_asc [ 0, first ] then
+                        if first >= 0 then
                             transformRec rest (Pine_kernel.int_add [ first, 1 ] :: acc)
                         else
                             Nothing

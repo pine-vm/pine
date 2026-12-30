@@ -220,13 +220,9 @@ public static class CoreDebug
         var leftover = CoreBasics.Int_remainderBy(denominator, scaledValue);
 
         var roundUp =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst(
-                    [
-                    denominator,
-                    BuiltinHelpers.ApplyBuiltinIntMul([leftover, LiteralInt(2)])
-                    ]));
+            BuiltinHelpers.IntLessThanOrEqual(
+                denominator,
+                BuiltinHelpers.ApplyBuiltinIntMul([leftover, LiteralInt(2)]));
 
         var roundedFraction =
             Expression.ConditionalInst(
@@ -235,9 +231,7 @@ public static class CoreDebug
                 trueBranch: BuiltinHelpers.ApplyBuiltinIntAdd([scaledInteger, LiteralInt(1)]));
 
         var overflowed =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst([scale, roundedFraction]));
+            BuiltinHelpers.IntLessThanOrEqual(scale, roundedFraction);
 
         var renderedInteger =
             Expression.ConditionalInst(
@@ -384,13 +378,9 @@ public static class CoreDebug
                 condition: IsChoiceTypeTag(tagArgument),
                 falseBranch: Expression.LitralInst(PineKernelValues.FalseValue),
                 trueBranch:
-                Expression.BuiltinInst(
-                    nameof(BuiltinFunction.int_is_sorted_asc),
-                    Expression.ListInst(
-                        [
-                        LiteralInt(1),
-                        BuiltinHelpers.ApplyBuiltinLength(tagArgumentArguments)
-                        ])));
+                BuiltinHelpers.IntLessThanOrEqual(
+                    LiteralInt(1),
+                    BuiltinHelpers.ApplyBuiltinLength(tagArgumentArguments)));
 
         var formattedTagArgument =
             Expression.ConditionalInst(
@@ -571,13 +561,7 @@ public static class CoreDebug
             Internal_FloatToString(rendererValue);
 
         var hasListItems =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst(
-                    [
-                    LiteralInt(1),
-                    BuiltinHelpers.ApplyBuiltinLength(rendererValue)
-                    ]));
+            BuiltinHelpers.IntLessThanOrEqual(LiteralInt(1), BuiltinHelpers.ApplyBuiltinLength(rendererValue));
 
         var isString =
             Expression.ConditionalInst(
@@ -641,9 +625,7 @@ public static class CoreDebug
             BuiltinHelpers.ApplyBuiltinLength(rendererValue);
 
         var blobHasIntegerLength =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst([LiteralInt(2), blobLength]));
+            BuiltinHelpers.IntLessThanOrEqual(LiteralInt(2), blobLength);
 
         var blobSign =
             BuiltinHelpers.ApplyBuiltinHead(rendererValue);
@@ -669,13 +651,11 @@ public static class CoreDebug
                 CoreBasics.Generic_And(
                     BuiltinHelpers.ApplyBuiltinEqualBinary(blobSign, LiteralByte(0)),
                     CoreBasics.Generic_And(
-                        Expression.BuiltinInst(
-                            nameof(BuiltinFunction.int_is_sorted_asc),
-                            Expression.ListInst([characterCode, LiteralInt(0x10ffff)])),
+                        BuiltinHelpers.IntLessThanOrEqual(characterCode, LiteralInt(0x10ffff)),
                         CoreBasics.Generic_Not(
-                            Expression.BuiltinInst(
-                                nameof(BuiltinFunction.int_is_sorted_asc),
-                                Expression.ListInst([LiteralInt(0xd800), characterCode, LiteralInt(0xdfff)]))))));
+                            CoreBasics.Generic_And(
+                                BuiltinHelpers.IntLessThanOrEqual(LiteralInt(0xd800), characterCode),
+                                BuiltinHelpers.IntLessThanOrEqual(characterCode, LiteralInt(0xdfff)))))));
 
         var blobResult =
             WrapString(
@@ -730,9 +710,7 @@ public static class CoreDebug
             BuiltinHelpers.ApplyBuiltinLength(value);
 
         var hasAtLeastTwoItems =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst([LiteralInt(2), valueLength]));
+            BuiltinHelpers.IntLessThanOrEqual(LiteralInt(2), valueLength);
 
         var tagName =
             BuiltinHelpers.ApplyBuiltinHead(

@@ -72,10 +72,13 @@ decodeUtf32 chars remaining =
                 code =
                     Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], next ]
             in
-            if Pine_builtin.int_is_sorted_asc [ 55296, code, 57343 ] then
+            if
+                Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ 0xD800, -1 ], code ])
+                    && Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0xDFFF ])
+            then
                 Err "Invalid Unicode scalar in UTF-32 string."
 
-            else if Pine_builtin.int_is_sorted_asc [ code, 1114111 ] then
+            else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ code, -1 ], 0x0010FFFF ]) then
                 decodeUtf32 chars (Pine_builtin.skip [ 4, remaining ])
 
             else

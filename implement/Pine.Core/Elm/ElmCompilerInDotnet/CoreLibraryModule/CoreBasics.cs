@@ -1891,7 +1891,7 @@ public partial class CoreBasics
     ///         scaledDivisor =
     ///             Pine_kernel.int_mul [ divisor, 16 ]
     ///     in
-    ///     if Pine_kernel.int_is_sorted_asc [ scaledDivisor, dividend ] then
+    ///     if scaledDivisor &lt;= dividend then
     ///         let
     ///             scaledQuotient =
     ///                 idivHelper dividend scaledDivisor 0
@@ -1910,7 +1910,7 @@ public partial class CoreBasics
     ///         in
     ///         Pine_kernel.int_add [ scaledQuotientSum, remainderQuotient ]
     ///
-    ///     else if Pine_kernel.int_is_sorted_asc [ divisor, dividend ] then
+    ///     else if divisor &lt;= dividend then
     ///         idivHelper
     ///             (Pine_kernel.int_add [ dividend, Pine_kernel.int_mul [ divisor, -1 ] ])
     ///             divisor
@@ -2013,10 +2013,9 @@ public partial class CoreBasics
         // else if divisor <= dividend then subtractResult
         // else baseCase
 
-        // int_is_sorted_asc [a, b] means a <= b
-        var scaledDivisorLeDividend = BuiltinIntIsSortedAsc(scaledDivisor, dividendExpr);
+        var scaledDivisorLeDividend = BuiltinHelpers.IntLessThanOrEqual(scaledDivisor, dividendExpr);
 
-        var divisorLeDividend = BuiltinIntIsSortedAsc(divisorExpr, dividendExpr);
+        var divisorLeDividend = BuiltinHelpers.IntLessThanOrEqual(divisorExpr, dividendExpr);
 
         var innerBody =
             Expression.ConditionalInst(
@@ -2480,11 +2479,7 @@ public partial class CoreBasics
         var quotient = Internal_Int_div(numerator, denominator);
 
         var quotientIsBelowValue =
-            BuiltinIntIsSortedAsc(
-                BuiltinAdd(
-                    BuiltinMul(quotient, denominator),
-                    LiteralInt(1)),
-                numerator);
+            BuiltinHelpers.IntLessThan(BuiltinMul(quotient, denominator), numerator);
 
         var ceilingFloat =
             Expression.ConditionalInst(
@@ -2735,7 +2730,7 @@ public partial class CoreBasics
         Expression @base,
         Expression exponent)
     {
-        var exponentIsNegative = BuiltinIntIsSortedAsc(exponent, LiteralInt(-1));
+        var exponentIsNegative = BuiltinHelpers.IntIsNegative(exponent);
 
         var absoluteExponent =
             Expression.ConditionalInst(
@@ -3273,19 +3268,6 @@ public partial class CoreBasics
 
     private static Expression.Litral LiteralInt(long value) =>
         Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(value));
-
-    private static Expression.Builtin BuiltinIntIsSortedAsc(Expression left, Expression right)
-    {
-        return
-            Expression.BuiltinInst(
-                function: nameof(BuiltinFunction.int_is_sorted_asc),
-                input:
-                Expression.ListInst(
-                    [
-                    left,
-                    right
-                    ]));
-    }
 
     /// <summary>
     /// Normalizes a float result by reducing it to an integer if the denominator divides evenly into the numerator.
@@ -4131,7 +4113,7 @@ public partial class CoreBasics
             else if Pine_kernel.equal [ Pine_kernel.length charB, 0 ] then GT
             else if Pine_kernel.equal [ charA, charB ] then
                 compareStrings (offset + 4) stringA stringB
-            else if Pine_kernel.int_is_sorted_asc [ concat(0, charA), concat(0, charB) ] then LT
+            else if concat(0, charA) <= concat(0, charB) then LT
             else GT
         */
 
@@ -4170,7 +4152,7 @@ public partial class CoreBasics
         var charAWithSign = BuiltinHelpers.ApplyBuiltinConcat([zero, charA]);
 
         var charBWithSign = BuiltinHelpers.ApplyBuiltinConcat([zero, charB]);
-        var charALessThanB = BuiltinIntIsSortedAsc(charAWithSign, charBWithSign);
+        var charALessThanB = BuiltinHelpers.IntLessThanOrEqual(charAWithSign, charBWithSign);
 
         // Recursive call: compareStrings (offset + 4) stringA stringB
         var newOffset = BuiltinAdd(offsetExpr, four);
@@ -4391,7 +4373,7 @@ public partial class CoreBasics
         // Cross-products of differently encoded but equal floats can be equal
         // even when the top-level structural equality check failed.
         var equal = BuiltinHelpers.ApplyBuiltinEqualBinary(left, right);
-        var leftLessThan = BuiltinIntIsSortedAsc(left, right);
+        var leftLessThan = BuiltinHelpers.IntLessThanOrEqual(left, right);
 
         return
             Expression.ConditionalInst(

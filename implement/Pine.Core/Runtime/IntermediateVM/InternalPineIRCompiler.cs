@@ -826,17 +826,14 @@ internal partial class InternalPineIRCompiler
 
             case Expression.IntegerComparison comparison:
 
-                // Both the canonical sum and the less-than instructions consume right before left.
-                var afterRightOperand = CompileExpressionTransitive(comparison.Right, context, prior, parseCache);
-
                 return
-                    CompileExpressionTransitive(comparison.Left, context, afterRightOperand, parseCache)
-                    .AppendInstruction(
-                        comparison.Strict
-                        ?
-                        StackInstruction.Int_Less_Than_Binary
-                        :
-                        StackInstruction.Int_Less_Than_Or_Equal_Binary);
+                    CompileIntegerComparison(
+                        comparison.Right,
+                        comparison.Left,
+                        comparison.Strict,
+                        context,
+                        prior,
+                        parseCache);
 
             case Expression.Length_Equal_Binary length:
                 return CompileLengthEqual(length, context, prior, parseCache);
@@ -982,6 +979,9 @@ internal partial class InternalPineIRCompiler
                     parseCache,
                     returnLayout);
         }
+
+        if (TryCompileIntegerRange(conditional, context, prior, parseCache, returnLayout) is { } range)
+            return range;
 
         if (TryCompileSwitchEqual(conditional, context, prior, parseCache, returnLayout) is { } switchCompilation)
         {
@@ -3125,6 +3125,121 @@ internal partial class InternalPineIRCompiler
         }
     }
 
+    // Elm lowers conjunctions to conditionals. Both bounds must test the same value,
+    // and a failed bound must select the same alternative without evaluating the tail.
+    private static NodeCompilationResult? TryCompileIntegerRange(
+        Expression.Conditional conditional,
+        CompilationContext context,
+        NodeCompilationResult prior,
+        PineVMParseCache parseCache,
+        ReturnValueLayout? returnLayout)
+    {
+        if (conditional.Condition is not Expression.IntegerComparison first)
+            return null;
+
+        var next = conditional.TrueBranch;
+        Expression? remaining = null;
+
+        if (next is Expression.Conditional inner && inner.FalseBranch == conditional.FalseBranch)
+        {
+            next = inner.Condition;
+            remaining = inner.TrueBranch;
+        }
+        else if (conditional.FalseBranch is not Expression.Literal alternative ||
+            alternative.Value != PineKernelValues.FalseValue || returnLayout is not null)
+        {
+            return null;
+        }
+
+        if (next is not Expression.IntegerComparison second || first.Left != second.Right ||
+            TryParse_IndependentSignedIntegerRelaxed(first.Right, parseCache) is not { } lower ||
+            TryParse_IndependentSignedIntegerRelaxed(second.Left, parseCache) is not { } upper)
+        {
+            return null;
+        }
+
+        var afterRange =
+            CompileExpressionTransitive(first.Left, context with { IsTailPosition = false }, prior, parseCache)
+            .AppendInstruction(
+                new StackInstruction(StackInstructionKind.Int_In_Range_Const)
+                {
+                    IntegerRange = new(first.Strict ? lower + 1 : lower, second.Strict ? upper - 1 : upper)
+                });
+
+        // On malformed input the instruction yields [], while the conjunction yields False.
+        if (remaining is null)
+            return afterRange.AppendInstruction(StackInstruction.Equal_Binary_Const(PineKernelValues.TrueValue));
+
+        return
+            CompileConditionalBranches(
+                afterRange,
+                PineKernelValues.TrueValue,
+                conditional.FalseBranch,
+                remaining,
+                context,
+                parseCache,
+                returnLayout);
+    }
+
+    private static NodeCompilationResult CompileIntegerComparison(
+        Expression lower,
+        Expression upper,
+        bool strict,
+        CompilationContext context,
+        NodeCompilationResult prior,
+        PineVMParseCache parseCache)
+    {
+        if (TryParse_IndependentSignedIntegerRelaxed(lower, parseCache) is { } minimum)
+        {
+            if (strict)
+                ++minimum;
+
+            var unsigned = IsIntUnsigned(upper, parseCache);
+
+            return
+                CompileExpressionTransitive(unsigned ?? upper, context, prior, parseCache)
+                .AppendInstruction(
+                    unsigned is null
+                    ?
+                    StackInstruction.Int_Greater_Than_Or_Equal_Const(minimum)
+                    :
+                    StackInstruction.Int_Unsigned_Greater_Than_Or_Equal_Const(minimum));
+        }
+
+        if (TryParse_IndependentSignedIntegerRelaxed(upper, parseCache) is { } maximum)
+        {
+            var unsigned = IsIntUnsigned(lower, parseCache);
+
+            if (unsigned is not null)
+            {
+                return
+                    CompileExpressionTransitive(unsigned, context, prior, parseCache)
+                    .AppendInstruction(
+                        StackInstruction.Int_Unsigned_Less_Than_Or_Equal_Const(strict ? maximum - 1 : maximum));
+            }
+
+            return
+                CompileExpressionTransitive(lower, context, prior, parseCache)
+                .AppendInstruction(
+                    strict
+                    ?
+                    StackInstruction.Int_Less_Than_Const(maximum)
+                    :
+                    StackInstruction.Int_Less_Than_Or_Equal_Const(maximum));
+        }
+
+        var afterLower = CompileExpressionTransitive(lower, context, prior, parseCache);
+
+        return
+            CompileExpressionTransitive(upper, context, afterLower, parseCache)
+            .AppendInstruction(
+                strict
+                ?
+                StackInstruction.Int_Less_Than_Binary
+                :
+                StackInstruction.Int_Less_Than_Or_Equal_Binary);
+    }
+
     /// <summary>
     /// Compiles the integer sortedness built-in application.
     /// </summary>
@@ -3160,95 +3275,7 @@ internal partial class InternalPineIRCompiler
             }
 
             if (listExpr.Length is 2)
-            {
-                if (TryParse_IndependentSignedIntegerRelaxed(listExpr[0], parseCache) is { } leftInt)
-                {
-                    var rightExpr = listExpr[1];
-
-                    if (IsIntUnsigned(rightExpr, parseCache) is { } rightUnsigned)
-                    {
-                        var afterRight =
-                            CompileExpressionTransitive(
-                                rightUnsigned,
-                                context,
-                                prior,
-                                parseCache);
-
-                        return
-                            afterRight
-                            .AppendInstruction(
-                                StackInstruction.Int_Unsigned_Greater_Than_Or_Equal_Const(leftInt));
-                    }
-
-                    {
-                        var afterRight =
-                            CompileExpressionTransitive(
-                                rightExpr,
-                                context,
-                                prior,
-                                parseCache);
-
-                        return
-                            afterRight
-                            .AppendInstruction(
-                                StackInstruction.Int_Greater_Than_Or_Equal_Const(leftInt));
-                    }
-                }
-
-                if (TryParse_IndependentSignedIntegerRelaxed(listExpr[1], parseCache) is { } rightInt)
-                {
-                    var leftExpr = listExpr[0];
-
-                    if (IsIntUnsigned(leftExpr, parseCache) is { } leftUnsigned)
-                    {
-                        var afterLeft =
-                            CompileExpressionTransitive(
-                                leftUnsigned,
-                                context,
-                                prior,
-                                parseCache);
-
-                        return
-                            afterLeft
-                            .AppendInstruction(
-                                StackInstruction.Int_Unsigned_Less_Than_Or_Equal_Const(rightInt));
-                    }
-
-                    {
-                        var afterLeft =
-                            CompileExpressionTransitive(
-                                leftExpr,
-                                context,
-                                prior,
-                                parseCache);
-
-                        return
-                            afterLeft
-                            .AppendInstruction(
-                                StackInstruction.Int_Less_Than_Or_Equal_Const(rightInt));
-                    }
-                }
-
-                {
-                    var afterLeft =
-                        CompileExpressionTransitive(
-                            listExpr[0],
-                            context,
-                            prior,
-                            parseCache);
-
-                    var afterRight =
-                        CompileExpressionTransitive(
-                            listExpr[1],
-                            context,
-                            afterLeft,
-                            parseCache);
-
-                    return
-                        afterRight
-                        .AppendInstruction(StackInstruction.Int_Less_Than_Or_Equal_Binary);
-                }
-            }
+                return CompileIntegerComparison(listExpr[0], listExpr[1], false, context, prior, parseCache);
 
             if (listExpr.Length is 3 &&
                 TryParse_IndependentSignedIntegerRelaxed(listExpr[0], parseCache) is { } lower &&

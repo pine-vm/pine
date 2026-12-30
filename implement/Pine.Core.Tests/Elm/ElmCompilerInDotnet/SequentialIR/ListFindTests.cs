@@ -78,7 +78,7 @@ public class ListFindTests
 
         findFirstIndexedBuiltin : Int -> Int -> List Item -> Maybe ( Item, Int )
         findFirstIndexedBuiltin key index items =
-            if Pine_builtin.int_is_sorted_asc [ index + 1, Pine_builtin.length items ] then
+            if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ index, -1 ], Pine_builtin.length items, -1 ]) then
                 let
                     item =
                         Pine_builtin.head (Pine_builtin.skip [ index, items ])

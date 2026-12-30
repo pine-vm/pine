@@ -21,6 +21,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
+using Retained = Pine.Core.Runtime.InternalExpression;
 using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Elm.ElmInElm;
@@ -74,6 +75,42 @@ public class ElmCompilerInElmTests
 
         actual.Should().Be(expected);
         Apply(vm, Export(environment, "answer").Value, PineValue.EmptyList).Should().Be(expected);
+    }
+
+    [Fact]
+    public void ElmInElm_compiles_all_integer_comparisons()
+    {
+        var source =
+            Sources(
+                ("Main.elm",
+                """
+                module Main exposing (sample)
+
+                sample a b =
+                    [ a < b, a <= b, a > b, a >= b ]
+                """));
+
+        var (function, record) = Export(Compile(s_vm, source, [s_main]), "sample");
+
+        var retained = Retained.ExpressionConversion.FromCanonical(record.InnerFunction);
+
+        Retained.Expression.EnumerateSelfAndDescendants(retained)
+            .OfType<Retained.Expression.IntegerComparison>()
+            .Should().HaveCount(4);
+
+        foreach (var (a, b) in new[] { (-5, 3), (-3, -3), (9, 0) })
+        {
+            var expected =
+                PineValue.List(
+                    [
+                    BuiltinFunction.ValueFromBool(a < b),
+                    BuiltinFunction.ValueFromBool(a <= b),
+                    BuiltinFunction.ValueFromBool(a > b),
+                    BuiltinFunction.ValueFromBool(a >= b)
+                    ]);
+
+            Apply(s_vm, function, Int(a), Int(b)).Should().Be(expected);
+        }
     }
 
     [Fact]

@@ -260,7 +260,7 @@ idiv dividend divisor =
     else
         let
             ( dividendNegative, absDividend ) =
-                if Pine_builtin.int_is_sorted_asc [ 0, dividend ] then
+                if Pine_builtin.equal [ Pine_builtin.take [ 1, dividend ], Pine_builtin.take [ 1, 0 ] ] then
                     ( False
                     , dividend
                     )
@@ -271,7 +271,7 @@ idiv dividend divisor =
                     )
 
             ( divisorNegative, absDivisor ) =
-                if Pine_builtin.int_is_sorted_asc [ 0, divisor ] then
+                if Pine_builtin.equal [ Pine_builtin.take [ 1, divisor ], Pine_builtin.take [ 1, 0 ] ] then
                     ( False
                     , divisor
                     )
@@ -298,7 +298,7 @@ idivHelper dividend divisor quotient =
         scaledDivisor =
             Pine_builtin.int_mul [ divisor, 16 ]
     in
-    if Pine_builtin.int_is_sorted_asc [ scaledDivisor, dividend ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ scaledDivisor, -1 ], dividend ]) then
         let
             scaledQuotient =
                 idivHelper
@@ -320,7 +320,7 @@ idivHelper dividend divisor quotient =
         in
         Pine_builtin.int_add [ scaledQuotientSum, remainderQuotient ]
 
-    else if Pine_builtin.int_is_sorted_asc [ divisor, dividend ] then
+    else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ divisor, -1 ], dividend ]) then
         idivHelper
             (Pine_builtin.int_add
                 [ dividend
@@ -364,7 +364,7 @@ gcd a b =
 
 pow : Int -> Int -> Int
 pow base exponent =
-    if Pine_builtin.int_is_sorted_asc [ exponent, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ exponent, -1 ], 0 ]) then
         1
 
     else
@@ -535,7 +535,7 @@ compare a b =
                 if Pine_builtin.equal [ leftProduct, rightProduct ] then
                     EQ
 
-                else if Pine_builtin.int_is_sorted_asc [ leftProduct, rightProduct ] then
+                else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ leftProduct, -1 ], rightProduct ]) then
                     LT
 
                 else
@@ -552,7 +552,7 @@ compare a b =
                 if Pine_builtin.equal [ leftProduct, rightProduct ] then
                     EQ
 
-                else if Pine_builtin.int_is_sorted_asc [ leftProduct, rightProduct ] then
+                else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ leftProduct, -1 ], rightProduct ]) then
                     LT
 
                 else
@@ -569,7 +569,7 @@ compare a b =
                 if Pine_builtin.equal [ leftProduct, rightProduct ] then
                     EQ
 
-                else if Pine_builtin.int_is_sorted_asc [ leftProduct, rightProduct ] then
+                else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ leftProduct, -1 ], rightProduct ]) then
                     LT
 
                 else
@@ -579,7 +579,7 @@ compare a b =
                 if isPineList a then
                     compareList a b
 
-                else if Pine_builtin.int_is_sorted_asc [ a, b ] then
+                else if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ a, -1 ], b ]) then
                     LT
 
                 else
@@ -646,11 +646,13 @@ compareStrings offset stringA stringB =
             stringB
 
     else if
-        -- Pine_builtin.int_is_sorted_asc only works with signed integers. Therefore prepend sign to each character.
-        Pine_builtin.int_is_sorted_asc
-            [ Pine_builtin.concat [ 0, charA ]
-            , Pine_builtin.concat [ 0, charB ]
-            ]
+        -- Characters are unsigned. Prepend a positive sign before subtracting.
+        Pine_builtin.head
+            (Pine_builtin.int_add
+                [ Pine_builtin.int_mul [ Pine_builtin.concat [ 0, charA ], -1 ]
+                , Pine_builtin.concat [ 0, charB ]
+                ]
+            )
     then
         LT
 
@@ -668,7 +670,7 @@ modBy divisor dividend =
             remainder =
                 remainderBy divisor dividend
         in
-        if Pine_builtin.int_is_sorted_asc [ 0, remainder ] then
+        if Pine_builtin.equal [ Pine_builtin.take [ 1, remainder ], Pine_builtin.take [ 1, 0 ] ] then
             remainder
 
         else
@@ -729,7 +731,7 @@ negate n =
 -}
 abs : number -> number
 abs n =
-    if Pine_builtin.int_is_sorted_asc [ 0, n ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, 0 ] ] then
         n
 
     else
@@ -798,8 +800,8 @@ ratioFloor numerator denom =
 
     else if
         Pine_builtin.equal
-            [ Pine_builtin.int_is_sorted_asc [ 0, numerator ]
-            , Pine_builtin.int_is_sorted_asc [ 0, denom ]
+            [ Pine_builtin.equal [ Pine_builtin.take [ 1, numerator ], Pine_builtin.take [ 1, 0 ] ]
+            , Pine_builtin.equal [ Pine_builtin.take [ 1, denom ], Pine_builtin.take [ 1, 0 ] ]
             ]
     then
         quotient
@@ -972,7 +974,7 @@ repeat n value =
 
 repeatHelp : List a -> Int -> a -> List a
 repeatHelp result n value =
-    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
         result
 
     else
@@ -986,7 +988,7 @@ range lo hi =
 
 rangeHelp : Int -> Int -> List Int -> List Int
 rangeHelp lo hi list =
-    if Pine_builtin.int_is_sorted_asc [ lo, hi ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ lo, -1 ], hi ]) then
         rangeHelp lo (hi - 1) (cons hi list)
 
     else
@@ -1356,7 +1358,7 @@ sortWithMerge left right compareFunc =
     , """
 module Char exposing (..)
 
-import Basics exposing ((&&), (<=), (>=), (||), Bool, Int)
+import Basics exposing ((++), Bool, Int)
 import List
 
 
@@ -1412,12 +1414,7 @@ range low high =
 -}
 isDigit : Char -> Bool
 isDigit char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x39 ]
+    List.member char (range '0' '9')
 
 
 {-| Detect octal digits `01234567`
@@ -1438,85 +1435,43 @@ isDigit char =
 -}
 isOctDigit : Char -> Bool
 isOctDigit char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x37 ]
+    List.member char (range '0' '7')
 
 
 {-| Detect hexadecimal digits `0123456789abcdefABCDEF`
 -}
 isHexDigit : Char -> Bool
 isHexDigit char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x39 ]
-        || Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x46 ]
-        || Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x66 ]
+    List.member char (range '0' '9' ++ range 'A' 'F' ++ range 'a' 'f')
 
 
 isUpper : Char -> Bool
 isUpper char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ]
+    List.member char (range 'A' 'Z')
 
 
 isLower : Char -> Bool
 isLower char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ]
+    List.member char (range 'a' 'z')
 
 
 isAlpha : Char -> Bool
 isAlpha char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ] then
-        True
-
-    else
-        Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ]
+    List.member char (range 'A' 'Z' ++ range 'a' 'z')
 
 
 isAlphaNum : Char -> Bool
 isAlphaNum char =
-    let
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ] then
-        True
-
-    else if Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ] then
-        True
-
-    else
-        Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x39 ]
+    List.member char (range 'A' 'Z' ++ range 'a' 'z' ++ range '0' '9')
 
 
 toUpper : Char -> Char
 toUpper char =
-    let
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ] then
+    if isLower char then
+        let
+            code =
+                Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
+        in
         Pine_builtin.concat
             [ Pine_builtin.take [ 3, Pine_builtin.skip [ 2, 0x0000000100000000 ] ]
             , Pine_builtin.skip [ 1, Pine_builtin.int_add [ code, -0x20 ] ]
@@ -1528,11 +1483,11 @@ toUpper char =
 
 toLower : Char -> Char
 toLower char =
-    let
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ] then
+    if isUpper char then
+        let
+            code =
+                Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
+        in
         Pine_builtin.concat
             [ Pine_builtin.take [ 3, Pine_builtin.skip [ 2, 0x0000000100000000 ] ]
             , Pine_builtin.skip [ 1, Pine_builtin.int_add [ code, 0x20 ] ]
@@ -1540,7 +1495,6 @@ toLower char =
 
     else
         char
-
 """
     , """
 module String exposing
@@ -1911,7 +1865,10 @@ joinHelper acc sepBytes rest =
 
 slice : Int -> Int -> String -> String
 slice start end (String charsBlob) =
-    if Pine_builtin.int_is_sorted_asc [ 0, start, end ] then
+    if
+        Pine_builtin.equal [ Pine_builtin.take [ 1, start ], Pine_builtin.take [ 1, 0 ] ]
+            && Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ start, -1 ], end ])
+    then
         let
             sliceLength : Int
             sliceLength =
@@ -1977,7 +1934,7 @@ left n (String chars) =
 
 right : Int -> String -> String
 right n string =
-    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
         ""
 
     else
@@ -1996,7 +1953,7 @@ dropLeft n (String chars) =
 
 dropRight : Int -> String -> String
 dropRight n string =
-    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
         string
 
     else
@@ -2168,7 +2125,7 @@ parseUnsignedIntRec upper src offset0 =
 
 fromIntAsList : Int -> List Char
 fromIntAsList int =
-    if Pine_builtin.int_is_sorted_asc [ 0, int ] then
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, int ], Pine_builtin.take [ 1, 0 ] ] then
         fromUnsignedIntAsList int
 
     else
@@ -2182,7 +2139,7 @@ fromUnsignedIntAsList int =
 
 fromUnsignedIntAsListHelper : Int -> List Char -> List Char
 fromUnsignedIntAsListHelper int lowerDigits =
-    if Pine_builtin.int_is_sorted_asc [ int, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ int, -1 ], 0 ]) then
         if lowerDigits == [] then
             [ '0' ]
 
@@ -2391,7 +2348,7 @@ padLeft n char ((String charsBytes) as string) =
         paddingLength =
             Pine_builtin.int_add [ n, -stringLength ]
     in
-    if Pine_builtin.int_is_sorted_asc [ paddingLength, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ paddingLength, -1 ], 0 ]) then
         string
     else
         String
@@ -2685,7 +2642,7 @@ fromFloatDecimal decimalPlacesMax ( numerator, denom ) =
                     -- 4) ROUND HALF-UP:
                     scaledIntRounded : Int
                     scaledIntRounded =
-                        if Pine_builtin.int_is_sorted_asc [ denom, Pine_builtin.int_mul [ leftover, 2 ] ] then
+                        if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ denom, -1 ], Pine_builtin.int_mul [ leftover, 2 ] ]) then
                             Pine_builtin.int_add [ 1, scaledInt ]
 
                         else
@@ -2701,7 +2658,7 @@ fromFloatDecimal decimalPlacesMax ( numerator, denom ) =
                     -- might round from "9.99" to "10.00".
                     overflowed : Bool
                     overflowed =
-                        Pine_builtin.int_is_sorted_asc [ scale, scaledIntRounded ]
+                        Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ scale, -1 ], scaledIntRounded ])
 
                     ( newIntPart, fractionDigits ) =
                         if overflowed then
@@ -2822,7 +2779,7 @@ scaleFractionalPart denom placesRemaining remainder scaledInt decimalPlaces =
 
 intPow : Int -> Int -> Int -> Int
 intPow acc base exponent =
-    if Pine_builtin.int_is_sorted_asc [ exponent, 0 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ exponent, -1 ], 0 ]) then
         acc
 
     else
@@ -3053,7 +3010,7 @@ repeat n value =
 
 get : Int -> Array a -> Maybe a
 get index array =
-    if Pine_builtin.int_is_sorted_asc [ 0, index ]
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, index ], Pine_builtin.take [ 1, 0 ] ]
     then
         List.head (List.drop index array)
 
@@ -3063,8 +3020,8 @@ get index array =
 
 set : Int -> a -> Array a -> Array a
 set index value array =
-    if Pine_builtin.negate (Pine_builtin.int_is_sorted_asc [ 0, index ]) ||
-        (Pine_builtin.int_is_sorted_asc [ Pine_builtin.length array, index ])
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, index ], Pine_builtin.take [ 1, -1 ] ] ||
+        (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ Pine_builtin.length array, -1 ], index ]))
     then
         array
     else
@@ -4207,18 +4164,9 @@ partition isGood (Set_elm_builtin dict) =
 
 """
     , """
-module Bitwise exposing
-    ( and
-    , complement
-    , or
-    , shiftLeftBy
-    , shiftRightBy
-    , shiftRightZfBy
-    , xor
-    )
+module Bitwise exposing (and, complement, or, shiftLeftBy, shiftRightBy, shiftRightZfBy, xor)
 
-{-
-   Functions in the 'Bitwise' module emulate limits of JavaScript bitwise operations for backwards-compatibility.
+{-| Functions in the 'Bitwise' module emulate limits of JavaScript bitwise operations for backwards-compatibility.
 
    To provide an Elm core library that is backward-compatible with libraries and apps implemented for
    legacy platforms, simulate mapping from integer to two's complement and wrapping to 32-bit.
@@ -4227,678 +4175,120 @@ module Bitwise exposing
 
 and : Int -> Int -> Int
 and a b =
-    let
-        bytesA =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , a
-                    ]
-            then
-                Pine_builtin.bit_and
-                    [ Pine_builtin.skip [ 1, a ]
-                    , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                    ]
-
-            else if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , a
-                    ]
-            then
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_or
-                        [ Pine_builtin.skip
-                            [ 1
-                            , Pine_builtin.int_add [ a, 1 ]
-                            ]
-                        , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                        ]
-                    )
-
-            else
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_and
-                        [ Pine_builtin.int_add [ a, 1 ]
-                        , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                        ]
-                    )
-
-        bytesB =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , b
-                    ]
-            then
-                Pine_builtin.bit_and
-                    [ Pine_builtin.skip [ 1, b ]
-                    , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                    ]
-
-            else if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , b
-                    ]
-            then
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_or
-                        [ Pine_builtin.skip
-                            [ 1
-                            , Pine_builtin.int_add [ b, 1 ]
-                            ]
-                        , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                        ]
-                    )
-
-            else
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_and
-                        [ Pine_builtin.int_add [ b, 1 ]
-                        , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                        ]
-                    )
-
-        combined =
-            Pine_builtin.bit_and
-                [ bytesA
-                , bytesB
-                ]
-    in
-    if
-        Pine_builtin.equal
-            [ Pine_builtin.bit_and
-                [ combined
-                , Pine_builtin.skip [ 1, 0x80000000 ]
-                ]
-            , Pine_builtin.skip [ 1, 0x80000000 ]
-            ]
-    then
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ combined
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , -0x80000000
-            ]
-
-    else
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ combined
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , 0
-            ]
+    fromSignedBytes (Pine_builtin.bit_and [ toBytes a, toBytes b ])
 
 
 or : Int -> Int -> Int
 or a b =
-    let
-        bytesA =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , a
-                    ]
-            then
-                Pine_builtin.bit_and
-                    [ Pine_builtin.skip [ 1, a ]
-                    , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                    ]
-
-            else if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , a
-                    ]
-            then
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_or
-                        [ Pine_builtin.skip
-                            [ 1
-                            , Pine_builtin.int_add [ a, 1 ]
-                            ]
-                        , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                        ]
-                    )
-
-            else
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_and
-                        [ Pine_builtin.int_add [ a, 1 ]
-                        , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                        ]
-                    )
-
-        bytesB =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , b
-                    ]
-            then
-                Pine_builtin.bit_and
-                    [ Pine_builtin.skip [ 1, b ]
-                    , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                    ]
-
-            else if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , b
-                    ]
-            then
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_or
-                        [ Pine_builtin.skip
-                            [ 1
-                            , Pine_builtin.int_add [ b, 1 ]
-                            ]
-                        , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                        ]
-                    )
-
-            else
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_and
-                        [ Pine_builtin.int_add [ b, 1 ]
-                        , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                        ]
-                    )
-
-        combined =
-            Pine_builtin.bit_or
-                [ bytesA
-                , bytesB
-                ]
-    in
-    if
-        Pine_builtin.equal
-            [ Pine_builtin.bit_and
-                [ combined
-                , Pine_builtin.skip [ 1, 0x80000000 ]
-                ]
-            , Pine_builtin.skip [ 1, 0x80000000 ]
-            ]
-    then
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ combined
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , -0x80000000
-            ]
-
-    else
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ combined
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , 0
-            ]
+    fromSignedBytes (Pine_builtin.bit_or [ toBytes a, toBytes b ])
 
 
 xor : Int -> Int -> Int
 xor a b =
-    let
-        bytesA =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , a
-                    ]
-            then
-                Pine_builtin.bit_and
-                    [ Pine_builtin.skip [ 1, a ]
-                    , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                    ]
-
-            else if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , a
-                    ]
-            then
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_or
-                        [ Pine_builtin.skip
-                            [ 1
-                            , Pine_builtin.int_add [ a, 1 ]
-                            ]
-                        , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                        ]
-                    )
-
-            else
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_and
-                        [ Pine_builtin.int_add [ a, 1 ]
-                        , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                        ]
-                    )
-
-        bytesB =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ 0
-                    , b
-                    ]
-            then
-                Pine_builtin.bit_and
-                    [ Pine_builtin.skip [ 1, b ]
-                    , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                    ]
-
-            else if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , b
-                    ]
-            then
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_or
-                        [ Pine_builtin.skip
-                            [ 1
-                            , Pine_builtin.int_add [ b, 1 ]
-                            ]
-                        , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                        ]
-                    )
-
-            else
-                Pine_builtin.bit_not
-                    (Pine_builtin.bit_and
-                        [ Pine_builtin.int_add [ b, 1 ]
-                        , Pine_builtin.skip [ 1, 0xFFFFFFFF ]
-                        ]
-                    )
-
-        combined =
-            Pine_builtin.bit_xor
-                [ bytesA
-                , bytesB
-                ]
-    in
-    if
-        Pine_builtin.equal
-            [ Pine_builtin.bit_and
-                [ combined
-                , Pine_builtin.skip [ 1, 0x80000000 ]
-                ]
-            , Pine_builtin.skip [ 1, 0x80000000 ]
-            ]
-    then
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ combined
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , -0x80000000
-            ]
-
-    else
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ combined
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , 0
-            ]
+    fromSignedBytes (Pine_builtin.bit_xor [ toBytes a, toBytes b ])
 
 
 complement : Int -> Int
-complement asInt =
-    if
-        Pine_builtin.int_is_sorted_asc
-            [ -0x80000000
-            , asInt
-            , 0x7FFFFFFF
-            ]
-    then
-        Pine_builtin.int_add
-            [ Pine_builtin.int_mul [ -1, asInt ]
-            , -1
-            ]
-
-    else if
-        Pine_builtin.equal
-            [ Pine_builtin.bit_and
-                [ asInt
-                , Pine_builtin.skip [ 1, 0x80000000 ]
-                ]
-            , Pine_builtin.skip [ 1, 0x80000000 ]
-            ]
-    then
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, -11 ]
-                , Pine_builtin.bit_and
-                    [ asInt
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , 0x7FFFFFFF
-            ]
-
-    else
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ asInt
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , -1
-            ]
+complement value =
+    fromSignedBytes (Pine_builtin.bit_not (toBytes value))
 
 
 shiftLeftBy : Int -> Int -> Int
-shiftLeftBy offset asInt =
-    let
-        withPadding =
-            if
-                Pine_builtin.int_is_sorted_asc
-                    [ -0x80000000
-                    , asInt
-                    , -1
-                    ]
-            then
-                Pine_builtin.bit_or
-                    [ Pine_builtin.int_add
-                        [ asInt
-                        , 0x80000000
-                        ]
-                    , Pine_builtin.skip [ 1, 0x80000000 ]
-                    ]
-
-            else
-                Pine_builtin.bit_or
-                    [ Pine_builtin.skip [ 1, asInt ]
-                    , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                    ]
-
-        beforeTruncate =
-            Pine_builtin.bit_shift_left
-                [ offset
-                , withPadding
-                ]
-    in
-    if
-        Pine_builtin.equal
-            [ Pine_builtin.bit_and
-                [ beforeTruncate
-                , Pine_builtin.skip [ 1, 0x80000000 ]
-                ]
-            , Pine_builtin.skip [ 1, 0x80000000 ]
-            ]
-    then
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ beforeTruncate
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , -0x80000000
-            ]
-
-    else
-        Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 11 ]
-                , Pine_builtin.bit_and
-                    [ beforeTruncate
-                    , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                    ]
-                ]
-            , 0
-            ]
+shiftLeftBy offset value =
+    fromSignedBytes (Pine_builtin.bit_shift_left [ shiftCount offset, toBytes value ])
 
 
 shiftRightBy : Int -> Int -> Int
-shiftRightBy offset asInt =
-    if
-        Pine_builtin.int_is_sorted_asc
-            [ -0x80000000
-            , asInt
-            , 0x7FFFFFFF
-            ]
-    then
-        if
-            Pine_builtin.int_is_sorted_asc
-                [ 0
-                , asInt
-                ]
-        then
-            let
-                lessSign =
-                    Pine_builtin.skip
-                        [ 1
-                        , Pine_builtin.int_add [ asInt, 0 ]
-                        ]
+shiftRightBy offset value =
+    let
+        bytes =
+            toBytes value
 
-                beforeTruncate =
-                    Pine_builtin.bit_shift_right
-                        [ offset
-                        , lessSign
-                        ]
-            in
-            Pine_builtin.int_add
-                [ Pine_builtin.concat
-                    [ Pine_builtin.take [ 1, 0 ]
-                    , beforeTruncate
-                    ]
-                , 0
-                ]
+        count =
+            shiftCount offset
 
-        else
-            let
-                lessSign =
-                    Pine_builtin.skip
-                        [ 1
-                        , Pine_builtin.int_add [ asInt, -1 ]
-                        ]
-
-                beforeTruncate =
-                    Pine_builtin.bit_shift_right
-                        [ offset
-                        , lessSign
-                        ]
-            in
-            Pine_builtin.int_add
-                [ Pine_builtin.concat
-                    [ Pine_builtin.take [ 1, -1 ]
-                    , beforeTruncate
-                    ]
-                , 0
+        shifted =
+            Pine_builtin.bit_shift_right [ count, bytes ]
+    in
+    if hasSignBit bytes then
+        fromSignedBytes
+            (Pine_builtin.bit_or
+                [ shifted
+                , Pine_builtin.bit_not
+                    (Pine_builtin.bit_shift_right [ count, Pine_builtin.skip [ 1, 0xFFFFFFFF ] ])
                 ]
+            )
 
     else
-        let
-            asInt32 =
-                if
-                    Pine_builtin.equal
-                        [ Pine_builtin.bit_and
-                            [ asInt
-                            , Pine_builtin.skip [ 1, 0x80000000 ]
-                            ]
-                        , Pine_builtin.skip [ 1, 0x80000000 ]
-                        ]
-                then
-                    Pine_builtin.int_add
-                        [ Pine_builtin.concat
-                            [ Pine_builtin.take [ 1, 11 ]
-                            , Pine_builtin.bit_and
-                                [ asInt
-                                , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                                ]
-                            ]
-                        , -0x80000000
-                        ]
-
-                else
-                    Pine_builtin.int_add
-                        [ Pine_builtin.concat
-                            [ Pine_builtin.take [ 1, -11 ]
-                            , Pine_builtin.bit_and
-                                [ asInt
-                                , Pine_builtin.skip [ 1, 0x7FFFFFFF ]
-                                ]
-                            ]
-                        , -1
-                        ]
-        in
-        if
-            Pine_builtin.int_is_sorted_asc
-                [ 0
-                , asInt32
-                ]
-        then
-            let
-                lessSign =
-                    Pine_builtin.skip
-                        [ 1
-                        , Pine_builtin.int_add [ asInt32, 0 ]
-                        ]
-
-                beforeTruncate =
-                    Pine_builtin.bit_shift_right
-                        [ offset
-                        , lessSign
-                        ]
-            in
-            Pine_builtin.int_add
-                [ Pine_builtin.concat
-                    [ Pine_builtin.take [ 1, 0 ]
-                    , beforeTruncate
-                    ]
-                , 0
-                ]
-
-        else
-            let
-                lessSign =
-                    Pine_builtin.skip
-                        [ 1
-                        , Pine_builtin.int_add [ asInt32, -1 ]
-                        ]
-
-                beforeTruncate =
-                    Pine_builtin.bit_shift_right
-                        [ offset
-                        , lessSign
-                        ]
-            in
-            Pine_builtin.int_add
-                [ Pine_builtin.concat
-                    [ Pine_builtin.take [ 1, -1 ]
-                    , beforeTruncate
-                    ]
-                , 0
-                ]
+        fromUnsignedBytes shifted
 
 
 shiftRightZfBy : Int -> Int -> Int
-shiftRightZfBy offset bytes =
+shiftRightZfBy offset value =
+    fromUnsignedBytes (Pine_builtin.bit_shift_right [ shiftCount offset, toBytes value ])
+
+
+shiftCount : Int -> Int
+shiftCount offset =
+    fromUnsignedBytes (Pine_builtin.bit_and [ toBytes offset, Pine_builtin.skip [ 1, 31 ] ])
+
+
+toBytes : Int -> Int
+toBytes value =
     let
-        sign =
-            Pine_builtin.take [ 1, bytes ]
+        -- Normalize relaxed encodings, including negative zero, before testing the sign.
+        canonical =
+            Pine_builtin.int_add [ value, 0 ]
     in
-    if
-        Pine_builtin.equal
-            [ sign
-            , Pine_builtin.take [ 1, 0 ]
-            ]
-    then
-        let
-            beforeTruncate =
-                Pine_builtin.bit_shift_right
-                    [ offset
-                    , Pine_builtin.skip [ 1, bytes ]
-                    ]
-        in
-        Pine_builtin.concat
-            [ sign
-            , trimLeadingZeros
-                (Pine_builtin.reverse
-                    (Pine_builtin.take
-                        [ 4
-                        , Pine_builtin.reverse beforeTruncate
-                        ]
-                    )
-                )
-            ]
+    if Pine_builtin.equal [ Pine_builtin.take [ 1, canonical ], Pine_builtin.take [ 1, 0 ] ] then
+        padLow32 (Pine_builtin.skip [ 1, canonical ])
 
     else
-        let
-            fromTwosComplement32 =
-                Pine_builtin.bit_not
-                    (Pine_builtin.reverse
-                        (Pine_builtin.take
-                            [ 4
-                            , Pine_builtin.concat
-                                [ Pine_builtin.reverse
-                                    (Pine_builtin.skip
-                                        [ 1
-                                        , Pine_builtin.int_add
-                                            [ bytes
-                                            , 1
-                                            ]
-                                        ]
-                                    )
-                                , Pine_builtin.skip [ 2, 0x0000000100000000 ]
-                                ]
-                            ]
-                        )
-                    )
+        Pine_builtin.bit_not
+            (padLow32 (Pine_builtin.skip [ 1, Pine_builtin.int_add [ value, 1 ] ]))
 
-            beforeTruncate =
-                Pine_builtin.bit_shift_right
-                    [ offset
-                    , fromTwosComplement32
-                    ]
-        in
-        Pine_builtin.concat
-            [ Pine_builtin.take [ 1, 0 ]
-            , trimLeadingZeros beforeTruncate
+
+padLow32 : Int -> Int
+padLow32 bytes =
+    let
+        zeros =
+            Pine_builtin.skip [ 2, 0x0000000100000000 ]
+    in
+    if Pine_builtin.equal [ bytes, [] ] then
+        zeros
+
+    else
+        Pine_builtin.bit_or
+            [ Pine_builtin.bit_and [ bytes, Pine_builtin.skip [ 1, 0xFFFFFFFF ] ]
+            , zeros
             ]
 
 
-trimLeadingZeros : Int -> Int
-trimLeadingZeros bytes =
-    Pine_builtin.skip
-        [ 1
-        , Pine_builtin.int_add
-            [ Pine_builtin.concat
-                [ Pine_builtin.take [ 1, 0 ]
-                , bytes
-                ]
-            , 0
-            ]
+hasSignBit : Int -> Bool
+hasSignBit bytes =
+    Pine_builtin.equal
+        [ Pine_builtin.bit_and [ bytes, Pine_builtin.skip [ 1, 0x80000000 ] ]
+        , Pine_builtin.skip [ 1, 0x80000000 ]
         ]
 
+
+fromUnsignedBytes : Int -> Int
+fromUnsignedBytes bytes =
+    Pine_builtin.int_add
+        [ Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], bytes ]
+        , 0
+        ]
+
+
+fromSignedBytes : Int -> Int
+fromSignedBytes bytes =
+    Pine_builtin.int_add
+        [ fromUnsignedBytes bytes
+        , if hasSignBit bytes then
+            -0x0000000100000000
+
+          else
+            0
+        ]
 """
     ]

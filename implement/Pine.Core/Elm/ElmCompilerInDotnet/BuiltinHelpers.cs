@@ -3,6 +3,8 @@ using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
 using System.Collections.Generic;
 
+using Retained = Pine.Core.Runtime.InternalExpression.Expression;
+
 namespace Pine.Core.Elm.ElmCompilerInDotnet;
 
 /// <summary>
@@ -10,12 +12,21 @@ namespace Pine.Core.Elm.ElmCompilerInDotnet;
 /// </summary>
 public static class BuiltinHelpers
 {
+    internal static Expression IntLessThanOrEqual(Expression lower, Expression upper) =>
+        Retained.IntegerComparison.CallWith(upper, lower, strict: false);
+
+    internal static Expression IntLessThan(Expression lower, Expression upper) =>
+        Retained.IntegerComparison.CallWith(upper, lower, strict: true);
+
+    internal static Expression.Builtin IntIsNegative(Expression integer) =>
+        Retained.PrefixCheck.CallWith(integer, Expression.LitralInst(PineValue.BlobSingleByte(2)));
+
     /// <summary>
     /// Tests the positive sign byte of a known Elm integer, including zero.
     /// This is intentionally not a validator for arbitrary Pine blobs.
     /// </summary>
     internal static Expression.Builtin IntIsNonNegative(Expression integer) =>
-        Runtime.InternalExpression.Expression.PrefixCheck.CallWith(
+        Retained.PrefixCheck.CallWith(
             integer,
             Expression.LitralInst(PineValue.BlobSingleByte(4)));
 

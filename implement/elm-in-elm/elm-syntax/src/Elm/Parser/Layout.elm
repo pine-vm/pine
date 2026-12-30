@@ -105,7 +105,7 @@ endsPositivelyIndented : Parser a -> Parser a
 endsPositivelyIndented parser =
     ParserFast.validateEndColumnIndentation
         (\column indent ->
-            Pine_builtin.int_is_sorted_asc [ Pine_builtin.int_add [ indent, 1 ], column ]
+            Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ indent, -1 ], column, -1 ])
         )
         "must be positively indented"
         parser
@@ -122,7 +122,7 @@ positivelyIndentedPlusFollowedBy extraIndent nextParser =
                 (ParserFast.PState _ _ indent row column) =
                     state
             in
-            if Pine_builtin.int_is_sorted_asc [ Pine_builtin.int_add [ indent, extraIndent, 1 ], column ] then
+            if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ Pine_builtin.int_add [ indent, extraIndent ], -1 ], column, -1 ]) then
                 let
                     (ParserFast.Parser nextParser_unwrapped) =
                         nextParser
@@ -142,7 +142,7 @@ positivelyIndentedFollowedBy nextParser =
                 (ParserFast.PState _ _ indent row column) =
                     state
             in
-            if Pine_builtin.int_is_sorted_asc [ Pine_builtin.int_add [ indent, 1 ], column ] then
+            if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ indent, -1 ], column, -1 ]) then
                 let
                     (ParserFast.Parser nextParser_unwrapped) =
                         nextParser

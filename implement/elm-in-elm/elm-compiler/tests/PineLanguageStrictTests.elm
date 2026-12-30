@@ -453,10 +453,6 @@ builtinTests =
             , ( "int_mul", ints [ -3, 257 ], int -771 )
             , ( "int_mul", empty, int 1 )
             , ( "int_mul", ListValue [ blob [ 9, 1 ] ], empty )
-            , ( "int_is_sorted_asc", ints [ -3, -3, 0, 2 ], PineLanguageStrict.trueValue )
-            , ( "int_is_sorted_asc", ints [ 2, 1 ], PineLanguageStrict.falseValue )
-            , ( "int_is_sorted_asc", empty, PineLanguageStrict.trueValue )
-            , ( "int_is_sorted_asc", ListValue [ PineLanguageStrict.trueValue ], empty )
             , ( "bit_and", ListValue [ blob [ 255, 170 ], blob [ 15 ] ], blob [ 10 ] )
             , ( "bit_and", ListValue [ blob [], blob [ 1 ] ], blob [] )
             , ( "bit_or", ListValue [ blob [ 16, 128 ], blob [ 1 ] ], blob [ 16, 129 ] )
@@ -487,7 +483,7 @@ builtinTests =
                     test name <|
                         \_ -> Expect.equal empty (PineLanguageStrict.applyBuiltinFunction name (blob []))
                 )
-                [ "skip", "take", "concat", "int_add", "int_mul", "int_is_sorted_asc", "bit_and", "bit_or", "bit_xor", "bit_shift_left", "bit_shift_right" ]
+                [ "skip", "take", "concat", "int_add", "int_mul", "bit_and", "bit_or", "bit_xor", "bit_shift_left", "bit_shift_right" ]
             )
         , describe "Bitwise folds validate all operands"
             (List.map
@@ -610,7 +606,16 @@ builtinTests =
                             (PineLanguageStrict.applyBuiltinFunction "int_mul" (ListValue [ positive, int 2 ]))
                     , \_ ->
                         Expect.equal PineLanguageStrict.trueValue
-                            (PineLanguageStrict.applyBuiltinFunction "int_is_sorted_asc" (ListValue [ negative, int 0, positive ]))
+                            (PineLanguageStrict.applyBuiltinFunction "head"
+                                (PineLanguageStrict.applyBuiltinFunction "int_add"
+                                    (ListValue
+                                        [ PineLanguageStrict.applyBuiltinFunction "int_mul" (ListValue [ negative, int -1 ])
+                                        , positive
+                                        , int -1
+                                        ]
+                                    )
+                                )
+                            )
                     ]
                     ()
         , test "arbitrarily large slice and shift counts are bounded before conversion" <|

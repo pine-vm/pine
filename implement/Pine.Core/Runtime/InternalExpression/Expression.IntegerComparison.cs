@@ -2,6 +2,8 @@ using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
 using System;
 
+using Canonical = Pine.Core.PineLanguage.Expression;
+
 namespace Pine.Core.Runtime.InternalExpression;
 
 public abstract partial record Expression
@@ -32,6 +34,16 @@ public abstract partial record Expression
         private static Statistics Measure(Expression left, Expression right, bool strict) =>
             Statistics.Binary(left, right, subexpressions: strict ? 8 : 7, builtins: 3) with
             { Depth = Math.Max(left.MaxDepth + 3, right.MaxDepth + 5) };
+
+        /// <summary>Build the canonical comparison without converting the two argument trees.</summary>
+        public static Canonical CallWith(Canonical left, Canonical right, bool strict) =>
+            Expand<Canonical>(
+                left,
+                right,
+                strict,
+                Canonical.LitralInst(MinusOne),
+                static (function, input) => Canonical.BuiltinInst(BuiltinFunctions.ToName(function), input),
+                static items => Canonical.ListInst(items));
 
         // Shared by public syntax, compact value encoding and the binary constructor programs.
         internal static T Expand<T>(

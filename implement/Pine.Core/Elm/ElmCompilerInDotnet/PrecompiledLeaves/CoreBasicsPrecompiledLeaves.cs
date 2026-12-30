@@ -465,14 +465,8 @@ public static class CoreBasicsPrecompiledLeaves
             return CompareIntegers(integerA, integerB);
         }
 
-        return
-            BuiltinFunction.int_is_sorted_asc(
-                PineValue.List([a.Evaluate(), b.Evaluate()])) ==
-            PineKernelValues.TrueValue
-            ?
-            s_tag_LT
-            :
-            s_tag_GT;
+        // Non-integers cannot satisfy the numeric comparison in Basics.compare.
+        return s_tag_GT;
     }
 
     private static PineValueInProcess CompareIntegers(

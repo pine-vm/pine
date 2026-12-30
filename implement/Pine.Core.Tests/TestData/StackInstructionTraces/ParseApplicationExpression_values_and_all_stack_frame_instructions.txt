@@ -11,12 +11,12 @@ Frames:
 9: depth=1 body=2
 
 Instruction bodies:
-Body 0 (expr-0xfaf8e9b1-no-constraint):
+Body 0 (expr-0x569e3709-no-constraint):
 0: s0 <- Load_Literal (List [3] (3 | hash 0xa3bd1ddb))
-1: s0 <- Invoke_StackFrame_Const (hash 0x46e3128e, 1) s0
+1: s0 <- Invoke_StackFrame_Const (hash 0xace817eb, 1) s0
 2: Return (1) s0
 
-Body 1 (expr-0x46e3128e-no-constraint):
+Body 1 (expr-0xace817eb-no-constraint):
    0: s1 <- Skip_Head_Const (2) s0
    1: s2 <- Take_Const (8) s1
    2: Switch_Jump_If_Equal_Const (3) s2
@@ -2006,14 +2006,14 @@ jumps_arriving_from 1 (1006)
 1009: s37 <- Build_List (9) s26, s27, s28, s29, s30, s31, s32, s33, s34
 jumps_arriving_from 1 (1008)
 1010: s38 <- Build_List (1) s36
-1011: s37 <- Invoke_StackFrame_Const (hash 0x0fcbaf92, 3) s35, s38, s37
+1011: s37 <- Invoke_StackFrame_Const (hash 0x661e1ac2, 3) s35, s38, s37
 1012: Return (1) s37
 
-Body 2 (expr-0x0fcbaf92-0x546acc81):
-  0: s39 <- Int_Add_Const (1) s0
-  1: s5 <- Skip_Head_Const (8) s2
-  2: s3 <- Skip_Head_Const (2) s5
-  3: s4 <- Skip_Head_Const (4) s2
+Body 2 (expr-0x661e1ac2-0x9cf5e57a):
+  0: s5 <- Skip_Head_Const (8) s2
+  1: s3 <- Skip_Head_Const (2) s5
+  2: s4 <- Skip_Head_Const (4) s2
+  3: s39 <- Copy_Slot s0
   4: Switch_Jump_If_Slice_Skip_Var_Equal_Const (3, 4) s3, s4
   case Blob [8] (0x0000000d0000000a | UTF32 "\r\n"): jump (60, 64)
   case Blob [8] (0x0000002d0000002d | UTF32 "--"): jump (71, 75)
@@ -2452,7 +2452,7 @@ jumps_arriving_from 1 (245)
 265: s40 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s40
 jumps_arriving_from 3 (63, 74, 191)
 266: s41 <- Skip_Head_Const (2) s40
-267: s39 <- Int_Less_Than_Or_Equal_Binary s39, s41
+267: s39 <- Int_Less_Than_Binary s39, s41
 268: s6 <- Copy_Slot s40
 269: Jump_If_Equal_Const (Blob [1] (0x04 | hash 0x06db1cc6), 3, 272) s39
 270: s39 <- Reverse s1
@@ -2635,7 +2635,7 @@ jumps_arriving_from 1 (382)
 jumps_arriving_from 1 (385)
 388: s39 <- Build_List (9) s29, s30, s31, s32, s33, s34, s35, s36, s37
 jumps_arriving_from 1 (387)
-389: s39 <- Invoke_StackFrame_Const (hash 0x0fcbaf92, 3) s0, s38, s39
+389: s39 <- Invoke_StackFrame_Const (hash 0x661e1ac2, 3) s0, s38, s39
 390: Return (1) s39
 
 Body 3 (expr-0x302e2217-0xac0a682d):

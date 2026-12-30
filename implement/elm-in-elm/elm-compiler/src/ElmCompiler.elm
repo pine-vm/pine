@@ -178,6 +178,7 @@ compileRoots program roots =
                         List.reverse bodies
                             |> dropUnusedSlots
                             |> List.reverse
+
                     addRoot (( moduleName, name ) as qualified) modules =
                         case Dict.get qualified compiled of
                             Just artifact ->
@@ -536,6 +537,25 @@ isExposed name definition exposingList =
                 entries
 
 
+integerComparison : Bool -> Expression -> Expression -> Expression
+integerComparison strict lower upper =
+    let
+        minusOne =
+            LitralExpression (valueFromInt -1)
+
+        product =
+            BuiltinExpression "int_mul" (ListExpression [ lower, minusOne ])
+
+        terms =
+            if strict then
+                [ product, upper, minusOne ]
+
+            else
+                [ product, upper ]
+    in
+    BuiltinExpression "head" (BuiltinExpression "int_add" (ListExpression terms))
+
+
 compileOperator : String -> Result String (Expression -> Expression -> Expression)
 compileOperator operator =
     let
@@ -562,16 +582,16 @@ compileOperator operator =
             Ok (\left right -> not (builtin "equal" left right))
 
         "<=" ->
-            Ok (builtin "int_is_sorted_asc")
+            Ok (integerComparison False)
 
         ">=" ->
-            Ok (\left right -> builtin "int_is_sorted_asc" right left)
+            Ok (\left right -> integerComparison False right left)
 
         "<" ->
-            Ok (\left right -> not (builtin "int_is_sorted_asc" right left))
+            Ok (integerComparison True)
 
         ">" ->
-            Ok (\left right -> not (builtin "int_is_sorted_asc" left right))
+            Ok (\left right -> integerComparison True right left)
 
         "&&" ->
             Ok (\left right -> ConditionalExpression left (LitralExpression falseValue) right)
@@ -596,7 +616,7 @@ pineBuiltins : Set String
 pineBuiltins =
     Set.fromList
         [ "equal", "negate", "length", "head", "skip", "take", "reverse", "concat"
-        , "int_add", "int_mul", "int_is_sorted_asc"
+        , "int_add", "int_mul"
         , "bit_and", "bit_or", "bit_xor", "bit_not", "bit_shift_left", "bit_shift_right"
         ]
 

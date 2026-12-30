@@ -401,7 +401,7 @@ public class SimpleLetBlockTests
             decl arg =
                 let
                     factorial n =
-                        if Pine_builtin.int_is_sorted_asc [ n, 1 ] then
+                        if n <= 1 then
                             1
 
                         else
@@ -489,7 +489,7 @@ public class SimpleLetBlockTests
             decl arg =
                 let
                     factorial n =
-                        if Pine_builtin.int_is_sorted_asc [ n, 1 ] then
+                        if n <= 1 then
                             1
 
                         else

@@ -14,6 +14,8 @@ using System.Linq;
 using System.Text;
 using Xunit;
 
+using Retained = Pine.Core.Runtime.InternalExpression;
+
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.CoreLibraryModule;
 
 public partial class KernelJsonFunctionTests
@@ -533,12 +535,16 @@ public partial class KernelJsonFunctionTests
             FunctionRecord.ParseFunctionRecordTagged(function, new PineVMParseCache())
             .Extract(error => throw new InvalidOperationException(error)).InnerFunction;
 
-        Expression.EnumerateSelfAndDescendants(body)
-            .OfType<Expression.Builtin>()
-            .Where(
-            builtin =>
-            builtin.Function == "int_is_sorted_asc" && builtin.Input is Expression.List { Items.Count: 3 })
-            .Should().ContainSingle();
+        var comparisons =
+            Retained.Expression.EnumerateSelfAndDescendants(Retained.ExpressionConversion.FromCanonical(body))
+            .OfType<Retained.Expression.IntegerComparison>().ToList();
+
+        comparisons.Should().Contain(
+            lower =>
+            !lower.Strict && lower.Right == new Retained.Expression.Literal(IntegerEncoding.EncodeSignedInteger(0)) &&
+            comparisons.Any(
+                upper => upper.Strict && upper.Right == lower.Left &&
+                    upper.Left == new Retained.Expression.Literal(IntegerEncoding.EncodeSignedInteger(4294967295))));
 
         var frames = new List<StackFrameInstructions>();
 
@@ -2074,8 +2080,8 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 87
             LoopIterationCount: 19
-            InstructionCount: 1_184
-            PhysicalDispatchCount: 765
+            InstructionCount: 1_174
+            PhysicalDispatchCount: 755
             SlotCopyCount: 117
             FrameCount: 22
             FrameSlotCount: 605

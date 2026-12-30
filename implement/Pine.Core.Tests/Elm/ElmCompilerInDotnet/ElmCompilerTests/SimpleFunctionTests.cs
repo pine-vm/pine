@@ -56,7 +56,7 @@ public class SimpleFunctionTests
 
             alfa : Int -> Int
             alfa x =
-                if Pine_kernel.int_is_sorted_asc [ x, 17 ] then
+                if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ x, -1 ], 17 ]) then
                     Pine_kernel.int_add [ x, 11 ]
 
                 else
@@ -82,10 +82,15 @@ public class SimpleFunctionTests
 
             Test.alfa param_1_0 =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ param_1_0
-                        , 17
-                        ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ param_1_0
+                                , -1
+                                ]
+                            , 17
+                            ]
+                        )
                 then
                     Pine_builtin.int_add
                         [ param_1_0

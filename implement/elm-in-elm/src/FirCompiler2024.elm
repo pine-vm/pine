@@ -27,6 +27,7 @@ module FirCompiler2024 exposing
     , evaluateAsIndependentExpression
     , getTransitiveDependencies
     , inlineLocalReferences
+    , integerComparison
     , listFunctionAppExpressions
     , listItemFromIndexExpression
     , listItemFromIndexExpression_Pine
@@ -71,6 +72,25 @@ type Expression
     | PineFunctionApplicationExpression Pine2024.Expression Expression
       -- The tag expression case is only a wrapper to label a node for inspection and does not influence the evaluation result.
     | StringTagExpression String Expression
+
+
+integerComparison : Bool -> Expression -> Expression -> Expression
+integerComparison strict lower upper =
+    let
+        minusOne =
+            LiteralExpression (Pine2024.valueFromInt -1)
+
+        product =
+            KernelApplicationExpression "int_mul" (ListExpression [ lower, minusOne ])
+
+        terms =
+            if strict then
+                [ product, upper, minusOne ]
+
+            else
+                [ product, upper ]
+    in
+    KernelApplicationExpression "head" (KernelApplicationExpression "int_add" (ListExpression terms))
 
 
 type alias FunctionParam =

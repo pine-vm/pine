@@ -2764,24 +2764,10 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                     Just
                                         (Ok
                                             (ConditionalExpression
-                                                (KernelApplicationExpression
-                                                    "int_is_sorted_asc"
-                                                    (ListExpression
-                                                        [ LiteralExpression (Pine2024.valueFromInt 2)
-                                                        , KernelApplicationExpression "length" leftExprCompiled
-                                                        ]
-                                                    )
-                                                )
+                                                (FirCompiler2024.integerComparison False (LiteralExpression (Pine2024.valueFromInt 2)) (KernelApplicationExpression "length" leftExprCompiled))
                                                 (LiteralExpression Pine2024.listValue_Empty)
                                                 (ConditionalExpression
-                                                    (KernelApplicationExpression
-                                                        "int_is_sorted_asc"
-                                                        (ListExpression
-                                                            [ LiteralExpression (Pine2024.valueFromInt 3)
-                                                            , KernelApplicationExpression "length" leftExprCompiled
-                                                            ]
-                                                        )
-                                                    )
+                                                    (FirCompiler2024.integerComparison False (LiteralExpression (Pine2024.valueFromInt 3)) (KernelApplicationExpression "length" leftExprCompiled))
                                                     (LiteralExpression (Pine2024.valueFromInt 0))
                                                     (KernelApplicationExpression
                                                         "reverse"
@@ -2802,24 +2788,10 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                     Just
                                         (Ok
                                             (ConditionalExpression
-                                                (KernelApplicationExpression
-                                                    "int_is_sorted_asc"
-                                                    (ListExpression
-                                                        [ LiteralExpression (Pine2024.valueFromInt 2)
-                                                        , KernelApplicationExpression "length" leftExprCompiled
-                                                        ]
-                                                    )
-                                                )
+                                                (FirCompiler2024.integerComparison False (LiteralExpression (Pine2024.valueFromInt 2)) (KernelApplicationExpression "length" leftExprCompiled))
                                                 (LiteralExpression Pine2024.listValue_Empty)
                                                 (ConditionalExpression
-                                                    (KernelApplicationExpression
-                                                        "int_is_sorted_asc"
-                                                        (ListExpression
-                                                            [ LiteralExpression (Pine2024.valueFromInt 4)
-                                                            , KernelApplicationExpression "length" leftExprCompiled
-                                                            ]
-                                                        )
-                                                    )
+                                                    (FirCompiler2024.integerComparison False (LiteralExpression (Pine2024.valueFromInt 4)) (KernelApplicationExpression "length" leftExprCompiled))
                                                     (LiteralExpression (Pine2024.valueFromInt 0))
                                                     (KernelApplicationExpression
                                                         "reverse"
@@ -3103,13 +3075,7 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                 Ok rightExprCompiled ->
                                     Just
                                         (Ok
-                                            (KernelApplicationExpression
-                                                "negate"
-                                                (KernelApplicationExpression
-                                                    "int_is_sorted_asc"
-                                                    (ListExpression [ leftExprCompiled, rightExprCompiled ])
-                                                )
-                                            )
+                                            (FirCompiler2024.integerComparison True rightExprCompiled leftExprCompiled)
                                         )
 
                 else
@@ -3133,10 +3099,7 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                 Ok rightExprCompiled ->
                                     Just
                                         (Ok
-                                            (KernelApplicationExpression
-                                                "int_is_sorted_asc"
-                                                (ListExpression [ rightExprCompiled, leftExprCompiled ])
-                                            )
+                                            (FirCompiler2024.integerComparison False rightExprCompiled leftExprCompiled)
                                         )
 
                 else
@@ -3160,13 +3123,7 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                 Ok rightExprCompiled ->
                                     Just
                                         (Ok
-                                            (KernelApplicationExpression
-                                                "negate"
-                                                (KernelApplicationExpression
-                                                    "int_is_sorted_asc"
-                                                    (ListExpression [ rightExprCompiled, leftExprCompiled ])
-                                                )
-                                            )
+                                            (FirCompiler2024.integerComparison True leftExprCompiled rightExprCompiled)
                                         )
 
                 else
@@ -3190,10 +3147,7 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                 Ok rightExprCompiled ->
                                     Just
                                         (Ok
-                                            (KernelApplicationExpression
-                                                "int_is_sorted_asc"
-                                                (ListExpression [ leftExprCompiled, rightExprCompiled ])
-                                            )
+                                            (FirCompiler2024.integerComparison False leftExprCompiled rightExprCompiled)
                                         )
 
                 else

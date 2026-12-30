@@ -20,7 +20,7 @@ public class SimpleRecursiveFunctionTests
 
             fibonacci : Int -> Int
             fibonacci n =
-                if Pine_kernel.int_is_sorted_asc [ n, 1 ] then
+                if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 1 ]) then
                     n
 
                 else
@@ -48,10 +48,15 @@ public class SimpleRecursiveFunctionTests
             """"
             Test.fibonacci param_1_0 =
                 if
-                    Pine_builtin.int_is_sorted_asc
-                        [ param_1_0
-                        , 1
-                        ]
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ param_1_0
+                                , -1
+                                ]
+                            , 1
+                            ]
+                        )
                 then
                     param_1_0
 

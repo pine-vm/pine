@@ -276,7 +276,7 @@ internal static class ScanLoops
     }
 
     private static bool IsAtOrAfter(Expression expression, BindingId offset, BindingId end) =>
-        BuiltinArguments(expression, "int_is_sorted_asc") is [var limit, var index] &&
+        IntegerComparison(expression) is (var limit, var index, false) &&
         IsLocal(limit, end) && IsLocal(index, offset) ||
         NativeArguments(expression, "Basics", "ge") is [var current, var bound] &&
         IsLocal(current, offset) && IsLocal(bound, end);
@@ -331,10 +331,10 @@ internal static class ScanLoops
             plan.Result switch
             {
                 ResultKind.Matched =>
-                Kernel("int_is_sorted_asc", Kernel("int_add", scan, Integer(1)), length),
+                BuiltinHelpers.IntLessThan(scan, length),
 
                 ResultKind.Exhausted =>
-                Kernel("int_is_sorted_asc", length, scan),
+                BuiltinHelpers.IntLessThanOrEqual(length, scan),
 
                 ResultKind.Offset or ResultKind.ReplayExit =>
                 isString ? CanonicalCodePointOffset(scan) : scan,
@@ -365,7 +365,7 @@ internal static class ScanLoops
                 PineExpression.ConditionalInst(
                     valid,
                     falseBranch: PineExpression.LitralInst(PineKernelValues.FalseValue),
-                    trueBranch: Kernel("int_is_sorted_asc", end, end));
+                    trueBranch: BuiltinHelpers.IntLessThanOrEqual(end, end));
         }
 
         var check =
@@ -396,8 +396,7 @@ internal static class ScanLoops
     {
         Expression limit;
 
-        if (BuiltinArguments(condition, "int_is_sorted_asc") is [var next, var sortedLimit] &&
-            Addition(next, offset) == 1)
+        if (IntegerComparison(condition) is (var index, var sortedLimit, true) && IsLocal(index, offset))
         {
             limit = sortedLimit;
         }

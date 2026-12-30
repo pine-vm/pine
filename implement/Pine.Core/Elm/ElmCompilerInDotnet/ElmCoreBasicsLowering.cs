@@ -40,7 +40,7 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuildIntIsSortedAsc(minLeft, minRight),
+                    BuiltinOperatorLowering.IntComparison(minLeft, minRight),
                     minLeft,
                     minRight);
         }
@@ -50,7 +50,7 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuildIntIsSortedAsc(maxLeft, maxRight),
+                    BuiltinOperatorLowering.IntComparison(maxLeft, maxRight),
                     maxRight,
                     maxLeft);
         }
@@ -66,7 +66,7 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuildIntIsSortedAsc(
+                    BuiltinOperatorLowering.IntComparison(
                         new Expression.IntegerLiteral(0, IntegerEncoding.EncodeSignedInteger(0)),
                         absArgument),
                     absArgument,
@@ -78,9 +78,9 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuildIntIsSortedAsc(low, number),
+                    BuiltinOperatorLowering.IntComparison(low, number),
                     new Expression.IfBlock(
-                        BuildIntIsSortedAsc(number, high),
+                        BuiltinOperatorLowering.IntComparison(number, high),
                         number,
                         high),
                     low);
@@ -112,16 +112,6 @@ public static class ElmCoreBasicsLowering
 
         return containsInt;
     }
-
-    private static Expression BuildIntIsSortedAsc(
-        Expression left,
-        Expression right) =>
-        BuildBuiltinApplication(
-            "int_is_sorted_asc",
-            [
-            left,
-            right
-            ]);
 
     private static Expression BuildIntNegation(Expression expression) =>
         BuildBuiltinApplication(

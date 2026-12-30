@@ -149,8 +149,7 @@ internal sealed class ListFindSourceLowering(
             candidate = first.Expression;
         }
         else if (index is not null && body is Source.IfBlock bounds &&
-            BinaryBuiltin(bounds.Condition, "int_is_sorted_asc") is [var next, var length] &&
-            Offset(next, expr => Local(expr, index), 1) &&
+            LessThan(bounds.Condition) is (var current, var length) && Local(current, index) &&
             Length(length, items) && Nothing(bounds.ElseBlock) &&
             bounds.ThenBlock is
             Source.LetExpression
@@ -256,11 +255,29 @@ internal sealed class ListFindSourceLowering(
         { Arguments: [SourcePattern.VarPattern arg], Expression: var body } &&
         Builtin(body, "length") is { } source && Local(source, arg.Name);
 
+    private static (Source Lower, Source Upper)? LessThan(Source expression)
+    {
+        if (expression is Source.OperatorApplication { Operator: "<" } op)
+            return (op.Left, op.Right);
+
+        return
+            ResolvedExpressionFacts.MatchComparison(
+                expression,
+                Builtin,
+                static input => (input as Source.ListExpr)?.Elements,
+                Integer) is
+            (var lower, var upper, true)
+            ?
+            (lower, upper)
+            :
+            null;
+    }
+
     private static bool Negative(Source condition, string index) =>
-        condition is Source.OperatorApplication { Operator: "<", Left: var left, Right: var right } &&
-        Local(left, index) && Integer(right, 0) ||
-        BinaryBuiltin(condition, "int_is_sorted_asc") is [var first, var second] &&
-        Local(first, index) && Integer(second, -1);
+        LessThan(condition) is (var left, var right) && Local(left, index) && Integer(right, 0) ||
+        BinaryBuiltin(condition, "equal") is [var prefix, var sign] &&
+        BinaryBuiltin(prefix, "take") is [var width, var value] && Integer(width, 1) && Local(value, index) &&
+        BinaryBuiltin(sign, "take") is [var count, var negative] && Integer(count, 1) && Integer(negative, -1);
 
     private static bool Offset(Source expression, Func<Source, bool> input, int offset) =>
         expression is Source.OperatorApplication op && input(op.Left) &&

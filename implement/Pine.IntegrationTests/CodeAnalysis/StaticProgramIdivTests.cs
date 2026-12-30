@@ -22,7 +22,7 @@ public class StaticProgramIdivTests
                 else
                     let
                         ( dividendNegative, absDividend ) =
-                            if Pine_kernel.int_is_sorted_asc [ 0, dividend ] then
+                            if Pine_kernel.equal [ Pine_kernel.take [ 1, dividend ], Pine_kernel.take [ 1, 0 ] ] then
                                 ( False
                                 , dividend
                                 )
@@ -33,7 +33,7 @@ public class StaticProgramIdivTests
                                 )
 
                         ( divisorNegative, absDivisor ) =
-                            if Pine_kernel.int_is_sorted_asc [ 0, divisor ] then
+                            if Pine_kernel.equal [ Pine_kernel.take [ 1, divisor ], Pine_kernel.take [ 1, 0 ] ] then
                                 ( False
                                 , divisor
                                 )
@@ -60,7 +60,7 @@ public class StaticProgramIdivTests
                     scaledDivisor =
                         Pine_kernel.int_mul [ divisor, 17 ]
                 in
-                if Pine_kernel.int_is_sorted_asc [ scaledDivisor, dividend ] then
+                if Pine_kernel.head (Pine_kernel.int_add [ Pine_kernel.int_mul [ scaledDivisor, -1 ], dividend ]) then
                     let
                         scaledQuotient =
                             idivHelper
@@ -82,7 +82,7 @@ public class StaticProgramIdivTests
                     in
                     Pine_kernel.int_add [ scaledQuotientSum, remainderQuotient ]
 
-                else if Pine_kernel.int_is_sorted_asc [ divisor, dividend ] then
+                else if Pine_kernel.head (Pine_kernel.int_add [ Pine_kernel.int_mul [ divisor, -1 ], dividend ]) then
                     idivHelper
                         (Pine_kernel.int_add
                             [ dividend
@@ -229,13 +229,18 @@ public class StaticProgramIdivTests
 
             Test.idivHelper param_1 param_2 param_3 =
                 if
-                    Pine_kernel.int_is_sorted_asc
-                        [ Pine_kernel.int_mul
-                            [ param_2
-                            , 17
+                    Pine_kernel.head
+                        (Pine_kernel.int_add
+                            [ Pine_kernel.int_mul
+                                [ Pine_kernel.int_mul
+                                    [ param_2
+                                    , 17
+                                    ]
+                                , -1
+                                ]
+                            , param_1
                             ]
-                        , param_1
-                        ]
+                        )
                 then
                     Pine_kernel.int_add
                         [ Pine_kernel.int_mul
@@ -271,10 +276,15 @@ public class StaticProgramIdivTests
                         ]
 
                 else if
-                    Pine_kernel.int_is_sorted_asc
-                        [ param_2
-                        , param_1
-                        ]
+                    Pine_kernel.head
+                        (Pine_kernel.int_add
+                            [ Pine_kernel.int_mul
+                                [ param_2
+                                , -1
+                                ]
+                            , param_1
+                            ]
+                        )
                 then
                     Test.idivHelper
                         (Pine_kernel.int_add

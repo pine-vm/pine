@@ -1,5 +1,7 @@
 using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
+using System;
+using System.Collections.Generic;
 
 namespace Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 
@@ -27,6 +29,26 @@ internal static class ResolvedExpressionFacts
 
     internal static ValueList<Expression>? BuiltinArguments(Expression expression, string name) =>
         BuiltinInput(expression, name) is Expression.List list ? list.Items : null;
+
+    internal static (Expression Lower, Expression Upper, bool Strict)? IntegerComparison(Expression expression) =>
+        MatchComparison(expression, BuiltinInput, static input => (input as Expression.List)?.Items, IsInteger);
+
+    // The source and resolved trees use different representations for builtin arguments.
+    // Match the exact order emitted by IntegerComparison.Expand in both trees.
+    internal static (T Lower, T Upper, bool Strict)? MatchComparison<T>(
+        T expression,
+        Func<T, string, T?> input,
+        Func<T, IReadOnlyList<T>?> list,
+        Func<T, int, bool> integer)
+        where T : class =>
+        input(expression, "head") is { } sum &&
+        input(sum, "int_add") is { } terms && list(terms) is { Count: 2 or 3 } items &&
+        input(items[0], "int_mul") is { } product && list(product) is [var lower, var multiplier] &&
+        integer(multiplier, -1) && (items.Count is 2 || integer(items[2], -1))
+        ?
+        (lower, items[1], items.Count is 3)
+        :
+        null;
 
     internal static bool IsLocal(Expression expression, BindingId binding) =>
         expression is Expression.ReferenceExpression { Reference: Reference.Local local } && local.Binding == binding;

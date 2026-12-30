@@ -549,7 +549,7 @@ public class BuiltinOperatorLoweringTests
                 """);
 
         var rendered = RenderCanonicalized(loweredModule);
-        rendered.Should().Contain("Pine_builtin.int_is_sorted_asc");
+        rendered.Should().Contain("Pine_builtin.head").And.Contain("Pine_builtin.int_add");
         rendered.Should().NotContain("Basics.gt");
     }
 
@@ -571,8 +571,13 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isLe : Int -> Int -> Bool
             Test.isLe left right =
-                Pine_builtin.int_is_sorted_asc
-                    [ left, right ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ left, -1 ]
+                        , right
+                        ]
+                    )
             """.Trim());
     }
 
@@ -594,8 +599,13 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isGe : Int -> Int -> Bool
             Test.isGe left right =
-                Pine_builtin.int_is_sorted_asc
-                    [ right, left ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ right, -1 ]
+                        , left
+                        ]
+                    )
             """.Trim());
     }
 
@@ -617,11 +627,14 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isLt : Int -> Int -> Bool
             Test.isLt left right =
-                Pine_builtin.int_is_sorted_asc
-                    [ Pine_builtin.int_add
-                        [ left, 1 ]
-                    , right
-                    ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ left, -1 ]
+                        , right
+                        , -1
+                        ]
+                    )
             """.Trim());
     }
 
@@ -643,8 +656,14 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isLtLiteralLeft : Int -> Bool
             Test.isLtLiteralLeft right =
-                Pine_builtin.int_is_sorted_asc
-                    [ 4, right ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ 3, -1 ]
+                        , right
+                        , -1
+                        ]
+                    )
             """.Trim());
     }
 
@@ -666,8 +685,14 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isLtLiteralRight : Int -> Bool
             Test.isLtLiteralRight left =
-                Pine_builtin.int_is_sorted_asc
-                    [ left, 4 ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ left, -1 ]
+                        , 5
+                        , -1
+                        ]
+                    )
             """.Trim());
     }
 
@@ -689,11 +714,14 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isGt : Int -> Int -> Bool
             Test.isGt left right =
-                Pine_builtin.int_is_sorted_asc
-                    [ Pine_builtin.int_add
-                        [ right, 1 ]
-                    , left
-                    ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ right, -1 ]
+                        , left
+                        , -1
+                        ]
+                    )
             """.Trim());
     }
 
@@ -715,8 +743,14 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isGtLiteralLeft : Int -> Bool
             Test.isGtLiteralLeft right =
-                Pine_builtin.int_is_sorted_asc
-                    [ right, 4 ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ right, -1 ]
+                        , 5
+                        , -1
+                        ]
+                    )
             """.Trim());
     }
 
@@ -738,13 +772,19 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isGtLiteralRight : Int -> Bool
             Test.isGtLiteralRight left =
-                Pine_builtin.int_is_sorted_asc
-                    [ 4, left ]
+                Pine_builtin.head
+                    (Pine_builtin.int_add
+                        [ Pine_builtin.int_mul
+                            [ 3, -1 ]
+                        , left
+                        , -1
+                        ]
+                    )
             """.Trim());
     }
 
     [Fact]
-    public void Lowers_chained_int_le_to_merged_int_is_sorted_asc()
+    public void Lowers_chained_int_le_with_short_circuiting()
     {
         var loweredModule =
             LowerOperators(
@@ -761,13 +801,30 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isChainedLe : Int -> Int -> Int -> Bool
             Test.isChainedLe alfa beta gamma =
-                Pine_builtin.int_is_sorted_asc
-                    [ alfa, beta, gamma ]
+                if
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ alfa, -1 ]
+                            , beta
+                            ]
+                        )
+                then
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ beta, -1 ]
+                            , gamma
+                            ]
+                        )
+
+                else
+                    Basics.False
             """.Trim());
     }
 
     [Fact]
-    public void Lowers_chained_int_lt_to_merged_int_is_sorted_asc()
+    public void Lowers_chained_int_lt_with_short_circuiting()
     {
         var loweredModule =
             LowerOperators(
@@ -784,14 +841,27 @@ public class BuiltinOperatorLoweringTests
             """
             Test.isChainedLt : Int -> Int -> Int -> Bool
             Test.isChainedLt alfa beta gamma =
-                Pine_builtin.int_is_sorted_asc
-                    [ Pine_builtin.int_add
-                        [ alfa, 1 ]
-                    , beta
-                    , Pine_builtin.int_add
-                        [ beta, 1 ]
-                    , gamma
-                    ]
+                if
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ alfa, -1 ]
+                            , beta
+                            , -1
+                            ]
+                        )
+                then
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ beta, -1 ]
+                            , gamma
+                            , -1
+                            ]
+                        )
+
+                else
+                    Basics.False
             """.Trim());
     }
 

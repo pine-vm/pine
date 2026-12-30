@@ -942,6 +942,48 @@ public class InternalExpressionTests
             strict ? StackInstructionKind.Int_Less_Than_Binary : StackInstructionKind.Int_Less_Than_Or_Equal_Binary);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Constant_range_guards_preserve_endpoints_and_non_integer_results(bool strictLower, bool strictUpper)
+    {
+        var input = Canonical.EnvironmentInstance;
+        var lower = Expression.IntegerComparison.CallWith(input, Integer(-5), strictLower);
+        var upper = Expression.IntegerComparison.CallWith(Integer(8), input, strictUpper);
+        var no = Canonical.LitralInst(PineKernelValues.FalseValue);
+        var range = Canonical.ConditionalInst(lower, falseBranch: no, trueBranch: upper);
+
+        LowerCall(range).Should().ContainSingle(op => op == StackInstructionKind.Int_In_Range_Const);
+
+        var different =
+            Expression.IntegerComparison.CallWith(Integer(8), Canonical.BuiltinInst("head", input), strictUpper);
+
+        LowerCall(Canonical.ConditionalInst(lower, falseBranch: no, trueBranch: different))
+            .Should().NotContain(StackInstructionKind.Int_In_Range_Const);
+
+        var vm = CreateSwitchTestVM();
+
+        foreach (var number in new[] { -6, -5, -4, 0, 7, 8, 9 })
+        {
+            var inside = (strictLower ? -5 < number : -5 <= number) && (strictUpper ? number < 8 : number <= 8);
+
+            vm.EvaluateExpression(range, IntegerEncoding.EncodeSignedInteger(number))
+                .Extract(error => throw new Exception(error))
+                .Should().Be(inside ? PineKernelValues.TrueValue : PineKernelValues.FalseValue);
+        }
+
+        foreach (var malformed in new PineValue[] { PineValue.EmptyList, PineValue.EmptyBlob, PineValue.BlobSingleByte(4) })
+        {
+            vm.EvaluateExpression(lower, malformed)
+                .Extract(error => throw new Exception(error)).Should().Be(PineValue.EmptyList);
+
+            vm.EvaluateExpression(range, malformed)
+                .Extract(error => throw new Exception(error)).Should().Be(PineKernelValues.FalseValue);
+        }
+    }
+
     [Fact]
     public void Comparison_fusion_preserves_near_misses_and_rejects_malformed_wrappers()
     {

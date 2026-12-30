@@ -117,7 +117,7 @@ The following example illustrates the pattern using a concrete recursive functio
 ```Elm
 factorial : Int -> Int
 factorial n =
-    if Pine_builtin.int_is_sorted_asc [ n, 1 ] then
+    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 1 ]) then
         1
 
     else
@@ -688,16 +688,13 @@ This stage stays in Elm syntax, but it rewrites certain canonicalized Elm operat
 
 Use the lowered compiler program to inventory remaining generic `Basics` operations. Source syntax alone still contains calls that the compiler specializes, including `++` on known strings and lists.
 
-When type inference proves a comparison is on `Int`, the stage also lowers comparison operators to `Pine_builtin.int_is_sorted_asc`:
+For operands known to be `Int`, the compiler uses the canonical expansion of `IntegerComparison`.
+For `a <= b` it tests the sign byte of `b - a` with
+`Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ a, -1 ], b ])`.
+For `a < b` the sum has a third term, `-1`. The greater-than operators swap the operands.
 
-+ `Basics.le` / `(<=)` to `Pine_builtin.int_is_sorted_asc [ left, right ]`
-+ `Basics.ge` / `(>=)` to `Pine_builtin.int_is_sorted_asc [ right, left ]` (operands swapped)
-+ `Basics.lt` / `(<)` to `Pine_builtin.int_is_sorted_asc [ Pine_builtin.int_add [ left, 1 ], right ]` — since `int_is_sorted_asc` checks `<=`, adding 1 to the left operand converts the check to strict `<`. When either operand is a literal, the compiler folds the +1 offset into the literal instead of emitting `int_add`.
-+ `Basics.gt` / `(>)` to `Pine_builtin.int_is_sorted_asc [ Pine_builtin.int_add [ right, 1 ], left ]` — operands swapped with the same offset strategy as `<`.
-
-Additionally, when the stage encounters `Basics.and` / `(&&)` combining two `int_is_sorted_asc` applications that share a common middle operand, it merges them into a single call. For example, `a <= b && b <= c` becomes `Pine_builtin.int_is_sorted_asc [ a, b, c ]`. For strict comparisons (`<`), the merged form preserves all operands including the offset elements, resulting in `Pine_builtin.int_is_sorted_asc [ int_add [ a, 1 ], b, int_add [ b, 1 ], c ]`.
-
-When both bounds are literals, strict comparisons can shift the literal instead: `x >= 0 && x < 4294967295` becomes `Pine_builtin.int_is_sorted_asc [ 0, x, 4294967294 ]`. The same fusion applies when later conjuncts follow the range check, without evaluating them if the range check fails. The VM lowers sortedness checks with this shape to one inclusive range instruction.
+The compiler checks `n >= 0` and `n < 0` with a one-byte prefix, respectively `0x04` and `0x02`.
+Conjunctions retain Elm's short-circuit semantics. The VM recognizes a pair of constant bounds on the same input when compiling a range guard.
 
 #### String Append Lowering
 

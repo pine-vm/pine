@@ -115,19 +115,7 @@ public partial class ExpressionCompiler
         {
             return
                 Compile(arguments[0], context).Map(
-                    argument =>
-                    {
-                        // Specialize the two-operand test only after range fusion. A chain
-                        // such as 0 <= n && n <= 9 can still use the single range instruction.
-                        if (name.DeclName is nameof(BuiltinFunction.int_is_sorted_asc) &&
-                            argument is Expression.List { Items: [Expression.Litral lower, var integer] } &&
-                            lower.Value == IntegerEncoding.EncodeSignedInteger(0))
-                        {
-                            return (Expression)BuiltinHelpers.IntIsNonNegative(integer);
-                        }
-
-                        return Expression.BuiltinInst(name.DeclName, argument);
-                    });
+                    argument => (Expression)Expression.BuiltinInst(name.DeclName, argument));
         }
 
         var compiled = new List<Expression>();

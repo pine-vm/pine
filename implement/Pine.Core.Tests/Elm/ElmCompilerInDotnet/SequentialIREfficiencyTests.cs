@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
+using Pine.Core.Elm.ElmCompilerInDotnet;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
 using System;
@@ -16,6 +17,8 @@ public class SequentialIREfficiencyTests
     [Theory]
     [InlineData("n >= 0", 4)]
     [InlineData("0 <= n", 4)]
+    [InlineData("n < 0", 2)]
+    [InlineData("0 > n", 2)]
     [InlineData("Pine_builtin.equal [ Pine_builtin.take [ 1, n ], Pine_builtin.take [ 1, -1 ] ]", 2)]
     public void Integer_sign_tests_use_a_constant_prefix(string test, byte sign)
     {
@@ -35,6 +38,36 @@ public class SequentialIREfficiencyTests
             .Should().BeOfType<Retained.Expression.PrefixCheck>().Which;
 
         prefix.Prefix.Should().Be(new Retained.Expression.Literal(PineValue.BlobSingleByte(sign)));
+    }
+
+    [Theory]
+    [InlineData("a < b", true, 1)]
+    [InlineData("a <= b", false, 1)]
+    [InlineData("a > b", true, 0)]
+    [InlineData("a >= b", false, 0)]
+    public void Integer_operators_emit_retained_comparisons(string test, bool strict, int upperParameter)
+    {
+        var module = "module Test exposing (test)\n\ntest : Int -> Int -> Bool\ntest a b = " + test;
+        var environment = ElmCompilerTestHelper.CompileElmModules([module], disableInlining: false).parsedEnv;
+
+        var function =
+            environment.Modules.Single(m => m.moduleName is "Test").moduleContent.FunctionDeclarations["test"];
+
+        var cache = new PineVMParseCache();
+
+        var record =
+            FunctionRecord.ParseFunctionRecordTagged(function, cache).Extract(error => throw new Exception(error));
+
+        var expected =
+            Retained.Expression.IntegerComparison.CallWith(
+                BuiltinHelpers.BuildPathToParameter(upperParameter),
+                BuiltinHelpers.BuildPathToParameter(1 - upperParameter),
+                strict);
+
+        record.InnerFunction.Should().Be(expected);
+
+        Retained.ExpressionConversion.FromCanonical(record.InnerFunction)
+            .Should().BeOfType<Retained.Expression.IntegerComparison>().Which.Strict.Should().Be(strict);
     }
 
     [Fact]

@@ -1432,9 +1432,6 @@ public class CoreBasicsFunctionTests
         resultValue.Should().Be(ElmValue.FalseValue);
     }
 
-    // Note: String comparison in the current implementation uses Pine_kernel.int_is_sorted_asc
-    // which compares the raw Pine value representation. For strings encoded as [String, chars],
-    // this compares the tag first, then the characters.
 
     // ========== Tests for gt ==========
 

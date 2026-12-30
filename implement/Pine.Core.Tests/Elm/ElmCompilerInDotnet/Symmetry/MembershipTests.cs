@@ -51,7 +51,7 @@ public class MembershipTests
 
         searchFrom : Int -> a -> List a -> Bool
         searchFrom index item list =
-            if Pine_builtin.int_is_sorted_asc [ index + 1, Pine_builtin.length list ] then
+            if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ index, -1 ], Pine_builtin.length list, -1 ]) then
                 if Pine_builtin.head (Pine_builtin.skip [ index, list ]) == item then
                     True
                 else

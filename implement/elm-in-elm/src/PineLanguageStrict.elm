@@ -228,9 +228,6 @@ builtinFunction name =
         "int_mul" ->
             Just (aggregateIntegers BigInt.mul (BigInt.fromInt 1))
 
-        "int_is_sorted_asc" ->
-            Just integersAreSorted
-
         "bit_and" ->
             Just (combineBlobs False Bitwise.and)
 
@@ -400,43 +397,6 @@ aggregateIntegerList combine aggregate remaining =
             case bigIntFromValue item of
                 Ok integer ->
                     aggregateIntegerList combine (combine aggregate integer) rest
-
-                Err _ ->
-                    ListValue []
-
-
-integersAreSorted : Value -> Value
-integersAreSorted input =
-    case input of
-        ListValue [] ->
-            trueValue
-
-        ListValue (first :: rest) ->
-            case bigIntFromValue first of
-                Ok integer ->
-                    integerListIsSorted integer rest
-
-                Err _ ->
-                    ListValue []
-
-        BlobValue _ ->
-            ListValue []
-
-
-integerListIsSorted : BigInt.BigInt -> List Value -> Value
-integerListIsSorted previous remaining =
-    case remaining of
-        [] ->
-            trueValue
-
-        item :: rest ->
-            case bigIntFromValue item of
-                Ok integer ->
-                    if BigInt.lt integer previous then
-                        falseValue
-
-                    else
-                        integerListIsSorted integer rest
 
                 Err _ ->
                     ListValue []

@@ -19,10 +19,9 @@ internal static class PrivateArithmetic
 
     internal static Expression WithoutPayloadType(Expression expression)
     {
-        if (BuiltinArguments(expression, "int_is_sorted_asc") is [var lower, var upper] &&
-            BuiltinArguments(lower, "int_add") is [var first, var offset] && IsInteger(offset, 1))
+        if (IntegerComparison(expression) is (var first, var upper, var strict))
         {
-            return Basics("lt", first, upper);
+            return Basics(strict ? "lt" : "le", first, upper);
         }
 
         if (BuiltinArguments(expression, "int_add") is [var left, var right])

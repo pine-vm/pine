@@ -82,7 +82,6 @@ public class PineLanguageStrictModuleTests
                 ("concat", PineValue.List([PineValue.EmptyList, sequence, sequence])),
                 ("int_add", PineValue.List([large, large])),
                 ("int_mul", PineValue.List([large, integer(-3)])),
-                ("int_is_sorted_asc", PineValue.List([integer(-1), integer(0), large])),
                 ("bit_and", pair),
                 ("bit_or", pair),
                 ("bit_xor", pair),
@@ -98,6 +97,30 @@ public class PineLanguageStrictModuleTests
             Invoke("evaluate", ExpressionEncoding2026.EncodeExpressionAsValue(expression), PineValue.EmptyList)
                 .Extract(error => throw new Exception(error))
                 .Should().Be(BuiltinFunction.ApplyFunctionGeneric(function, input), function);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PineLanguageStrict_evaluates_integer_comparisons(bool strict)
+    {
+        var large = BigInteger.One << 128;
+
+        foreach (var left in new[] { -large, BigInteger.Zero, large })
+        {
+            foreach (var right in new[] { -large, BigInteger.Zero, large })
+            {
+                var expression =
+                    Pine.Core.Runtime.InternalExpression.Expression.IntegerComparison.CallWith(
+                        Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(left)),
+                        Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(right)),
+                        strict);
+
+                Invoke("evaluate", ExpressionEncoding2026.EncodeExpressionAsValue(expression), PineValue.EmptyList)
+                    .Extract(error => throw new Exception(error))
+                    .Should().Be(BuiltinFunction.ValueFromBool(strict ? left > right : left >= right));
+            }
         }
     }
 

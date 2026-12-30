@@ -1656,7 +1656,7 @@ infixLeft leftPrecedence symbol =
             Layout.maybeLayout
             (extendedSubExpressionOptimisticLayout
                 (\info ->
-                    if Pine_builtin.int_is_sorted_asc [ Pine_builtin.int_add [ leftPrecedence, 1 ], info.leftPrecedence ] then
+                    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ leftPrecedence, -1 ], info.leftPrecedence, -1 ]) then
                         Ok info
 
                     else

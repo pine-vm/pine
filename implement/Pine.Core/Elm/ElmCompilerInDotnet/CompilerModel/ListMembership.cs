@@ -81,9 +81,8 @@ internal static class ListMembership
         }
 
         var bounded =
-            BuiltinArguments(guard, "int_is_sorted_asc") is
-            [var first, var limit] &&
-            IsIncrement(first, index.Binding) && IsLength(limit, items.Binding, functions) ||
+            IntegerComparison(guard) is (var first, var limit, true) &&
+            IsLocal(first, index.Binding) && IsLength(limit, items.Binding, functions) ||
             NativeArguments(guard, "Basics", "lt") is [var current, var length] &&
             IsLocal(current, index.Binding) && IsLength(length, items.Binding, functions);
 

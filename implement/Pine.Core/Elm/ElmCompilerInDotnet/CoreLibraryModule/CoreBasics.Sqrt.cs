@@ -128,7 +128,7 @@ public partial class CoreBasics
         return
             ExpressionEncoding.EncodeExpressionAsValue(
                 Expression.ConditionalInst(
-                    condition: BuiltinIntIsSortedAsc(inputNumerator, LiteralInt(-1)),
+                    condition: BuiltinHelpers.IntIsNegative(inputNumerator),
                     trueBranch: nan,
                     falseBranch:
                     Expression.ConditionalInst(
@@ -161,7 +161,7 @@ public partial class CoreBasics
         return
             ExpressionEncoding.EncodeExpressionAsValue(
                 Expression.ConditionalInst(
-                    condition: BuiltinIntIsSortedAsc(numerator, LiteralInt(0)),
+                    condition: BuiltinHelpers.IntLessThanOrEqual(numerator, LiteralInt(0)),
                     trueBranch: Expression.ListInst([value, exponent]),
                     falseBranch:
                     Expression.ConditionalInst(
@@ -192,11 +192,11 @@ public partial class CoreBasics
         return
             ExpressionEncoding.EncodeExpressionAsValue(
                 Expression.ConditionalInst(
-                    condition: BuiltinIntIsSortedAsc(n, LiteralInt(1)),
+                    condition: BuiltinHelpers.IntLessThanOrEqual(n, LiteralInt(1)),
                     trueBranch: n,
                     falseBranch:
                     Expression.ConditionalInst(
-                        condition: BuiltinIntIsSortedAsc(current, next),
+                        condition: BuiltinHelpers.IntLessThanOrEqual(current, next),
                         trueBranch: current,
                         falseBranch:
                         new Expression.Eval(encoded: self, environment: Expression.ListInst([self, n, next])))));

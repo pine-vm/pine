@@ -227,9 +227,6 @@ applyKernelFunction functionName input =
         "int_mul" ->
             Ok (kernelFunction_int_mul input)
 
-        "int_is_sorted_asc" ->
-            Ok (kernelFunction_int_is_sorted_asc input)
-
         "bit_and" ->
             Ok (kernelFunction_bit_and input)
 
@@ -491,26 +488,6 @@ kernelFunction_int_mul_list aggregate list =
 
         _ ->
             valueFromBigInt aggregate
-
-
-kernelFunction_int_is_sorted_asc : Value -> Value
-kernelFunction_int_is_sorted_asc value =
-    case value of
-        ListValue list ->
-            case list of
-                [] ->
-                    valueFromBool True
-
-                first :: rest ->
-                    case intFromValue first of
-                        Err _ ->
-                            listValue_Empty
-
-                        Ok firstInt ->
-                            int_is_sorted_asc_recursive rest firstInt
-
-        _ ->
-            listValue_Empty
 
 
 kernelFunction_bit_and : Value -> Value
@@ -832,25 +809,6 @@ list_all_same item list =
 
             else
                 False
-
-
-int_is_sorted_asc_recursive : List Value -> Int -> Value
-int_is_sorted_asc_recursive remaining previous =
-    case remaining of
-        [] ->
-            trueValue
-
-        next :: rest ->
-            case intFromValue next of
-                Err _ ->
-                    listValue_Empty
-
-                Ok nextInt ->
-                    if nextInt < previous then
-                        falseValue
-
-                    else
-                        int_is_sorted_asc_recursive rest nextInt
 
 
 evaluateParseAndEval : EvalEnvironment -> ( Expression, Expression ) -> Result (PathDescription String) Value

@@ -1699,7 +1699,7 @@ public static partial class TypeInference
                             "int_add" or "int_mul" =>
                             s_intType,
 
-                            "equal" or "int_is_sorted_asc" =>
+                            "equal" =>
                             s_boolType,
 
                             _ =>
