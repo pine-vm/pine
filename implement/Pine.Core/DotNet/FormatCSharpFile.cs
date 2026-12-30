@@ -775,6 +775,40 @@ public static class FormatCSharpFile
         SyntaxFactory.Token(SyntaxKind.CommaToken)
         .WithTrailingTrivia(EnsureSpaceBeforeComments(StripWhitespace(original.TrailingTrivia)));
 
+    // A comma cannot be moved onto a line ending in a // comment. Keep
+    // comments and directives between the preceding element and comma too.
+    private static bool NeedsLeadingComma(SyntaxToken comma) =>
+        comma.LeadingTrivia.Any(t => !IsWhitespace(t) && !IsLineBreak(t)) ||
+        comma.GetPreviousToken().TrailingTrivia.Any(SyntaxKind.SingleLineCommentTrivia);
+
+    private static bool FollowsLeadingComma(SyntaxToken comma, SyntaxNode element) =>
+        LineOf(comma) == LineOf(element) && NeedsLeadingComma(comma);
+
+    private static void SetRowItem<T>(
+        SyntaxNodeOrToken[] items,
+        SeparatedSyntaxList<T> original,
+        int index,
+        T item,
+        int indent)
+        where T : SyntaxNode
+    {
+        items[2 * index] = item;
+
+        if (index >= original.SeparatorCount)
+            return;
+
+        var comma = original.GetSeparator(index);
+        var formatted = FormatComma(comma);
+
+        if (NeedsLeadingComma(comma))
+        {
+            formatted =
+                formatted.WithLeadingTrivia(RebuildLeadingTriviaPreservingBlanks(comma.LeadingTrivia, 0, indent));
+        }
+
+        items[2 * index + 1] = formatted;
+    }
+
     private static SyntaxNodeOrToken[] SeparatedItems(int count, bool trailingComma = false) =>
         count is 0 ? [] : new SyntaxNodeOrToken[2 * count - (trailingComma ? 0 : 1)];
 
@@ -3173,7 +3207,7 @@ public static class FormatCSharpFile
 
             if (openLine != closeLine)
             {
-                if (LineOf(node.Elements[0]) != openLine)
+                if (LineOf(node.Elements[0]) != openLine || node.DescendantTrivia().Any(IsComment))
                     shouldBeMultiLine = true;
 
                 for (var i = 1; i < node.Elements.Count && !shouldBeMultiLine; i++)
@@ -3199,19 +3233,24 @@ public static class FormatCSharpFile
     /// <summary>Formats a collection expression on a single line.</summary>
     private static CollectionExpressionSyntax FormatCollectionSingleLine(CollectionExpressionSyntax node)
     {
-        var elems = SeparatedItems(node.Elements.Count);
+        var trailingComma = node.Elements.SeparatorCount == node.Elements.Count;
+        var elems = SeparatedItems(node.Elements.Count, trailingComma);
+        var afterOpen = EnsureSpaceBeforeComments(StripWhitespace(node.OpenBracketToken.TrailingTrivia));
 
         for (var i = 0; i < node.Elements.Count; i++)
         {
             var e = node.Elements[i];
-            e = i is 0 ? e.WithLeadingTrivia() : e.WithLeadingTrivia(s_space);
-            e = e.WithTrailingTrivia();
+            e = i is 0 && afterOpen.Count is 0 ? e.WithLeadingTrivia() : e.WithLeadingTrivia(s_space);
+            e = e.WithTrailingTrivia(EnsureSpaceBeforeComments(StripWhitespace(e.GetTrailingTrivia())));
             SetSeparatedItem(elems, node.Elements, i, e);
         }
 
+        if (trailingComma)
+            elems[^1] = FormatComma(node.Elements.GetSeparator(node.Elements.Count - 1));
+
         return
             node
-            .WithOpenBracketToken(node.OpenBracketToken.WithTrailingTrivia())
+            .WithOpenBracketToken(node.OpenBracketToken.WithTrailingTrivia(afterOpen))
             .WithCloseBracketToken(node.CloseBracketToken.WithLeadingTrivia())
             .WithElements(SyntaxFactory.SeparatedList<CollectionElementSyntax>(elems));
     }
@@ -3261,12 +3300,25 @@ public static class FormatCSharpFile
             var sameLineAsPrev =
                 sourceMultiLine &&
                 i > 0 &&
-                LineOf(node.Elements[i].GetFirstToken()) == EndLineOf(node.Elements[i - 1]);
+                (LineOf(e) == EndLineOf(node.Elements[i - 1]) ||
+                FollowsLeadingComma(node.Elements.GetSeparator(i - 1), e));
 
             // Preserve each group's indentation relative to the opening bracket,
             // not the source columns of subsequent items after a comma.
-            var elemLevel =
-                node.Elements[i].GetFirstToken().GetLocation().GetLineSpan().StartLinePosition.Character / IndentSize;
+            var start = e.GetLocation().GetLineSpan().StartLinePosition;
+
+            // An inline block comment at the beginning of a row is part of the
+            // content. Its width must not become indentation on the next pass.
+            foreach (var trivia in origLeading)
+            {
+                if (IsComment(trivia) && trivia.GetLocation().GetLineSpan().StartLinePosition.Line == start.Line)
+                {
+                    start = trivia.GetLocation().GetLineSpan().StartLinePosition;
+                    break;
+                }
+            }
+
+            var elemLevel = start.Character / IndentSize;
 
             var elemIndent =
                 firstElementSharesOpenLine
@@ -3354,28 +3406,24 @@ public static class FormatCSharpFile
                 e = ReindentRawStringLiterals(e, elemIndent);
             }
 
-            SetSeparatedItem(elems, node.Elements, i, e);
+            SetRowItem(elems, node.Elements, i, e, elemIndent);
         }
 
-        if (trailingComma)
-        {
-            // Preserve any trailing comment attached to the final (trailing) comma,
-            // e.g. `0, 0, // length = 0`.
-            var lastSepTrailingComment =
-                EnsureSpaceBeforeComments(
-                    StripWhitespace(node.Elements.GetSeparator(node.Elements.Count - 1).TrailingTrivia));
+        var open = node.OpenBracketToken;
+        var close = node.CloseBracketToken;
 
-            elems[^1] =
-                SyntaxFactory.Token(SyntaxKind.CommaToken)
-                .WithTrailingTrivia(lastSepTrailingComment);
-        }
-
-        var close = node.CloseBracketToken.WithLeadingTrivia(s_lineFeed, Indent(ctx.IndentLevel));
+        var beforeClose =
+            close.LeadingTrivia.Any(t => !IsWhitespace(t) && !IsLineBreak(t))
+            ?
+            FormatCloseDelimiterLeadingTriviaWithContentIndent(close.LeadingTrivia, ctx)
+            :
+            new SyntaxTriviaList(s_lineFeed, Indent(ctx.IndentLevel));
 
         return
             node
-            .WithOpenBracketToken(node.OpenBracketToken.WithTrailingTrivia())
-            .WithCloseBracketToken(close)
+            .WithOpenBracketToken(
+                open.WithTrailingTrivia(EnsureSpaceBeforeComments(StripWhitespace(open.TrailingTrivia))))
+            .WithCloseBracketToken(close.WithLeadingTrivia(beforeClose))
             .WithElements(SyntaxFactory.SeparatedList<CollectionElementSyntax>(elems));
     }
 
@@ -3420,6 +3468,45 @@ public static class FormatCSharpFile
     // Initializer Expression
     // ──────────────────────────────────────────────────────────
 
+    // Array rows made of one kind of literal carry the same grouping information
+    // as collection expressions. A long row or a trailing comment should not
+    // turn a table into one item per line.
+    private static bool HasLiteralRows(SeparatedSyntaxList<ExpressionSyntax> items)
+    {
+        if (items.Count < 2 || LineOf(items[0]) == LineOf(items[^1]))
+            return false;
+
+        var kind = SyntaxKind.None;
+
+        foreach (var item in items)
+        {
+            if (SpansMultipleLines(item))
+                return false;
+
+            var value =
+                item is PrefixUnaryExpressionSyntax unary &&
+                unary.Kind() is SyntaxKind.UnaryMinusExpression or SyntaxKind.UnaryPlusExpression &&
+                unary.Operand.IsKind(SyntaxKind.NumericLiteralExpression)
+                ?
+                unary.Operand
+                :
+                item;
+
+            if (value is not LiteralExpressionSyntax literal)
+                return false;
+
+            var current =
+                literal.IsKind(SyntaxKind.FalseLiteralExpression) ? SyntaxKind.TrueLiteralExpression : literal.Kind();
+
+            if (kind is not SyntaxKind.None && current != kind)
+                return false;
+
+            kind = current;
+        }
+
+        return true;
+    }
+
     /// <summary>Formats an initializer expression with multi-line layout when needed.</summary>
     private static InitializerExpressionSyntax FormatInitializerExpression(
         InitializerExpressionSyntax node,
@@ -3445,6 +3532,12 @@ public static class FormatCSharpFile
         }
 
         var ci = ctx.IndentLevel + 1;
+
+        var preserveLiteralRows =
+            sourceMultiLine &&
+            node.Kind() is SyntaxKind.ArrayInitializerExpression or SyntaxKind.CollectionInitializerExpression &&
+            HasLiteralRows(node.Expressions);
+
         var trailingComma = node.Expressions.SeparatorCount == node.Expressions.Count;
         var exprs = SeparatedItems(node.Expressions.Count, trailingComma);
 
@@ -3455,8 +3548,9 @@ public static class FormatCSharpFile
             var sameLineAsPrevious =
                 sourceMultiLine &&
                 i > 0 &&
-                LineOf(node.Expressions[i].GetFirstToken()) == EndLineOf(node.Expressions[i - 1]) &&
-                LineEndColumn(node.Expressions[i]) <= MaximumLineLength;
+                ((LineOf(node.Expressions[i]) == EndLineOf(node.Expressions[i - 1]) &&
+                (preserveLiteralRows || LineEndColumn(node.Expressions[i]) <= MaximumLineLength)) ||
+                FollowsLeadingComma(node.Expressions.GetSeparator(i - 1), node.Expressions[i]));
 
             var e = (ExpressionSyntax)FormatNode(node.Expressions[i], ci);
 
@@ -3495,11 +3589,8 @@ public static class FormatCSharpFile
                 e = ReindentRawStringLiterals(e, ci);
             }
 
-            SetSeparatedItem(exprs, node.Expressions, i, e);
+            SetRowItem(exprs, node.Expressions, i, e, ci);
         }
-
-        if (trailingComma)
-            exprs[^1] = FormatComma(node.Expressions.GetSeparator(node.Expressions.Count - 1));
 
         // Multi-line initializer: always place the open brace on its own line.
         // Using FormatOpenBrace is unreliable here because GetPreviousToken()
@@ -3532,7 +3623,7 @@ public static class FormatCSharpFile
             closeLeadingTrivia.Any(t => !IsWhitespace(t) && !IsLineBreak(t))
             ?
             node.CloseBraceToken
-            .WithLeadingTrivia(FormatCloseBraceLeadingTriviaWithContentIndent(closeLeadingTrivia, ctx))
+            .WithLeadingTrivia(FormatCloseDelimiterLeadingTriviaWithContentIndent(closeLeadingTrivia, ctx))
             .WithTrailingTrivia()
             :
             node.CloseBraceToken
@@ -3549,11 +3640,11 @@ public static class FormatCSharpFile
     }
 
     /// <summary>
-    /// Formats close-brace leading trivia that contains comments or directives so the
-    /// trivia stays indented like initializer content while the brace itself keeps the
+    /// Formats closing delimiter trivia that contains comments or directives so the
+    /// trivia stays indented like the items while the delimiter itself keeps the
     /// outer indentation level.
     /// </summary>
-    private static SyntaxTriviaList FormatCloseBraceLeadingTriviaWithContentIndent(
+    private static SyntaxTriviaList FormatCloseDelimiterLeadingTriviaWithContentIndent(
         SyntaxTriviaList leadingTrivia,
         FormatContext ctx)
     {

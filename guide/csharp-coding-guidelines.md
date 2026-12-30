@@ -37,7 +37,22 @@ For anonymous method arguments with a multiline body, align the braces with the 
 
 For multiline collection expressions, each multiline element must start on a new line, and the next element must start on a new line after the comma ending the multiline element. Preserve the original line grouping only between adjacent single-line elements.
 When moving collection elements off the opening bracket's line in an argument, indent them one level deeper than the bracket, matching Visual Studio editor indentation.
-For array, collection, and object initializers, preserve the original line grouping where it fits within the line length limit: items that shared a line stay grouped, including items following a multiline item on its closing line.
+For array, collection, and object initializers, preserve the original line grouping where it fits within the line length limit. This includes items following a multiline item on its closing line.
+
+Collection expressions and array or collection initializers can contain tables of literals.
+When the literals occupy at least two rows and all are single-line literals of the same kind,
+preserve the row breaks even if a row or its trailing comment exceeds 120 columns.
+Signed numbers count as numeric literals. Rows can have different lengths.
+A single long line still follows the usual wrapping rule.
+
+```csharp
+char[] digits =
+    [
+        '0', '1', '2', '3', '4', // lower half
+        '5', '6', '7', '8', '9',
+    ];
+```
+
 When an initializer continues an expression starting on the `foreach` header line, its braces align with the `foreach` keyword, and its items are indented one level deeper, matching Visual Studio editor indentation.
 If the source expression already starts on a separate, indented line, the initializer braces align with that expression instead.
 

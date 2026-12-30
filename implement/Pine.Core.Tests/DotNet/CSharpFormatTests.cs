@@ -8594,6 +8594,152 @@ public class CSharpFormatTests
         AssertFormattedSyntax(input, input, scriptMode: true);
     }
 
+    [Theory]
+    [InlineData("int[] items", "[", "]")]
+    [InlineData("int[] items", "{", "}")]
+    [InlineData("var items", "new[]\n    {", "}")]
+    [InlineData("var items", "new int[]\n    {", "}")]
+    [InlineData("var items", "new List<int>\n    {", "}")]
+    public void Keeps_literal_rows_when_a_trailing_comment_exceeds_the_line_limit(
+        string declaration, string open, string close)
+    {
+        var label = new string('x', FormatCSharpFile.MaximumLineLength);
+
+        var input =
+            $$"""
+            {{declaration}} =
+                {{open}}
+                    1,   -2,   3, // {{label}}
+                    // another row
+                    4, /* key */  5,
+                {{close}};
+            """;
+
+        var expected = input.Replace(",   ", ", ").Replace("*/  ", "*/ ");
+
+        AssertFormattedSyntax(input, expected, scriptMode: true);
+        AssertFormattingOnlyChangesWhitespace(input, scriptMode: true);
+    }
+
+    [Theory]
+    [InlineData("[", "]")]
+    [InlineData("new char[]\n    {", "}")]
+    public void Preserves_long_character_rows_and_the_short_final_row(string open, string close)
+    {
+        var alphabet = string.Join(", ", "ABCDEFGHIJKLMNOPQRSTUVWXYZ".Select(c => $"'{c}'"));
+
+        var input =
+            $$"""
+            char[] items =
+                {{open}}
+                    {{alphabet}},
+                    '0', '1',
+                {{close}};
+            """;
+
+        AssertFormattedSyntax(input, input, scriptMode: true);
+        AssertFormattingOnlyChangesWhitespace(input, scriptMode: true);
+    }
+
+    [Fact]
+    public void Keeps_literal_rows_aligned_after_block_comments_in_a_collection_field()
+    {
+        var input =
+            """
+            class Letters
+            {
+                char[] keys =
+                    [
+                        /* upper */ 'A', 'B', 'C',
+                        /* lower case */ 'a', 'b',
+                    ];
+            }
+            """;
+
+        var expected =
+            """
+            class Letters
+            {
+                char[] keys =
+                    [
+                        /* upper */
+                        'A', 'B', 'C',
+                        /* lower case */
+                        'a', 'b',
+                    ];
+            }
+            """;
+
+        AssertFormattedSyntax(input, expected, scriptMode: false);
+        AssertFormattingOnlyChangesWhitespace(input, scriptMode: false);
+    }
+
+    [Fact]
+    public void Preserves_comments_at_collection_boundaries()
+    {
+        const string Input =
+            """
+            int[] items =
+                [ // start
+                    1, 2,
+                    3, 4, // end
+
+                    // reserved
+                ];
+            """;
+
+        AssertFormattedSyntax(Input, Input, scriptMode: true);
+        AssertFormattingOnlyChangesWhitespace(Input, scriptMode: true);
+        AssertFormattingOnlyChangesWhitespace("int[] small = [/* a */ 1, 2 /* b */,];", scriptMode: true);
+    }
+
+    [Theory]
+    [InlineData("[", "]")]
+    [InlineData("new[]\n    {", "}")]
+    public void Keeps_commas_out_of_line_comments_in_grouped_literals(string open, string close)
+    {
+        var input =
+            $$"""
+            int[] items =
+                {{open}}
+                    1, 2 // first
+                    , 3, 4
+                    // last
+                    , 5, 6
+                {{close}};
+            """;
+
+        AssertFormattedSyntax(input, input, scriptMode: true);
+        AssertFormattingOnlyChangesWhitespace(input, scriptMode: true);
+        var parsed = SyntaxFactory.ParseSyntaxTree(FormatCSharpScriptOrThrow(input));
+
+        parsed.GetDiagnostics().Should().BeEmpty();
+        parsed.GetRoot().DescendantTokens().Count(t => t.IsKind(SyntaxKind.CommaToken)).Should().Be(5);
+    }
+
+    [Fact]
+    public void Keeps_nested_literal_rows_in_an_array_of_arrays()
+    {
+        var label = new string('x', FormatCSharpFile.MaximumLineLength);
+
+        var input =
+            $$"""
+            var data =
+                new[]
+                {
+                    new[]
+                    {
+                        1, 2, // {{label}}
+                        3, 4,
+                    },
+                    new[] { 5, 6 },
+                };
+            """;
+
+        AssertFormattedSyntax(input, input, scriptMode: true);
+        AssertFormattingOnlyChangesWhitespace(input, scriptMode: true);
+    }
+
     [Fact]
     public void Preserve_collection_items_grouped_and_with_interspersed_single_line_comments()
     {
