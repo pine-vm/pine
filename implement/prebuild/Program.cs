@@ -140,10 +140,13 @@ public class Program
         return (elmCompilerSource, elmCompilerSecond.CompilerEnvironment);
     }
 
+    // Keep the external bootstrap path available for rebuilding from a previous release.
+    private static readonly bool s_useExternalCompilerForFirstIteration = false;
+
     public static Result<string, PineValue> BuildElmCompilerFirstIteration(
         Pine.Core.Files.FileTree elmCompilerSource)
     {
-        if (true)
+        if (!s_useExternalCompilerForFirstIteration)
         {
             var previousCompiler = LoadPreviousCompiler();
 

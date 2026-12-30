@@ -252,14 +252,8 @@ public class ExampleAppsTests
             "formatResponseStructure.ErrorResponse should be null.\n" + formatResponseStructure.ErrorResponse);
 
         var formattedText =
-            formatResponseStructure
-            ?.FormatElmModuleTextResponse
-            ?.FirstOrDefault()
-            ?.formattedText
-            .WithDefault(null);
-
-        formattedText.Should().NotBeNull(
-            "formatResponseStructure.FormatElmModuleTextResponse should contain a formatted text.");
+            (formatResponseStructure.FormatElmModuleTextResponse?.FirstOrDefault()?.formattedText)
+            .Should().BeOfType<Maybe<string>.Just>().Which.Value;
 
         NormalizeStringTestingElmFormat(formattedText).Should().Be(
             NormalizeStringTestingElmFormat(expectedElmModuleTextAfterFormatting));

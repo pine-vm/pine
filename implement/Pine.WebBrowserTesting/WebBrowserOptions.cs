@@ -17,9 +17,15 @@ public enum WebBrowserExecutionMode
 /// </summary>
 public sealed record WebBrowserProcessOptions
 {
-    public const string DefaultContainerImage = "mcr.microsoft.com/playwright:v1.66.1-noble";
+    public const string DefaultContainerImage = "mcr.microsoft.com/playwright:v" + PlaywrightDriver.Version + "-noble";
 
     public string ContainerImage { get; init; } = DefaultContainerImage;
+
+    /// <summary>Opt in to downloading a missing Playwright driver under this cache directory.</summary>
+    public string? DriverCacheDirectory { get; init; }
+
+    /// <summary>Optional progress logging for driver installation.</summary>
+    public Action<string>? DriverLog { get; init; }
 
     public bool Headless { get; init; } = true;
 

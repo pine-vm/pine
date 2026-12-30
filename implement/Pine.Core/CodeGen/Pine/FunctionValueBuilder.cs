@@ -319,8 +319,7 @@ public static class FunctionValueBuilder
                     }
 
                     return null;
-                },
-                evalIndependentToLiteral: false);
+                });
     }
 
     private static Expression BuildCurriedTemplateExpression(
@@ -363,8 +362,7 @@ public static class FunctionValueBuilder
                     ?
                     EncodeLitral(Expression.EnvironmentInstance)
                     :
-                    null,
-                    evalIndependentToLiteral: false);
+                    null);
         }
 
         return current;
@@ -389,8 +387,7 @@ public static class FunctionValueBuilder
     /// </summary>
     private static Expression EncodeExpressionAsTemplateProducerViaPostOrder(
         Expression rootExpression,
-        System.Func<Expression.Litral, Expression?> replaceLiteral,
-        bool evalIndependentToLiteral)
+        System.Func<Expression.Litral, Expression?> replaceLiteral)
     {
         var store = new Dictionary<Expression, Expression>();
 
@@ -421,24 +418,11 @@ public static class FunctionValueBuilder
             // Second visit: all children are encoded and present in 'store'.
             stack.Pop();
 
-            var beforeReduce =
+            store[current] =
                 EncodeTemplateNode(
                     current,
                     replaceLiteral,
-                    child => store[child],
-                    evalIndependentToLiteral);
-
-            var reduced = beforeReduce;
-
-            /*
-            if (evalIndependentToLiteral)
-            {
-                reduced =
-                    ReducePineExpression.ReduceExpressionBottomUp(beforeReduce, parseCache);
-            }
-            */
-
-            store[current] = reduced;
+                    child => store[child]);
         }
 
         return store[rootExpression];
@@ -487,21 +471,8 @@ public static class FunctionValueBuilder
     private static Expression EncodeTemplateNode(
         Expression expression,
         System.Func<Expression.Litral, Expression?> replaceLiteral,
-        System.Func<Expression, Expression> encodedChild,
-        bool evalIndependentToLiteral)
+        System.Func<Expression, Expression> encodedChild)
     {
-        if (evalIndependentToLiteral &&
-            !expression.ReferencesEnvironment &&
-            expression is not Expression.Litral)
-        {
-            if (TryEvaluateIndependentExpression(
-                expression,
-                abortForNode: node => node is Expression.Litral literal && replaceLiteral(literal) is not null) is { } evaluated)
-            {
-                return Expression.LitralInst(evaluated);
-            }
-        }
-
         switch (expression)
         {
             case Expression.Malformed malformed:
@@ -548,66 +519,6 @@ public static class FunctionValueBuilder
                 throw new System.NotSupportedException(
                     "EncodeExpressionAsTemplateProducer does not support " + expression.GetType().Name);
         }
-    }
-
-    private static PineValue? TryEvaluateIndependentExpression(
-        Expression expression,
-        System.Func<Expression, bool> abortForNode)
-    {
-        return null;
-
-        if (expression.ReferencesEnvironment)
-            throw new System.ArgumentException("Expression is not independent: " + expression);
-
-        if (expression.EvalCount > 0)
-            return null;
-
-        if (abortForNode(expression))
-            return null;
-
-        if (expression is Expression.Litral literal)
-        {
-            return literal.Value;
-        }
-
-        if (expression is Expression.List list)
-        {
-            var evaluatedItems = new PineValue[list.Items.Count];
-
-            for (var i = 0; i < list.Items.Count; i++)
-            {
-                var itemValue = TryEvaluateIndependentExpression(list.Items[i], abortForNode);
-
-                if (itemValue is null)
-                    return null;
-
-                evaluatedItems[i] = itemValue;
-            }
-
-            return PineValue.List(evaluatedItems);
-        }
-
-        if (expression is Expression.Conditional conditional)
-        {
-            var conditionValue =
-                TryEvaluateIndependentExpression(conditional.Condition, abortForNode);
-
-            if (conditionValue is null)
-                return null;
-
-            if (conditionValue == PineKernelValues.TrueValue)
-                return TryEvaluateIndependentExpression(conditional.TrueBranch, abortForNode);
-
-            return TryEvaluateIndependentExpression(conditional.FalseBranch, abortForNode);
-        }
-
-        if (expression.ReferencesEnvironment)
-        {
-            throw new System.ArgumentException(
-                "Expression is not independent: " + expression);
-        }
-
-        return null;
     }
 
     /// <summary>
