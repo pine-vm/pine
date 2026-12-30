@@ -52,6 +52,34 @@ internal readonly struct ValueView
         return new(segment.Span[offset]);
     }
 
+    // Recursion is bounded by the fixed catalog entry, never by the input program.
+    // Do not flatten constructed code just to decide whether an optimization applies.
+    internal bool MatchesConstant(PineValue expected)
+    {
+        if (Concrete is { } concrete)
+            return concrete == expected;
+
+        if (expected is PineValue.BlobValue blob)
+        {
+            return
+                _inProcess!.IsBlob() && _inProcess.GetLength() == blob.Bytes.Length &&
+                PineValueInProcess.AreEqual(_inProcess, blob);
+        }
+
+        var items = ((PineValue.ListValue)expected).Items.Span;
+
+        if (ListLength != items.Length)
+            return false;
+
+        for (var i = 0; i < items.Length; ++i)
+        {
+            if (!Item(i).MatchesConstant(items[i]))
+                return false;
+        }
+
+        return true;
+    }
+
     // VM parameter paths stand for repeated head(skip(...)). Unlike structural
     // list paths, these can select bytes, including an empty blob past the end.
     internal PineValueInProcess Project(IReadOnlyList<int> path, int start = 0)

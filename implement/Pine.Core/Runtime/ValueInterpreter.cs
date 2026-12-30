@@ -16,11 +16,13 @@ namespace Pine.Core.Runtime;
 /// <param name="EvalCalls">Nested Eval calls entered after evaluating both operands.</param>
 /// <param name="Builtins">Builtin applications dispatched.</param>
 /// <param name="MaxStackDepth">Maximum number of pending operations.</param>
+/// <param name="Substitutions">Calls completed by a substitute, including a substituted root.</param>
 public readonly record struct ValueInterpreterCounters(
     long Nodes,
     long EvalCalls,
     long Builtins,
-    int MaxStackDepth);
+    int MaxStackDepth,
+    long Substitutions);
 
 /// <summary>
 /// Interprets programs as values. Only the current node is inspected. The machine
@@ -28,8 +30,23 @@ public readonly record struct ValueInterpreterCounters(
 /// </summary>
 public sealed partial class ValueInterpreter : IPineValueInterpreter
 {
+    private readonly TrySubstituteEval? _substituteEval;
+
+    /// <summary>Use the catalog of optimized recursive calls.</summary>
+    public ValueInterpreter()
+        : this(SubstituteKnownCalls)
+    {
+    }
+
+    /// <summary>
+    /// Set the complete call substitution policy. Pass null to disable it.
+    /// A custom policy may explicitly fall back to <see cref="SubstituteKnownCalls"/>.
+    /// </summary>
+    public ValueInterpreter(TrySubstituteEval? substituteEval) =>
+        _substituteEval = substituteEval;
+
     /// <summary>Ordinary Pine evaluation with all optional optimizations disabled.</summary>
-    public static ValueInterpreter Reference { get; } = new();
+    public static ValueInterpreter Reference { get; } = new(substituteEval: null);
 
     /// <inheritdoc/>
     public Value Evaluate(Value encodedExpression, Value environment, CancellationToken cancellationToken = default) =>
@@ -45,9 +62,17 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
         ArgumentNullException.ThrowIfNull(encodedExpression);
         ArgumentNullException.ThrowIfNull(environment);
 
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (_substituteEval?.Invoke(encodedExpression, environment, cancellationToken) is { } root)
+        {
+            counters = new(0, 0, 0, 0, 1);
+            return root;
+        }
+
         var code = new ValueView(encodedExpression);
         var stack = new FrameStack();
-        long nodes = 0, calls = 0, builtins = 0;
+        long nodes = 0, calls = 0, builtins = 0, substitutions = 0;
 
         try
         {
@@ -125,7 +150,7 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                 {
                     if (!stack.TryPop(out var frame))
                     {
-                        counters = new(nodes, calls, builtins, stack.Maximum);
+                        counters = new(nodes, calls, builtins, stack.Maximum, substitutions);
                         return result;
                     }
 
@@ -147,6 +172,13 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                         case Operation.CodeReady:
                             ++calls;
                             environment = frame.First!;
+                            if (_substituteEval?.Invoke(result, environment, cancellationToken) is { } replacement)
+                            {
+                                ++substitutions;
+                                result = replacement;
+                                continue;
+                            }
+
                             code = new ValueView(result);
                             break;
 
