@@ -73,26 +73,34 @@ public static class FileTreeEncoding2026
     /// <summary>
     /// Encodes a file tree in the flat 2026 format, preserving the order of directory entries.
     /// </summary>
-    public static PineValue Encode(FileTree node)
+    public static PineValue Encode(FileTree node) =>
+        Encode<PineValue>(node, PineValue.Blob, StringEncoding.ValueFromString, PineValue.List);
+
+    // Share the directory layout between materializing and hashing the encoding.
+    internal static T Encode<T>(
+        FileTree node,
+        Func<ReadOnlyMemory<byte>, T> encodeFile,
+        Func<string, T> encodeName,
+        Func<T[], T> encodeList)
     {
         switch (node)
         {
             case FileTree.FileNode file:
-                return PineValue.Blob(file.Bytes);
+                return encodeFile(file.Bytes);
 
             case FileTree.DirectoryNode directory:
                 {
-                    var encodedItems = new PineValue[directory.Items.Count * 2];
+                    var encodedItems = new T[directory.Items.Count * 2];
 
                     for (var itemIndex = 0; itemIndex < directory.Items.Count; itemIndex++)
                     {
                         var (name, component) = directory.Items[itemIndex];
 
-                        encodedItems[itemIndex * 2] = StringEncoding.ValueFromString(name);
-                        encodedItems[itemIndex * 2 + 1] = Encode(component);
+                        encodedItems[itemIndex * 2] = encodeName(name);
+                        encodedItems[itemIndex * 2 + 1] = Encode(component, encodeFile, encodeName, encodeList);
                     }
 
-                    return PineValue.List(encodedItems);
+                    return encodeList(encodedItems);
                 }
 
             default:

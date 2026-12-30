@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -35,4 +36,40 @@ public class UnicodeUtility
     /// </summary>
     public static bool IsValidUnicodeScalar(BigInteger value) =>
         value <= int.MaxValue && value >= 0 && IsValidUnicodeScalar((uint)value);
+
+    // Keep this independent of the popular string and Pine value tables. File-tree
+    // hashing uses the same strict scalar conversion without constructing values.
+    internal static byte[] EncodeUtf32BigEndian(string str)
+    {
+        var codePointsCount = 0;
+
+        for (var sourceIndex = 0; sourceIndex < str.Length; sourceIndex++)
+        {
+            _ = char.ConvertToUtf32(str, sourceIndex);
+
+            codePointsCount++;
+
+            if (char.IsHighSurrogate(str[sourceIndex]))
+                sourceIndex++;
+        }
+
+        var bytes = new byte[codePointsCount * 4];
+        var destinationOffset = 0;
+
+        for (var sourceIndex = 0; sourceIndex < str.Length; sourceIndex++)
+        {
+            var codePoint = char.ConvertToUtf32(str, sourceIndex);
+
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                bytes.AsSpan(destinationOffset, 4),
+                (uint)codePoint);
+
+            destinationOffset += 4;
+
+            if (char.IsHighSurrogate(str[sourceIndex]))
+                sourceIndex++;
+        }
+
+        return bytes;
+    }
 }

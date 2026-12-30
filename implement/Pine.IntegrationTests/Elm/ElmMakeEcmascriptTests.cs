@@ -317,6 +317,18 @@ public class ElmMakeEcmascriptTests
 
             Get(original, () => "rendered original").IsOkOrNull().Should().Be("rendered original");
 
+            // Golden key from the original output-v1 Pine value encoding.
+            const string OriginalKey = "cf49d28408f00967e9affe2c5085e2390fb98059efb5333650f0c92230c1523d";
+
+            File.Exists(
+                Path.Combine(
+                    directory.FullName,
+                    "elm-make-ecmascript",
+                    "output-v1",
+                    OriginalKey[..2],
+                    OriginalKey[2..]))
+                .Should().BeTrue();
+
             var reopened = new ElmMakeOutputCache(directory.FullName, "compiler-a");
 
             Get(reopened, () => throw new InvalidOperationException("Identical request should hit disk."))

@@ -58,18 +58,18 @@ public static class ElmMakeCompiler
             100_000_000
         };
 
-    private static readonly MemoryCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue, int>
-        s_parseCache = new(0);
-
-    private static readonly ICache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue> s_persistentParseCache =
-        new LayeredCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>(
-            s_parseCache,
-            new FileStoreCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>(
-                new FileStoreFromSystemIOFile(
-                    System.IO.Path.Combine(Filesystem.PineDataCacheDirectory, "elm-make-ecmascript")),
-                ["parse-module"],
-                input => input.ComputeHash(),
-                ElmSyntaxInterpreter.ApplicationResultCodec));
+    // Accessing the interpreter's codec initializes its Pine values. Keep that work
+    // off the output-cache hit path and the default PineVM execution path.
+    private static readonly Lazy<ICache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>> s_persistentParseCache =
+        new(
+            () => new LayeredCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>(
+                new MemoryCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue, int>(0),
+                new FileStoreCache<ElmSyntaxInterpreter.ApplicationCacheInput, PineValue>(
+                    new FileStoreFromSystemIOFile(
+                        System.IO.Path.Combine(Filesystem.PineDataCacheDirectory, "elm-make-ecmascript")),
+                    ["parse-module"],
+                    input => input.ComputeHash(),
+                    ElmSyntaxInterpreter.ApplicationResultCodec)));
 
     /// <summary>
     /// With a working directory, resolves the entry point against it and searches its ancestors for elm.json.
@@ -296,7 +296,7 @@ public static class ElmMakeCompiler
                     CancellationToken = cancellationToken,
                     ApplicationCache =
                     new(
-                        s_persistentParseCache,
+                        s_persistentParseCache.Value,
                         name => name.FullName == "ElmMake.Canonicalize.parseSourceModule"),
                 });
 

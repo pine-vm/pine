@@ -1,11 +1,9 @@
 using Pine.Core.Addressing;
 using Pine.Core.Caching;
 using Pine.Core.Elm;
-using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.IO;
-using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -41,28 +39,29 @@ internal sealed class ElmMakeOutputCache(string directory, string compilerIdenti
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        // Keep output-v1 keys identical, even when a hit is the first request in a process.
+        // The tree digests themselves are blobs in this key.
         var key =
-            PineValueHashTree.ComputeHash(
-                PineValue.List(
+            PineValueHashTree.ComputeListHash(
+                [
+                PineValueHashTree.ComputeStringHash(FormatVersion),
+                PineValueHashTree.ComputeStringHash(compilerIdentity),
+                HashTreeDigest(appFiles),
+                HashPath(manifestPath),
+                HashPath(entryPoint),
+                PineValueHashTree.ComputeStringHash(outputType.ToString()),
+                PineValueHashTree.ComputeStringHash(flavor.ToString()),
+                PineValueHashTree.ComputeListHash(
                     [
-                    StringEncoding.ValueFromString(FormatVersion),
-                    StringEncoding.ValueFromString(compilerIdentity),
-                    PineValue.Blob(PineValueHashTree.ComputeHashNotSorted(appFiles)),
-                    EncodePath(manifestPath),
-                    EncodePath(entryPoint),
-                    StringEncoding.ValueFromString(outputType.ToString()),
-                    StringEncoding.ValueFromString(flavor.ToString()),
-                    PineValue.List(
-                        [
-                        .. packages.OrderBy(package => package.Key.Name, StringComparer.Ordinal).Select(
-                            package => PineValue.List(
-                                [
-                                StringEncoding.ValueFromString(package.Key.Name),
-                                StringEncoding.ValueFromString(package.Key.Version.ToString()),
-                                PineValue.Blob(PineValueHashTree.ComputeHashNotSorted(package.Value)),
-                                ])),
-                        ]),
-                    ]));
+                    .. packages.OrderBy(package => package.Key.Name, StringComparer.Ordinal).Select(
+                        package => PineValueHashTree.ComputeListHash(
+                            [
+                            PineValueHashTree.ComputeStringHash(package.Key.Name),
+                            PineValueHashTree.ComputeStringHash(package.Key.Version.ToString()),
+                            HashTreeDigest(package.Value),
+                            ])),
+                    ]),
+                ]);
 
         try
         {
@@ -97,8 +96,11 @@ internal sealed class ElmMakeOutputCache(string directory, string compilerIdenti
         return result;
     }
 
-    private static PineValue EncodePath(IReadOnlyList<string> path) =>
-        PineValue.List([.. path.Select(StringEncoding.ValueFromString)]);
+    private static ReadOnlyMemory<byte> HashTreeDigest(FileTree tree) =>
+        PineValueHashTree.ComputeBlobHash(PineValueHashTree.ComputeHashNotSorted(tree));
+
+    private static ReadOnlyMemory<byte> HashPath(IReadOnlyList<string> path) =>
+        PineValueHashTree.ComputeListHash([.. path.Select(PineValueHashTree.ComputeStringHash)]);
 
     private sealed class Utf8Codec : ICacheCodec<string>
     {

@@ -4,6 +4,7 @@ using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
+using System;
 using System.Collections.Generic;
 using Xunit;
 
@@ -172,6 +173,39 @@ public class FileTreeEncodingTests
             FileTreeEncoding.Parse(encoded)
                 .Should().BeOfType<Result<IReadOnlyList<(int index, string name)>, FileTree>.Err>();
         }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(1001)]
+    [InlineData(131072)]
+    public void Direct_hashing_matches_the_encoded_tree_in_both_orders(int length)
+    {
+        var data = new byte[length + 2];
+
+        for (var i = 0; i < data.Length; i++)
+            data[i] = (byte)i;
+
+        var file = FileTree.File(data.AsMemory(1, length));
+        var nested = FileTree.NonSortedDirectory([("z", file), ("a", FileTree.EmptyTree)]);
+        var tree = FileTree.NonSortedDirectory([("\u00e4\U0001f600", nested), ("b", file)]);
+
+        var direct = PineValueHashTree.ComputeHashNotSorted(tree).ToArray();
+        var sorted = PineValueHashTree.ComputeHashSorted(tree).ToArray();
+
+        direct.Should().Equal(PineValueHashTree.ComputeHash(FileTreeEncoding.Encode(tree)).ToArray());
+        sorted.Should().Equal(PineValueHashTree.ComputeHash(FileTreeEncoding.Encode(FileTree.Sort(tree))).ToArray());
+        direct.Should().NotEqual(sorted);
+    }
+
+    [Fact]
+    public void Direct_list_hashing_requires_a_complete_digest_for_each_child()
+    {
+        var invalid = new ReadOnlyMemory<byte>[] { new byte[31], new byte[33] };
+        Action hash = () => PineValueHashTree.ComputeListHash(invalid);
+        hash.Should().Throw<ArgumentException>();
     }
 
     [Fact]

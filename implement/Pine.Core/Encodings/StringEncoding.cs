@@ -53,36 +53,7 @@ public static class StringEncoding
         if (str.Length is 0)
             return PineValue.EmptyBlob;
 
-        var codePointsCount = 0;
-
-        for (var sourceIndex = 0; sourceIndex < str.Length; sourceIndex++)
-        {
-            _ = char.ConvertToUtf32(str, sourceIndex);
-
-            codePointsCount++;
-
-            if (char.IsHighSurrogate(str[sourceIndex]))
-                sourceIndex++;
-        }
-
-        var bytes = new byte[codePointsCount * 4];
-        var destinationOffset = 0;
-
-        for (var sourceIndex = 0; sourceIndex < str.Length; sourceIndex++)
-        {
-            var codePoint = char.ConvertToUtf32(str, sourceIndex);
-
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
-                bytes.AsSpan(destinationOffset, 4),
-                (uint)codePoint);
-
-            destinationOffset += 4;
-
-            if (char.IsHighSurrogate(str[sourceIndex]))
-                sourceIndex++;
-        }
-
-        return (PineValue.BlobValue)PineValue.Blob(bytes);
+        return PineValue.Blob(UnicodeUtility.EncodeUtf32BigEndian(str).AsMemory());
     }
 
     /// <summary>

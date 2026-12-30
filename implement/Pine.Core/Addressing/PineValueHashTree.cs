@@ -3,6 +3,7 @@ using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.Optimization;
 using Pine.Core.PineLanguage;
+using Pine.Core.Text;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -352,24 +353,67 @@ public static class PineValueHashTree
                 rootDependencies);
     }
 
+    private static int WriteBlobHeader(int length, Span<byte> destination)
+    {
+        var prefix = "blob "u8;
+        var count = CountEncoding((uint)length).Span;
+        prefix.CopyTo(destination);
+        count.CopyTo(destination[prefix.Length..]);
+        destination[prefix.Length + count.Length] = 0;
+        return prefix.Length + count.Length + 1;
+    }
+
+    // "blob ", up to ten decimal digits and a NUL.
+    private const int MaxBlobHeaderLength = 16;
+
     private static ReadOnlyMemory<byte> SerializeBlobValue(PineValue.BlobValue blobValue)
     {
-        var blobPrefix = "blob "u8;
-        var countEncoded = CountEncoding((uint)blobValue.Bytes.Length);
-
-        var totalLength = blobPrefix.Length + countEncoded.Length + 1 + blobValue.Bytes.Length;
-        var buffer = new byte[totalLength];
-
-        blobPrefix.CopyTo(buffer);
-        countEncoded.CopyTo(buffer.AsMemory(blobPrefix.Length));
-
-        buffer[blobPrefix.Length + countEncoded.Length] = 0;
-        blobValue.Bytes.CopyTo(buffer.AsMemory(blobPrefix.Length + countEncoded.Length + 1));
-
+        Span<byte> header = stackalloc byte[MaxBlobHeaderLength];
+        var length = WriteBlobHeader(blobValue.Bytes.Length, header);
+        var buffer = new byte[length + blobValue.Bytes.Length];
+        header[..length].CopyTo(buffer);
+        blobValue.Bytes.Span.CopyTo(buffer.AsSpan(length));
         return buffer;
     }
 
-    private static ReadOnlyMemory<byte> SerializeListValue(ReadOnlyMemory<byte>[] elementHashes)
+    /// <summary>
+    /// Hashes a blob without constructing a Pine value or copying a large file into a serialization buffer.
+    /// </summary>
+    public static ReadOnlyMemory<byte> ComputeBlobHash(ReadOnlyMemory<byte> bytes)
+    {
+        const int SmallBlobLimit = 256;
+        Span<byte> buffer = stackalloc byte[MaxBlobHeaderLength + SmallBlobLimit];
+        var length = WriteBlobHeader(bytes.Length, buffer);
+
+        if (bytes.Length <= SmallBlobLimit)
+        {
+            bytes.Span.CopyTo(buffer[length..]);
+            return SHA256.HashData(buffer[..(length + bytes.Length)]);
+        }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(buffer[..length]);
+        hash.AppendData(bytes.Span);
+        return hash.GetHashAndReset();
+    }
+
+    /// <summary>Hashes the UTF-32 big-endian blob representing a Pine string.</summary>
+    public static ReadOnlyMemory<byte> ComputeStringHash(string text) =>
+        ComputeBlobHash(UnicodeUtility.EncodeUtf32BigEndian(text));
+
+    /// <summary>Hashes a Pine list given the ordered SHA-256 hashes of its elements.</summary>
+    public static ReadOnlyMemory<byte> ComputeListHash(ReadOnlySpan<ReadOnlyMemory<byte>> elementHashes)
+    {
+        foreach (var hash in elementHashes)
+        {
+            if (hash.Length != SHA256.HashSizeInBytes)
+                throw new ArgumentException("Expected a SHA-256 digest for each list element.", nameof(elementHashes));
+        }
+
+        return SHA256.HashData(SerializeListValue(elementHashes).Span);
+    }
+
+    private static ReadOnlyMemory<byte> SerializeListValue(ReadOnlySpan<ReadOnlyMemory<byte>> elementHashes)
     {
         var listPrefix = "list "u8;
         var countEncoded = CountEncoding((uint)elementHashes.Length);
@@ -586,7 +630,11 @@ public static class PineValueHashTree
     /// Use <see cref="ComputeHashSorted(FileTree)"/> to obtain order-insensitive hashing.
     /// </remarks>
     public static ReadOnlyMemory<byte> ComputeHashNotSorted(FileTree treeNode) =>
-        ComputeHash(FileTreeEncoding.Encode(treeNode));
+        FileTreeEncoding2026.Encode<ReadOnlyMemory<byte>>(
+            treeNode,
+            ComputeBlobHash,
+            ComputeStringHash,
+            static hashes => ComputeListHash(hashes));
 
     /// <summary>
     /// Finds the first node in <paramref name="pineValue"/> whose hash equals <paramref name="hash"/>.
