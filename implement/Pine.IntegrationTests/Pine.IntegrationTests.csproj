@@ -41,10 +41,4 @@
     <ProjectReference Include="..\Pine.Elm.WebBrowserTesting\Pine.Elm.WebBrowserTesting.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Reference Include="FluffySpoon.AspNet.EncryptWeMust">
-      <HintPath>./../lib/FluffySpoon.AspNet.EncryptWeMust.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
 </Project>
