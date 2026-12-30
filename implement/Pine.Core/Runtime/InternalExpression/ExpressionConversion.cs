@@ -114,7 +114,7 @@ public static class ExpressionConversion
                             ?
                             new Expression.Length_Equal_Binary(converted[sequence], converted[other], lengthOnLeft)
                             :
-                            new Expression.BuiltinBinary(function, converted[left], converted[right]);
+                            Expression.BuiltinBinaryInst(function, converted[left], converted[right]);
                     }
                     else if (fusePopularShapes && function is BuiltinFunction.Head &&
                         TryIntegerComparison(builtin.Input) is { } comparison)
@@ -258,7 +258,9 @@ public static class ExpressionConversion
             return true;
         }
 
-        if (right is Canonical.Builtin { Function: "length" } rightLength)
+        // Let the pair constructor recognize take (length prefix) when prefix itself is a length.
+        if (right is Canonical.Builtin { Function: "length" } rightLength &&
+            left is not Canonical.Builtin { Function: "take" })
         {
             sequence = rightLength.Input;
             other = left;

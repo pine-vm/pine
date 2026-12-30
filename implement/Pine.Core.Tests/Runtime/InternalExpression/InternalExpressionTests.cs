@@ -763,6 +763,137 @@ public class InternalExpressionTests
             Call("equal", Canonical.BuiltinInst("length", Canonical.EnvironmentInstance), Integer(1), Integer(2))
         ];
 
+    [Fact]
+    public void Prefix_checks_fuse_and_round_trip_with_computed_and_literal_widths()
+    {
+        var sequence = Canonical.EnvironmentInstance;
+        var computed = Canonical.BuiltinInst("head", sequence);
+        var literal = Canonical.LitralInst(PineValue.BlobSingleByte(4));
+
+        Canonical[] prefixes =
+            [
+            computed,
+            literal,
+            Canonical.ListInst([sequence, literal]),
+            Canonical.BuiltinInst("length", sequence)
+            ];
+
+        foreach (var prefix in prefixes)
+        {
+            var source = Expression.PrefixCheck.CallWith(sequence, prefix);
+
+            var expected =
+                Expression.StartsWith(Expression.EnvironmentInstance, ExpressionConversion.FromCanonical(prefix));
+
+            var value = ExpressionEncoding2026.EncodeExpressionAsValue(source);
+
+            ExpressionConversion.FromCanonical(source).Should().Be(expected);
+
+            ExpressionFusion.Fuse(ExpressionConversion.FromCanonical(source, fusePopularShapes: false)).Should().Be(
+                expected);
+
+            ExpressionConversion.ToCanonical(expected).Should().Be(source);
+            ExpressionValueEncoding.EncodeExpressionAsValue(expected).Should().Be(value);
+
+            new PineVMParseCache().ParseInternalExpression(value)
+                .Extract(error => throw new Exception(error)).Should().Be(expected);
+
+            expected.SubexpressionCount.Should().Be(source.SubexpressionCount);
+            expected.MaxDepth.Should().Be(source.MaxDepth);
+        }
+
+        var unfolded = Call("equal", Call("take", Canonical.BuiltinInst("length", literal), sequence), literal);
+        var retained = ExpressionConversion.FromCanonical(unfolded).Should().BeOfType<Expression.PrefixCheck>().Which;
+        ExpressionConversion.ToCanonical(ExpressionBinary.Decode(Encode(retained), out _)).Should().Be(unfolded);
+
+        var wrongLength = Call("equal", Call("take", Integer(2), sequence), literal);
+        var otherPrefix = Call("equal", Call("take", Canonical.BuiltinInst("length", computed), sequence), literal);
+        ExpressionConversion.FromCanonical(wrongLength).Should().NotBeOfType<Expression.PrefixCheck>();
+        ExpressionConversion.FromCanonical(otherPrefix).Should().NotBeOfType<Expression.PrefixCheck>();
+    }
+
+    [Fact]
+    public void A_positive_sign_excludes_a_negative_sum_but_does_not_validate_the_integer()
+    {
+        var value = Canonical.EnvironmentInstance;
+        var sign = Canonical.LitralInst(PineValue.BlobSingleByte(4));
+        var negative = Canonical.LitralInst(PineValue.BlobSingleByte(2));
+        var sum = Call("int_add", value, Integer(1));
+        var check = Expression.PrefixCheck.CallWith(value, sign);
+        var cache = new PineVMParseCache();
+        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+
+        foreach (var prefix in new[] { sign, negative })
+        {
+            var source =
+                Canonical.ConditionalInst(
+                    check,
+                    falseBranch: Integer(0),
+                    trueBranch: Expression.PrefixCheck.CallWith(sum, prefix));
+
+            var reduced =
+                ExpressionReduction.ReduceExpressionBottomUp(
+                    ExpressionConversion.FromCanonical(source),
+                    ReductionConfig.Default,
+                    cache);
+
+            if (prefix == negative)
+            {
+                reduced.Should().BeOfType<Expression.Conditional>().Which.TrueBranch.Should().Be(
+                    new Expression.Literal(PineKernelValues.FalseValue));
+            }
+
+            PineValue[] probes =
+                [
+                PineValue.BlobSingleByte(4), PineValue.Blob([4, 0, 1]), PineValue.EmptyBlob,
+                IntegerEncoding.EncodeSignedInteger(0), IntegerEncoding.EncodeSignedInteger(-1)
+                ];
+
+            foreach (var input in probes)
+            {
+                interpreter.EvaluateExpressionDefault(ExpressionConversion.ToCanonical(reduced), input)
+                    .Should().Be(interpreter.EvaluateExpressionDefault(source, input));
+            }
+        }
+    }
+
+    [Fact]
+    public void Prefix_checks_match_ordinary_equality_for_lists_blobs_and_empty_sequences()
+    {
+        var sequence = Path(IntegerEncoding.EncodeSignedInteger(0));
+        var prefix = Path(IntegerEncoding.EncodeSignedInteger(1));
+        var dynamicCheck = Expression.PrefixCheck.CallWith(sequence, prefix);
+        var vm = CreateSwitchTestVM();
+
+        PineValue[] values =
+            [
+            PineValue.EmptyBlob, PineValue.Blob([4]), PineValue.Blob([4, 1]), PineValue.Blob([2, 1]),
+            PineValue.EmptyList, PineValue.List([PineValue.EmptyList]), PineValue.List([PineValue.EmptyList, PineValue.EmptyBlob])
+            ];
+
+        foreach (var key in values)
+        {
+            var constantCheck =
+                Expression.PrefixCheck.CallWith(Canonical.EnvironmentInstance, Canonical.LitralInst(key));
+
+            foreach (var input in values)
+            {
+                var width = Pine.Core.PineLanguage.BuiltinFunction.length(key);
+                var taken = Pine.Core.PineLanguage.BuiltinFunction.take(PineValue.List([width, input]));
+                var expected = Pine.Core.PineLanguage.BuiltinFunction.ValueFromBool(taken == key);
+
+                vm.EvaluateExpression(dynamicCheck, PineValue.List([input, key]))
+                    .Extract(error => throw new Exception(error)).Should().Be(expected);
+
+                vm.EvaluateExpression(constantCheck, input)
+                    .Extract(error => throw new Exception(error)).Should().Be(expected);
+            }
+        }
+
+        var sign = Expression.PrefixCheck.CallWith(sequence, Canonical.LitralInst(PineValue.BlobSingleByte(4)));
+        LowerCall(sign).Should().ContainSingle(kind => kind == StackInstructionKind.Slice_Skip_Var_Equal_Const);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1228,6 +1359,10 @@ public class InternalExpressionTests
             Expression.EqualAnyBody.Instance,
             Expression.ScanSliceBody.While,
             Expression.ScanSliceBody.Until,
+            Expression.StartsWith(
+                Expression.EnvironmentInstance,
+                new Expression.HeadSkip(1, Expression.EnvironmentInstance)),
+            Expression.StartsWith(Expression.EnvironmentInstance, new Expression.Literal(PineValue.BlobSingleByte(4))),
             Expression.IntGreaterThan(
                 Expression.Environment.Instance,
                 new Expression.HeadSkip(1, Expression.Environment.Instance)),

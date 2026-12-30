@@ -156,6 +156,9 @@ public abstract partial record Expression
     {
         if (function is BuiltinFunction.Equal)
         {
+            if (PrefixCheck.Recognize(left, right) is { } prefix)
+                return prefix;
+
             if (TryGetBuiltinInput(left, BuiltinFunction.Length) is { } leftLength)
                 return new Length_Equal_Binary(leftLength.ToExpression(), right);
 

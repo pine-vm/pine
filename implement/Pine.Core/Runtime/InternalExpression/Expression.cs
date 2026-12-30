@@ -183,7 +183,7 @@ public abstract partial record Expression
     }
 
     /// <summary>A builtin with a statically two-item expression list, without retaining that list.</summary>
-    public sealed record BuiltinBinary : Expression
+    public record BuiltinBinary : Expression
     {
         /// <summary>The checked release-private function identifier.</summary>
         public BuiltinFunction Function { get; }

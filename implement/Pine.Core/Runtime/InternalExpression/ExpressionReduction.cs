@@ -2999,6 +2999,15 @@ internal static class ExpressionReduction
             if (expression == _condition)
                 return Expression.LiteralInstance(PineKernelValues.TrueValue);
 
+            if (_condition is Expression.PrefixCheck { Prefix: Expression.Literal sign } positive &&
+                sign.Value == PineValue.BlobSingleByte(4) &&
+                expression is Expression.PrefixCheck { Prefix: Expression.Literal other } negative &&
+                other.Value == PineValue.BlobSingleByte(2) &&
+                CannotHaveNegativeSign(negative.Sequence, positive.Sequence))
+            {
+                return Expression.LiteralInstance(PineKernelValues.FalseValue);
+            }
+
             if (expression is Expression.Literal or Expression.Environment)
                 return expression;
 
@@ -3015,6 +3024,29 @@ internal static class ExpressionReduction
             (_memo ??= [])[expression] = rewritten;
 
             return rewritten;
+        }
+
+        // A positive sign byte alone does not prove a valid integer. Adding nonnegative
+        // constants to a malformed blob yields [], which also cannot start with 0x02.
+        private static bool CannotHaveNegativeSign(Expression value, Expression positive)
+        {
+            if (value == positive)
+                return true;
+
+            if (Expression.TryGetBuiltinInput(value, BuiltinId.IntAdd) is not { IsList: true } terms)
+                return false;
+
+            foreach (var term in terms)
+            {
+                if (term != positive &&
+                    (term is not Expression.Literal literal ||
+                    Kernel.SignedIntegerFromValueRelaxed(literal.Value) is not { } integer || integer < 0))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private Expression RewriteChildren(Expression expression)

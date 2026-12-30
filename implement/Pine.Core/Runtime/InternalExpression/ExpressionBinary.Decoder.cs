@@ -225,6 +225,14 @@ public static partial class ExpressionBinary
                 Arity(ref reader, count, 2);
                 return new Expression.Label(Value(ref reader), Read(ref reader));
 
+            case Constructor.PrefixCheck:
+                Arity(ref reader, count, 2);
+                return Expression.PrefixCheck.Create(Read(ref reader), Read(ref reader), foldWidth: false);
+
+            case Constructor.PrefixCheckLiteral:
+                Arity(ref reader, count, 2);
+                return Expression.StartsWith(Read(ref reader), new Expression.Literal(Value(ref reader)));
+
             case Constructor.BuiltinBinary:
                 Arity(ref reader, count, 3);
                 var binaryFunction = Int32(ref reader);

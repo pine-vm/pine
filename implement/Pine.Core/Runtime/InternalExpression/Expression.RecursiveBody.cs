@@ -155,8 +155,7 @@ public abstract partial record Expression
             var remaining = Arg(1);
             var keys = Arg(2);
             var key = new Builtin(BuiltinFunction.Head, keys);
-            var prefix = new BuiltinBinary(BuiltinFunction.Take, new Builtin(BuiltinFunction.Length, key), remaining);
-            var helper = Search(remaining, keys, new BuiltinBinary(BuiltinFunction.Equal, prefix, key));
+            var helper = Search(remaining, keys, StartsWith(remaining, key));
             var code = new Literal(ExpressionValueEncoding.EncodeExpressionAsValue(helper));
             return new Eval(code, ListInst([code, s_remaining, s_keys]));
         }

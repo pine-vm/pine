@@ -189,6 +189,18 @@ public static partial class ExpressionBinary
                     WriteExpression(label.Tagged, depth + 1);
                     break;
 
+                case Expression.PrefixCheck prefix:
+                    Start(prefix.HasLiteralWidth ? Constructor.PrefixCheckLiteral : Constructor.PrefixCheck, 2);
+                    WriteExpression(prefix.Sequence, depth + 1);
+
+                    if (prefix.HasLiteralWidth)
+                        Value(((Expression.Literal)prefix.Prefix).Value, depth + 1);
+
+                    else
+                        WriteExpression(prefix.Prefix, depth + 1);
+
+                    break;
+
                 case Expression.BuiltinBinary equal:
                     Start(Constructor.BuiltinBinary, 3);
                     _writer.Integer((int)equal.Function);

@@ -153,7 +153,7 @@ public static partial class ExpressionValueEncoding
 
                 Kind.Environment => Expression.Environment.Instance,
                 Kind.Label => new Expression.Label(shape.Payload!, Child(0)),
-                Kind.BuiltinBinary => new Expression.BuiltinBinary(shape.Function, Child(0), Child(1)),
+                Kind.BuiltinBinary => Expression.BuiltinBinaryInst(shape.Function, Child(0), Child(1)),
                 Kind.Length_Equal_Binary => new Expression.Length_Equal_Binary(Child(0), Child(1), shape.LengthOnLeft),
                 Kind.IntegerComparison => new Expression.IntegerComparison(Child(1), Child(0), shape.Strict),
                 Kind.HeadSkip => new Expression.HeadSkip(shape.Count, Child(0)),
@@ -248,8 +248,11 @@ public static partial class ExpressionValueEncoding
             if (builtin.Function is BuiltinFunction.Equal && TryBuiltin(left, BuiltinFunction.Length, out var sequence))
                 return new(Kind.Length_Equal_Binary, First: sequence, Second: right);
 
-            if (builtin.Function is BuiltinFunction.Equal && TryBuiltin(right, BuiltinFunction.Length, out sequence))
+            if (builtin.Function is BuiltinFunction.Equal && TryBuiltin(right, BuiltinFunction.Length, out sequence) &&
+                !TryBuiltin(left, BuiltinFunction.Take, out _))
+            {
                 return new(Kind.Length_Equal_Binary, First: sequence, Second: left, LengthOnLeft: false);
+            }
 
             return new(Kind.BuiltinBinary, First: left, Second: right, Function: builtin.Function);
         }

@@ -30,7 +30,9 @@ public static partial class ExpressionBinary
         IntGreaterThanOrEqual,
         EqualAnyBody,
         ScanSliceWhileBody,
-        ScanSliceUntilBody
+        ScanSliceUntilBody,
+        PrefixCheck,
+        PrefixCheckLiteral
     }
 
     private static class ConstructorExpressions
@@ -79,7 +81,9 @@ public static partial class ExpressionBinary
             "75a5c9683ce1ae114103828028dd20c1d9665f5babaa8af2372d2f3e4bbf9300" +
             "63c3a836e955eac6dffb7aa4682407c992b07c60443654c31722ea822bf2f27e" +
             "2947e79c458c0d1b935a9be913775facfeed8acd71b8ece49a4949c47f87e413" +
-            "91ea5b18a05fc2719bf4489dc7919a0ef7acfc2dec6f3ccf0f569d5af3f2de7d");
+            "91ea5b18a05fc2719bf4489dc7919a0ef7acfc2dec6f3ccf0f569d5af3f2de7d" +
+            "3eabf2fb9158d61d0a7630d9b014242ec01bcf76bcf480b2a254a5fe0b3029d6" +
+            "02fb6941d51ab712e686a5dd157ed6ef753772356a4e7e66853691b7b39a4230");
 
     private static ReadOnlySpan<byte> ConstructorHash(Constructor constructor) =>
         s_constructorHashes.AsSpan((int)constructor * 32, 32);
@@ -122,6 +126,14 @@ public static partial class ExpressionBinary
     private static Canonical Call(string name, Canonical input) =>
         Tag("Builtin", Literal(StringEncoding.ValueFromString(name)), input);
 
+    private static Canonical PrefixConstructor(bool literal)
+    {
+        var prefix = literal ? Tag("Litral", At(1)) : At(1);
+        var count = literal ? Tag("Litral", Canonical.BuiltinInst("length", At(1))) : Call("length", prefix);
+        var take = Call("take", Tag("List", count, At(0)));
+        return Call("equal", Tag("List", take, prefix));
+    }
+
     private static Canonical BuildConstructor(Constructor constructor) =>
         constructor switch
         {
@@ -144,6 +156,9 @@ public static partial class ExpressionBinary
             Constructor.ScanSliceUntilBody => Literal(Expression.ScanSliceBody.Until.Encoded),
             Constructor.Environment => Tag("Environment"),
             Constructor.Label => Tag("Label", At(0), At(1)),
+
+            Constructor.PrefixCheck => PrefixConstructor(literal: false),
+            Constructor.PrefixCheckLiteral => PrefixConstructor(literal: true),
 
             Constructor.BuiltinBinary =>
             Tag("Builtin", BuiltinName(At(0)), Tag("List", At(1), At(2))),

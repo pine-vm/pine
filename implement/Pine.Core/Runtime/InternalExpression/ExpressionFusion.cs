@@ -31,6 +31,7 @@ internal static class ExpressionFusion
                         pending.Push((leftLength.Input, false));
                     }
                     else if (equal.Function is BuiltinFunction.Equal &&
+                        equal.Left is not Expression.Builtin { Function: BuiltinFunction.Take } &&
                         equal.Right is Expression.Builtin { Function: BuiltinFunction.Length } rightLength)
                     {
                         pending.Push((rightLength.Input, false));
@@ -66,6 +67,7 @@ internal static class ExpressionFusion
                     mapped[work.Node] = new Expression.Length_Equal_Binary(Child(leftLength.Input), Child(pair.Right));
                 }
                 else if (pair.Function is BuiltinFunction.Equal &&
+                    pair.Left is not Expression.Builtin { Function: BuiltinFunction.Take } &&
                     pair.Right is Expression.Builtin { Function: BuiltinFunction.Length } rightLength)
                 {
                     mapped[work.Node] =
@@ -74,7 +76,7 @@ internal static class ExpressionFusion
                 else
                 {
                     mapped[work.Node] =
-                        new Expression.BuiltinBinary(pair.Function, Child(pair.Left), Child(pair.Right));
+                        Expression.BuiltinBinaryInst(pair.Function, Child(pair.Left), Child(pair.Right));
                 }
 
                 continue;
