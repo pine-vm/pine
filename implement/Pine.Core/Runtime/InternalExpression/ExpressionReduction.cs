@@ -2964,8 +2964,6 @@ internal static class ExpressionReduction
     {
         private readonly Expression _condition;
 
-        private readonly ExpressionInput? _sortedOperands;
-
         private readonly int _minimumDepth;
 
         private readonly bool _requiresEnvironment;
@@ -2976,15 +2974,8 @@ internal static class ExpressionReduction
         {
             _condition = condition;
 
-            _sortedOperands =
-                Expression.TryGetBuiltinInput(condition, BuiltinId.IntIsSortedAsc) is { IsList: true } operands
-                ?
-                operands
-                :
-                default(ExpressionInput?);
-
-            _minimumDepth = _sortedOperands.HasValue ? 1 : condition.MaxDepth;
-            _requiresEnvironment = !_sortedOperands.HasValue && condition.ReferencesEnvironment;
+            _minimumDepth = condition is Expression.IntegerComparison ? 1 : condition.MaxDepth;
+            _requiresEnvironment = condition is not Expression.IntegerComparison && condition.ReferencesEnvironment;
         }
 
         public Expression Rewrite(Expression expression)
@@ -3015,7 +3006,9 @@ internal static class ExpressionReduction
                 return cached;
 
             var rewritten =
-                _sortedOperands is { } operands && IsSortedUnderCondition(expression, operands)
+                _condition is Expression.IntegerComparison guard &&
+                expression is Expression.IntegerComparison comparison &&
+                ImpliedBy(comparison, guard)
                 ?
                 Expression.LiteralInstance(PineKernelValues.TrueValue)
                 :
@@ -3156,86 +3149,48 @@ internal static class ExpressionReduction
         }
     }
 
-    private static bool IsSortedUnderCondition(Expression expression, ExpressionInput conditionOperands)
+    // A true comparison proves both operands are integers, even when their
+    // encodings are noncanonical. An unsuccessful comparison proves neither.
+    private static bool ImpliedBy(Expression.IntegerComparison comparison, Expression.IntegerComparison guard)
     {
-        if (Expression.TryGetBuiltinInput(expression, BuiltinId.IntIsSortedAsc) is
-            not { IsList: true } expressionOperands)
-        {
-            return false;
-        }
+        var lower = comparison.Right;
+        var upper = comparison.Left;
 
-        if (expressionOperands.Items.Length is 1 &&
-            !IsKnownIntegerExpression(
-                expressionOperands.Items[0],
-                conditionOperands.Items))
-        {
+        if (lower != guard.Right && lower != guard.Left)
             return false;
-        }
 
-        for (var operandIndex = 1; operandIndex < expressionOperands.Items.Length; operandIndex++)
+        if (Expression.TryGetBuiltinInput(upper, BuiltinId.IntAdd) is { IsList: true } addends)
         {
-            if (!TryProveIntegerLessThanOrEqual(
-                expressionOperands.Items[operandIndex - 1],
-                expressionOperands.Items[operandIndex],
-                conditionOperands.Items))
+            // Prove lower <= base + nonnegative literals, where the guard
+            // establishes lower <= base. Strictness can come from either step.
+            Expression? basis = null;
+            var increased = false;
+
+            foreach (var addend in addends.Items)
             {
-                return false;
+                if (basis is null && (addend == lower || addend == guard.Left))
+                {
+                    basis = addend;
+                    continue;
+                }
+
+                if (addend is not Expression.Literal literal ||
+                    Kernel.SignedIntegerFromValueRelaxed(literal.Value) is not { } integer ||
+                    integer.Sign < 0)
+                {
+                    return false;
+                }
+
+                increased |= integer.Sign > 0;
             }
+
+            return basis is not null &&
+                (!comparison.Strict || increased || (guard.Strict && lower == guard.Right && basis == guard.Left));
         }
 
-        return true;
+        return (upper == lower && !comparison.Strict) ||
+            (lower == guard.Right && upper == guard.Left && (!comparison.Strict || guard.Strict));
     }
-
-    private static bool TryProveIntegerLessThanOrEqual(
-        Expression left,
-        Expression right,
-        ExpressionInput sortedExpressions)
-    {
-        if (left == right)
-            return IsKnownIntegerExpression(left, sortedExpressions);
-
-        for (var expressionIndex = 1; expressionIndex < sortedExpressions.Count; expressionIndex++)
-        {
-            if (sortedExpressions[expressionIndex - 1] == left &&
-                sortedExpressions[expressionIndex] == right)
-            {
-                return true;
-            }
-        }
-
-        if (Expression.TryGetBuiltinInput(right, BuiltinId.IntAdd) is not { IsList: true } addends ||
-            !IsKnownIntegerExpression(left, sortedExpressions))
-        {
-            return false;
-        }
-
-        var matchedLeft = false;
-
-        foreach (var addend in addends.Items)
-        {
-            if (!matchedLeft && addend == left)
-            {
-                matchedLeft = true;
-                continue;
-            }
-
-            if (addend is not Expression.Literal literal ||
-                Kernel.SignedIntegerFromValueRelaxed(literal.Value) is not { } integer ||
-                integer < 0)
-            {
-                return false;
-            }
-        }
-
-        return matchedLeft;
-    }
-
-    private static bool IsKnownIntegerExpression(
-        Expression expression,
-        ExpressionInput sortedExpressions) =>
-        expression is Expression.Literal literal &&
-        Kernel.SignedIntegerFromValueRelaxed(literal.Value) is not null ||
-        sortedExpressions.Contains(expression);
 
     /// <summary>
     /// Reduces a labelled expression bottom-up by reducing the tagged subexpression.

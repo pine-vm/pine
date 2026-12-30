@@ -3158,10 +3158,18 @@ internal partial class InternalPineIRCompiler
             return null;
         }
 
+        var unsigned = IsIntUnsigned(first.Left, parseCache);
+        var kind =
+            unsigned is null
+            ?
+            StackInstructionKind.Int_In_Range_Const
+            :
+            StackInstructionKind.Int_Unsigned_In_Range_Const;
+
         var afterRange =
-            CompileExpressionTransitive(first.Left, context with { IsTailPosition = false }, prior, parseCache)
+            CompileExpressionTransitive(unsigned ?? first.Left, context with { IsTailPosition = false }, prior, parseCache)
             .AppendInstruction(
-                new StackInstruction(StackInstructionKind.Int_In_Range_Const)
+                new StackInstruction(kind)
                 {
                     IntegerRange = new(first.Strict ? lower + 1 : lower, second.Strict ? upper - 1 : upper)
                 });

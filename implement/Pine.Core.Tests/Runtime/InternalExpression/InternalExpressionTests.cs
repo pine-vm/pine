@@ -414,7 +414,7 @@ public class InternalExpressionTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void True_branch_specialization_requires_a_sorted_guard_to_prove_sorted_subsequence(bool assumeSorted)
+    public void True_branch_specialization_requires_an_integer_guard_to_infer_order(bool assumeSorted)
     {
         var environment = Expression.EnvironmentInstance;
         var first = new Expression.HeadSkip(0, environment);
@@ -423,16 +423,14 @@ public class InternalExpressionTests
         Expression guard =
             assumeSorted
             ?
-            new Expression.Builtin(
-                BuiltinFunction.IntIsSortedAsc,
-                new Expression.List([new Expression.Literal(IntegerEncoding.EncodeSignedInteger(0)), first, second]))
+            Expression.IntGreaterThan(second, first)
             :
             new Expression.BuiltinBinary(
                 BuiltinFunction.Equal,
                 environment,
                 new Expression.Literal(PineValue.EmptyBlob));
 
-        var candidate = new Expression.BuiltinBinary(BuiltinFunction.IntIsSortedAsc, first, second);
+        var candidate = Expression.IntGreaterThanOrEqual(second, first);
         var fallback = new Expression.Literal(PineValue.EmptyList);
         Expression expected = assumeSorted ? new Expression.Literal(PineKernelValues.TrueValue) : candidate;
 
@@ -940,6 +938,32 @@ public class InternalExpressionTests
 
         instructions.Select(op => op.Kind).Should().Contain(
             strict ? StackInstructionKind.Int_Less_Than_Binary : StackInstructionKind.Int_Less_Than_Or_Equal_Binary);
+    }
+
+    [Fact]
+    public void Constant_range_on_unsigned_bytes_uses_one_instruction()
+    {
+        var value = Call("concat", Canonical.LitralInst(PineKernelValues.TrueValue), Canonical.EnvironmentInstance);
+        var range =
+            Canonical.ConditionalInst(
+                Expression.IntegerComparison.CallWith(value, Integer(64), strict: true),
+                Canonical.LitralInst(PineKernelValues.FalseValue),
+                Expression.IntegerComparison.CallWith(Integer(90), value, strict: false));
+
+        LowerCall(range).Should().ContainSingle(op => op == StackInstructionKind.Int_Unsigned_In_Range_Const);
+        var vm = CreateSwitchTestVM();
+
+        foreach (var input in new PineValue[]
+        {
+            PineValue.EmptyBlob, PineValue.EmptyList, PineValue.Blob([64]), PineValue.Blob([65]),
+            PineValue.Blob([0, 90]), PineValue.Blob([91])
+        })
+        {
+            var expected = input == PineValue.Blob([65]) || input == PineValue.Blob([0, 90]);
+
+            vm.EvaluateExpression(range, input)
+                .Extract(error => throw new Exception(error)).Should().Be(Pine.Core.PineLanguage.BuiltinFunction.ValueFromBool(expected));
+        }
     }
 
     [Theory]
