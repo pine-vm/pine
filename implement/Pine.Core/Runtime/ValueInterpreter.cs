@@ -17,12 +17,14 @@ namespace Pine.Core.Runtime;
 /// <param name="Builtins">Builtin applications dispatched.</param>
 /// <param name="MaxStackDepth">Maximum number of pending operations.</param>
 /// <param name="Substitutions">Calls completed by a substitute, including a substituted root.</param>
+/// <param name="LocalFusions">Applications evaluated directly from their component expressions.</param>
 public readonly record struct ValueInterpreterCounters(
     long Nodes,
     long EvalCalls,
     long Builtins,
     int MaxStackDepth,
-    long Substitutions);
+    long Substitutions,
+    long LocalFusions);
 
 /// <summary>
 /// Interprets programs as values. Only the current node is inspected. The machine
@@ -32,9 +34,17 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
 {
     private readonly TrySubstituteEval? _substituteEval;
 
-    /// <summary>Use the catalog of optimized recursive calls.</summary>
+    private readonly bool _enableLocalFusions;
+
+    /// <summary>Use the catalog of optimized recursive calls and local fusions.</summary>
     public ValueInterpreter()
         : this(SubstituteKnownCalls)
+    {
+    }
+
+    /// <summary>Use the catalog with optional local fusions.</summary>
+    public ValueInterpreter(bool enableLocalFusions)
+        : this(SubstituteKnownCalls, enableLocalFusions)
     {
     }
 
@@ -42,11 +52,14 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
     /// Set the complete call substitution policy. Pass null to disable it.
     /// A custom policy may explicitly fall back to <see cref="SubstituteKnownCalls"/>.
     /// </summary>
-    public ValueInterpreter(TrySubstituteEval? substituteEval) =>
+    public ValueInterpreter(TrySubstituteEval? substituteEval, bool enableLocalFusions = true)
+    {
         _substituteEval = substituteEval;
+        _enableLocalFusions = enableLocalFusions;
+    }
 
     /// <summary>Ordinary Pine evaluation with all optional optimizations disabled.</summary>
-    public static ValueInterpreter Reference { get; } = new(substituteEval: null);
+    public static ValueInterpreter Reference { get; } = new(substituteEval: null, enableLocalFusions: false);
 
     /// <inheritdoc/>
     public Value Evaluate(Value encodedExpression, Value environment, CancellationToken cancellationToken = default) =>
@@ -66,13 +79,13 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
 
         if (_substituteEval?.Invoke(encodedExpression, environment, cancellationToken) is { } root)
         {
-            counters = new(0, 0, 0, 0, 1);
+            counters = new(0, 0, 0, 0, 1, 0);
             return root;
         }
 
         var code = new ValueView(encodedExpression);
         var stack = new FrameStack();
-        long nodes = 0, calls = 0, builtins = 0, substitutions = 0;
+        long nodes = 0, calls = 0, builtins = 0, substitutions = 0, fusions = 0;
 
         try
         {
@@ -116,10 +129,12 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                                 Index = 1,
                                 Items = length > 3 ? new Value[length - 1] : null
                             });
+
                         code = code.Item(1);
                         continue;
 
                     case Kind.Eval:
+
                         // Both operands use the caller's environment. Match ExpressionInterpreter's order.
                         stack.Push(new(Operation.EnvironmentReady, code.Item(1), environment));
                         code = code.Item(2);
@@ -130,8 +145,28 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                             Encoding.TryParseBuiltinName(name, out var function))
                         {
                             ++builtins;
+                            var input = code.Item(2);
+
+                            if (_enableLocalFusions &&
+                                TryFuse(function, input, out var first, out var second, out var fusion))
+                            {
+                                ++fusions;
+
+                                stack.Push(
+                                    new(Operation.SecondOperand, second, environment)
+                                    {
+                                        Function =
+                                        function,
+                                        Fusion =
+                                        fusion
+                                    });
+
+                                code = first;
+                                continue;
+                            }
+
                             stack.Push(new(Operation.Apply) { Function = function });
-                            code = code.Item(2);
+                            code = input;
                             continue;
                         }
 
@@ -150,7 +185,7 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                 {
                     if (!stack.TryPop(out var frame))
                     {
-                        counters = new(nodes, calls, builtins, stack.Maximum, substitutions);
+                        counters = new(nodes, calls, builtins, stack.Maximum, substitutions, fusions);
                         return result;
                     }
 
@@ -172,6 +207,7 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                         case Operation.CodeReady:
                             ++calls;
                             environment = frame.First!;
+
                             if (_substituteEval?.Invoke(result, environment, cancellationToken) is { } replacement)
                             {
                                 ++substitutions;
@@ -181,6 +217,34 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
 
                             code = new ValueView(result);
                             break;
+
+                        case Operation.SecondOperand:
+                            if (frame.Fusion is Fusion.LiteralPrefix)
+                            {
+                                // TryPrefix already checked the literal. Borrow its payload directly.
+                                var prefix = frame.Code.Item(1).Concrete!;
+                                result = Value.CreateBool(result.SliceSkipVarEqualConst(0, prefix));
+                                continue;
+                            }
+
+                            stack.Push(
+                                new(Operation.Combine)
+                                {
+                                    First =
+                                    result,
+                                    Function =
+                                    frame.Function,
+                                    Fusion =
+                                    frame.Fusion
+                                });
+
+                            code = frame.Code;
+                            environment = frame.Environment!;
+                            break;
+
+                        case Operation.Combine:
+                            result = ApplyFusion(frame.Fusion, frame.Function, frame.First!, result);
+                            continue;
 
                         case Operation.Apply:
                             result = Apply(frame.Function, result);
@@ -197,7 +261,11 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                                     ?
                                     Value.CreateList(complete)
                                     :
-                                    frame.First is null ? Value.CreateList1(result) : Value.CreateList2(frame.First, result);
+                                    frame.First is null
+                                    ?
+                                    Value.CreateList1(result)
+                                    :
+                                    Value.CreateList2(frame.First, result);
 
                                 continue;
                             }
@@ -240,7 +308,9 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
             Builtin.Head => Value.Head(input),
             Builtin.Reverse => Value.Reverse(input),
             Builtin.Concat => Value.Concat(input),
-            _ => Value.Create(
+
+            _ =>
+            Value.Create(
                 BuiltinFunction.ApplyFunctionGeneric(
                     InternalExpression.BuiltinFunctions.ToName(function),
                     input.Evaluate()))
@@ -251,6 +321,8 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
         Select,
         EnvironmentReady,
         CodeReady,
+        SecondOperand,
+        Combine,
         Apply,
         List
     }
@@ -258,12 +330,20 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
     private struct Frame(Operation operation, ValueView code = default, Value? environment = null)
     {
         internal readonly Operation Operation = operation;
+
         internal readonly ValueView Code = code;
+
         internal readonly Value? Environment = environment;
+
         internal Value? First;
+
         internal Value[]? Items;
+
         internal int Index;
+
         internal Builtin Function;
+
+        internal Fusion Fusion;
     }
 
     // No heap object per operation. Clear popped slots immediately, including the
@@ -271,6 +351,7 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
     private struct FrameStack
     {
         private Frame[]? _frames;
+
         private int _count;
 
         internal int Maximum { get; private set; }

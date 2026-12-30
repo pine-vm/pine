@@ -11,6 +11,7 @@ namespace Pine.Core.Runtime;
 internal readonly struct ValueView
 {
     private readonly PineValue? _concrete;
+
     private readonly PineValueInProcess? _inProcess;
 
     internal ValueView(PineValue value) => _concrete = value;
@@ -27,7 +28,9 @@ internal readonly struct ValueView
         {
             PineValue.ListValue list => list.Items.Length,
             PineValue.BlobValue => -1,
-            _ => _inProcess!.IsList() ? _inProcess.GetLength() : -1
+
+            _ =>
+            _inProcess!.IsList() ? _inProcess.GetLength() : -1
         };
 
     // Caller has established the arity. Slices and concatenations can expose concrete
@@ -51,6 +54,11 @@ internal readonly struct ValueView
         var segment = source.Segment(index, out var offset);
         return new(segment.Span[offset]);
     }
+
+    // A repeated operand can be shared without normalizing either side.
+    internal bool SameExpression(ValueView other) =>
+        (_inProcess is not null && ReferenceEquals(_inProcess, other._inProcess)) ||
+        (Concrete is { } value && value == other.Concrete);
 
     // Recursion is bounded by the fixed catalog entry, never by the input program.
     // Do not flatten constructed code just to decide whether an optimization applies.
