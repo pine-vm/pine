@@ -44,7 +44,7 @@ public class PineBuiltinLiteralsTests
 
 
             main =
-                Pine_builtin.negate 5
+                Pine_builtin.int_mul [ -1, 5 ]
             """;
 
         var declarations = InterpreterTestHelper.ParseDeclarationsRemovingModuleNames(elmModuleText);

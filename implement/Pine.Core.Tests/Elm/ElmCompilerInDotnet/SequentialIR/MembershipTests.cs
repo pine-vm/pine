@@ -415,6 +415,8 @@ public class MembershipTests
                 canonicalizationCache: cache)
             .Extract(error => throw new InvalidOperationException(error));
 
+        CompiledBuiltinTests.AssertSupportedBuiltins([environment]);
+
         return
             ElmInteractiveEnvironment.ParseInteractiveEnvironment(environment)
             .Extract(error => throw new InvalidOperationException(error))

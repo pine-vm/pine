@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
+using Comparison = Pine.Core.Runtime.InternalExpression.Expression.IntegerComparison;
+
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
 
 public class InvokeStackFrameConstTests
@@ -192,14 +194,10 @@ public class InvokeStackFrameConstTests
         var recursiveFactorialExpression =
             Expression.ConditionalInst(
                 condition:
-                Expression.BuiltinInst(
-                    function: nameof(BuiltinFunction.int_is_sorted_asc),
-                    input:
-                    Expression.ListInst(
-                        [
-                        EnvironmentPathExpression([1]),
-                        Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(1)),
-                        ])),
+                Comparison.CallWith(
+                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(1)),
+                    EnvironmentPathExpression([1]),
+                    strict: false),
                 trueBranch:
                 Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(1)),
                 falseBranch:
@@ -309,14 +307,10 @@ public class InvokeStackFrameConstTests
         var recursiveFibonacciExpression =
             Expression.ConditionalInst(
                 condition:
-                Expression.BuiltinInst(
-                    function: nameof(BuiltinFunction.int_is_sorted_asc),
-                    input:
-                    Expression.ListInst(
-                        [
-                        EnvironmentPathExpression([1]),
-                        Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(1)),
-                        ])),
+                Comparison.CallWith(
+                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(1)),
+                    EnvironmentPathExpression([1]),
+                    strict: false),
                 trueBranch:
                 EnvironmentPathExpression([1]),
                 falseBranch:

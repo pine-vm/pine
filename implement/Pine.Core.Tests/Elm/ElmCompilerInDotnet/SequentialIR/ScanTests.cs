@@ -85,9 +85,13 @@ public class ScanTests
                 var cache = new PineVMParseCache();
                 var (parsed, _) = ElmCompilerTestHelper.CompileElmModules([Source], disableInlining: false);
 
+                var functions =
+                    parsed.Modules.Single(module => module.moduleName is "Main").moduleContent.FunctionDeclarations;
+
+                CompiledBuiltinTests.AssertSupportedBuiltins(functions.Values);
+
                 return
-                    parsed.Modules.Single(module => module.moduleName is "Main")
-                    .moduleContent.FunctionDeclarations.ToDictionary(
+                    functions.ToDictionary(
                         pair => pair.Key,
                         pair => FunctionRecord.ParseFunctionRecordTagged(pair.Value, cache)
                         .Extract(error => throw new InvalidOperationException(error)));

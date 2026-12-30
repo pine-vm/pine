@@ -1,33 +1,48 @@
 {
   "Builtin": [
-    "negate",
+    "head",
     {
       "Builtin": [
-        "int_is_sorted_asc",
+        "int_add",
         {
           "List": [
             [
               {
                 "Builtin": [
-                  "head",
+                  "int_mul",
                   {
-                    "Builtin": [
-                      "skip",
-                      {
-                        "List": [
-                          [
+                    "List": [
+                      [
+                        {
+                          "Builtin": [
+                            "head",
                             {
-                              "Litral": [
-                                11
-                              ]
-                            },
-                            {
-                              "Environment": [
+                              "Builtin": [
+                                "skip",
+                                {
+                                  "List": [
+                                    [
+                                      {
+                                        "Litral": [
+                                          13
+                                        ]
+                                      },
+                                      {
+                                        "Environment": []
+                                      }
+                                    ]
+                                  ]
+                                }
                               ]
                             }
                           ]
-                        ]
-                      }
+                        },
+                        {
+                          "Litral": [
+                            -1
+                          ]
+                        }
+                      ]
                     ]
                   }
                 ]
@@ -43,18 +58,22 @@
                           [
                             {
                               "Litral": [
-                                13
+                                11
                               ]
                             },
                             {
-                              "Environment": [
-                              ]
+                              "Environment": []
                             }
                           ]
                         ]
                       }
                     ]
                   }
+                ]
+              },
+              {
+                "Litral": [
+                  -1
                 ]
               }
             ]

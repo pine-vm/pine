@@ -1,61 +1,164 @@
 {
-  "Builtin": [
-    "int_is_sorted_asc",
+  "Conditional": [
     {
-      "List": [
-        [
-          {
-            "Litral": [
-              83
-            ]
-          },
-          {
-            "Builtin": [
-              "concat",
-              {
-                "List": [
-                  [
-                    {
-                      "Builtin": [
-                        "take",
-                        {
-                          "List": [
-                            [
-                              {
-                                "Litral": [
-                                  1
-                                ]
-                              },
-                              {
-                                "Litral": [
-                                  0
-                                ]
-                              }
-                            ]
+      "Builtin": [
+        "head",
+        {
+          "Builtin": [
+            "int_add",
+            {
+              "List": [
+                [
+                  {
+                    "Builtin": [
+                      "int_mul",
+                      {
+                        "List": [
+                          [
+                            {
+                              "Litral": [
+                                83
+                              ]
+                            },
+                            {
+                              "Litral": [
+                                -1
+                              ]
+                            }
                           ]
-                        }
-                      ]
-                    },
-                    {
-                      "Builtin": [
-                        "head",
-                        {
-                          "Environment": [
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Builtin": [
+                      "concat",
+                      {
+                        "List": [
+                          [
+                            {
+                              "Builtin": [
+                                "take",
+                                {
+                                  "List": [
+                                    [
+                                      {
+                                        "Litral": [
+                                          1
+                                        ]
+                                      },
+                                      {
+                                        "Litral": [
+                                          0
+                                        ]
+                                      }
+                                    ]
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "Builtin": [
+                                "head",
+                                {
+                                  "Environment": []
+                                }
+                              ]
+                            }
                           ]
-                        }
-                      ]
-                    }
-                  ]
+                        ]
+                      }
+                    ]
+                  }
                 ]
-              }
-            ]
-          },
-          {
-            "Litral": [
-              107
-            ]
-          }
-        ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Litral": [
+        {
+          "AsBase64": "Ag=="
+        }
+      ]
+    },
+    {
+      "Builtin": [
+        "head",
+        {
+          "Builtin": [
+            "int_add",
+            {
+              "List": [
+                [
+                  {
+                    "Builtin": [
+                      "int_mul",
+                      {
+                        "List": [
+                          [
+                            {
+                              "Builtin": [
+                                "concat",
+                                {
+                                  "List": [
+                                    [
+                                      {
+                                        "Builtin": [
+                                          "take",
+                                          {
+                                            "List": [
+                                              [
+                                                {
+                                                  "Litral": [
+                                                    1
+                                                  ]
+                                                },
+                                                {
+                                                  "Litral": [
+                                                    0
+                                                  ]
+                                                }
+                                              ]
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "Builtin": [
+                                          "head",
+                                          {
+                                            "Environment": []
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "Litral": [
+                                -1
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Litral": [
+                      107
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

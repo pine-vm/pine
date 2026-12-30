@@ -12,6 +12,8 @@ using System.Linq;
 using System.Text.Json;
 using Xunit;
 
+using Comparison = Pine.Core.Runtime.InternalExpression.Expression.IntegerComparison;
+
 namespace Pine.Core.Tests.CodeAnalysis;
 
 public class ReducePineExpressionTests
@@ -128,32 +130,26 @@ public class ReducePineExpressionTests
         ];
 
     [Fact]
-    public void Conditional_assumption_does_not_prove_unknown_singleton_integer()
+    public void Conditional_assumption_does_not_prove_unknown_integer()
     {
         var condition =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst(
-                    [
-                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0)),
-                    Expression.EnvironmentInstance
-                    ]));
+            Comparison.CallWith(
+                Expression.EnvironmentInstance,
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0)),
+                strict: false);
 
         var unknownInteger =
             Expression.BuiltinInst(
                 nameof(BuiltinFunction.head),
                 Expression.EnvironmentInstance);
 
-        var singletonCheck =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst([unknownInteger]));
+        var selfComparison = Comparison.CallWith(unknownInteger, unknownInteger, strict: false);
 
         var expression =
             Expression.ConditionalInst(
                 condition,
                 falseBranch: Expression.LitralInst(PineValue.EmptyList),
-                trueBranch: singletonCheck);
+                trueBranch: selfComparison);
 
         ReducePineExpression.ReduceExpressionBottomUp(expression, s_parseCache)
             .Should().Be(expression);
@@ -163,13 +159,10 @@ public class ReducePineExpressionTests
     public void False_branch_preserves_condition_value_that_may_not_be_boolean()
     {
         var condition =
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.ListInst(
-                    [
-                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0)),
-                    Expression.EnvironmentInstance
-                    ]));
+            Comparison.CallWith(
+                Expression.EnvironmentInstance,
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0)),
+                strict: false);
 
         var expression =
             Expression.ConditionalInst(
@@ -564,18 +557,17 @@ public class ReducePineExpressionTests
                     Expression.LitralInst(PineValue.Blob([7])),
                     ])))
             .Should().BeTrue();
-
-        ReducePineExpression
-            .IsKnownBooleanExpression(
-            Expression.BuiltinInst(
-                nameof(BuiltinFunction.int_is_sorted_asc),
-                Expression.LitralInst(PineValue.EmptyList)))
-            .Should().BeTrue();
     }
 
     [Fact]
     public void IsKnownBooleanExpression_returns_false_for_environment_and_non_predicate_kernels()
     {
+        // A comparison on a malformed integer yields the empty list.
+        ReducePineExpression
+            .IsKnownBooleanExpression(
+            Comparison.CallWith(Expression.EnvironmentInstance, Expression.EnvironmentInstance, strict: false))
+            .Should().BeFalse();
+
         // Environment access: not provably Boolean.
         ReducePineExpression
             .IsKnownBooleanExpression(Expression.EnvironmentInstance)

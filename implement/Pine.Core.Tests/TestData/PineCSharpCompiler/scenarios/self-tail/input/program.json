@@ -9,7 +9,7 @@
     },
     "first": {
       "Conditional": [
-        { "Builtin": ["int_is_sorted_asc", { "List": [[{ "EnvPath": [1] }, { "Literal": [0] }]] }] },
+        { "Builtin": ["head", { "Builtin": ["int_add", { "List": [[{ "Builtin": ["int_mul", { "List": [[{ "EnvPath": [1] }, { "Literal": [-1] }]] }] }, { "Literal": [0] }]] }] }] },
         {
           "Eval": [
             { "EnvPath": [0, 0] },

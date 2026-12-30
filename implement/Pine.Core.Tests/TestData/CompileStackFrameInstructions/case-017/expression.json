@@ -19,8 +19,7 @@
                           ]
                         },
                         {
-                          "Environment": [
-                          ]
+                          "Environment": []
                         }
                       ]
                     ]
@@ -31,30 +30,40 @@
           },
           {
             "Builtin": [
-              "negate",
+              "int_mul",
               {
-                "Builtin": [
-                  "head",
-                  {
-                    "Builtin": [
-                      "skip",
-                      {
-                        "List": [
-                          [
+                "List": [
+                  [
+                    {
+                      "Litral": [
+                        -1
+                      ]
+                    },
+                    {
+                      "Builtin": [
+                        "head",
+                        {
+                          "Builtin": [
+                            "skip",
                             {
-                              "Litral": [
-                                2
-                              ]
-                            },
-                            {
-                              "Environment": [
+                              "List": [
+                                [
+                                  {
+                                    "Litral": [
+                                      2
+                                    ]
+                                  },
+                                  {
+                                    "Environment": []
+                                  }
+                                ]
                               ]
                             }
                           ]
-                        ]
-                      }
-                    ]
-                  }
+                        }
+                      ]
+                    }
+                  ]
                 ]
               }
             ]

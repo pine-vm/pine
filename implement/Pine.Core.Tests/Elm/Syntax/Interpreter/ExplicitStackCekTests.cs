@@ -33,7 +33,7 @@ public class ExplicitStackCekTests
 
 
             loop n acc =
-                if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+                if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
                     acc
 
                 else
@@ -71,7 +71,7 @@ public class ExplicitStackCekTests
             main =
                 let
                     loop n acc =
-                        if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+                        if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
                             acc
 
                         else
@@ -105,7 +105,7 @@ public class ExplicitStackCekTests
 
 
             loop n acc =
-                case Pine_builtin.int_is_sorted_asc [ n, 0 ] of
+                case Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) of
                     True ->
                         acc
 
@@ -142,7 +142,7 @@ public class ExplicitStackCekTests
 
 
             ping n =
-                if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+                if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
                     0
 
                 else
@@ -150,7 +150,7 @@ public class ExplicitStackCekTests
 
 
             pong n =
-                if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+                if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
                     0
 
                 else
@@ -187,7 +187,7 @@ public class ExplicitStackCekTests
 
             next n =
                 \acc ->
-                    if Pine_builtin.int_is_sorted_asc [ n, 0 ] then
+                    if Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ n, -1 ], 0 ]) then
                         acc
 
                     else

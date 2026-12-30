@@ -308,7 +308,7 @@ public class StaticExpressionDisplayTests
                         (Expression.ListInst([]),
                         InterfaceFromParamCount(1),
                         StaticExpression.KernelApplicationInstance(
-                            function: "int_is_sorted_asc",
+                            function: "equal",
                             input:
                             StaticExpression.ListInstance(
                                 [
@@ -320,7 +320,7 @@ public class StaticExpressionDisplayTests
                     Expected =
                     """
                     decl_a param_1_0 =
-                        Pine_kernel.int_is_sorted_asc
+                        Pine_kernel.equal
                             [ param_1_0
                             , 1
                             ]
@@ -423,7 +423,7 @@ public class StaticExpressionDisplayTests
                         StaticExpression.ConditionalInstance(
                             condition:
                             StaticExpression.KernelApplicationInstance(
-                                function: "int_is_sorted_asc",
+                                function: "equal",
                                 input:
                                 StaticExpression.ListInstance(
                                     [
@@ -468,7 +468,7 @@ public class StaticExpressionDisplayTests
                     """
                     decl_a param_1_0 =
                         if
-                            Pine_kernel.int_is_sorted_asc
+                            Pine_kernel.equal
                                 [ param_1_0
                                 , 1
                                 ]
@@ -607,7 +607,7 @@ public class StaticExpressionDisplayTests
                         StaticExpression.ConditionalInstance(
                             condition:
                             StaticExpression.KernelApplicationInstance(
-                                function: "int_is_sorted_asc",
+                                function: "equal",
                                 input:
                                 StaticExpression.ListInstance(
                                     [
@@ -619,7 +619,7 @@ public class StaticExpressionDisplayTests
                             StaticExpression.ConditionalInstance(
                                 condition:
                                 StaticExpression.KernelApplicationInstance(
-                                    function: "int_is_sorted_asc",
+                                    function: "equal",
                                     input:
                                     StaticExpression.ListInstance(
                                         [
@@ -642,7 +642,7 @@ public class StaticExpressionDisplayTests
                     """
                     decl_a param_1_0 =
                         if
-                            Pine_kernel.int_is_sorted_asc
+                            Pine_kernel.equal
                                 [ param_1_0
                                 , 0
                                 ]
@@ -650,7 +650,7 @@ public class StaticExpressionDisplayTests
                             0
 
                         else if
-                            Pine_kernel.int_is_sorted_asc
+                            Pine_kernel.equal
                                 [ param_1_0
                                 , 1
                                 ]
@@ -676,7 +676,7 @@ public class StaticExpressionDisplayTests
                             StaticExpression.ConditionalInstance(
                                 condition:
                                 StaticExpression.KernelApplicationInstance(
-                                    function: "int_is_sorted_asc",
+                                    function: "equal",
                                     input:
                                     StaticExpression.ListInstance(
                                         [
@@ -698,7 +698,7 @@ public class StaticExpressionDisplayTests
                     """
                     decl_a param_1_0 =
                         [ if
-                            Pine_kernel.int_is_sorted_asc
+                            Pine_kernel.equal
                                 [ param_1_0
                                 , 1
                                 ]

@@ -1,19 +1,39 @@
 {
   "Builtin": [
-    "int_is_sorted_asc",
+    "head",
     {
-      "List": [
-        [
-          {
-            "Environment": [
+      "Builtin": [
+        "int_add",
+        {
+          "List": [
+            [
+              {
+                "Builtin": [
+                  "int_mul",
+                  {
+                    "List": [
+                      [
+                        {
+                          "Environment": []
+                        },
+                        {
+                          "Litral": [
+                            -1
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              },
+              {
+                "Litral": [
+                  13
+                ]
+              }
             ]
-          },
-          {
-            "Litral": [
-              13
-            ]
-          }
-        ]
+          ]
+        }
       ]
     }
   ]

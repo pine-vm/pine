@@ -2,19 +2,39 @@
   "Conditional": [
     {
       "Builtin": [
-        "negate",
+        "equal",
         {
-          "Builtin": [
-            "head",
-            {
-              "Environment": [
-              ]
-            }
+          "List": [
+            [
+              {
+                "Litral": [
+                  {
+                    "AsBase64": "Ag=="
+                  }
+                ]
+              },
+              {
+                "Builtin": [
+                  "head",
+                  {
+                    "Environment": []
+                  }
+                ]
+              }
+            ]
           ]
         }
       ]
     },
-    { "Litral": [ 17 ] },
-    { "Litral": [ 21 ] }
+    {
+      "Litral": [
+        17
+      ]
+    },
+    {
+      "Litral": [
+        21
+      ]
+    }
   ]
 }

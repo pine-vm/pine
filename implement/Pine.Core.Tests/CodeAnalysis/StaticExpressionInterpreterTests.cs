@@ -262,7 +262,7 @@ public class StaticExpressionInterpreterTests
     [Fact]
     public void Evaluate_Recursive_Factorial()
     {
-        // factorial(n) = if int_is_sorted_asc [n, 1] then 1 else int_mul [factorial(int_add [n, -1]), n]
+        // factorial(n) = if n <= 1 then 1 else int_mul [factorial(int_add [n, -1]), n]
         // The function receives env = n (a single integer value)
         var factorialId = MakeFuncId("factorial");
 
@@ -270,8 +270,10 @@ public class StaticExpressionInterpreterTests
             Conditional(
                 condition:
                 KernelApp(
-                    nameof(BuiltinFunction.int_is_sorted_asc),
-                    ListExpr(Env, Literal(1))),
+                    nameof(BuiltinFunction.head),
+                    KernelApp(
+                        nameof(BuiltinFunction.int_add),
+                        ListExpr(KernelApp(nameof(BuiltinFunction.int_mul), ListExpr(Env, Literal(-1))), Literal(1)))),
                 trueBranch: Literal(1),
                 falseBranch:
                 KernelApp(
@@ -310,7 +312,7 @@ public class StaticExpressionInterpreterTests
     [Fact]
     public void Evaluate_Recursive_Fibonacci()
     {
-        // fibonacci(n) = if int_is_sorted_asc [n, 1] then n else int_add [fibonacci(int_add [n, -2]), fibonacci(int_add [n, -1])]
+        // fibonacci(n) = if n <= 1 then n else int_add [fibonacci(int_add [n, -2]), fibonacci(int_add [n, -1])]
         // The function receives env = n (a single integer value)
         var fibId = MakeFuncId("fibonacci");
 
@@ -318,8 +320,10 @@ public class StaticExpressionInterpreterTests
             Conditional(
                 condition:
                 KernelApp(
-                    nameof(BuiltinFunction.int_is_sorted_asc),
-                    ListExpr(Env, Literal(1))),
+                    nameof(BuiltinFunction.head),
+                    KernelApp(
+                        nameof(BuiltinFunction.int_add),
+                        ListExpr(KernelApp(nameof(BuiltinFunction.int_mul), ListExpr(Env, Literal(-1))), Literal(1)))),
                 trueBranch: Env,
                 falseBranch:
                 KernelApp(

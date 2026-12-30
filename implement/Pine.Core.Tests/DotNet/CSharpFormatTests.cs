@@ -2996,7 +2996,7 @@ public class CSharpFormatTests
             return
                 KernelFunctionFused.ListPrependItem(
                     itemToPrepend: CommonReusedValues.Blob_Char_hyphen,
-                    notItemToPrepend: Global_Anonymous.zzz_anon_12af8dcc_24a48553(KernelFunction.negate(param_1_0), someother(param_1_0)));
+                    notItemToPrepend: Global_Anonymous.zzz_anon_12af8dcc_24a48553(KernelFunction.length(param_1_0), someother(param_1_0)));
             """";
 
         var expectedSyntaxText =
@@ -3005,7 +3005,7 @@ public class CSharpFormatTests
                 KernelFunctionFused.ListPrependItem(
                     itemToPrepend: CommonReusedValues.Blob_Char_hyphen,
                     notItemToPrepend:
-                    Global_Anonymous.zzz_anon_12af8dcc_24a48553(KernelFunction.negate(param_1_0), someother(param_1_0)));
+                    Global_Anonymous.zzz_anon_12af8dcc_24a48553(KernelFunction.length(param_1_0), someother(param_1_0)));
             """";
 
         AssertFormattedSyntax(inputSyntaxText, expectedSyntaxText, scriptMode: false);
@@ -3030,7 +3030,7 @@ public class CSharpFormatTests
                     return CommonReusedValues.List_ac855cb8;
                 }
 
-                if (KernelFunctionSpecialized.int_is_sorted_asc_as_boolean(
+                if (IntegerComparison.LessThanOrEqual(
                     KernelFunctionSpecialized.int_mul(
                         PineValueExtension.ValueFromPathOrEmptyList(local_003, [0]),
                         PineValueExtension.ValueFromPathOrEmptyList(local_004, [1])),
@@ -3063,7 +3063,7 @@ public class CSharpFormatTests
                     return CommonReusedValues.List_ac855cb8;
                 }
 
-                if (KernelFunctionSpecialized.int_is_sorted_asc_as_boolean(
+                if (IntegerComparison.LessThanOrEqual(
                     KernelFunctionSpecialized.int_mul(
                         PineValueExtension.ValueFromPathOrEmptyList(local_003, [0]),
                         PineValueExtension.ValueFromPathOrEmptyList(local_004, [1])),

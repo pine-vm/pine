@@ -706,6 +706,11 @@ public class WebServiceTests
                     new StringContent(postContent, System.Text.Encoding.UTF8));
         }
 
+        var writeStarted =
+            new System.Threading.Tasks.TaskCompletionSource(
+                System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var allowWrite = new System.Threading.ManualResetEventSlim();
         Action? runBeforeMutateInFileStore = null;
 
         using var server =
@@ -740,17 +745,16 @@ public class WebServiceTests
                             listFilesInDirectory: originalFileStore.ListFilesInDirectory);
                 });
 
-        var delayMutateInFileStore = true;
-
+        // Hold the actual write. Polling a timer on the storage thread can
+        // starve the continuation that releases it under parallel test load.
         runBeforeMutateInFileStore =
-            new Action(
-                () =>
-                {
-                    while (delayMutateInFileStore)
-                    {
-                        System.Threading.Tasks.Task.Delay(TimeSpan.FromMilliseconds(11)).Wait();
-                    }
-                });
+            () =>
+            {
+                writeStarted.TrySetResult();
+
+                if (!allowWrite.Wait(TimeSpan.FromSeconds(60)))
+                    throw new TimeoutException("Timed out waiting to release the history write.");
+            };
 
         /*
          * We need to cause an event that actually changes the state of the Elm app,
@@ -760,15 +764,18 @@ public class WebServiceTests
             postStringContentToPublicAppAsync(
                 System.Text.Json.JsonSerializer.Serialize(new { addition = 123 }));
 
-        await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(5));
+        try
+        {
+            await writeStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            httpPostTask.IsCompleted.Should().BeFalse("the history write is still blocked");
+        }
+        finally
+        {
+            allowWrite.Set();
+        }
 
-        httpPostTask.IsCompleted.Should().BeFalse("HTTP task is not completed.");
-
-        delayMutateInFileStore = false;
-
-        await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(5));
-
-        httpPostTask.IsCompleted.Should().BeTrue("HTTP task is completed.");
+        using var response = await httpPostTask.WaitAsync(TimeSpan.FromSeconds(5));
+        response.EnsureSuccessStatusCode();
     }
 
     [Fact(Skip = "Skip temporary while performance optimizations are WIP")]

@@ -16,6 +16,8 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Xunit;
 
+using Comparison = Pine.Core.Runtime.InternalExpression.Expression.IntegerComparison;
+
 using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
@@ -695,9 +697,7 @@ public class StaticRecursiveDispatchTests
 
         return
             Expression.ConditionalInst(
-                Expression.BuiltinInst(
-                    nameof(BuiltinFunction.int_is_sorted_asc),
-                    Expression.ListInst([Path(1, 0), Number(0)])),
+                Comparison.CallWith(Number(0), Path(1, 0), strict: false),
                 falseBranch: Add(recursive, afterCall),
                 trueBranch:
                 Expression.BuiltinInst(

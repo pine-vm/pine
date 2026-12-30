@@ -183,14 +183,14 @@ public class PineBuiltinTests
     [Fact]
     public void Negate_positive_integer_yields_negative()
     {
-        Evaluate("Pine_builtin.negate 123")
+        Evaluate("Pine_builtin.int_mul [ -1, 123 ]")
             .Should().Be(ElmValue.Integer(-123));
     }
 
     [Fact]
     public void Negate_negative_integer_yields_positive()
     {
-        Evaluate("Pine_builtin.negate (-123)")
+        Evaluate("Pine_builtin.int_mul [ -1, (-123) ]")
             .Should().Be(ElmValue.Integer(123));
     }
 
@@ -233,34 +233,15 @@ public class PineBuiltinTests
             .Should().Be(ElmValue.Integer(-20));
     }
 
-    // --- int_is_sorted_asc ---
-
-    [Fact]
-    public void Int_is_sorted_asc_ascending_list_is_True()
+    [Theory]
+    [InlineData(1, 2, true)]
+    [InlineData(1, 1, true)]
+    [InlineData(3, 2, false)]
+    [InlineData(0, 0, true)]
+    public void Compare_integers_via_sign_of_difference(int left, int right, bool expected)
     {
-        Evaluate("Pine_builtin.int_is_sorted_asc [ 1, 2, 5, 10 ]")
-            .Should().Be(ElmValue.TrueValue);
-    }
-
-    [Fact]
-    public void Int_is_sorted_asc_allows_equal_consecutive_elements()
-    {
-        Evaluate("Pine_builtin.int_is_sorted_asc [ 1, 1, 2 ]")
-            .Should().Be(ElmValue.TrueValue);
-    }
-
-    [Fact]
-    public void Int_is_sorted_asc_unsorted_list_is_False()
-    {
-        Evaluate("Pine_builtin.int_is_sorted_asc [ 1, 3, 2 ]")
-            .Should().Be(ElmValue.FalseValue);
-    }
-
-    [Fact]
-    public void Int_is_sorted_asc_empty_list_is_True()
-    {
-        Evaluate("Pine_builtin.int_is_sorted_asc []")
-            .Should().Be(ElmValue.TrueValue);
+        Evaluate($"Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ {left}, -1 ], {right} ])")
+            .Should().Be(expected ? ElmValue.TrueValue : ElmValue.FalseValue);
     }
 
     // --- bit_and / bit_or / bit_xor ---
@@ -460,7 +441,7 @@ public class PineBuiltinTests
     {
         var a = BigInteger.Pow(2, 300) + 1;
 
-        Evaluate($"Pine_builtin.negate {a}")
+        Evaluate($"Pine_builtin.int_mul [ -1, {a} ]")
             .Should().Be(ElmValue.Integer(-a));
     }
 
@@ -469,18 +450,18 @@ public class PineBuiltinTests
     {
         var a = -(BigInteger.Pow(2, 400) - 5);
 
-        Evaluate($"Pine_builtin.negate ({a})")
+        Evaluate($"Pine_builtin.int_mul [ -1, ({a}) ]")
             .Should().Be(ElmValue.Integer(-a));
     }
 
     [Fact]
-    public void Int_is_sorted_asc_with_large_integers()
+    public void Compare_large_integers()
     {
         var a = -BigInteger.Pow(2, 300);
         var b = BigInteger.Pow(2, 200);
         var c = BigInteger.Pow(2, 400);
 
-        Evaluate($"Pine_builtin.int_is_sorted_asc [ ({a}), 0, {b}, {c} ]")
+        Evaluate($"Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ ({a}), -1 ], {b}, {c} ])")
             .Should().Be(ElmValue.TrueValue);
     }
 }

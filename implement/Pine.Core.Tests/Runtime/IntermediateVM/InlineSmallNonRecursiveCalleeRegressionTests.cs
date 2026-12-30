@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
+using Comparison = Pine.Core.Runtime.InternalExpression.Expression.IntegerComparison;
+
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
 
 /// <summary>
@@ -30,7 +32,7 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 ///       The predicate body is a <c>Char.isAlpha</c>-equivalent: a let-binding
 ///       that prepends a positive sign byte to the input character (mapping
 ///       the raw 1-byte <c>Char</c> blob to a proper signed integer), then
-///       checks two ranges via <c>int_is_sorted_asc</c> — the
+///       checks two ranges via integer comparisons — the
 ///       upper-case <c>['A'..'Z']</c> range and the lower-case
 ///       <c>['a'..'z']</c> range. This matches the body in
 ///       <c>elm-in-elm/elm-kernel-modules/Char.elm:119-130</c>.
@@ -53,7 +55,7 @@ namespace Pine.Core.Tests.Runtime.IntermediateVM;
 /// <para>
 /// The <em>helper-body snapshot</em> is the primary signal of the inlining
 /// work: index 0–N should contain the inlined predicate's reduced kernel ops
-/// (<c>concat</c> + two <c>int_is_sorted_asc</c>-derived range checks)
+/// (<c>concat</c> + two integer range checks)
 /// directly, with NO <c>Eval_Binary</c> for the predicate dispatch.
 /// Any future inlining-threshold regression that re-rejects this body will
 /// fail the snapshot here with a clear diff.
@@ -76,17 +78,17 @@ public class InlineSmallNonRecursiveCalleeRegressionTests
         //       let
         //           code = Pine_kernel.concat [ Pine_kernel.take [ 1, 0 ], char ]
         //       in
-        //       if Pine_kernel.int_is_sorted_asc [ 0x41, code, 0x5A ] then
+        //       if 0x41 <= code && code <= 0x5A then
         //           True
         //       else
-        //           Pine_kernel.int_is_sorted_asc [ 0x61, code, 0x7A ]
+        //           0x61 <= code && code <= 0x7A
         //
         // The `take [ 1, 0 ]` extracts the single sign byte from the
         // canonical encoding of `0` (positive sign byte 0x04, no magnitude),
         // and `concat` prepends it to the raw 1-byte char blob, producing a
         // valid positive-integer encoding (e.g. 'a' = blob 0x61 becomes the
         // integer encoding [0x04, 0x61] = +0x61 = 97). The two
-        // `int_is_sorted_asc` calls then test 0x41 ≤ code ≤ 0x5A and
+        // range checks then test 0x41 ≤ code ≤ 0x5A and
         // 0x61 ≤ code ≤ 0x7A.
         //
         // The body has no `let`-binding at the Pine level (lets are inlined
@@ -112,27 +114,21 @@ public class InlineSmallNonRecursiveCalleeRegressionTests
                     charArg,
                     ]));
 
-        var upperRange =
-            Expression.BuiltinInst(
-                function: nameof(BuiltinFunction.int_is_sorted_asc),
-                input:
-                Expression.ListInst(
-                    [
-                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0x41)),
+        Expression InRange(int min, int max) =>
+            Expression.ConditionalInst(
+                Comparison.CallWith(
                     codeExpr,
-                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0x5A)),
-                    ]));
+                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(min)),
+                    strict: false),
+                falseBranch: Expression.LitralInst(PineKernelValues.FalseValue),
+                trueBranch:
+                Comparison.CallWith(
+                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(max)),
+                    codeExpr,
+                    strict: false));
 
-        var lowerRange =
-            Expression.BuiltinInst(
-                function: nameof(BuiltinFunction.int_is_sorted_asc),
-                input:
-                Expression.ListInst(
-                    [
-                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0x61)),
-                    codeExpr,
-                    Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(0x7A)),
-                    ]));
+        var upperRange = InRange(0x41, 0x5A);
+        var lowerRange = InRange(0x61, 0x7A);
 
         // True/False in Elm-on-Pine are blob singletons 0x04 / 0x02.
         var trueLiteral =

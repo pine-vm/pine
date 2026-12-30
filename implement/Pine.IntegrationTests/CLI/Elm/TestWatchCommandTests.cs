@@ -411,7 +411,8 @@ public partial class TestWatchCommandTests
             File.WriteAllText(root, "file");
 
         var output = new StringWriter();
-        var console = CreateConsole(output);
+        // Cache learning can log concurrently with the watcher's startup error.
+        var console = CreateConsole(TextWriter.Synchronized(output));
         TestCommand.Execute(root, console: console, errorConsole: console, watch: true).Should().Be(1);
         output.ToString().Should().Contain("Cannot watch project directory").And.NotContain("Running ");
     }

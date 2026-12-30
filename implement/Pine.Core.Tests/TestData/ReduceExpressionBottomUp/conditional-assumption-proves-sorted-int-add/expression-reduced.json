@@ -2,19 +2,40 @@
   "Conditional": [
     {
       "Builtin": [
-        "int_is_sorted_asc",
+        "head",
         {
-          "List": [
-            [
-              {
-                "Litral": [
-                  0
+          "Builtin": [
+            "int_add",
+            {
+              "List": [
+                [
+                  {
+                    "Builtin": [
+                      "int_mul",
+                      {
+                        "List": [
+                          [
+                            {
+                              "Litral": [
+                                0
+                              ]
+                            },
+                            {
+                              "Litral": [
+                                -1
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Environment": []
+                  }
                 ]
-              },
-              {
-                "Environment": []
-              }
-            ]
+              ]
+            }
           ]
         }
       ]

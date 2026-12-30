@@ -20,6 +20,8 @@ using System.Linq;
 using System.Text;
 using Xunit;
 
+using Comparison = Pine.Core.Runtime.InternalExpression.Expression.IntegerComparison;
+
 using VM = Pine.Core.Runtime.IntermediateVM.PineVM;
 
 namespace Pine.Core.Tests.Runtime.IntermediateVM;
@@ -154,9 +156,7 @@ public class ReturnInterfaceTests
 
         var producer =
             Expression.ConditionalInst(
-                Expression.BuiltinInst(
-                    nameof(BuiltinFunction.int_is_sorted_asc),
-                    Expression.ListInst([Path(0), Literal(0)])),
+                Comparison.CallWith(Literal(0), Path(0), strict: false),
                 falseBranch: Expression.ListInst([Text("<Choice>"), Text("Just"), payload]),
                 trueBranch: Expression.ListInst([Text("<Choice>"), Text("Nothing")]));
 
@@ -488,9 +488,7 @@ public class ReturnInterfaceTests
     {
         var producer =
             Expression.ConditionalInst(
-                Expression.BuiltinInst(
-                    nameof(BuiltinFunction.int_is_sorted_asc),
-                    Expression.ListInst([Path(0), Literal(0)])),
+                Comparison.CallWith(Literal(0), Path(0), strict: false),
                 falseBranch:
                 Expression.ListInst(
                     [
@@ -714,9 +712,7 @@ public class ReturnInterfaceTests
 
             return
                 Expression.ConditionalInst(
-                    Expression.BuiltinInst(
-                        nameof(BuiltinFunction.int_is_sorted_asc),
-                        Expression.ListInst([Path(1), Literal(0)])),
+                    Comparison.CallWith(Literal(0), Path(1), strict: false),
                     falseBranch:
                     nonTail ? Expression.ListInst([Add(Project(call, 0), Literal(1)), Project(call, 1)]) : call,
                     trueBranch: Expression.ListInst([Path(2), Path(3)]));

@@ -182,7 +182,7 @@ greet param_name =
 
 fromIntAsList : Int -> List Char
 fromIntAsList int =
-    if Pine_kernel.int_is_sorted_asc [ 0, int ] then
+    if Pine_kernel.equal [ Pine_kernel.take [ 1, int ], Pine_kernel.take [ 1, 0 ] ] then
         fromUnsignedIntAsList int
 
     else
@@ -196,7 +196,7 @@ fromUnsignedIntAsList int =
 
 fromUnsignedIntAsListHelper : Int -> List Char -> List Char
 fromUnsignedIntAsListHelper int lowerDigits =
-    if Pine_kernel.int_is_sorted_asc [ int, 0 ] then
+    if Pine_kernel.head (Pine_kernel.int_mul [ int, -1 ]) then
         if lowerDigits == [] then
             [ '0' ]
 

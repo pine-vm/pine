@@ -145,6 +145,10 @@ public class ListFindTests
 
     private static readonly PineValue s_nothing = ElmValueEncoding.TagAsPineValue("Nothing", []);
 
+    [Fact]
+    public void Portable_search_bodies_use_supported_builtins() =>
+        CompiledBuiltinTests.AssertSupportedBuiltins(s_functions.Value.Values);
+
     [Theory]
     [InlineData("testFirst", false)]
     [InlineData("testFirstIndexed", false)]

@@ -1,24 +1,90 @@
 {
-  "Builtin": [
-    "int_is_sorted_asc",
+  "Conditional": [
     {
-      "List": [
-        [
-          {
-            "Litral": [
-              23
-            ]
-          },
-          {
-            "Environment": [
-            ]
-          },
-          {
-            "Litral": [
-              27
-            ]
-          }
-        ]
+      "Builtin": [
+        "head",
+        {
+          "Builtin": [
+            "int_add",
+            {
+              "List": [
+                [
+                  {
+                    "Builtin": [
+                      "int_mul",
+                      {
+                        "List": [
+                          [
+                            {
+                              "Litral": [
+                                23
+                              ]
+                            },
+                            {
+                              "Litral": [
+                                -1
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Environment": []
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Litral": [
+        {
+          "AsBase64": "Ag=="
+        }
+      ]
+    },
+    {
+      "Builtin": [
+        "head",
+        {
+          "Builtin": [
+            "int_add",
+            {
+              "List": [
+                [
+                  {
+                    "Builtin": [
+                      "int_mul",
+                      {
+                        "List": [
+                          [
+                            {
+                              "Environment": []
+                            },
+                            {
+                              "Litral": [
+                                -1
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "Litral": [
+                      27
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

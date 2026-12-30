@@ -92,6 +92,7 @@ public class ElmCompilerInElmTests
 
         var (function, record) = Export(Compile(s_vm, source, [s_main]), "sample");
 
+        CompiledBuiltinTests.AssertSupportedBuiltins([function]);
         var retained = Retained.ExpressionConversion.FromCanonical(record.InnerFunction);
 
         Retained.Expression.EnumerateSelfAndDescendants(retained)
@@ -275,6 +276,8 @@ public class ElmCompilerInElmTests
 
     [Theory]
     [InlineData("sample = { field = 1 }", "Main.sample: Record expressions")]
+    [InlineData("sample n = Pine_builtin.negate n", "Unknown Pine builtin negate")]
+    [InlineData("sample n = Pine_builtin.int_is_sorted_asc [ n, 0 ]", "Unknown Pine builtin int_is_sorted_asc")]
     [InlineData("sample = unknown", "Main.sample: Unknown or unexposed reference unknown")]
     [InlineData("sample = (", "Main.elm:")]
     public void ElmInElm_surfaces_compiler_diagnostics(string declaration, string expected)

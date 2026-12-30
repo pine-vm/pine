@@ -36,9 +36,19 @@
                                   },
                                   {
                                     "Builtin": [
-                                      "negate",
+                                      "int_mul",
                                       {
-                                        "Environment": [
+                                        "List": [
+                                          [
+                                            {
+                                              "Litral": [
+                                                -1
+                                              ]
+                                            },
+                                            {
+                                              "Environment": []
+                                            }
+                                          ]
                                         ]
                                       }
                                     ]

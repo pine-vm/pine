@@ -11,21 +11,21 @@ using ListMemory = global::System.ReadOnlyMemory<global::Pine.Core.PineLanguage.
 
 public static class CompiledPine
 {
-    public static PineValueInProcess Expr_633ab6dcd4_dispatch(PineValueInProcess environment)
+    public static PineValueInProcess Expr_72b8e0155b_dispatch(PineValueInProcess environment)
     {
-        return Expr_2455106c22_constraint_b690e8aa0c(environment.GetElementAt(0), environment.GetElementAt(1));
+        return Expr_495eaf06b1_constraint_6bb18fce32(environment.GetElementAt(0), environment.GetElementAt(1));
     }
 
     /// <summary>Function 0; unconstrained environment. Arguments: 0 = [0]; 1 = [1].</summary>
-    public static PineValueInProcess Expr_633ab6dcd4_constraint_generic(
+    public static PineValueInProcess Expr_72b8e0155b_constraint_generic(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1)
     {
-        return Expr_2455106c22_constraint_b690e8aa0c(argument_0, argument_1);
+        return Expr_495eaf06b1_constraint_6bb18fce32(argument_0, argument_1);
     }
 
     /// <summary>Function 1; specialized environment. Arguments: 0 = [1]; 1 = [2].</summary>
-    public static PineValueInProcess Expr_2455106c22_constraint_b690e8aa0c(
+    public static PineValueInProcess Expr_495eaf06b1_constraint_6bb18fce32(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1)
     {
@@ -33,7 +33,7 @@ public static class CompiledPine
     }
 
     /// <summary>Function 2; specialized environment. Arguments: 0 = [1]; 1 = [2].</summary>
-    public static PineValueInProcess Expr_63558fd05e_constraint_b690e8aa0c(
+    public static PineValueInProcess Expr_fea8ec287b_constraint_6bb18fce32(
         PineValueInProcess argument_0,
         PineValueInProcess argument_1)
     {

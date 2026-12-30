@@ -772,7 +772,7 @@ public class CompileElmCompiler2024Tests
 
                 pow : Int -> Int -> Int
                 pow base exponent =
-                    if Pine_kernel.int_is_sorted_asc [ exponent, 0 ] then
+                    if exponent <= 0 then
                         1
 
                     else

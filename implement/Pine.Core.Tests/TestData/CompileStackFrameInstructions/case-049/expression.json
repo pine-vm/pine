@@ -1,16 +1,33 @@
 {
   "Builtin": [
-    "int_is_sorted_asc",
+    "equal",
     {
       "List": [
         [
           {
-            "Litral": [
-              0
+            "Builtin": [
+              "take",
+              {
+                "List": [
+                  [
+                    {
+                      "Litral": [
+                        1
+                      ]
+                    },
+                    {
+                      "Environment": []
+                    }
+                  ]
+                ]
+              }
             ]
           },
           {
-            "Environment": [
+            "Litral": [
+              {
+                "AsBase64": "BA=="
+              }
             ]
           }
         ]

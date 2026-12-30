@@ -1,65 +1,76 @@
 {
   "Builtin": [
-    "negate",
+    "equal",
     {
-      "Builtin": [
-        "equal",
-        {
-          "List": [
-            [
+      "List": [
+        [
+          {
+            "Litral": [
               {
-                "Builtin": [
-                  "head",
-                  {
-                    "Builtin": [
-                      "skip",
-                      {
-                        "List": [
-                          [
+                "AsBase64": "Ag=="
+              }
+            ]
+          },
+          {
+            "Builtin": [
+              "equal",
+              {
+                "List": [
+                  [
+                    {
+                      "Builtin": [
+                        "head",
+                        {
+                          "Builtin": [
+                            "skip",
                             {
-                              "Litral": [
-                                11
-                              ]
-                            },
-                            {
-                              "Environment": [
+                              "List": [
+                                [
+                                  {
+                                    "Litral": [
+                                      11
+                                    ]
+                                  },
+                                  {
+                                    "Environment": []
+                                  }
+                                ]
                               ]
                             }
                           ]
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              {
-                "Builtin": [
-                  "head",
-                  {
-                    "Builtin": [
-                      "skip",
-                      {
-                        "List": [
-                          [
+                        }
+                      ]
+                    },
+                    {
+                      "Builtin": [
+                        "head",
+                        {
+                          "Builtin": [
+                            "skip",
                             {
-                              "Litral": [
-                                13
-                              ]
-                            },
-                            {
-                              "Environment": [
+                              "List": [
+                                [
+                                  {
+                                    "Litral": [
+                                      13
+                                    ]
+                                  },
+                                  {
+                                    "Environment": []
+                                  }
+                                ]
                               ]
                             }
                           ]
-                        ]
-                      }
-                    ]
-                  }
+                        }
+                      ]
+                    }
+                  ]
                 ]
               }
             ]
-          ]
-        }
+          }
+        ]
       ]
     }
   ]
