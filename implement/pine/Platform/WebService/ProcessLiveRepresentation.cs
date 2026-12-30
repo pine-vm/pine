@@ -55,6 +55,8 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
     private readonly IProgressWriter _progressWriter;
 
+    private readonly System.Threading.Lock _persistenceLock = new();
+
     private readonly System.Threading.Timer _notifyTimeHasArrivedTimer;
 
     public WebServiceEventLog EventLog { get; }
@@ -170,7 +172,12 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
     private void EnsurePersisted()
     {
-        _progressWriter.FunctionApplications(_mutatingWebServiceApp.DequeueApplyFunctionReports());
+        // The timer and HTTP handlers both drain this queue. A handler must wait for
+        // any earlier batch to finish writing even if it finds the queue empty.
+        lock (_persistenceLock)
+        {
+            _progressWriter.FunctionApplications(_mutatingWebServiceApp.DequeueApplyFunctionReports());
+        }
     }
 
     private record struct StoreAppStateResetAndReductionReport(
