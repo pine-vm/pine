@@ -177,25 +177,6 @@ builtinFunction name =
                             valueFromBool (allEqual items)
                 )
 
-        "negate" ->
-            Just
-                (\input ->
-                    case input of
-                        BlobValue bytes ->
-                            case bytesToList bytes of
-                                4 :: rest ->
-                                    blob (2 :: rest)
-
-                                2 :: rest ->
-                                    blob (4 :: rest)
-
-                                _ ->
-                                    ListValue []
-
-                        ListValue _ ->
-                            ListValue []
-                )
-
         "length" ->
             Just (sequenceLength >> valueFromInt)
 

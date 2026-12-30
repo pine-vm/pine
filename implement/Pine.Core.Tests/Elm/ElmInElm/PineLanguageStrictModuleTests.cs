@@ -73,7 +73,6 @@ public class PineLanguageStrictModuleTests
         (string function, PineValue input)[] examples =
             [
                 ("equal", pair),
-                ("negate", large),
                 ("length", sequence),
                 ("head", sequence),
                 ("skip", PineValue.List([integer(1), sequence])),
@@ -98,6 +97,19 @@ public class PineLanguageStrictModuleTests
                 .Extract(error => throw new Exception(error))
                 .Should().Be(BuiltinFunction.ApplyFunctionGeneric(function, input), function);
         }
+    }
+
+    [Theory]
+    [InlineData("negate")]
+    [InlineData("int_is_sorted_asc")]
+    public void PineLanguageStrict_treats_removed_builtins_as_malformed_code(string name)
+    {
+        PineValue input = name is "negate" ? PineKernelValues.TrueValue : PineValue.EmptyList;
+        var expression = Expression.BuiltinInst(name, Expression.LitralInst(input));
+        var encoded = ExpressionEncoding2026.EncodeExpressionAsValue(expression);
+
+        Invoke("evaluate", encoded, PineValue.EmptyList)
+            .Extract(error => throw new Exception(error)).Should().Be(PineValue.EmptyList);
     }
 
     [Theory]

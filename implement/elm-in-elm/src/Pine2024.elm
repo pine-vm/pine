@@ -4,6 +4,7 @@ module Pine2024 exposing
     , KernelFunction
     , PathDescription(..)
     , Value(..)
+    , kernelFunctionByName
     , applyKernelFunction
     , bigIntFromBlobValue
     , bigIntFromUnsignedBlobValue
@@ -22,7 +23,6 @@ module Pine2024 exposing
     , falseValue
     , intFromUnsignedBlobValue
     , intFromValue
-    , kernelFunction_negate
     , listValue_Empty
     , parseExpressionFromValue
     , stringAsValue_Function
@@ -196,62 +196,69 @@ evaluateExpressionKernelApplication context functionName inputExpr =
 
 applyKernelFunction : String -> Value -> Result (PathDescription String) Value
 applyKernelFunction functionName input =
-    case functionName of
-        "equal" ->
-            Ok (kernelFunction_equal input)
+    case kernelFunctionByName functionName of
+        Just function ->
+            Ok (function input)
 
-        "negate" ->
-            Ok (kernelFunction_negate input)
-
-        "length" ->
-            Ok (kernelFunction_length input)
-
-        "skip" ->
-            Ok (kernelFunction_skip input)
-
-        "take" ->
-            Ok (kernelFunction_take input)
-
-        "reverse" ->
-            Ok (kernelFunction_reverse input)
-
-        "concat" ->
-            Ok (kernelFunction_concat input)
-
-        "head" ->
-            Ok (kernelFunction_head input)
-
-        "int_add" ->
-            Ok (kernelFunction_int_add input)
-
-        "int_mul" ->
-            Ok (kernelFunction_int_mul input)
-
-        "bit_and" ->
-            Ok (kernelFunction_bit_and input)
-
-        "bit_or" ->
-            Ok (kernelFunction_bit_or input)
-
-        "bit_xor" ->
-            Ok (kernelFunction_bit_xor input)
-
-        "bit_not" ->
-            Ok (kernelFunction_bit_not input)
-
-        "bit_shift_left" ->
-            Ok (kernelFunction_bit_shift_left input)
-
-        "bit_shift_right" ->
-            Ok (kernelFunction_bit_shift_right input)
-
-        _ ->
+        Nothing ->
             Err
                 (DescribePathEnd
                     ("Unknown kernel function: "
                         ++ functionName
                     )
                 )
+
+
+kernelFunctionByName : String -> Maybe KernelFunction
+kernelFunctionByName functionName =
+    case functionName of
+        "equal" ->
+            Just kernelFunction_equal
+
+        "length" ->
+            Just kernelFunction_length
+
+        "skip" ->
+            Just kernelFunction_skip
+
+        "take" ->
+            Just kernelFunction_take
+
+        "reverse" ->
+            Just kernelFunction_reverse
+
+        "concat" ->
+            Just kernelFunction_concat
+
+        "head" ->
+            Just kernelFunction_head
+
+        "int_add" ->
+            Just kernelFunction_int_add
+
+        "int_mul" ->
+            Just kernelFunction_int_mul
+
+        "bit_and" ->
+            Just kernelFunction_bit_and
+
+        "bit_or" ->
+            Just kernelFunction_bit_or
+
+        "bit_xor" ->
+            Just kernelFunction_bit_xor
+
+        "bit_not" ->
+            Just kernelFunction_bit_not
+
+        "bit_shift_left" ->
+            Just kernelFunction_bit_shift_left
+
+        "bit_shift_right" ->
+            Just kernelFunction_bit_shift_right
+
+        _ ->
+            Nothing
 
 
 kernelFunction_equal : KernelFunction
@@ -274,24 +281,6 @@ kernelFunction_equal arg =
                     first :: rest ->
                         list_all_same first rest
         )
-
-
-kernelFunction_negate : KernelFunction
-kernelFunction_negate value =
-    case value of
-        BlobValue blob ->
-            case blob of
-                4 :: rest ->
-                    BlobValue (2 :: rest)
-
-                2 :: rest ->
-                    BlobValue (4 :: rest)
-
-                _ ->
-                    listValue_Empty
-
-        ListValue _ ->
-            listValue_Empty
 
 
 kernelFunction_length : KernelFunction

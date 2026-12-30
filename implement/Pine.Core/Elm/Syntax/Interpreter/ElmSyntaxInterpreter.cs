@@ -4589,30 +4589,6 @@ public partial class ElmSyntaxInterpreter
             return MakeInteger(prod);
         }
 
-        if (functionName is nameof(BuiltinFunction.int_is_sorted_asc) && input.IsList())
-        {
-            var len = input.GetLength();
-
-            if (len is 0)
-                return PineValueInProcess.KernelTrueValue;
-
-            if (input.GetElementAt(0).AsInteger() is not { } prev)
-                return PineValueInProcess.EmptyList;
-
-            for (var i = 1; i < len; ++i)
-            {
-                if (input.GetElementAt(i).AsInteger() is not { } curr)
-                    return PineValueInProcess.EmptyList;
-
-                if (curr < prev)
-                    return PineValueInProcess.KernelFalseValue;
-
-                prev = curr;
-            }
-
-            return PineValueInProcess.KernelTrueValue;
-        }
-
         var resultPine = BuiltinFunction.ApplyFunctionGeneric(functionName, input.Evaluate());
 
         return PineValueInProcess.Create(resultPine);

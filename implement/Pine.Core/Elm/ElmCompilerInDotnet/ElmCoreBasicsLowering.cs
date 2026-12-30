@@ -40,7 +40,7 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuiltinOperatorLowering.IntComparison(minLeft, minRight),
+                    OperatorLowering.IntComparison(minLeft, minRight),
                     minLeft,
                     minRight);
         }
@@ -50,7 +50,7 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuiltinOperatorLowering.IntComparison(maxLeft, maxRight),
+                    OperatorLowering.IntComparison(maxLeft, maxRight),
                     maxRight,
                     maxLeft);
         }
@@ -66,7 +66,7 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuiltinOperatorLowering.IntComparison(
+                    OperatorLowering.IntComparison(
                         new Expression.IntegerLiteral(0, IntegerEncoding.EncodeSignedInteger(0)),
                         absArgument),
                     absArgument,
@@ -78,9 +78,9 @@ public static class ElmCoreBasicsLowering
         {
             return
                 new Expression.IfBlock(
-                    BuiltinOperatorLowering.IntComparison(low, number),
+                    OperatorLowering.IntComparison(low, number),
                     new Expression.IfBlock(
-                        BuiltinOperatorLowering.IntComparison(number, high),
+                        OperatorLowering.IntComparison(number, high),
                         number,
                         high),
                     low);

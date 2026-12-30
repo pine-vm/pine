@@ -1082,11 +1082,7 @@ compileElmSyntaxExpression stackBefore elmExpression =
                             Err ("Failed to compile negated expression: " ++ error)
 
                         Ok negatedExpression ->
-                            Ok
-                                (KernelApplicationExpression
-                                    "negate"
-                                    negatedExpression
-                                )
+                            Ok (negateInteger negatedExpression)
 
         Elm.Syntax.Expression.FunctionOrValue moduleName localName ->
             compileElmFunctionOrValueLookup ( moduleName, localName ) stack
@@ -1268,6 +1264,17 @@ compileElmSyntaxApplication stack appliedFunctionElmSyntax argumentsElmSyntax =
 
                         Ok moduleName ->
                             let
+                                compileBuiltin () =
+                                    case ( Pine2024.kernelFunctionByName declName, arguments ) of
+                                        ( Nothing, _ ) ->
+                                            Err ("Unknown Pine builtin " ++ declName)
+
+                                        ( Just _, [ argument ] ) ->
+                                            Ok (KernelApplicationExpression declName argument)
+
+                                        _ ->
+                                            Err "Invalid argument list for builtin application: Wrap arguments into a single list expression"
+
                                 continueWithDefaultNamedApplication () =
                                     case tryApplyNamedInlineableOrTypeDecl moduleName declName arguments stack of
                                         Just fromTypeDecl ->
@@ -1285,28 +1292,10 @@ compileElmSyntaxApplication stack appliedFunctionElmSyntax argumentsElmSyntax =
                             in
                             case moduleName of
                                 [ "Pine_builtin" ] ->
-                                    case arguments of
-                                        [ singleArgumentExpression ] ->
-                                            Ok
-                                                (KernelApplicationExpression
-                                                    declName
-                                                    singleArgumentExpression
-                                                )
-
-                                        _ ->
-                                            Err "Invalid argument list for builtin application: Wrap arguments into a single list expression"
+                                    compileBuiltin ()
 
                                 [ "Pine_kernel" ] ->
-                                    case arguments of
-                                        [ singleArgumentExpression ] ->
-                                            Ok
-                                                (KernelApplicationExpression
-                                                    declName
-                                                    singleArgumentExpression
-                                                )
-
-                                        _ ->
-                                            Err "Invalid argument list for kernel application: Wrap arguments into a single list expression"
+                                    compileBuiltin ()
 
                                 [ "Debug" ] ->
                                     case declName of
@@ -2164,15 +2153,13 @@ compileElmSyntaxPattern compilation elmPattern =
                                                 []
 
                                             else
-                                                [ KernelApplicationExpression
-                                                    "negate"
-                                                    (equalCondition
-                                                        [ KernelApplicationExpression
-                                                            "length"
-                                                            deconstructedExpression
+                                                [ equalCondition
+                                                    [ equalCondition
+                                                        [ KernelApplicationExpression "length" deconstructedExpression
                                                         , LiteralExpression (Pine2024.valueFromInt 0)
                                                         ]
-                                                    )
+                                                    , LiteralExpression Pine2024.falseValue
+                                                    ]
                                                 ]
                                     in
                                     List.concat
@@ -2744,11 +2731,7 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
 
         "/=" ->
             continueForEquals
-                (\equalExpr ->
-                    KernelApplicationExpression
-                        "negate"
-                        equalExpr
-                )
+                (\equalExpr -> equalCondition [ equalExpr, LiteralExpression Pine2024.falseValue ])
 
         "//" ->
             -- Operator (//) implies both operands are integers.
@@ -2902,7 +2885,7 @@ searchCompileElmSyntaxOperatorOptimized stack operator leftExpr rightExpr =
                                                 "int_add"
                                                 (ListExpression
                                                     [ leftExprCompiled
-                                                    , KernelApplicationExpression "negate" rightExprCompiled
+                                                    , negateInteger rightExprCompiled
                                                     ]
                                                 )
                                             )
@@ -3314,6 +3297,12 @@ functionCannotReturnSetOrDict ( moduleName, localName ) =
 
                 _ ->
                     False
+
+
+negateInteger : Expression -> Expression
+negateInteger value =
+    KernelApplicationExpression "int_mul"
+        (ListExpression [ LiteralExpression (Pine2024.valueFromInt -1), value ])
 
 
 exprProvenToBeInt :

@@ -113,6 +113,9 @@ public partial class ExpressionCompiler
     {
         if (name.Namespaces.Count is 1 && context.ModuleCompilationContext.IsPineKernelModule(name.Namespaces[0]))
         {
+            if (!Runtime.InternalExpression.BuiltinFunctions.TryFromName(name.DeclName, out _))
+                return new CompilationError.UnsupportedExpressionError("Unknown Pine builtin " + name.FullName);
+
             return
                 Compile(arguments[0], context).Map(
                     argument => (Expression)Expression.BuiltinInst(name.DeclName, argument));

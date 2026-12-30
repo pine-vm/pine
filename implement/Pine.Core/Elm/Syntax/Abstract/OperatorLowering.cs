@@ -579,14 +579,7 @@ public static class OperatorLowering
         switch (operatorKind)
         {
             case BasicsOperator.And:
-                {
-                    // Lower `a && b` to `if a then b else Basics.False`, after first attempting to
-                    // merge chained integer comparisons into a single `int_is_sorted_asc` call.
-                    if (TryMergeChainedIntIsSortedAsc(left, right) is { } merged)
-                        return merged;
-
-                    return new Expression.IfBlock(left, right, BuildBasicsBoolReference(value: false));
-                }
+                return new Expression.IfBlock(left, right, BuildBasicsBoolReference(value: false));
 
             case BasicsOperator.Or:
 
@@ -697,15 +690,6 @@ public static class OperatorLowering
         (rightType is TypeInference.InferredType.IntType &&
         leftType is TypeInference.InferredType.IntType or TypeInference.InferredType.NumberType);
 
-    /// <summary>
-    /// Builds an <c>int_is_sorted_asc</c> application for an Int comparison operator.
-    /// <list type="bullet">
-    /// <item><c>a &lt;= b</c> → <c>int_is_sorted_asc [ a, b ]</c></item>
-    /// <item><c>a &gt;= b</c> → <c>int_is_sorted_asc [ b, a ]</c></item>
-    /// <item><c>a &lt; b</c>  → <c>int_is_sorted_asc [ int_add [ a, 1 ], b ]</c> (with literal folding)</item>
-    /// <item><c>a &gt; b</c>  → <c>int_is_sorted_asc [ int_add [ b, 1 ], a ]</c> (with literal folding)</item>
-    /// </list>
-    /// </summary>
     private static Expression BuildIntComparisonApplication(
         BasicsOperator operatorKind,
         Expression left,
@@ -716,152 +700,45 @@ public static class OperatorLowering
 
         var (first, second) = swapOperands ? (right, left) : (left, right);
 
-        if (isStrict)
-            return BuildStrictIntIsSortedAscApplication(first, second);
-
-        return BuildIntIsSortedAscApplication([first, second]);
+        return IntComparison(first, second, isStrict);
     }
 
-    /// <summary>
-    /// Builds a strict integer comparison (<c>&lt;</c> / <c>&gt;</c>) using <c>int_is_sorted_asc</c>
-    /// with an offset of +1 on the first operand. Since <c>int_is_sorted_asc</c> checks <c>&lt;=</c>,
-    /// strict <c>a &lt; b</c> becomes <c>a + 1 &lt;= b</c>. When either operand is an integer literal,
-    /// the offset is folded into the literal to avoid emitting <c>int_add</c>.
-    /// </summary>
-    private static Expression BuildStrictIntIsSortedAscApplication(
-        Expression first,
-        Expression second)
+    /// <summary>Build lower &lt; upper or lower &lt;= upper in the syntax consumed by the retained parser.</summary>
+    internal static Expression IntComparison(
+        Expression lower,
+        Expression upper,
+        bool strict = false,
+        bool allowSignTest = true)
     {
-        if (TryGetIntegerLiteralValue(first) is { } firstLiteral)
-            return BuildIntIsSortedAscApplication([BuildIntegerLiteral(firstLiteral + 1), second]);
+        static Expression Call(string name, Expression input) =>
+            new Expression.Application(
+                Expression.Identifier.Create(["Pine_builtin"], name),
+                [input]);
 
-        if (TryGetIntegerLiteralValue(second) is { } secondLiteral)
-            return BuildIntIsSortedAscApplication([first, BuildIntegerLiteral(secondLiteral - 1)]);
-
-        var offsetFirst = BuildBuiltinApplication("int_add", [first, BuildIntegerLiteral(1)]);
-
-        return BuildIntIsSortedAscApplication([offsetFirst, second]);
-    }
-
-    private static Expression BuildIntIsSortedAscApplication(
-        IReadOnlyList<Expression> operands) =>
-        new Expression.Application(
-            Expression.Identifier.Create(["Pine_builtin"], "int_is_sorted_asc"),
-            [new Expression.ListExpr([.. operands])]);
-
-    /// <summary>
-    /// Tries to merge two <c>int_is_sorted_asc</c> applications connected by <c>&amp;&amp;</c>
-    /// into a single call when they share a common middle operand.
-    /// <para>
-    /// For non-strict comparisons (<c>&lt;=</c>), when the last element of the left list equals
-    /// the first element of the right list, they are merged by removing the duplicate:
-    /// <c>int_is_sorted_asc [ a, b ] &amp;&amp; int_is_sorted_asc [ b, c ]</c>
-    /// → <c>int_is_sorted_asc [ a, b, c ]</c>.
-    /// </para>
-    /// <para>
-    /// For strict comparisons (<c>&lt;</c>), when the first element of the right list is
-    /// <c>int_add [ lastOfLeft, 1 ]</c>, both lists are concatenated (keeping all elements):
-    /// <c>int_is_sorted_asc [ a+1, b ] &amp;&amp; int_is_sorted_asc [ b+1, c ]</c>
-    /// → <c>int_is_sorted_asc [ a+1, b, b+1, c ]</c>.
-    /// </para>
-    /// </summary>
-    private static Expression? TryMergeChainedIntIsSortedAsc(
-        Expression leftExpr,
-        Expression rightExpr)
-    {
-        if (TryExtractIntIsSortedAscOperands(leftExpr) is not { } leftOperands ||
-            TryExtractIntIsSortedAscOperands(rightExpr) is not { } rightOperands)
+        // Zero has the positive sign in Elm's integer encoding.
+        if (allowSignTest && (strict ? upper : lower) is Expression.IntegerLiteral bound &&
+            bound.Value.IsZero)
         {
-            return null;
-        }
+            var one = BuildIntegerLiteral(1);
 
-        if (leftOperands.Count is 0 || rightOperands.Count is 0)
-            return null;
-
-        var leftLast = leftOperands[^1];
-        var rightFirst = rightOperands[0];
-
-        // Case 1: Exact match on shared middle operand (e.g., <= chains).
-        if (leftLast.Equals(rightFirst))
-        {
-            var mergedOperands = new List<Expression>(leftOperands.Count + rightOperands.Count - 1);
-            mergedOperands.AddRange(leftOperands);
-
-            for (var i = 1; i < rightOperands.Count; i++)
-                mergedOperands.Add(rightOperands[i]);
-
-            return BuildIntIsSortedAscApplication(mergedOperands);
-        }
-
-        // Case 2: Strict chain where rightFirst is int_add [leftLast, 1] (e.g., < chains).
-        if (IsIntAddOffsetByOne(leftLast, rightFirst))
-        {
-            var mergedOperands = new List<Expression>(leftOperands.Count + rightOperands.Count);
-            mergedOperands.AddRange(leftOperands);
-            mergedOperands.AddRange(rightOperands);
-
-            return BuildIntIsSortedAscApplication(mergedOperands);
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Checks whether <paramref name="candidate"/> is <c>int_add [ <paramref name="baseExpr"/>, 1 ]</c>,
-    /// indicating a +1 offset relationship used in strict comparison chains.
-    /// </summary>
-    private static bool IsIntAddOffsetByOne(
-        Expression baseExpr,
-        Expression candidate)
-    {
-        if (candidate is not Expression.Application app ||
-            app.Function is not Expression.Identifier fv ||
-            fv.QualifiedName.Namespaces is not ["Pine_builtin"] ||
-            fv.QualifiedName.DeclName is not "int_add" ||
-            app.Arguments.Count is not 1 ||
-            app.Arguments[0] is not Expression.ListExpr listExpr ||
-            listExpr.Elements.Count is not 2)
-        {
-            return false;
+            return
+                BuildBuiltinApplication(
+                    "equal",
+                    [
+                    BuildBuiltinApplication("take", [one, strict ? lower : upper]),
+                    BuildBuiltinApplication("take", [one, strict ? BuildIntegerLiteral(-1) : bound])
+                    ]);
         }
 
         return
-            (listExpr.Elements[0].Equals(baseExpr) && IsIntegerLiteral(listExpr.Elements[1], 1)) ||
-            (listExpr.Elements[1].Equals(baseExpr) && IsIntegerLiteral(listExpr.Elements[0], 1));
+            Runtime.InternalExpression.Expression.IntegerComparison.Expand<Expression>(
+                upper,
+                lower,
+                strict,
+                BuildIntegerLiteral(-1),
+                static (function, input) => Call(Runtime.InternalExpression.BuiltinFunctions.ToName(function), input),
+                static items => new Expression.ListExpr(items));
     }
-
-    /// <summary>
-    /// Extracts the operand list from an <c>int_is_sorted_asc</c> application,
-    /// or returns null if the expression is not such an application.
-    /// </summary>
-    private static IReadOnlyList<Expression>? TryExtractIntIsSortedAscOperands(
-        Expression expression)
-    {
-        if (expression is not Expression.Application application ||
-            application.Function is not Expression.Identifier functionOrValue ||
-            functionOrValue.QualifiedName.Namespaces is not ["Pine_builtin"] ||
-            functionOrValue.QualifiedName.DeclName is not "int_is_sorted_asc" ||
-            application.Arguments.Count is not 1 ||
-            application.Arguments[0] is not Expression.ListExpr listExpr)
-        {
-            return null;
-        }
-
-        return listExpr.Elements;
-    }
-
-    private static bool IsIntegerLiteral(Expression expression, BigInteger value) =>
-        expression is Expression.IntegerLiteral integer && integer.Value == value;
-
-    private static BigInteger? TryGetIntegerLiteralValue(Expression expression) =>
-        expression switch
-        {
-            Expression.IntegerLiteral integer => integer.Value,
-            Expression.Negation { Expression: Expression.IntegerLiteral negated } => -negated.Value,
-
-            _ =>
-            null,
-        };
 
     private static Expression BuildBuiltinApplication(
         string builtinName,

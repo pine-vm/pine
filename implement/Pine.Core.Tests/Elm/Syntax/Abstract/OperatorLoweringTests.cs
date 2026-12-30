@@ -182,7 +182,7 @@ public class OperatorLoweringTests
 
 
     [Fact]
-    public void Lowers_chained_int_lt_to_merged_int_is_sorted_asc()
+    public void Lowers_chained_int_lt_with_short_circuiting()
     {
         var loweredModule =
             LowerOperators(
@@ -199,14 +199,27 @@ public class OperatorLoweringTests
             """
             Test.isChainedLt : Int -> Int -> Int -> Bool
             Test.isChainedLt alfa beta gamma =
-                Pine_builtin.int_is_sorted_asc
-                    [ Pine_builtin.int_add
-                        [ alfa, 1 ]
-                    , beta
-                    , Pine_builtin.int_add
-                        [ beta, 1 ]
-                    , gamma
-                    ]
+                if
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ alfa, -1 ]
+                            , beta
+                            , -1
+                            ]
+                        )
+                then
+                    Pine_builtin.head
+                        (Pine_builtin.int_add
+                            [ Pine_builtin.int_mul
+                                [ beta, -1 ]
+                            , gamma
+                            , -1
+                            ]
+                        )
+
+                else
+                    Basics.False
             """.Trim());
     }
 

@@ -109,9 +109,9 @@ internal static class ListFindExpressionTemplate
         var inRange =
             reverse
             ?
-            Apply(Function.IntIsSortedAsc, Integer(0), index)
+            Retained.PrefixCheck.CallWith(index, Expression.LitralInst(PineKernelValues.TrueValue))
             :
-            Apply(Function.IntIsSortedAsc, nextIndex, Builtin(Function.Length, source));
+            Retained.IntegerComparison.CallWith(Builtin(Function.Length, source), index, strict: true);
 
         var body =
             Expression.ConditionalInst(

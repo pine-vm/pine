@@ -608,14 +608,13 @@ compileOperator operator =
 
 negateInteger : Expression -> Expression
 negateInteger expression =
-    -- The raw Pine negate builtin flips the sign byte even for zero.
     BuiltinExpression "int_mul" (ListExpression [ LitralExpression (valueFromInt -1), expression ])
 
 
 pineBuiltins : Set String
 pineBuiltins =
     Set.fromList
-        [ "equal", "negate", "length", "head", "skip", "take", "reverse", "concat"
+        [ "equal", "length", "head", "skip", "take", "reverse", "concat"
         , "int_add", "int_mul"
         , "bit_and", "bit_or", "bit_xor", "bit_not", "bit_shift_left", "bit_shift_right"
         ]

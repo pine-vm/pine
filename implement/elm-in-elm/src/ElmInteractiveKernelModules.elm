@@ -4692,9 +4692,7 @@ finalizeInt invalid handler startOffset ( endOffset, n ) s =
             in
             if Pine_builtin.equal [ startOffset, endOffset ] then
                 Bad
-                    (Pine_builtin.negate
-                        (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ startOffset, -1 ], sOffset ]))
-                    )
+                    (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ sOffset, -1 ], startOffset, -1 ]))
                     (fromState s invalid)
 
             else
@@ -4706,7 +4704,7 @@ bumpOffset newOffset (PState srcBytes offset indent context row col) =
     let
         bytesDelta : Int
         bytesDelta =
-            Pine_builtin.int_add [ newOffset, Pine_builtin.negate offset ]
+            Pine_builtin.int_add [ newOffset, Pine_builtin.int_mul [ -1, offset ] ]
 
         charsDelta : Int
         charsDelta =
@@ -4755,7 +4753,7 @@ finalizeFloat invalid expecting intSettings floatSettings intPair s =
                     let
                         sliceLength : Int
                         sliceLength =
-                            Pine_builtin.int_add [ floatOffset, Pine_builtin.negate sOffset ]
+                            Pine_builtin.int_add [ floatOffset, Pine_builtin.int_mul [ -1, sOffset ] ]
 
                         sliceBytes : Int
                         sliceBytes =
@@ -4785,7 +4783,7 @@ finalizeFloat invalid expecting intSettings floatSettings intPair s =
                             , Pine_builtin.bit_shift_right [ 2, Pine_builtin.skip [ 1, tempBytes ] ]
                             ]
                  in
-                 Pine_builtin.int_add [ sCol, Pine_builtin.negate tempChars ]
+                 Pine_builtin.int_add [ sCol, Pine_builtin.int_mul [ -1, tempChars ] ]
                 )
                 invalid
                 sContext
@@ -4846,7 +4844,7 @@ consumeExp offset charsBytes =
                 Elm.Kernel.Parser.chompBase10 expOffset charsBytes
         in
         if Pine_builtin.equal [ expOffset, newOffset ] then
-            Pine_builtin.negate newOffset
+            Pine_builtin.int_mul [ -1, newOffset ]
 
         else
             newOffset
@@ -4909,7 +4907,7 @@ mapChompedString func (Parser parse) =
 
                         sliceLength : Int
                         sliceLength =
-                            Pine_builtin.int_add [ s1Offset, Pine_builtin.negate sOffset ]
+                            Pine_builtin.int_add [ s1Offset, Pine_builtin.int_mul [ -1, sOffset ] ]
 
                         sliceBytes : Int
                         sliceBytes =
@@ -4979,9 +4977,7 @@ chompWhile isGood =
                         srcBytes
             in
             Good
-                (Pine_builtin.negate
-                    (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ newOffset, -1 ], sOffset ]))
-                )
+                (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ sOffset, -1 ], newOffset, -1 ]))
                 ()
                 (PState srcBytes newOffset sIndent sContext newRow newCol)
         )
@@ -5010,9 +5006,7 @@ chompUntil (Token str expecting) =
 
             else
                 Good
-                    (Pine_builtin.negate
-                        (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ newOffset, -1 ], sOffset ]))
-                    )
+                    (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ sOffset, -1 ], newOffset, -1 ]))
                     ()
                     (PState srcBytes newOffset sIndent sContext newRow newCol)
         )
@@ -5039,7 +5033,7 @@ chompUntilEndOr str =
                     else
                         Pine_builtin.length srcBytes
             in
-            Good (Pine_builtin.negate (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ adjustedOffset, -1 ], sOffset ])))
+            Good (Pine_builtin.head (Pine_builtin.int_add [ Pine_builtin.int_mul [ sOffset, -1 ], adjustedOffset, -1 ]))
                 ()
                 (PState srcBytes adjustedOffset sIndent sContext newRow newCol)
         )
@@ -5312,7 +5306,7 @@ variable i =
                     sliceLength =
                         Pine_builtin.int_add
                             [ s1Offset
-                            , Pine_builtin.negate sOffset
+                            , Pine_builtin.int_mul [ -1, sOffset ]
                             ]
 
                     nameBytes : Int

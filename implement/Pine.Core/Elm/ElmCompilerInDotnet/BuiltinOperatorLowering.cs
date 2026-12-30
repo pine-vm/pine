@@ -1566,42 +1566,7 @@ public static class BuiltinOperatorLowering
         var swap = loweredOp is LoweredOperator.IntGt or LoweredOperator.IntGe;
 
         var (lower, upper) = swap ? (right, left) : (left, right);
-        return IntComparison(lower, upper, strict, allowSignTest: !inConjunction);
-    }
-
-    /// <summary>Build lower &lt; upper or lower &lt;= upper in the syntax consumed by the retained parser.</summary>
-    internal static AbstractSyntax.Expression IntComparison(
-        AbstractSyntax.Expression lower,
-        AbstractSyntax.Expression upper,
-        bool strict = false,
-        bool allowSignTest = true)
-    {
-        static AbstractSyntax.Expression Call(string name, AbstractSyntax.Expression input) =>
-            new AbstractSyntax.Expression.Application(
-                AbstractSyntax.Expression.Identifier.Create(["Pine_builtin"], name),
-                [input]);
-
-        // Zero has the positive sign in Elm's integer encoding.
-        if (allowSignTest && (strict ? upper : lower) is AbstractSyntax.Expression.IntegerLiteral bound &&
-            bound.Value.IsZero)
-        {
-            var one = BuildIntegerLiteral(1);
-
-            return
-                BuildBuiltinApplication(
-                    "equal",
-                    BuildBuiltinApplication("take", one, strict ? lower : upper),
-                    BuildBuiltinApplication("take", one, strict ? BuildIntegerLiteral(-1) : bound));
-        }
-
-        return
-            Runtime.InternalExpression.Expression.IntegerComparison.Expand<AbstractSyntax.Expression>(
-                upper,
-                lower,
-                strict,
-                BuildIntegerLiteral(-1),
-                static (function, input) => Call(Runtime.InternalExpression.BuiltinFunctions.ToName(function), input),
-                static items => new AbstractSyntax.Expression.ListExpr(items));
+        return OperatorLowering.IntComparison(lower, upper, strict, allowSignTest: !inConjunction);
     }
 
     private static AbstractSyntax.Expression BuildIntegerLiteral(BigInteger value) =>

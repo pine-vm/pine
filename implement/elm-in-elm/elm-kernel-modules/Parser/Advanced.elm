@@ -773,7 +773,7 @@ finalizeInt invalid handler startOffset ( endOffset, n ) s =
             in
             if Pine_builtin.equal [ startOffset, endOffset ] then
                 Bad
-                    (Pine_builtin.negate (Pine_builtin.equal [ startOffset, sOffset ]))
+                    (not (Pine_builtin.equal [ startOffset, sOffset ]))
                     (fromState s invalid)
 
             else
@@ -785,7 +785,7 @@ bumpOffset newOffset (PState srcBytes offset indent context row col) =
     let
         bytesDelta : Int
         bytesDelta =
-            Pine_builtin.int_add [ newOffset, Pine_builtin.negate offset ]
+            Pine_builtin.int_add [ newOffset, Pine_builtin.int_mul [ -1, offset ] ]
 
         charsDelta : Int
         charsDelta =
@@ -834,7 +834,7 @@ finalizeFloat invalid expecting intSettings floatSettings intPair s =
                     let
                         sliceLength : Int
                         sliceLength =
-                            Pine_builtin.int_add [ floatOffset, Pine_builtin.negate sOffset ]
+                            Pine_builtin.int_add [ floatOffset, Pine_builtin.int_mul [ -1, sOffset ] ]
 
                         sliceBytes : Int
                         sliceBytes =
@@ -867,7 +867,7 @@ finalizeFloat invalid expecting intSettings floatSettings intPair s =
                             , Pine_builtin.bit_shift_right [ 2, Pine_builtin.skip [ 1, tempBytes ] ]
                             ]
                  in
-                 Pine_builtin.int_add [ sCol, Pine_builtin.negate tempChars ]
+                 Pine_builtin.int_add [ sCol, Pine_builtin.int_mul [ -1, tempChars ] ]
                 )
                 invalid
                 sContext
@@ -934,7 +934,7 @@ consumeExp offset charsBytes =
                 Elm.Kernel.Parser.chompBase10 expOffset charsBytes
         in
         if Pine_builtin.equal [ expOffset, newOffset ] then
-            Pine_builtin.negate newOffset
+            Pine_builtin.int_mul [ -1, newOffset ]
 
         else
             newOffset
@@ -999,7 +999,7 @@ mapChompedString func (Parser parse) =
                         sliceLength =
                             Pine_builtin.int_add
                                 [ s1Offset
-                                , Pine_builtin.negate sOffset
+                                , Pine_builtin.int_mul [ -1, sOffset ]
                                 ]
 
                         sliceBytes : Int
@@ -1087,7 +1087,7 @@ chompWhile isGood =
                         srcBytes
             in
             Good
-                (Pine_builtin.negate (Pine_builtin.equal [ newOffset, sOffset ]))
+                (not (Pine_builtin.equal [ newOffset, sOffset ]))
                 ()
                 (PState
                     srcBytes
@@ -1124,7 +1124,7 @@ chompUntil (Token str expecting) =
 
             else
                 Good
-                    (Pine_builtin.negate (Pine_builtin.equal [ newOffset, sOffset ]))
+                    (not (Pine_builtin.equal [ newOffset, sOffset ]))
                     ()
                     (PState
                         srcBytes
@@ -1158,7 +1158,7 @@ chompUntilEndOr str =
                     else
                         Pine_builtin.length srcBytes
             in
-            Good (Pine_builtin.negate (Pine_builtin.equal [ adjustedOffset, sOffset ]))
+            Good (not (Pine_builtin.equal [ adjustedOffset, sOffset ]))
                 ()
                 (PState
                     srcBytes
@@ -1431,7 +1431,7 @@ variable i =
                     sliceLength =
                         Pine_builtin.int_add
                             [ s1Offset
-                            , Pine_builtin.negate sOffset
+                            , Pine_builtin.int_mul [ -1, sOffset ]
                             ]
 
                     nameBytes : Int
