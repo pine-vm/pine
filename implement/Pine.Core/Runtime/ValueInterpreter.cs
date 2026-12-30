@@ -1,0 +1,282 @@
+using Pine.Core.Internal;
+using Pine.Core.PineLanguage;
+using System;
+using System.Buffers;
+using System.Threading;
+
+using Builtin = Pine.Core.Runtime.InternalExpression.BuiltinFunction;
+using Encoding = Pine.Core.Runtime.InternalExpression.ExpressionValueEncoding;
+using Kind = Pine.Core.Runtime.InternalExpression.ExpressionValueEncoding.Kind;
+using Value = Pine.Core.Internal.PineValueInProcess;
+
+namespace Pine.Core.Runtime;
+
+/// <summary>Physical work for one evaluation, independent of the lifetime of the interpreter.</summary>
+/// <param name="Nodes">Expression headers visited, including malformed nodes.</param>
+/// <param name="EvalCalls">Nested Eval calls entered after evaluating both operands.</param>
+/// <param name="Builtins">Builtin applications dispatched.</param>
+/// <param name="MaxStackDepth">Maximum number of pending operations.</param>
+public readonly record struct ValueInterpreterCounters(
+    long Nodes,
+    long EvalCalls,
+    long Builtins,
+    int MaxStackDepth);
+
+/// <summary>
+/// Interprets programs as values. Only the current node is inspected. The machine
+/// retains no parse cache, execution plans or results between evaluations.
+/// </summary>
+public sealed partial class ValueInterpreter : IPineValueInterpreter
+{
+    /// <summary>Ordinary Pine evaluation with all optional optimizations disabled.</summary>
+    public static ValueInterpreter Reference { get; } = new();
+
+    /// <inheritdoc/>
+    public Value Evaluate(Value encodedExpression, Value environment, CancellationToken cancellationToken = default) =>
+        Evaluate(encodedExpression, environment, out _, cancellationToken);
+
+    /// <summary>Execute a program and report the actual work of this invocation.</summary>
+    public Value Evaluate(
+        Value encodedExpression,
+        Value environment,
+        out ValueInterpreterCounters counters,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(encodedExpression);
+        ArgumentNullException.ThrowIfNull(environment);
+
+        var code = new ValueView(encodedExpression);
+        var stack = new FrameStack();
+        long nodes = 0, calls = 0, builtins = 0;
+
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ++nodes;
+
+                Value result;
+                var length = code.ListLength;
+
+                switch (ReadKind(code, length))
+                {
+                    case Kind.Literal:
+                        result = code.Item(1).ToInProcess();
+                        break;
+
+                    case Kind.Environment:
+                        result = environment;
+                        break;
+
+                    case Kind.Label:
+                        code = code.Item(2);
+                        continue;
+
+                    case Kind.Conditional:
+                        stack.Push(new(Operation.Select, code, environment));
+                        code = code.Item(1);
+                        continue;
+
+                    case Kind.List:
+                        if (length == 1)
+                        {
+                            result = Value.EmptyList;
+                            break;
+                        }
+
+                        stack.Push(
+                            new(Operation.List, code, environment)
+                            {
+                                Index = 1,
+                                Items = length > 3 ? new Value[length - 1] : null
+                            });
+                        code = code.Item(1);
+                        continue;
+
+                    case Kind.Eval:
+                        // Both operands use the caller's environment. Match ExpressionInterpreter's order.
+                        stack.Push(new(Operation.EnvironmentReady, code.Item(1), environment));
+                        code = code.Item(2);
+                        continue;
+
+                    case Kind.Builtin:
+                        if (code.Item(1).NameBlob() is { } name &&
+                            Encoding.TryParseBuiltinName(name, out var function))
+                        {
+                            ++builtins;
+                            stack.Push(new(Operation.Apply) { Function = function });
+                            code = code.Item(2);
+                            continue;
+                        }
+
+                        // An unknown builtin does not evaluate its input.
+                        result = Value.EmptyList;
+                        break;
+
+                    default:
+                        result = Value.EmptyList;
+                        break;
+                }
+
+                // Return through as many completed frames as possible. Branches, labels and
+                // the body of an Eval enter the main loop without pushing a return frame.
+                while (true)
+                {
+                    if (!stack.TryPop(out var frame))
+                    {
+                        counters = new(nodes, calls, builtins, stack.Maximum);
+                        return result;
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    switch (frame.Operation)
+                    {
+                        case Operation.Select:
+                            code = frame.Code.Item(Value.AreEqual(result, PineKernelValues.TrueValue) ? 3 : 2);
+                            environment = frame.Environment!;
+                            break;
+
+                        case Operation.EnvironmentReady:
+                            stack.Push(new(Operation.CodeReady) { First = result });
+                            code = frame.Code;
+                            environment = frame.Environment!;
+                            break;
+
+                        case Operation.CodeReady:
+                            ++calls;
+                            environment = frame.First!;
+                            code = new ValueView(result);
+                            break;
+
+                        case Operation.Apply:
+                            result = Apply(frame.Function, result);
+                            continue;
+
+                        case Operation.List:
+                            if (frame.Items is { } items)
+                                items[frame.Index - 1] = result;
+
+                            if (++frame.Index == frame.Code.ListLength)
+                            {
+                                result =
+                                    frame.Items is { } complete
+                                    ?
+                                    Value.CreateList(complete)
+                                    :
+                                    frame.First is null ? Value.CreateList1(result) : Value.CreateList2(frame.First, result);
+
+                                continue;
+                            }
+
+                            if (frame.Items is null)
+                                frame.First = result;
+
+                            code = frame.Code.Item(frame.Index);
+                            environment = frame.Environment!;
+                            stack.Push(frame);
+                            break;
+
+                        default:
+                            throw new InvalidOperationException("Unknown value interpreter operation.");
+                    }
+
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            stack.Dispose();
+        }
+    }
+
+    private static Kind? ReadKind(ValueView code, int length)
+    {
+        if (length < 1 || code.Item(0).NameBlob() is not { } tag)
+            return null;
+
+        var header = Encoding.ReadHeader(tag, length - 1, describeUnknown: false);
+        return header.IsErr ? null : header.Value;
+    }
+
+    private static Value Apply(Builtin function, Value input) =>
+        function switch
+        {
+            Builtin.Length => Value.CreateInteger(input.GetLength()),
+            Builtin.Head => Value.Head(input),
+            Builtin.Reverse => Value.Reverse(input),
+            Builtin.Concat => Value.Concat(input),
+            _ => Value.Create(
+                BuiltinFunction.ApplyFunctionGeneric(
+                    InternalExpression.BuiltinFunctions.ToName(function),
+                    input.Evaluate()))
+        };
+
+    private enum Operation : byte
+    {
+        Select,
+        EnvironmentReady,
+        CodeReady,
+        Apply,
+        List
+    }
+
+    private struct Frame(Operation operation, ValueView code = default, Value? environment = null)
+    {
+        internal readonly Operation Operation = operation;
+        internal readonly ValueView Code = code;
+        internal readonly Value? Environment = environment;
+        internal Value? First;
+        internal Value[]? Items;
+        internal int Index;
+        internal Builtin Function;
+    }
+
+    // No heap object per operation. Clear popped slots immediately, including the
+    // caller environment of a tail call. Never let pooled buffers retain programs.
+    private struct FrameStack
+    {
+        private Frame[]? _frames;
+        private int _count;
+
+        internal int Maximum { get; private set; }
+
+        internal void Push(Frame frame)
+        {
+            if (_frames is null)
+                _frames = ArrayPool<Frame>.Shared.Rent(16);
+
+            if (_count == _frames.Length)
+            {
+                var larger = ArrayPool<Frame>.Shared.Rent(checked(_count * 2));
+                _frames.CopyTo(larger, 0);
+                ArrayPool<Frame>.Shared.Return(_frames, clearArray: true);
+                _frames = larger;
+            }
+
+            _frames[_count++] = frame;
+            Maximum = Math.Max(Maximum, _count);
+        }
+
+        internal bool TryPop(out Frame frame)
+        {
+            if (_count == 0)
+            {
+                frame = default;
+                return false;
+            }
+
+            frame = _frames![--_count];
+            _frames[_count] = default;
+            return true;
+        }
+
+        internal void Dispose()
+        {
+            if (_frames is { } frames)
+                ArrayPool<Frame>.Shared.Return(frames, clearArray: _count > 0);
+        }
+    }
+}

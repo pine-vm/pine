@@ -33,6 +33,10 @@ public static partial class ExpressionValueEncoding
             function => StringEncoding.ValueFromString(BuiltinFunctions.ToName(function)))
         ];
 
+    // "Conditional" and "Environment" are the longest expression tags.
+    internal static readonly int MaxNameBytes =
+        Math.Max("Conditional".Length * 4, s_builtinNames.Max(name => ((PineValue.BlobValue)name).Bytes.Length));
+
     private static PineValue.ListValue Literal(PineValue value) => PineValue.List([s_literalTag, value]);
 
     private static PineValue.ListValue List(params PineValue[] items) => PineValue.List([s_listTag, .. items]);
