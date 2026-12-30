@@ -86,14 +86,25 @@ public class MalformedExpressionTests
         ExpressionEncoding2026.ParseExpressionFromValue(s_badConditional).IsErrOrNull().Should().NotBeNull();
     }
 
-    [Fact]
-    public void Substitution_is_local_for_static_and_dynamic_code()
+    [Theory]
+    [InlineData("or")]
+    [InlineData("negate")]
+    [InlineData("int_is_sorted_asc")]
+    public void Substitution_is_local_for_static_and_dynamic_code(string unknownName)
     {
         var vm = CreateVm();
         var empty = PineValue.EmptyList;
         var zero = IntegerEncoding.EncodeSignedInteger(0);
         var length = StringEncoding.ValueFromString("length");
-        var unknown = Node("Builtin", StringEncoding.ValueFromString("or"), Node("Litral", PineKernelValues.TrueValue));
+
+        var input =
+            unknownName is "int_is_sorted_asc"
+            ?
+            Node("List", s_sevenCode, s_sevenCode)
+            :
+            Node("Litral", PineKernelValues.TrueValue);
+
+        var unknown = Node("Builtin", StringEncoding.ValueFromString(unknownName), input);
 
         (PineValue Code, PineValue Expected)[] cases =
             [
@@ -104,6 +115,8 @@ public class MalformedExpressionTests
                 (Node("Builtin", length, s_bad), zero),
                 (Node("Builtin", length, unknown), zero),
                 (unknown, empty),
+                (Node("List", unknown, s_sevenCode), PineValue.List([empty, s_seven])),
+                (Node("Conditional", unknown, s_sevenCode, s_bad), s_seven),
                 (Node("Builtin", PineValue.List([length]), s_bad), empty),
                 (Node("Builtin", length, s_bad, s_bad), empty),
                 (Node("Eval", Node("Litral", Node("Builtin", length, Node("Environment"))), s_bad), zero),
@@ -339,6 +352,8 @@ public class MalformedExpressionTests
             Node(
                 "List",
                 Node("Conditional", s_bad, Node("Environment"), s_bad),
+                Node("Builtin", StringEncoding.ValueFromString("negate"), s_sevenCode),
+                Node("Builtin", StringEncoding.ValueFromString("int_is_sorted_asc"), Node("List", s_sevenCode)),
                 Node("Builtin", StringEncoding.ValueFromString("length"), s_bad),
                 s_badList);
 
@@ -354,6 +369,8 @@ public class MalformedExpressionTests
             PineValue.List(
                 [
                 s_seven,
+                PineValue.EmptyList,
+                PineValue.EmptyList,
                 IntegerEncoding.EncodeSignedInteger(0),
                 PineValue.List([PineValue.EmptyList, s_seven])
                 ]));

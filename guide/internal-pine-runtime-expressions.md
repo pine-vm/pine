@@ -11,7 +11,7 @@ unchanged; this implementation and its constructor programs may change every rel
 `Expression` has `Literal`, `List`, `Eval`, `Builtin`, `Conditional`,
 `Environment` and `Label`, corresponding to every canonical variant
 (`Literal` corresponds to canonical `Litral`). `BuiltinFunction` enumerates
-all 17 Pine primitives. `BuiltinFunctions.FromName` rejects unknown,
+all 15 Pine primitives. `BuiltinFunctions.FromName` rejects unknown,
 case-mismatched and internal-only function names; `Builtin` rejects undefined
 enum values. `Label` retains the arbitrary label value, not an eagerly
 computed display string.
@@ -57,8 +57,20 @@ The exact expansion puts `int_mul([b, -1])` first. Both `-1` constants
 must be literal blobs `02 01`. Fusion preserves the order of evaluation
 (`b` before `a`) and reconstructs the original syntax. The VM can therefore
 execute `b < a` or `b <= a` with the existing binary instructions. Other
-orderings, alternate integer encodings and `int_is_sorted_asc` retain
+orderings and alternate integer encodings retain
 their own syntax. The two comparison names are internal factories only.
+
+For Elm integers, use `int_mul([-1, x])` for arithmetic negation. This
+preserves the canonical encoding of zero. For a Boolean `b`, use
+`equal([b, False])`. A comparison of a binary equality with False lowers
+directly to an inequality instruction. An arbitrary Pine value can have
+neither encoding, so these rewrites require a known operand type.
+
+When both bounds test the same value, the VM can fuse a short-circuiting
+conjunction of comparisons into a range check. It can read unsigned bytes
+directly when the tested expression prepends the positive sign byte. A true
+comparison proves both operands are integers. A false branch can also be
+reached with a malformed operand and cannot rely on this proof.
 
 `Length_Equal_Binary` accepts arbitrary expressions for both the measured sequence
 and the other operand, not a precomputed length or constant-only comparison.
@@ -322,12 +334,17 @@ conditional tree. The first condition is the only one reached unconditionally;
 the first result other than Pine True takes the shared false branch.
 `Builtin` and `BuiltinBinary` constructor programs map their numeric enum to
 the canonical function name. Their hashes consequently capture that mapping.
-`BuiltinBinary` writes the enum, left operand and right operand in that order;
-its constructor hash is
-`68554a13960f8add4c7761d7a78f720b44d563142b120da0d829693c137490d1`.
-It replaces the former equality-only constructor, so its internal bytes/hashes
-change. Previous equality-only artifacts require their previous constructor
-profile; no version header or canonical-language change is introduced.
+The current constructor hashes are
+
+| Constructor | SHA-256 |
+| --- | --- |
+| `Builtin` | `aa9505faca5a7520b86b208bd79f0efca528c56790ec9b19d626153811a17afc` |
+| `BuiltinBinary` | `642db6acdd953bad3f1a5ee1ea76f9db9d1588cf35b939c7754706703948079e` |
+
+`BuiltinBinary` writes the enum, left operand and right operand in that order.
+Changing the builtin set changes both constructor programs. Rebuild cached
+internal expressions from canonical Pine values. Decoding an older internal
+artifact requires its original constructor programs and builtin mapping.
 
 There is **no version header or version field**. The constructor expression
 hashes specify which programs must be available to decode the payload.

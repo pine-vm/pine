@@ -58,7 +58,10 @@ public sealed partial record PineControlFlowGraph
                 });
 
             if (negate)
-                operations.Add(comparison with { Instruction = StackInstruction.Negate });
+            {
+                operations.Add(
+                    comparison with { Instruction = StackInstruction.Equal_Binary_Const(PineKernelValues.FalseValue) });
+            }
 
             index++;
             start = index + 1;

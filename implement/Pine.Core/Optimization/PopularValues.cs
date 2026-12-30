@@ -393,7 +393,6 @@ public static class PopularValues
         "skip",
         "take",
         "reverse",
-        "negate",
         "concat",
         "add_int",
         "mul_int",
@@ -403,7 +402,6 @@ public static class PopularValues
         "bit_or",
         "bit_xor",
         "list_head",
-        "int_is_sorted_asc",
 
         "functionName",
         "argument",

@@ -36,8 +36,6 @@ internal enum VmOpcode
     Equal_Generic = (int)StackInstructionKind.Equal_Generic,
     Is_List_Value = (int)StackInstructionKind.Is_List_Value,
     Is_Blob_Value = (int)StackInstructionKind.Is_Blob_Value,
-    Negate = (int)StackInstructionKind.Negate,
-    Int_Is_Sorted_Asc_Generic = (int)StackInstructionKind.Int_Is_Sorted_Asc_Generic,
     Int_In_Range_Const = (int)StackInstructionKind.Int_In_Range_Const,
     Int_Unsigned_In_Range_Const = (int)StackInstructionKind.Int_Unsigned_In_Range_Const,
     Int_Less_Than_Binary = (int)StackInstructionKind.Int_Less_Than_Binary,

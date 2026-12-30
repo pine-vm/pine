@@ -1488,7 +1488,6 @@ internal static class ExpressionReduction
             builtinExpr.Function switch
             {
                 BuiltinId.Equal => true,
-                BuiltinId.IntIsSortedAsc => true,
 
                 _ =>
                 false,
@@ -1508,7 +1507,7 @@ internal static class ExpressionReduction
             Expression.Label labelExpr =>
             IsKnownBooleanExpression(labelExpr.Tagged),
 
-            Expression.BuiltinBinary binary => binary.Function is BuiltinId.Equal or BuiltinId.IntIsSortedAsc,
+            Expression.BuiltinBinary binary => binary.Function is BuiltinId.Equal,
             Expression.Length_Equal_Binary => true,
 
             // A comparison can also return [] for an invalid integer.
@@ -3184,11 +3183,13 @@ internal static class ExpressionReduction
                 increased |= integer.Sign > 0;
             }
 
-            return basis is not null &&
+            return
+                basis is not null &&
                 (!comparison.Strict || increased || (guard.Strict && lower == guard.Right && basis == guard.Left));
         }
 
-        return (upper == lower && !comparison.Strict) ||
+        return
+            (upper == lower && !comparison.Strict) ||
             (lower == guard.Right && upper == guard.Left && (!comparison.Strict || guard.Strict));
     }
 

@@ -1,5 +1,9 @@
 # Pine Changelog - Implement
 
+## 2026-12-30 - Distill Pine Language - Remove builtins `int_is_sorted_asc` and `negate`
+
+Removed the builtins `int_is_sorted_asc` and `negate` from the Pine language as planned in <https://github.com/pine-vm/pine/commit/fe5c187af1144768ebc303136d693a9eaa69ab77>
+
 ## 2026-12-20 - Fix Elm operator re-exports
 
 + `pine make` resolves imported operators inside modules that re-export them, as `elm/parser` does. This fixes the spurious `RecursiveValueInitialization` error when building Elm Silent Teacher.

@@ -617,8 +617,10 @@ public sealed class PersistentInvocationCacheAccess : IInvocationCacheAccess
         var stackFrameInputPersistentHash =
             Convert.ToHexStringLower(inputPersistentHashBytes.Span);
 
+        // An unchanged Eval can observe a different result for a removed builtin.
+        // Separate these files from results persisted by the earlier evaluator.
         return
-            expressionHashBase16[..16] + "_" +
+            "pine15_" + expressionHashBase16[..16] + "_" +
             stackFrameInputPersistentHash[..16];
     }
 }

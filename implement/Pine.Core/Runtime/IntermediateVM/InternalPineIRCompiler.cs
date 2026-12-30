@@ -957,7 +957,7 @@ internal partial class InternalPineIRCompiler
 
     /// <summary>
     /// Compiles a conditional expression with explicit branch jumps,
-    /// applying fusion to peel layers of equal/negate from the condition.
+    /// applying fusion to peel layers of equality from the condition.
     /// </summary>
     public static NodeCompilationResult CompileConditional(
         Expression.Conditional conditional,
@@ -990,12 +990,10 @@ internal partial class InternalPineIRCompiler
 
         // Fuse the condition into a Jump_If_Equal_Const instruction by analyzing the
         // condition expression and extracting a comparison value.
-        // This loop peels nested layers of equal/negate to produce the most efficient jump.
+        // This loop peels nested layers of equality to produce the most efficient jump.
         //
-        // Pattern 1: condition is equal(var, const) or equal(const, var)
+        // The condition is equal(var, const) or equal(const, var)
         // → emit var then Jump_If_Equal_Const(const, offset)
-        // Pattern 2: condition is negate(expr)
-        // → negate(x) is true when x == FalseValue, so emit expr then Jump_If_Equal_Const(FalseValue, offset)
 
         var conditionExpression = conditional.Condition;
         var jumpLiteralValue = PineKernelValues.TrueValue;
@@ -1044,20 +1042,6 @@ internal partial class InternalPineIRCompiler
                 }
 
                 break;
-            }
-
-            if (conditionExpression is Expression.Builtin { Function: BuiltinId.Negate } condBuiltin)
-            {
-                conditionExpression = condBuiltin.Input;
-
-                jumpLiteralValue =
-                    jumpLiteralValue == PineKernelValues.TrueValue
-                    ?
-                    PineKernelValues.FalseValue
-                    :
-                    PineKernelValues.TrueValue;
-
-                continue;
             }
 
             break;
@@ -1933,13 +1917,6 @@ internal partial class InternalPineIRCompiler
                     parseCache)
                 .AppendInstruction(StackInstruction.Length),
 
-                BuiltinId.Negate =>
-                CompileBuiltin_Negate(
-                    input,
-                    context,
-                    prior,
-                    parseCache),
-
                 BuiltinId.Equal =>
                 CompileBuiltin_Equal(
                     input,
@@ -1991,13 +1968,6 @@ internal partial class InternalPineIRCompiler
 
                 BuiltinId.IntMul =>
                 CompileBuiltin_Int_Mul(
-                    input,
-                    context,
-                    prior,
-                    parseCache),
-
-                BuiltinId.IntIsSortedAsc =>
-                CompileBuiltin_Int_Is_Sorted_Asc(
                     input,
                     context,
                     prior,
@@ -2134,6 +2104,27 @@ internal partial class InternalPineIRCompiler
             PineValue partConst,
             Expression partVar)
         {
+            // Binary equality always produces a Boolean. Comparing it to False
+            // implements inequality without an intermediate Boolean value.
+            if (partConst == PineKernelValues.FalseValue && TryBinaryEqual(partVar) is { } equal)
+            {
+                if (equal.Left is Expression.Literal leftConstant)
+                {
+                    return
+                        CompileExpressionTransitive(equal.Right, context, prior, parseCache)
+                        .AppendInstruction(StackInstruction.Not_Equal_Binary_Const(leftConstant.Value));
+                }
+
+                var afterLeft = CompileExpressionTransitive(equal.Left, context, prior, parseCache);
+
+                if (equal.Right is Expression.Literal rightConstant)
+                    return afterLeft.AppendInstruction(StackInstruction.Not_Equal_Binary_Const(rightConstant.Value));
+
+                return
+                    CompileExpressionTransitive(equal.Right, context, afterLeft, parseCache)
+                    .AppendInstruction(StackInstruction.Not_Equal_Binary);
+            }
+
             if (IntegerEncoding.ParseSignedIntegerRelaxed(partConst).IsOkOrNullable() is { } constInteger &&
                 partVar is Expression.Builtin varBuiltin &&
                 varBuiltin.Function is BuiltinId.Length)
@@ -2676,102 +2667,6 @@ internal partial class InternalPineIRCompiler
     }
 
     /// <summary>
-    /// Compiles the negate built-in application and related integer simplifications.
-    /// </summary>
-    public static NodeCompilationResult CompileBuiltin_Negate(
-        ExpressionInput input,
-        CompilationContext context,
-        NodeCompilationResult prior,
-        PineVMParseCache parseCache)
-    {
-        if (TryBinaryEqual(input.GeneralExpression) is { } equal)
-        {
-            if (equal.Left is Expression.Literal leftLiteralExpr)
-            {
-                var afterRight =
-                    CompileExpressionTransitive(
-                        equal.Right,
-                        context,
-                        prior,
-                        parseCache);
-
-                return
-                    afterRight
-                    .AppendInstruction(
-                        StackInstruction.Not_Equal_Binary_Const(leftLiteralExpr.Value));
-            }
-
-            if (equal.Right is Expression.Literal rightLiteralExpr)
-            {
-                var afterLeft =
-                    CompileExpressionTransitive(
-                        equal.Left,
-                        context,
-                        prior,
-                        parseCache);
-
-                return
-                    afterLeft
-                    .AppendInstruction(
-                        StackInstruction.Not_Equal_Binary_Const(rightLiteralExpr.Value));
-            }
-
-            {
-                var afterLeft =
-                    CompileExpressionTransitive(
-                        equal.Left,
-                        context,
-                        prior,
-                        parseCache);
-
-                var afterRight =
-                    CompileExpressionTransitive(
-                        equal.Right,
-                        context,
-                        afterLeft,
-                        parseCache);
-
-                return
-                    afterRight
-                    .AppendInstruction(StackInstruction.Not_Equal_Binary);
-            }
-        }
-
-        if (TryBinaryBuiltin(input.GeneralExpression, BuiltinId.IntIsSortedAsc) is { } sorted)
-        {
-            /*
-             * not (int_is_sorted_asc [a, b]) = b <= a
-             * */
-
-            var afterLeft =
-                CompileExpressionTransitive(
-                    sorted.Right,
-                    context,
-                    prior,
-                    parseCache);
-
-            var afterRight =
-                CompileExpressionTransitive(
-                    sorted.Left,
-                    context,
-                    afterLeft,
-                    parseCache);
-
-            return
-                afterRight
-                .AppendInstruction(StackInstruction.Int_Less_Than_Binary);
-        }
-
-        return
-            CompileExpressionTransitive(
-                input,
-                context,
-                prior,
-                parseCache)
-            .AppendInstruction(StackInstruction.Negate);
-    }
-
-    /// <summary>
     /// Compiles integer addition with constant folding and structural specializations.
     /// </summary>
     public static NodeCompilationResult CompileBuiltin_Int_Add(
@@ -2989,35 +2884,6 @@ internal partial class InternalPineIRCompiler
         return null;
     }
 
-    private static Expression? IsIntUnsignedNegated(
-        Expression expr,
-        PineVMParseCache parseCache)
-    {
-        if (TryBinaryBuiltin(expr, BuiltinId.Concat) is { } concat)
-        {
-            var prependedExpr = concat.Left;
-
-            if (!prependedExpr.ReferencesEnvironment)
-            {
-                if (ExpressionReduction.TryFoldIndependent(
-                    prependedExpr,
-                    parseCache).Value is not { } prependedValue)
-                {
-                    return null;
-                }
-
-                if (prependedValue is PineValue.BlobValue prependedBlob &&
-                    prependedBlob.Bytes.Length is 1 &&
-                    prependedBlob.Bytes.Span[0] is 2)
-                {
-                    return concat.Right;
-                }
-            }
-        }
-
-        return null;
-    }
-
     private static Expression? IsIntNegated(
         Expression expr,
         PineVMParseCache parseCache) => TryParse_IntNegation(expr, parseCache);
@@ -3159,6 +3025,7 @@ internal partial class InternalPineIRCompiler
         }
 
         var unsigned = IsIntUnsigned(first.Left, parseCache);
+
         var kind =
             unsigned is null
             ?
@@ -3167,7 +3034,11 @@ internal partial class InternalPineIRCompiler
             StackInstructionKind.Int_Unsigned_In_Range_Const;
 
         var afterRange =
-            CompileExpressionTransitive(unsigned ?? first.Left, context with { IsTailPosition = false }, prior, parseCache)
+            CompileExpressionTransitive(
+                unsigned ?? first.Left,
+                context with { IsTailPosition = false },
+                prior,
+                parseCache)
             .AppendInstruction(
                 new StackInstruction(kind)
                 {
@@ -3246,101 +3117,6 @@ internal partial class InternalPineIRCompiler
                 StackInstruction.Int_Less_Than_Binary
                 :
                 StackInstruction.Int_Less_Than_Or_Equal_Binary);
-    }
-
-    /// <summary>
-    /// Compiles the integer sortedness built-in application.
-    /// </summary>
-    public static NodeCompilationResult CompileBuiltin_Int_Is_Sorted_Asc(
-        ExpressionInput input,
-        CompilationContext context,
-        NodeCompilationResult prior,
-        PineVMParseCache parseCache)
-    {
-        if (Int_Is_Sorted_Asc_TryParseIsIntegerSign(input, parseCache) is { } isIntegerWithSign)
-        {
-            return
-                CompileExpressionTransitive(
-                    isIntegerWithSign.expr,
-                    context,
-                    prior,
-                    parseCache)
-                .AppendInstruction(
-                    StackInstruction.Push_Literal(
-                        IntegerEncoding.EncodeSignedInteger(0)))
-                .AppendInstruction(
-                    StackInstruction.Slice_Skip_Var_Equal_Const(PineValue.BlobSingleByte(isIntegerWithSign.sign)));
-        }
-
-        if (input is { IsList: true } listExpr)
-        {
-            if (listExpr.Length is 0 or 1)
-            {
-                return
-                    prior
-                    .AppendInstruction(
-                        StackInstruction.Push_Literal(PineKernelValues.TrueValue));
-            }
-
-            if (listExpr.Length is 2)
-                return CompileIntegerComparison(listExpr[0], listExpr[1], false, context, prior, parseCache);
-
-            if (listExpr.Length is 3 &&
-                TryParse_IndependentSignedIntegerRelaxed(listExpr[0], parseCache) is { } lower &&
-                TryParse_IndependentSignedIntegerRelaxed(listExpr[2], parseCache) is { } upper)
-            {
-                var middle = listExpr[1];
-                var unsigned = IsIntUnsigned(middle, parseCache);
-
-                return
-                    CompileExpressionTransitive(unsigned ?? middle, context, prior, parseCache)
-                    .AppendInstruction(
-                        new StackInstruction(
-                            unsigned is null
-                            ?
-                            StackInstructionKind.Int_In_Range_Const
-                            :
-                            StackInstructionKind.Int_Unsigned_In_Range_Const)
-                        {
-                            IntegerRange = new(lower, upper)
-                        });
-            }
-        }
-
-        return
-            CompileExpressionTransitive(
-                input,
-                context,
-                prior,
-                parseCache)
-            .AppendInstruction(StackInstruction.Int_Is_Sorted_Asc_Generic);
-    }
-
-    private static (Expression expr, byte sign)? Int_Is_Sorted_Asc_TryParseIsIntegerSign(
-        ExpressionInput input,
-        PineVMParseCache parseCache)
-    {
-        if (input is not { IsList: true } inputList)
-        {
-            return null;
-        }
-
-        if (inputList.Length is not 2)
-        {
-            return null;
-        }
-
-        if (TryParse_IndependentSignedIntegerRelaxed(inputList[0], parseCache) == 0)
-        {
-            return (inputList[1], 4);
-        }
-
-        if (TryParse_IndependentSignedIntegerRelaxed(inputList[1], parseCache) == -1)
-        {
-            return (inputList[0], 2);
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -3702,9 +3478,6 @@ internal partial class InternalPineIRCompiler
         Expression expression,
         PineVMParseCache parseCache)
     {
-        if (expression is Expression.Builtin { Function: BuiltinId.Negate } negate)
-            return negate.Input;
-
         if (TryBinaryBuiltin(expression, BuiltinId.IntMul) is { } multiply)
         {
             if (TryParse_IndependentSignedIntegerRelaxed(multiply.Left, parseCache) is { } literalValue &&

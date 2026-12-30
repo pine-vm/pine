@@ -749,7 +749,7 @@ public static class ElmValueEncoding
 
                 // Bool constructors are represented as Pine kernel booleans (blob [4] / blob [2]),
                 // matching what the Elm compiler emits for True/False literals and what
-                // kernel functions like int_is_sorted_asc return.
+                // the equal builtin returns.
                 ElmValue.ElmTag { TagName: "True", Arguments.Count: 0 } =>
                 PineKernelValues.TrueValue,
 

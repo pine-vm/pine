@@ -1377,7 +1377,7 @@ public class PineCSharpCompilerTests
                 ]);
 
         if (negate && !inequalityInstruction)
-            fragment = fragment.AppendOperation(StackInstruction.Negate);
+            fragment = fragment.AppendOperation(StackInstruction.Equal_Binary_Const(PineKernelValues.FalseValue));
 
         var graph = PineControlFlowGraph.FromFragment(fragment);
         var compilation = EmitGraph(graph);

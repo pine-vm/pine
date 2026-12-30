@@ -19,14 +19,10 @@ public enum BuiltinFunction
     Concat,
     /// <summary>Reverse a sequence.</summary>
     Reverse,
-    /// <summary>Flip the encoded sign.</summary>
-    Negate,
     /// <summary>Integer addition.</summary>
     IntAdd,
     /// <summary>Integer multiplication.</summary>
     IntMul,
-    /// <summary>Ascending integer order.</summary>
-    IntIsSortedAsc,
     /// <summary>Bitwise conjunction.</summary>
     BitAnd,
     /// <summary>Bitwise disjunction.</summary>
@@ -65,10 +61,8 @@ public static class BuiltinFunctions
                 "take" => BuiltinFunction.Take,
                 "concat" => BuiltinFunction.Concat,
                 "reverse" => BuiltinFunction.Reverse,
-                "negate" => BuiltinFunction.Negate,
                 "int_add" => BuiltinFunction.IntAdd,
                 "int_mul" => BuiltinFunction.IntMul,
-                "int_is_sorted_asc" => BuiltinFunction.IntIsSortedAsc,
                 "bit_and" => BuiltinFunction.BitAnd,
                 "bit_or" => BuiltinFunction.BitOr,
                 "bit_xor" => BuiltinFunction.BitXor,
@@ -95,10 +89,8 @@ public static class BuiltinFunctions
             BuiltinFunction.Take => "take",
             BuiltinFunction.Concat => "concat",
             BuiltinFunction.Reverse => "reverse",
-            BuiltinFunction.Negate => "negate",
             BuiltinFunction.IntAdd => "int_add",
             BuiltinFunction.IntMul => "int_mul",
-            BuiltinFunction.IntIsSortedAsc => "int_is_sorted_asc",
             BuiltinFunction.BitAnd => "bit_and",
             BuiltinFunction.BitOr => "bit_or",
             BuiltinFunction.BitXor => "bit_xor",

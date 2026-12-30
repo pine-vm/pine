@@ -53,17 +53,11 @@ public static class BuiltinFunction
             nameof(reverse) =>
             reverse(inputValue),
 
-            nameof(negate) =>
-            negate(inputValue),
-
             nameof(int_add) =>
             int_add(inputValue),
 
             nameof(int_mul) =>
             int_mul(inputValue),
-
-            nameof(int_is_sorted_asc) =>
-            int_is_sorted_asc(inputValue),
 
             nameof(bit_and) =>
             bit_and(inputValue),
@@ -130,37 +124,6 @@ public static class BuiltinFunction
 
         throw new NotImplementedException(
             "Unexpected value type: " + value.GetType().FullName);
-    }
-
-    /// <summary>
-    /// Flips the leading sign byte between the Pine encodings for positive and negative values while preserving the remaining bytes.
-    /// Non-blob or empty inputs do not represent a negatable value and therefore yield an empty list.
-    /// </summary>
-    public static PineValue negate(PineValue value)
-    {
-        if (value is not PineValue.BlobValue blobValue)
-            return PineValue.EmptyList;
-
-        if (blobValue.Bytes.Length is 0)
-            return PineValue.EmptyList;
-
-        if (blobValue.Bytes.Span[0] is 2)
-        {
-            if (blobValue.Bytes.Length is 1)
-                return PineKernelValues.TrueValue;
-
-            return PineValue.Blob([4, .. blobValue.Bytes.Span[1..]]);
-        }
-
-        if (blobValue.Bytes.Span[0] is 4)
-        {
-            if (blobValue.Bytes.Length is 1)
-                return PineKernelValues.FalseValue;
-
-            return PineValue.Blob([2, .. blobValue.Bytes.Span[1..]]);
-        }
-
-        return PineValue.EmptyList;
     }
 
     /// <summary>
@@ -374,53 +337,6 @@ public static class BuiltinFunction
         }
 
         return IntegerEncoding.EncodeSignedInteger(product);
-    }
-
-    /// <summary>
-    /// Reports whether the input list of signed Pine integers is already in nondecreasing order.
-    /// Empty lists count as sorted, while malformed integers cause the function to yield an empty list.
-    /// </summary>
-    public static PineValue int_is_sorted_asc(PineValue value)
-    {
-        if (value is PineValue.ListValue listValue)
-        {
-            var listItems = listValue.Items.Span;
-
-            if (listItems.Length is 0)
-                return ValueFromBool(true);
-
-            if (SignedIntegerFromValueRelaxed(listItems[0]) is not { } firstInt)
-            {
-                return PineValue.EmptyList;
-            }
-
-            var previous = firstInt;
-
-            for (var i = 1; i < listItems.Length; ++i)
-            {
-                var next = listItems[i];
-
-                if (SignedIntegerFromValueRelaxed(next) is not { } nextInt)
-                {
-                    return PineValue.EmptyList;
-                }
-
-                if (nextInt < previous)
-                    return ValueFromBool(false);
-
-                previous = nextInt;
-            }
-
-            return ValueFromBool(true);
-        }
-
-        if (value is PineValue.BlobValue)
-        {
-            return PineValue.EmptyList;
-        }
-
-        throw new NotImplementedException(
-            "Unexpected value type: " + value.GetType().FullName);
     }
 
     /// <summary>

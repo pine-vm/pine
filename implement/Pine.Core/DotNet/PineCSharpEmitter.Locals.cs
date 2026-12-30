@@ -204,7 +204,7 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Int_In_Range_Const or
             StackInstructionKind.Equal_Binary or StackInstructionKind.Not_Equal_Binary or
             StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const or
-            StackInstructionKind.Logical_And_Binary or StackInstructionKind.Negate =>
+            StackInstructionKind.Logical_And_Binary =>
             false,
 
             StackInstructionKind.Skip_Binary or StackInstructionKind.Take_Binary or StackInstructionKind.Skip_Head_Binary or

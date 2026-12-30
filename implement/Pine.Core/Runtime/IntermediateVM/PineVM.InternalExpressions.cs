@@ -639,16 +639,6 @@ public partial class PineVM
                 return PineValueInProcess.Concat(inputValue);
             }
 
-            if (builtinExpr.Function is BuiltinId.IntIsSortedAsc)
-            {
-                var inputValue = EvalDirect(builtinExpr.Input, envValue, ref evalWorkCounters);
-
-                if (inputValue is null)
-                    return null;
-
-                return PineValueInProcess.Create(BuiltinFunction.int_is_sorted_asc(inputValue.Evaluate()));
-            }
-
             if (builtinExpr.Function is BuiltinId.IntAdd)
             {
                 var inputValue = EvalDirect(builtinExpr.Input, envValue, ref evalWorkCounters);

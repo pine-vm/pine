@@ -1,6 +1,5 @@
 using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
-using Pine.Core.Runtime.InternalExpression;
 using System;
 
 using ScanSliceBody = Pine.Core.Runtime.InternalExpression.Expression.ScanSliceBody;

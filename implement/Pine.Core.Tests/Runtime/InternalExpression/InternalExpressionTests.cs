@@ -484,10 +484,8 @@ public class InternalExpressionTests
             BuiltinBinary(Take, Environment, Literal(0x0407))
             BuiltinBinary(Concat, Environment, Literal(0x0407))
             BuiltinBinary(Reverse, Environment, Literal(0x0407))
-            BuiltinBinary(Negate, Environment, Literal(0x0407))
             BuiltinBinary(IntAdd, Environment, Literal(0x0407))
             BuiltinBinary(IntMul, Environment, Literal(0x0407))
-            BuiltinBinary(IntIsSortedAsc, Environment, Literal(0x0407))
             BuiltinBinary(BitAnd, Environment, Literal(0x0407))
             BuiltinBinary(BitOr, Environment, Literal(0x0407))
             BuiltinBinary(BitXor, Environment, Literal(0x0407))
@@ -511,7 +509,7 @@ public class InternalExpressionTests
             }
 
             ExpressionReduction.IsKnownBooleanExpression(fused[index]).Should()
-                .Be(names[index] is BuiltinFunction.Equal or BuiltinFunction.IntIsSortedAsc);
+                .Be(names[index] is BuiltinFunction.Equal);
 
             var changed =
                 ExpressionReduction.TransformPineExpressionWithOptionalReplacement(
@@ -944,6 +942,7 @@ public class InternalExpressionTests
     public void Constant_range_on_unsigned_bytes_uses_one_instruction()
     {
         var value = Call("concat", Canonical.LitralInst(PineKernelValues.TrueValue), Canonical.EnvironmentInstance);
+
         var range =
             Canonical.ConditionalInst(
                 Expression.IntegerComparison.CallWith(value, Integer(64), strict: true),
@@ -962,7 +961,8 @@ public class InternalExpressionTests
             var expected = input == PineValue.Blob([65]) || input == PineValue.Blob([0, 90]);
 
             vm.EvaluateExpression(range, input)
-                .Extract(error => throw new Exception(error)).Should().Be(Pine.Core.PineLanguage.BuiltinFunction.ValueFromBool(expected));
+                .Extract(error => throw new Exception(error)).Should().Be(
+                Pine.Core.PineLanguage.BuiltinFunction.ValueFromBool(expected));
         }
     }
 
@@ -1759,7 +1759,7 @@ public class InternalExpressionTests
         var names = Enum.GetValues<BuiltinFunction>().Select(BuiltinFunctions.ToName).ToArray();
 
         string.Join(", ", names).Should().Be(
-            "equal, length, head, skip, take, concat, reverse, negate, int_add, int_mul, int_is_sorted_asc, bit_and, bit_or, bit_xor, bit_not, bit_shift_left, bit_shift_right");
+            "equal, length, head, skip, take, concat, reverse, int_add, int_mul, bit_and, bit_or, bit_xor, bit_not, bit_shift_left, bit_shift_right");
 
         foreach (var name in names)
         {
@@ -1769,7 +1769,7 @@ public class InternalExpressionTests
             Pine.Core.PineLanguage.BuiltinFunction.ApplyFunctionGeneric(name, PineValue.EmptyList).Should().NotBeNull();
         }
 
-        foreach (var name in new[] { "", "Equal", "equal_binary", "unknown" })
+        foreach (var name in new[] { "", "Equal", "equal_binary", "unknown", "negate", "int_is_sorted_asc" })
         {
             ExpressionConversion.FromCanonical(Call("equal", Canonical.BuiltinInst(name, Integer(0)), Integer(1)))
                 .Should().Be(

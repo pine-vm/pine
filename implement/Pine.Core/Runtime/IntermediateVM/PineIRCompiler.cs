@@ -238,7 +238,7 @@ public class PineIRCompiler
 
     /// <summary>
     /// Compiles a conditional expression with explicit branch jumps,
-    /// applying fusion to peel layers of equal/negate from the condition.
+    /// applying fusion to peel layers of equality from the condition.
     /// </summary>
     public static NodeCompilationResult CompileConditional(
         Expression.Conditional conditional,
@@ -396,21 +396,6 @@ public class PineIRCompiler
                 parseCache));
 
     /// <summary>
-    /// Compiles the negate built-in application and related integer simplifications.
-    /// </summary>
-    public static NodeCompilationResult CompileBuiltin_Negate(
-        Expression input,
-        CompilationContext context,
-        NodeCompilationResult prior,
-        PineVMParseCache parseCache) =>
-        ToCanonical(
-            InternalPineIRCompiler.CompileBuiltin_Negate(
-                ToInternal(input),
-                ToInternal(context),
-                ToInternal(prior),
-                parseCache));
-
-    /// <summary>
     /// Compiles integer addition with constant folding and structural specializations.
     /// </summary>
     public static NodeCompilationResult CompileBuiltin_Int_Add(
@@ -435,21 +420,6 @@ public class PineIRCompiler
         PineVMParseCache parseCache) =>
         ToCanonical(
             InternalPineIRCompiler.CompileBuiltin_Int_Mul(
-                ToInternal(input),
-                ToInternal(context),
-                ToInternal(prior),
-                parseCache));
-
-    /// <summary>
-    /// Compiles the integer sortedness built-in application.
-    /// </summary>
-    public static NodeCompilationResult CompileBuiltin_Int_Is_Sorted_Asc(
-        Expression input,
-        CompilationContext context,
-        NodeCompilationResult prior,
-        PineVMParseCache parseCache) =>
-        ToCanonical(
-            InternalPineIRCompiler.CompileBuiltin_Int_Is_Sorted_Asc(
                 ToInternal(input),
                 ToInternal(context),
                 ToInternal(prior),

@@ -3448,17 +3448,6 @@ public partial class PineVM : ICancellablePineVM
                             continue;
                         }
 
-                    case VmOpcode.Negate:
-                        {
-                            var value = currentFrame.Read(input0).Evaluate();
-
-                            var resultValue = BuiltinFunction.negate(value);
-
-                            currentFrame.WriteResult(output, PineValueInProcess.Create(resultValue));
-
-                            continue;
-                        }
-
                     case VmOpcode.Return:
                         {
                             var frameReturnValue =
@@ -3498,17 +3487,6 @@ public partial class PineVM : ICancellablePineVM
                             var resultValue = BuiltinFunction.take(genericValue);
 
                             currentFrame.WriteResult(output, PineValueInProcess.Create(resultValue));
-
-                            continue;
-                        }
-
-                    case VmOpcode.Int_Is_Sorted_Asc_Generic:
-                        {
-                            var listValue = currentFrame.Read(input0).Evaluate();
-
-                            var isSorted = BuiltinFunction.int_is_sorted_asc(listValue);
-
-                            currentFrame.WriteResult(output, PineValueInProcess.Create(isSorted));
 
                             continue;
                         }
@@ -5361,16 +5339,6 @@ public partial class PineVM : ICancellablePineVM
                     return null;
 
                 return PineValueInProcess.Concat(inputValue);
-            }
-
-            if (builtinExpr.Function is nameof(BuiltinFunction.int_is_sorted_asc))
-            {
-                var inputValue = EvalDirect(builtinExpr.Input, envValue, ref evalWorkCounters);
-
-                if (inputValue is null)
-                    return null;
-
-                return PineValueInProcess.Create(BuiltinFunction.int_is_sorted_asc(inputValue.Evaluate()));
             }
 
             if (builtinExpr.Function is nameof(BuiltinFunction.int_add))

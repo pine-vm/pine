@@ -206,17 +206,6 @@ public enum StackInstructionKind
     Is_Blob_Value,
 
     /// <summary>
-    /// Negate the input, works for both integers and booleans.
-    /// </summary>
-    Negate,
-
-    /// <summary>
-    /// Corresponding to the built-in function 'int_is_sorted_asc' of the Pine language,
-    /// when the compiler cannot prove a more specific representation.
-    /// </summary>
-    Int_Is_Sorted_Asc_Generic,
-
-    /// <summary>
     /// Test whether input 0 is less than input 1. Invalid integers yield an empty list.
     /// </summary>
     Int_Less_Than_Binary,
@@ -1168,12 +1157,6 @@ public record StackInstruction(
         new(StackInstructionKind.Equal_Generic);
 
     /// <summary>
-    /// A pre-built <see cref="StackInstructionKind.Negate"/> instruction.
-    /// </summary>
-    public static readonly StackInstruction Negate =
-        new(StackInstructionKind.Negate);
-
-    /// <summary>
     /// Creates a <see cref="StackInstructionKind.Int_Less_Than_Const"/> instruction that checks
     /// if the input is less than the given integer constant.
     /// </summary>
@@ -1380,12 +1363,6 @@ public record StackInstruction(
     /// </summary>
     public static readonly StackInstruction Is_Blob_Value =
         new(StackInstructionKind.Is_Blob_Value);
-
-    /// <summary>
-    /// A pre-built <see cref="StackInstructionKind.Int_Is_Sorted_Asc_Generic"/> instruction.
-    /// </summary>
-    public static readonly StackInstruction Int_Is_Sorted_Asc_Generic =
-        new(StackInstructionKind.Int_Is_Sorted_Asc_Generic);
 
     /// <summary>
     /// A pre-built <see cref="StackInstructionKind.Int_Less_Than_Binary"/> instruction.
@@ -2041,8 +2018,6 @@ public record StackInstruction(
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value
             or StackInstructionKind.Is_Blob_Value
-            or StackInstructionKind.Negate
-            or StackInstructionKind.Int_Is_Sorted_Asc_Generic
             or StackInstructionKind.Int_In_Range_Const
             or StackInstructionKind.Int_Unsigned_In_Range_Const
             or StackInstructionKind.Int_Less_Than_Const
@@ -2260,8 +2235,6 @@ public record StackInstruction(
             or StackInstructionKind.Equal_Generic
             or StackInstructionKind.Is_List_Value
             or StackInstructionKind.Is_Blob_Value
-            or StackInstructionKind.Negate
-            or StackInstructionKind.Int_Is_Sorted_Asc_Generic
             or StackInstructionKind.Int_Less_Than_Binary
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
             or StackInstructionKind.Eval_Binary

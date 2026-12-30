@@ -11,15 +11,18 @@ namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 public class CompiledBuiltinTests
 {
     [Theory]
-    [InlineData("Pine_kernel")]
-    [InlineData("Pine_builtin")]
-    public void Unknown_builtin_is_a_compilation_error(string module)
+    [InlineData("Pine_kernel", "int_is_sorted_asc")]
+    [InlineData("Pine_builtin", "int_is_sorted_asc")]
+    [InlineData("Pine_kernel", "negate")]
+    [InlineData("Pine_builtin", "negate")]
+    [InlineData("Pine_builtin", "unknown_function")]
+    public void Unknown_builtin_is_a_compilation_error(string module, string name)
     {
-        var source = $"module Test exposing (test)\n\ntest value = {module}.unknown_function value";
+        var source = $"module Test exposing (test)\n\ntest value = {module}.{name} value";
 
         Action compile = () => ElmCompilerTestHelper.CompileElmModules([source], disableInlining: false);
 
-        compile.Should().Throw<Exception>().WithMessage("*Unknown Pine builtin*unknown_function*");
+        compile.Should().Throw<Exception>().WithMessage($"*Unknown Pine builtin*{name}*");
     }
 
     [Fact]
@@ -28,7 +31,9 @@ public class CompiledBuiltinTests
         // A source-only build can run without a prebuilt resource.
         var assembly = typeof(BundledDeclarations).Assembly;
 
-        if (Array.Exists(assembly.GetManifestResourceNames(), name => name.EndsWith("reused-pine-values-and-builds.gzip", StringComparison.Ordinal)))
+        if (Array.Exists(
+            assembly.GetManifestResourceNames(),
+            name => name.EndsWith("reused-pine-values-and-builds.gzip", StringComparison.Ordinal)))
         {
             var bundle = BundledDeclarations.LoadFromEmbedded(assembly);
             bundle.Should().NotBeNull();

@@ -1926,9 +1926,6 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Logical_And_Binary =>
             Boolean("(" + Truth(inputs[0]) + ") && (" + Truth(inputs[1]) + ")"),
 
-            StackInstructionKind.Negate when Storage(inputs[0]) is LocalType.Boolean or LocalType.OptionalBoolean =>
-            new("!" + inputs[0], Storage(inputs[0])),
-
             _ =>
             null
         };
@@ -2022,8 +2019,6 @@ internal sealed partial class PineCSharpEmitter
             ", (int)take_" + suffix + ", " + a + ") : PineValueInProcess.EmptyList",
 
             StackInstructionKind.Equal_Generic => Kernel("equal"),
-            StackInstructionKind.Negate => Kernel("negate"),
-            StackInstructionKind.Int_Is_Sorted_Asc_Generic => Kernel("int_is_sorted_asc"),
             StackInstructionKind.Int_Add_Generic => Kernel("int_add"),
             StackInstructionKind.Int_Mul_Generic => Kernel("int_mul"),
             StackInstructionKind.Int_Unsigned_Add_Const => Const("+", unsigned: true),
@@ -2075,7 +2070,6 @@ internal sealed partial class PineCSharpEmitter
             StackInstructionKind.Equal_Binary or StackInstructionKind.Not_Equal_Binary or
             StackInstructionKind.Equal_Binary_Const or StackInstructionKind.Not_Equal_Binary_Const or
             StackInstructionKind.Equal_Generic or StackInstructionKind.Is_List_Value or StackInstructionKind.Is_Blob_Value or
-            StackInstructionKind.Negate or StackInstructionKind.Int_Is_Sorted_Asc_Generic or
             StackInstructionKind.Int_Less_Than_Binary or StackInstructionKind.Int_Less_Than_Or_Equal_Binary or
             StackInstructionKind.Int_Less_Than_Const or StackInstructionKind.Int_Less_Than_Or_Equal_Const or
             StackInstructionKind.Int_Greater_Than_Or_Equal_Const or
