@@ -346,14 +346,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 2
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -399,14 +399,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 4
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -450,14 +450,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 3
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -507,14 +507,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 4
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -613,14 +613,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 19
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
 
         // --- StackFrameInstructions tracking ---
@@ -806,14 +806,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 2
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -860,14 +860,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 3
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 3
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -928,14 +928,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 20
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -991,14 +991,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 4
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1061,14 +1061,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 20
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1119,14 +1119,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 4
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1185,14 +1185,14 @@ public class FunctionApplicationOverheadTests
             TemplateDirectInvocationCount: 20
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 20
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 }

@@ -93,7 +93,7 @@ public partial class PineVM : ICancellablePineVM
 
     private sealed class DeferredTemplateMaterializationAccounting
     {
-        public DirectInterpreterCounters Counters { get; } = new();
+        public ExpressionInterpreterCounters Counters { get; } = new();
 
         public long MaterializationCount { get; private set; }
 
@@ -925,7 +925,7 @@ public partial class PineVM : ICancellablePineVM
         long evalCount = 0;
         long buildListCount = 0;
         long buildListItemCount = 0;
-        var planParsingCounters = new DirectInterpreterCounters();
+        var planParsingCounters = new ExpressionInterpreterCounters();
         var materializationAccounting = new DeferredTemplateMaterializationAccounting();
 
         using var materializationScope =
@@ -4642,7 +4642,7 @@ public partial class PineVM : ICancellablePineVM
     private ExpressionTemplatePlan? ResolveExpressionTemplatePlan(
         PineValue templateValue,
         Action reportPlanParse,
-        DirectInterpreterCounters counters)
+        ExpressionInterpreterCounters counters)
     {
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheProbes);
 
@@ -4669,7 +4669,7 @@ public partial class PineVM : ICancellablePineVM
     }
 
     private PineVMExpressionTemplatePlanCache.Resolution ParseTemplate(
-        PineValue value, Action reportPlanParse, DirectInterpreterCounters counters)
+        PineValue value, Action reportPlanParse, ExpressionInterpreterCounters counters)
     {
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheFactoryRuns);
         reportPlanParse();

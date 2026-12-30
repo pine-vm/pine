@@ -250,7 +250,7 @@ public sealed class InvocationCachePolicyLearner
         int retainedEntries) =>
         work.InstructionCount +
         work.InvocationCount * Options.InvocationCost +
-        work.DirectInterpreterExpressionCount +
+        work.ExpressionInterpreterExpressionCount +
         work.BuildListItemCount +
         work.DeferredTemplateValueMaterializationCount * Options.MaterializationCost +
         cache.LookupCount * Options.LookupCost +

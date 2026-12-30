@@ -78,7 +78,7 @@ public class CoreBasicsComparisonTests
         var body = CoreBasics.Compare_InnerBodyExpression();
         var environment = PineValue.List([PineValue.EmptyList, left, right]);
 
-        DirectInterpreter.WithoutEvalCaching(new PineVMParseCache())
+        ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache())
             .EvaluateExpressionDefault(body, environment)
             .Should().Be(expected);
 

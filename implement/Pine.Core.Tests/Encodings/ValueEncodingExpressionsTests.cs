@@ -28,7 +28,7 @@ public class ValueEncodingExpressionsTests
     public void Blob_padding_preserves_all_byte_values_and_prepends_three_zero_bytes_per_byte()
     {
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         var expression =
             cache.ParseExpression(ValueEncodingExpressions.BlobPadBytesTo4)

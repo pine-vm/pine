@@ -78,7 +78,7 @@ public partial class WebServiceInterface
         ApplyOutgoingHttpRequestBuilder(
             request,
             variables: ReadProcessEnvironment(),
-            vm: DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()));
+            vm: ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()));
 
     private static IEnumerable<(string Name, string Value)> ReadProcessEnvironment()
     {

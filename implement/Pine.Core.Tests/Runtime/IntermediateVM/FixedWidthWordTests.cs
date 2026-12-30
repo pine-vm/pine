@@ -226,7 +226,7 @@ public class FixedWidthWordTests
 
         parsed.Should().Be(frame);
         var vm = CreateVm(parsed);
-        var interpreter = Pine.Core.Runtime.DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var interpreter = Pine.Core.Runtime.ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
         foreach (var input in new PineValue[]
         {

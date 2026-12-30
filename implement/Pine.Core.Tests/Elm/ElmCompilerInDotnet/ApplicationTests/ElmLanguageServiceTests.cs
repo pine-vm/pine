@@ -1013,14 +1013,14 @@ public class ElmLanguageServiceTests
             TemplateDirectInvocationCount: 10
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 10
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
@@ -1576,14 +1576,14 @@ public class ElmLanguageServiceTests
             TemplateDirectInvocationCount: 27
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 27
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
@@ -1732,14 +1732,14 @@ public class ElmLanguageServiceTests
             TemplateDirectInvocationCount: 28
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 28
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(
@@ -1951,14 +1951,14 @@ public class ElmLanguageServiceTests
             TemplateDirectInvocationCount: 16
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 16
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
 
         InvocationCountReportFormatting.FormatCounts(aggregateInvocationCounts).ShouldBeWithDiff(

@@ -46,7 +46,7 @@ internal sealed record ExpressionTemplatePlan(
     public static ExpressionTemplatePlan? TryParseTemplate(
         PineValue templateValue,
         PineVMParseCache parseCache,
-        DirectInterpreterCounters? counters = null)
+        ExpressionInterpreterCounters? counters = null)
     {
         if (parseCache.TemplateProofs.TryResolve(templateValue, parseCache) is { } shared)
             return shared;
@@ -247,7 +247,7 @@ internal sealed record ExpressionTemplatePlan(
     /// <summary>Reconstructs the exact escaped value, preserving its original encoding.</summary>
     public PineValue Materialize(
         IReadOnlyList<PineValueInProcess> environments,
-        DirectInterpreterCounters counters)
+        ExpressionInterpreterCounters counters)
     {
         if (environments.Count is 0)
             return TemplateValue;

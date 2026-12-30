@@ -256,7 +256,7 @@ public class ListFindTests
 
         if (portableResult is not null)
         {
-            DirectInterpreter.WithoutEvalCaching(parseCache).EvaluateExpression(expression, environment)
+            ExpressionInterpreter.WithoutEvalCaching(parseCache).EvaluateExpression(expression, environment)
                 .Extract(error => throw new InvalidOperationException(error))
                 .Should().Be(portableResult);
         }

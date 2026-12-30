@@ -316,7 +316,7 @@ positions.
 
 `EvalWorkCounters` contains execution work, excluding cached metadata derivations.
 `EvalWorkCountersFormatting.FormatCounts` and `FormatAllCounts` both include
-all evaluation counters. `DirectInterpreter.Counters` records external entries separately from
+all evaluation counters. `ExpressionInterpreter.Counters` records external entries separately from
 recursive expression visits, with per-kind counters except for trivial labels.
 Label visits remain included in the aggregate expression count.
 
@@ -350,7 +350,7 @@ VM reports, errors and live evaluation events expose `CountersByOrigin` /
 and `DeferredTemplateValueMaterialization`. Allocating and reconstructing deferred
 runtime values is evaluation work, not shared metadata derivation work.
 The snapshot's separate `CachedWorkCounters` contains template recognition attempts
-(`ExpressionTemplatePlanParseCount`) and their direct-interpreter work
+(`ExpressionTemplatePlanParseCount`) and their expression-interpreter work
 (`ExpressionTemplatePlanParsing`). Reports and errors also expose it directly.
 Frame baselines subtract both categories independently.
 

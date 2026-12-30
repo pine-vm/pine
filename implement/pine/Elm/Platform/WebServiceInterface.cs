@@ -2453,7 +2453,7 @@ type alias LoadDependencyStruct =
         entryPointValue =
             ElmSourceCompilation.EvaluateZeroParameterRoot(
                 entryPointValue,
-                DirectInterpreter.WithLocalEvalCache(s_parseCache),
+                ExpressionInterpreter.WithLocalEvalCache(s_parseCache),
                 s_parseCache)
             .Extract(err => throw new Exception("Failed evaluating web service entry point: " + err));
 

@@ -30,11 +30,11 @@ public class ExpressionTemplatePlanTests
         plan.EnvironmentCount.Should().Be(count);
         plan.TerminalExpression.Should().Be(terminal);
         plan.IntermediateRecipes.Count.Should().Be(count - 1);
-        plan.Materialize([], new DirectInterpreterCounters()).Should().BeSameAs(entry);
+        plan.Materialize([], new ExpressionInterpreterCounters()).Should().BeSameAs(entry);
 
         var environments = new List<PineValueInProcess>();
         var current = entry;
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         for (var stage = 0; stage < count; ++stage)
         {
@@ -44,7 +44,7 @@ public class ExpressionTemplatePlanTests
 
             if (stage + 1 < count)
             {
-                plan.Materialize(environments, new DirectInterpreterCounters()).Should().Be(current);
+                plan.Materialize(environments, new ExpressionInterpreterCounters()).Should().Be(current);
             }
             else
             {
@@ -94,10 +94,10 @@ public class ExpressionTemplatePlanTests
         PineValueInProcess[] environments =
             [PineValueInProcess.Create(first), PineValueInProcess.Create(second)];
 
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
         var intermediate = Apply(interpreter, entry, first);
 
-        plan.Materialize([environments[0]], new DirectInterpreterCounters()).Should().Be(intermediate);
+        plan.Materialize([environments[0]], new ExpressionInterpreterCounters()).Should().Be(intermediate);
 
         plan.BuildTerminalEnvironment(environments).Evaluate()
             .Should().Be(Apply(interpreter, intermediate, second));
@@ -140,7 +140,7 @@ public class ExpressionTemplatePlanTests
     {
         var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(Expression.EnvironmentInstance, 3)!;
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
         var captured = PineValue.List([PineValue.EmptyBlob, IntegerEncoding.EncodeSignedInteger(41)]);
         var partialEntry = Apply(interpreter, entry, captured);
         var plan = ExpressionTemplatePlan.TryParseTemplate(partialEntry, cache)!;
@@ -180,7 +180,7 @@ public class ExpressionTemplatePlanTests
 
         ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache()).Should().BeNull();
 
-        Apply(DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()), entry, PineValue.EmptyList)
+        Apply(ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()), entry, PineValue.EmptyList)
             .Should().Be(PineValue.List([StringEncoding.ValueFromString("Litral")]));
     }
 
@@ -209,7 +209,7 @@ public class ExpressionTemplatePlanTests
         ExpressionEncoding.ParseExpressionFromValue(malformed).IsErrOrNull().Should().NotBeNull();
         ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache()).Should().BeNull();
 
-        Apply(DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()), entry, PineValue.EmptyList)
+        Apply(ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()), entry, PineValue.EmptyList)
             .Should().Be(malformed);
     }
 
@@ -220,10 +220,10 @@ public class ExpressionTemplatePlanTests
             ExpressionEncoding.EncodeExpressionAsValue(
                 new Expression.Eval(Expression.EnvironmentInstance, Expression.EnvironmentInstance));
 
-        var counters = new DirectInterpreterCounters();
+        var counters = new ExpressionInterpreterCounters();
         ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache(), counters).Should().BeNull();
-        counters.Snapshot().DirectInterpreterInvocationCount.Should().Be(0);
-        counters.Snapshot().DirectInterpreterEvalCount.Should().Be(0);
+        counters.Snapshot().ExpressionInterpreterInvocationCount.Should().Be(0);
+        counters.Snapshot().ExpressionInterpreterEvalCount.Should().Be(0);
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class ExpressionTemplatePlanTests
     {
         var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(Expression.EnvironmentInstance, 1)!;
         var plan = ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())!;
-        var materialize = () => plan.Materialize([PineValueInProcess.EmptyList], new DirectInterpreterCounters());
+        var materialize = () => plan.Materialize([PineValueInProcess.EmptyList], new ExpressionInterpreterCounters());
         materialize.Should().Throw<ArgumentOutOfRangeException>();
     }
 
@@ -414,7 +414,7 @@ public class ExpressionTemplatePlanTests
 
     private static Expression Tag(string name) => Expression.LitralInst(StringEncoding.ValueFromString(name));
 
-    private static PineValue Apply(DirectInterpreter interpreter, PineValue code, PineValue environment) =>
+    private static PineValue Apply(ExpressionInterpreter interpreter, PineValue code, PineValue environment) =>
         interpreter.EvaluateExpressionDefault(
             new Expression.Eval(Expression.LitralInst(code), Expression.LitralInst(environment)),
             PineValue.EmptyList);

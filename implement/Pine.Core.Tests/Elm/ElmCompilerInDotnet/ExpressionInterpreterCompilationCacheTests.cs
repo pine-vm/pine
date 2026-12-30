@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 
-public class DirectInterpreterCompilationCacheTests
+public class ExpressionInterpreterCompilationCacheTests
 {
     [Fact]
     public void Caller_can_reuse_eval_cache_across_root_evaluations()
@@ -27,7 +27,7 @@ public class DirectInterpreterCompilationCacheTests
                 """
                 ]);
 
-        var evalCache = new Dictionary<DirectInterpreter.EvalCacheEntryKey, PineValue>();
+        var evalCache = new Dictionary<ExpressionInterpreter.EvalCacheEntryKey, PineValue>();
 
         var firstCompilation =
             ElmCompiler.CompileInteractiveEnvironment(
@@ -40,7 +40,7 @@ public class DirectInterpreterCompilationCacheTests
         var firstEvaluated =
             ElmSourceCompilation.EvaluateZeroParameterRoots(
                 firstCompiled,
-                DirectInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache))
+                ExpressionInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache))
             .Extract(error => throw new Exception(error));
 
         evalCache.Should().NotBeEmpty();
@@ -59,7 +59,7 @@ public class DirectInterpreterCompilationCacheTests
         var secondEvaluated =
             ElmSourceCompilation.EvaluateZeroParameterRoots(
                 secondCompiled,
-                DirectInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache))
+                ExpressionInterpreter.WithSharedEvalCache(new PineVMParseCache(), evalCache))
             .Extract(error => throw new Exception(error));
 
         secondEvaluated.Should().Be(firstEvaluated);

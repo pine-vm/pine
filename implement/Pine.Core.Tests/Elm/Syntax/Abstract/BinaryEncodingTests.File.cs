@@ -47,7 +47,7 @@ public partial class BinaryEncodingTests
             ];
 
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         foreach (var module in modules)
         {

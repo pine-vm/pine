@@ -72,7 +72,7 @@ public class ExpressionTemplateRuntimeTests
                 state);
 
         var environment = PineValue.List([producer]);
-        var expected = EvaluateWithDirectInterpreter(expression, environment);
+        var expected = EvaluateWithExpressionInterpreter(expression, environment);
         expected.Should().Be(state);
 
         var result =
@@ -113,7 +113,7 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(22));
 
         var environment = PineValue.List([ExpressionEncoding.EncodeExpressionAsValue(producer)]);
-        var expected = EvaluateWithDirectInterpreter(expression, environment);
+        var expected = EvaluateWithExpressionInterpreter(expression, environment);
         expected.Should().Be(IntegerEncoding.EncodeSignedInteger(11));
 
         EvaluateWithPineVm(expression, environment: environment).ReturnValue.Evaluate().Should().Be(expected);
@@ -145,7 +145,7 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(13));
 
         EvaluateWithPineVm(expression).ReturnValue.Evaluate()
-            .Should().Be(EvaluateWithDirectInterpreter(expression));
+            .Should().Be(EvaluateWithExpressionInterpreter(expression));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class ExpressionTemplateRuntimeTests
                 Expression.LitralInst(environmentValue));
 
         var report = EvaluateWithPineVm(expression);
-        var expected = EvaluateWithDirectInterpreter(expression);
+        var expected = EvaluateWithExpressionInterpreter(expression);
 
         report.ReturnValue.DeferredTemplateValueOrNull.Should().NotBeNull();
         report.ReturnValue.EvaluatedOrNull.Should().BeNull();
@@ -186,7 +186,7 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(17));
 
         var report = EvaluateWithPineVm(expression);
-        var expected = EvaluateWithDirectInterpreter(expression);
+        var expected = EvaluateWithExpressionInterpreter(expression);
 
         report.ReturnValue.DeferredTemplateValueOrNull.Should().BeNull();
         report.CachedWorkCounters.ExpressionTemplatePlanParseCount.Should().Be(1);
@@ -211,7 +211,7 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(17));
 
         var report = EvaluateWithPineVm(expression);
-        var expected = EvaluateWithDirectInterpreter(expression);
+        var expected = EvaluateWithExpressionInterpreter(expression);
 
         report.ReturnValue.DeferredTemplateValueOrNull.Should().NotBeNull();
         report.ReturnValue.EvaluatedOrNull.Should().BeNull();
@@ -228,7 +228,7 @@ public class ExpressionTemplateRuntimeTests
         var firstEnvironment = IntegerEncoding.EncodeSignedInteger(11);
 
         var intermediateExpression = BuildEvalChain(templateValue, firstEnvironment);
-        var intermediateValue = EvaluateWithDirectInterpreter(intermediateExpression);
+        var intermediateValue = EvaluateWithExpressionInterpreter(intermediateExpression);
 
         var remainingExpression =
             BuildEvalChain(
@@ -237,7 +237,7 @@ public class ExpressionTemplateRuntimeTests
                 IntegerEncoding.EncodeSignedInteger(17));
 
         EvaluateWithPineVm(remainingExpression).ReturnValue.Evaluate()
-            .Should().Be(EvaluateWithDirectInterpreter(remainingExpression));
+            .Should().Be(EvaluateWithExpressionInterpreter(remainingExpression));
     }
 
     [Fact]
@@ -255,14 +255,14 @@ public class ExpressionTemplateRuntimeTests
 
         var report = EvaluateWithPineVm(expression);
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         report.Counters.DeferredTemplateValueAllocationCount.Should().Be(1);
         report.Counters.DeferredTemplateValueMaterializationCount.Should().Be(0);
         report.Counters.TemplateDirectInvocationCount.Should().Be(0);
         report.CountersByOrigin.Total.Should().Be(report.Counters);
 
         report.CountersByOrigin
-            .CachedWorkCounters.ExpressionTemplatePlanParsing.DirectInterpreterInvocationCount.Should().Be(0);
+            .CachedWorkCounters.ExpressionTemplatePlanParsing.ExpressionInterpreterInvocationCount.Should().Be(0);
 
         report.CountersByOrigin.DeferredTemplateValueMaterialization.Should().Be(default(EvalWorkCounters));
         report.Counters.TemplateConsolidatedEvalCount.Should().Be(1);
@@ -282,7 +282,7 @@ public class ExpressionTemplateRuntimeTests
         var executedInstructions = new List<StackInstructionKind>();
         var report = EvaluateWithPineVm(expression, executedInstructions);
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         executedInstructions.Should().Contain(StackInstructionKind.Eval_Multi);
         report.Counters.DeferredTemplateValueAllocationCount.Should().Be(0);
         report.Counters.TemplateDirectInvocationCount.Should().Be(1);
@@ -314,7 +314,7 @@ public class ExpressionTemplateRuntimeTests
                 environment: identityFunction);
 
         report.ReturnValue.Evaluate()
-            .Should().Be(EvaluateWithDirectInterpreter(expression, identityFunction));
+            .Should().Be(EvaluateWithExpressionInterpreter(expression, identityFunction));
 
         executedInstructions.Should().Contain(StackInstructionKind.Eval_Multi);
         report.Counters.TemplateDirectInvocationCount.Should().Be(0);
@@ -348,7 +348,7 @@ public class ExpressionTemplateRuntimeTests
                     StackDepthLimit: 2));
 
         result.IsOkOrNull()!.ReturnValue.Evaluate()
-            .Should().Be(EvaluateWithDirectInterpreter(expression, identityFunction));
+            .Should().Be(EvaluateWithExpressionInterpreter(expression, identityFunction));
     }
 
     [Fact]
@@ -378,7 +378,7 @@ public class ExpressionTemplateRuntimeTests
 
         var report = EvaluateWithPineVm(expression);
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         report.Counters.DeferredTemplateValueAllocationCount.Should().Be(0);
         report.Counters.TemplateDirectInvocationCount.Should().Be(2);
     }
@@ -394,7 +394,7 @@ public class ExpressionTemplateRuntimeTests
         var environment = IntegerEncoding.EncodeSignedInteger(37);
         var report = EvaluateWithPineVm(expression, environment: environment);
         var partial = report.ReturnValue;
-        var expected = EvaluateWithDirectInterpreter(expression, environment);
+        var expected = EvaluateWithExpressionInterpreter(expression, environment);
         var captured = partial.DeferredTemplateValueOrNull!.Environments[0];
 
         partial.IsList().Should().BeTrue();
@@ -499,7 +499,7 @@ public class ExpressionTemplateRuntimeTests
         cache.Count.Should().Be(1);
 
         second.ReturnValue.Evaluate().Should().Be(
-            EvaluateWithDirectInterpreter(
+            EvaluateWithExpressionInterpreter(
                 BuildEvalChain(template, firstEnvironment, IntegerEncoding.EncodeSignedInteger(13))));
 
         var third =
@@ -510,7 +510,7 @@ public class ExpressionTemplateRuntimeTests
         third.ReturnValue.Should().NotBeSameAs(second.ReturnValue);
 
         third.ReturnValue.Evaluate().Should().Be(
-            EvaluateWithDirectInterpreter(
+            EvaluateWithExpressionInterpreter(
                 BuildEvalChain(template, firstEnvironment, IntegerEncoding.EncodeSignedInteger(17))));
 
         third.ReturnValue.Evaluate().Should().NotBe(second.ReturnValue.Evaluate());
@@ -642,7 +642,7 @@ public class ExpressionTemplateRuntimeTests
                 Entered, default).IsOkOrNull()!;
 
         report.ReturnValue.Evaluate().Should().Be(first);
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         terminalInput.Should().NotBeNull();
         terminalInput!.Parameters.Should().Be(StaticFunctionInterface.FromPathsSorted([[2, 1]]));
         terminalInput.Arguments.Count.Should().Be(1);
@@ -755,7 +755,7 @@ public class ExpressionTemplateRuntimeTests
         report.Counters.BuildListCount.Should().Be(0);
         report.Counters.InvocationCount.Should().Be(0);
         report.Counters.TemplateConsolidatedEvalCount.Should().Be(0);
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(producer, environment));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(producer, environment));
     }
 
     [Fact]
@@ -769,7 +769,7 @@ public class ExpressionTemplateRuntimeTests
                 config: IntermediatePineVM.EvaluationConfig.Unbounded with { MaterializeResult = true })
             .IsOkOrNull()!;
 
-        report.ReturnValue.EvaluatedOrNull.Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.EvaluatedOrNull.Should().Be(EvaluateWithExpressionInterpreter(expression));
         report.ReturnValue.DeferredTemplateValueOrNull.Should().NotBeNull();
         report.Counters.InvocationCount.Should().Be(0);
         report.Counters.TemplateConsolidatedEvalCount.Should().Be(1);
@@ -794,7 +794,7 @@ public class ExpressionTemplateRuntimeTests
         partial.EvaluatedOrNull.Should().BeNull();
 
         partial.Evaluate().Should().Be(
-            EvaluateWithDirectInterpreter(
+            EvaluateWithExpressionInterpreter(
                 BuildEvalChain(BuildTemplateValue(3), IntegerEncoding.EncodeSignedInteger(37))));
 
         partial.DeferredTemplateValueOrNull.Should().NotBeNull();
@@ -830,7 +830,7 @@ public class ExpressionTemplateRuntimeTests
         report.CachedWorkCounters.ExpressionTemplatePlanParseCount.Should().Be(0);
         report.Counters.TemplateConsolidatedEvalCount.Should().Be(1);
         report.Counters.InvocationCount.Should().Be(0);
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
     }
 
     [Fact]
@@ -851,7 +851,7 @@ public class ExpressionTemplateRuntimeTests
                 producer, PineValue.EmptyBlob, IntermediatePineVM.EvaluationConfig.Unbounded, cancellationToken: default)
             .IsOkOrNull()!;
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(producer, PineValue.EmptyBlob));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(producer, PineValue.EmptyBlob));
         report.Counters.InvocationCount.Should().Be(0);
     }
 
@@ -879,7 +879,7 @@ public class ExpressionTemplateRuntimeTests
 
         var report = EvaluateWithPineVm(expression);
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         report.Counters.InvocationCount.Should().Be(1);
         report.Counters.TemplateDirectInvocationCount.Should().Be(1);
         report.Counters.TemplateConsolidatedEvalCount.Should().Be(1);
@@ -939,7 +939,7 @@ public class ExpressionTemplateRuntimeTests
                 expression, PineValue.EmptyList, IntermediatePineVM.EvaluationConfig.Unbounded, cancellationToken: default)
             .IsOkOrNull()!;
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         nativeCount.Should().Be(1);
         report.Counters.InvocationCount.Should().Be(overapply ? 2 : 1);
     }
@@ -1014,7 +1014,7 @@ public class ExpressionTemplateRuntimeTests
                 ?
                 null
                 :
-                PineValueInProcess.Create(EvaluateWithDirectInterpreter(terminal, environment.Evaluate()));
+                PineValueInProcess.Create(EvaluateWithExpressionInterpreter(terminal, environment.Evaluate()));
         }
 
         var vm =
@@ -1032,7 +1032,7 @@ public class ExpressionTemplateRuntimeTests
                 expression, PineValue.EmptyList, IntermediatePineVM.EvaluationConfig.Unbounded, cancellationToken: default)
             .IsOkOrNull()!;
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         selections.Should().Be(1);
         leaves.Should().Be(1);
     }
@@ -1095,7 +1095,7 @@ public class ExpressionTemplateRuntimeTests
 
         var report = EvaluateWithPineVm(expression);
 
-        report.ReturnValue.Evaluate().Should().Be(EvaluateWithDirectInterpreter(expression));
+        report.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(expression));
         report.Counters.InvocationCount.Should().Be(1);
         report.Counters.TemplateConsolidatedEvalCount.Should().Be(1);
     }
@@ -1312,7 +1312,7 @@ public class ExpressionTemplateRuntimeTests
                 outerArgument);
 
         EvaluateWithPineVm(expression).ReturnValue.Evaluate().Should().Be(PineValue.EmptyList);
-        EvaluateWithDirectInterpreter(expression).Should().Be(PineValue.EmptyList);
+        EvaluateWithExpressionInterpreter(expression).Should().Be(PineValue.EmptyList);
     }
 
     [Fact]
@@ -1328,14 +1328,14 @@ public class ExpressionTemplateRuntimeTests
                 TemplateDirectInvocationCount: 7,
                 DeferredTemplateValueMaterializationCount: 8,
                 BuildListItemCount: 9,
-                DirectInterpreterInvocationCount: 10,
-                DirectInterpreterExpressionCount: 11,
-                DirectInterpreterLiteralCount: 12,
-                DirectInterpreterListCount: 13,
-                DirectInterpreterEvalCount: 14,
-                DirectInterpreterBuiltinCount: 15,
-                DirectInterpreterConditionalCount: 16,
-                DirectInterpreterEnvironmentCount: 17,
+                ExpressionInterpreterInvocationCount: 10,
+                ExpressionInterpreterExpressionCount: 11,
+                ExpressionInterpreterLiteralCount: 12,
+                ExpressionInterpreterListCount: 13,
+                ExpressionInterpreterEvalCount: 14,
+                ExpressionInterpreterBuiltinCount: 15,
+                ExpressionInterpreterConditionalCount: 16,
+                ExpressionInterpreterEnvironmentCount: 17,
                 TemplateConsolidatedEvalCount: 18,
                 PhysicalDispatchCount: 19,
                 SlotCopyCount: 20,
@@ -1369,14 +1369,14 @@ public class ExpressionTemplateRuntimeTests
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 8
             TemplateConsolidatedEvalCount: 18
-            DirectInterpreterInvocationCount: 10
-            DirectInterpreterExpressionCount: 11
-            DirectInterpreterLiteralCount: 12
-            DirectInterpreterListCount: 13
-            DirectInterpreterEvalCount: 14
-            DirectInterpreterBuiltinCount: 15
-            DirectInterpreterConditionalCount: 16
-            DirectInterpreterEnvironmentCount: 17
+            ExpressionInterpreterInvocationCount: 10
+            ExpressionInterpreterExpressionCount: 11
+            ExpressionInterpreterLiteralCount: 12
+            ExpressionInterpreterListCount: 13
+            ExpressionInterpreterEvalCount: 14
+            ExpressionInterpreterBuiltinCount: 15
+            ExpressionInterpreterConditionalCount: 16
+            ExpressionInterpreterEnvironmentCount: 17
             """);
 
         EvalWorkCountersFormatting.FormatAllCounts(counters).Should().Contain(
@@ -1436,10 +1436,10 @@ public class ExpressionTemplateRuntimeTests
         return expression;
     }
 
-    private static PineValue EvaluateWithDirectInterpreter(
+    private static PineValue EvaluateWithExpressionInterpreter(
         Expression expression,
         PineValue? environment = null) =>
-        DirectInterpreter
+        ExpressionInterpreter
         .WithoutEvalCaching(new PineVMParseCache())
         .EvaluateExpressionDefault(expression, environment ?? PineValue.EmptyList);
 

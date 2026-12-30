@@ -1,5 +1,6 @@
 using Pine.Core.CodeAnalysis;
 using Pine.Core.Functional;
+using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
@@ -8,16 +9,16 @@ namespace Pine.Core.Runtime;
 
 
 /// <summary>
-/// A minimal, direct interpreter for Pine <see cref="Expression"/> trees.
+/// An interpreter for Pine <see cref="Expression"/> trees.
 /// Evaluates expressions without compilation.
 /// <para>
 /// Optionally caches results of <see cref="Expression.Eval"/> evaluations keyed by
 /// (<see cref="EvalCacheEntryKey.ExprValue"/>, <see cref="EvalCacheEntryKey.EnvValue"/>) pairs.
 /// </para>
 /// </summary>
-public class DirectInterpreter : IPineVM
+public class ExpressionInterpreter : IPineVM
 {
-    private readonly DirectInterpreterCounters _counters;
+    private readonly ExpressionInterpreterCounters _counters;
 
     /// <summary>Work performed by this interpreter since construction, including recursive evaluations.</summary>
     public IntermediateVM.EvalWorkCounters Counters => _counters.Snapshot();
@@ -26,12 +27,12 @@ public class DirectInterpreter : IPineVM
 
     private readonly IDictionary<EvalCacheEntryKey, PineValue>? _evalCache;
 
-    private DirectInterpreter(
+    private ExpressionInterpreter(
         PineVMParseCache parseCache,
         IDictionary<EvalCacheEntryKey, PineValue>? evalCache,
-        DirectInterpreterCounters? counters = null)
+        ExpressionInterpreterCounters? counters = null)
     {
-        _counters = counters ?? new DirectInterpreterCounters();
+        _counters = counters ?? new ExpressionInterpreterCounters();
         _parseCache = parseCache;
         _evalCache = evalCache;
     }
@@ -39,14 +40,14 @@ public class DirectInterpreter : IPineVM
     /// <summary>
     /// Creates an interpreter with an evaluation cache owned by this interpreter instance.
     /// </summary>
-    public static DirectInterpreter WithLocalEvalCache(PineVMParseCache parseCache) =>
+    public static ExpressionInterpreter WithLocalEvalCache(PineVMParseCache parseCache) =>
         new(parseCache, new Dictionary<EvalCacheEntryKey, PineValue>());
 
     /// <summary>
     /// Creates an interpreter that uses the supplied evaluation cache.
     /// The caller must synchronize access when sharing the cache across concurrent evaluations.
     /// </summary>
-    public static DirectInterpreter WithSharedEvalCache(
+    public static ExpressionInterpreter WithSharedEvalCache(
         PineVMParseCache parseCache,
         IDictionary<EvalCacheEntryKey, PineValue> evalCache) =>
         new(parseCache, evalCache);
@@ -54,17 +55,17 @@ public class DirectInterpreter : IPineVM
     /// <summary>
     /// Creates an interpreter without an evaluation cache.
     /// </summary>
-    public static DirectInterpreter WithoutEvalCaching(PineVMParseCache parseCache) =>
+    public static ExpressionInterpreter WithoutEvalCaching(PineVMParseCache parseCache) =>
         new(parseCache, evalCache: null);
 
-    internal static DirectInterpreter WithLocalEvalCache(
+    internal static ExpressionInterpreter WithLocalEvalCache(
         PineVMParseCache parseCache,
-        DirectInterpreterCounters counters) =>
+        ExpressionInterpreterCounters counters) =>
         new(parseCache, new Dictionary<EvalCacheEntryKey, PineValue>(), counters);
 
-    internal static DirectInterpreter WithoutEvalCaching(
+    internal static ExpressionInterpreter WithoutEvalCaching(
         PineVMParseCache parseCache,
-        DirectInterpreterCounters counters) =>
+        ExpressionInterpreterCounters counters) =>
         new(parseCache, evalCache: null, counters);
 
     /// <summary>
@@ -269,29 +270,13 @@ public class DirectInterpreter : IPineVM
                 innerBuiltinExpression.Input is Expression.List skipListExpr &&
                 skipListExpr.Items.Count is 2)
             {
-                var skipValue =
-                    EvaluateExpressionDefaultCore(
-                        skipListExpr.Items[0],
-                        environment);
+                var count = EvaluateExpressionDefaultCore(skipListExpr.Items[0], environment);
+                var sequence = EvaluateExpressionDefaultCore(skipListExpr.Items[1], environment);
 
-                if (BuiltinFunction.SignedIntegerFromValueRelaxed(skipValue) is { } skipCount)
-                {
-                    if (EvaluateExpressionDefaultCore(
-                        skipListExpr.Items[1],
-                        environment) is PineValue.ListValue list)
-                    {
-                        if (list.Items.Length < 1 || list.Items.Length <= skipCount)
-                        {
-                            return PineValue.EmptyList;
-                        }
+                if (BuiltinFunction.SignedIntegerFromValueRelaxed(count) is not { } skipCount)
+                    return PineValue.EmptyList;
 
-                        return list.Items.Span[skipCount < 0 ? 0 : (int)skipCount];
-                    }
-                    else
-                    {
-                        return PineValue.EmptyList;
-                    }
-                }
+                return BuiltinFunctionFused.SkipAndHead(int.CreateSaturating(skipCount), sequence);
             }
         }
 

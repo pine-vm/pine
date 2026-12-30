@@ -79,13 +79,13 @@ public static class EvalWorkCountersFormatting
         yield return "TemplateDirectInvocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.TemplateDirectInvocationCount);
         yield return "DeferredTemplateValueMaterializationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DeferredTemplateValueMaterializationCount);
         yield return "TemplateConsolidatedEvalCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.TemplateConsolidatedEvalCount);
-        yield return "DirectInterpreterInvocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterInvocationCount);
-        yield return "DirectInterpreterExpressionCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterExpressionCount);
-        yield return "DirectInterpreterLiteralCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterLiteralCount);
-        yield return "DirectInterpreterListCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterListCount);
-        yield return "DirectInterpreterEvalCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterEvalCount);
-        yield return "DirectInterpreterBuiltinCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterBuiltinCount);
-        yield return "DirectInterpreterConditionalCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterConditionalCount);
-        yield return "DirectInterpreterEnvironmentCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.DirectInterpreterEnvironmentCount);
+        yield return "ExpressionInterpreterInvocationCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterInvocationCount);
+        yield return "ExpressionInterpreterExpressionCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterExpressionCount);
+        yield return "ExpressionInterpreterLiteralCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterLiteralCount);
+        yield return "ExpressionInterpreterListCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterListCount);
+        yield return "ExpressionInterpreterEvalCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterEvalCount);
+        yield return "ExpressionInterpreterBuiltinCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterBuiltinCount);
+        yield return "ExpressionInterpreterConditionalCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterConditionalCount);
+        yield return "ExpressionInterpreterEnvironmentCount: " + CommandLineInterface.FormatIntegerForDisplay(counters.ExpressionInterpreterEnvironmentCount);
     }
 }

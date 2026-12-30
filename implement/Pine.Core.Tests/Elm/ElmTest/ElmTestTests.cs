@@ -49,7 +49,7 @@ public class ElmTestTests
                 (_, _) =>
                 {
                     events.Should().Equal("SourceResolution", "resolved", "Discovery", "RunnerCompilation", "selected");
-                    return DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+                    return ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
                 });
 
         if (listTests || filter is not null)
@@ -98,7 +98,7 @@ public class ElmTestTests
                         ]
                 """);
 
-        IPineVM? vm = directVm ? DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()) : null;
+        IPineVM? vm = directVm ? ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()) : null;
         var fuzzOptions = new ElmFuzzOptions { Seed = 42, Runs = 1 };
 
         var run =
@@ -113,7 +113,7 @@ public class ElmTestTests
                 (_, _) =>
                 directVm
                 ?
-                DirectInterpreter.WithoutEvalCaching(new PineVMParseCache())
+                ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache())
                 :
                 ElmCompilerTestHelper.PineVMForProfiling(_ => { }),
                 fuzzOptions: fuzzOptions);

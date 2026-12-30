@@ -9,7 +9,7 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// Only currently instrumented derivations are represented; this is not a count of all cache operations.
 /// </summary>
 /// <param name="ExpressionTemplatePlanParseCount">Template recognition attempts, including negative results.</param>
-/// <param name="ExpressionTemplatePlanParsing">Direct-interpreter work used to recognize template plans.</param>
+/// <param name="ExpressionTemplatePlanParsing">Expression-interpreter work used to recognize template plans.</param>
 public readonly record struct CachedWorkCounters(
     long ExpressionTemplatePlanParseCount = 0,
     EvalWorkCounters ExpressionTemplatePlanParsing = default)

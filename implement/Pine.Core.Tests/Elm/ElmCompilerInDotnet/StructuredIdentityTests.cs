@@ -454,7 +454,7 @@ public class StructuredIdentityTests
         var evaluated =
             ElmSourceCompilation.EvaluateZeroParameterRoots(
                 compilation.compiledEnvValue,
-                DirectInterpreter.WithLocalEvalCache(new PineVMParseCache()))
+                ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache()))
             .Extract(error => throw new InvalidOperationException(error));
 
         var environment =

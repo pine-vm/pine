@@ -59,7 +59,7 @@ public class InvokeStackFrameConstTests
 
         listLengthInvoke.SetLinkedStackFrameInstructions(listLengthInstructions);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: listLengthExpression,
             forwardedEncodedExpression: LengthExpression(EnvironmentPathExpression([0])),
             rootEnvironment: rootEnvironment)
@@ -155,7 +155,7 @@ public class InvokeStackFrameConstTests
 
         listMapInvoke.SetLinkedStackFrameInstructions(listMapInstructions);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: listMapExpression,
             forwardedEncodedExpression:
             Expression.ListInst(
@@ -275,7 +275,7 @@ public class InvokeStackFrameConstTests
                 StackInstruction.Return,
                 ]);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: factorialExpression,
             forwardedEncodedExpression: recursiveFactorialExpression,
             rootEnvironment: rootEnvironment)
@@ -404,7 +404,7 @@ public class InvokeStackFrameConstTests
                 StackInstruction.Return,
                 ]);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: fibonacciExpression,
             forwardedEncodedExpression: recursiveFibonacciExpression,
             rootEnvironment: rootEnvironment)
@@ -468,7 +468,7 @@ public class InvokeStackFrameConstTests
                 StackInstruction.Return,
                 ]);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: directRootExpression,
             forwardedEncodedExpression: IncrementExpression(EnvironmentPathExpression([0])),
             rootEnvironment: rootEnvironment)
@@ -511,7 +511,7 @@ public class InvokeStackFrameConstTests
             PineValueClass.Create(
                 [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], incrementToken)]);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: incrementExpression,
             forwardedEncodedExpression: IncrementExpression(EnvironmentPathExpression([1])),
             rootEnvironment: rootEnvironment)
@@ -640,7 +640,7 @@ public class InvokeStackFrameConstTests
                     ]),
                 ]);
 
-        EvaluateViaDirectInterpreter(
+        EvaluateViaExpressionInterpreter(
             targetExpression: listMapDispatchExpression,
             forwardedEncodedExpression:
             Expression.ListInst(
@@ -926,7 +926,7 @@ public class InvokeStackFrameConstTests
                 });
     }
 
-    private static PineValue EvaluateViaDirectInterpreter(
+    private static PineValue EvaluateViaExpressionInterpreter(
         Expression targetExpression,
         Expression forwardedEncodedExpression,
         PineValue rootEnvironment)
@@ -943,10 +943,10 @@ public class InvokeStackFrameConstTests
                 rootEnvironment,
                 ]);
 
-        var directInterpreter = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var expressionInterpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
         return
-            directInterpreter.EvaluateExpressionDefault(
+            expressionInterpreter.EvaluateExpressionDefault(
                 wrappedRootExpression,
                 wrappedRootEnvironment);
     }

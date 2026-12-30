@@ -23,7 +23,7 @@ public class ExpressionTemplateProofCacheTests
         using var profile = new PineVMWorkProfile(referenceCapacity: 0);
         using var scope = profile.Enter();
         var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(Expression.EnvironmentInstance, 3)!;
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         for (var index = 0; index < 20; ++index)
         {
@@ -45,7 +45,7 @@ public class ExpressionTemplateProofCacheTests
                 [PineValueInProcess.CreateInteger(index + 100), PineValueInProcess.EmptyList];
 
             var intermediate = Apply(interpreter, partial, environments[0].Evaluate());
-            plan.Materialize([environments[0]], new DirectInterpreterCounters()).Should().Be(intermediate);
+            plan.Materialize([environments[0]], new ExpressionInterpreterCounters()).Should().Be(intermediate);
 
             plan.BuildTerminalEnvironment(environments).Evaluate().Should().Be(
                 Apply(interpreter, intermediate, environments[1].Evaluate()));
@@ -78,7 +78,7 @@ public class ExpressionTemplateProofCacheTests
         })
         {
             var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(body, 2)!;
-            var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+            var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
             foreach (var captured in capturedValues)
             {
@@ -190,7 +190,7 @@ public class ExpressionTemplateProofCacheTests
             32,
             index =>
             {
-                var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+                var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
                 var captured = IntegerEncoding.EncodeSignedInteger(index);
                 var partial = Apply(interpreter, entry, captured);
                 var plan = ExpressionTemplatePlan.TryParseTemplate(partial, cache)!;
@@ -240,7 +240,7 @@ public class ExpressionTemplateProofCacheTests
         cache.TemplateBoundedValueProofCount.Should().Be(values);
     }
 
-    private static PineValue Apply(DirectInterpreter interpreter, PineValue code, PineValue environment) =>
+    private static PineValue Apply(ExpressionInterpreter interpreter, PineValue code, PineValue environment) =>
         interpreter.EvaluateExpressionDefault(
             ExpressionEncoding.ParseExpressionFromValue(code).IsOkOrNull()!,
             environment);

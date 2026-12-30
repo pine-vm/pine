@@ -119,14 +119,14 @@ public class ElmTestInstrumentationTests
         var summary = profile.GetSummary();
         var origins = summary.CountersByPhase["discovery"];
         origins.DeferredTemplateValueMaterialization.DeferredTemplateValueMaterializationCount.Should().Be(1);
-        origins.DeferredTemplateValueMaterialization.DirectInterpreterInvocationCount.Should().Be(0);
-        origins.DeferredTemplateValueMaterialization.DirectInterpreterEvalCount.Should().Be(0);
+        origins.DeferredTemplateValueMaterialization.ExpressionInterpreterInvocationCount.Should().Be(0);
+        origins.DeferredTemplateValueMaterialization.ExpressionInterpreterEvalCount.Should().Be(0);
         origins.DeferredTemplateValueMaterialization.BuildListItemCount.Should().Be(0);
         origins.Total.Should().Be(summary.Counters);
         origins.CachedWorkCounters.ExpressionTemplatePlanParseCount.Should().Be(1);
         summary.CachedWorkCounters.Should().Be(origins.CachedWorkCounters);
-        origins.CachedWorkCounters.ExpressionTemplatePlanParsing.DirectInterpreterExpressionCount.Should().Be(0);
-        origins.VirtualMachine.DirectInterpreterExpressionCount.Should().Be(0);
+        origins.CachedWorkCounters.ExpressionTemplatePlanParsing.ExpressionInterpreterExpressionCount.Should().Be(0);
+        origins.VirtualMachine.ExpressionInterpreterExpressionCount.Should().Be(0);
         origins.VirtualMachine.InvocationCount.Should().Be(0);
         origins.VirtualMachine.TemplateConsolidatedEvalCount.Should().Be(1);
     }

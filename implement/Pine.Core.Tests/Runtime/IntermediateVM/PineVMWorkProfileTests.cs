@@ -229,10 +229,10 @@ public class PineVMWorkProfileTests
                 PineValueInProcess.CreateDeferredTemplateValue(
                     plan,
                     environments,
-                    collected => plan.Materialize(collected, new DirectInterpreterCounters()));
+                    collected => plan.Materialize(collected, new ExpressionInterpreterCounters()));
 
             value.EvaluatedOrNull.Should().BeNull();
-            value.Evaluate().Should().Be(plan.Materialize(environments, new DirectInterpreterCounters()));
+            value.Evaluate().Should().Be(plan.Materialize(environments, new ExpressionInterpreterCounters()));
             value.Evaluate();
             profile[PineVMWorkProfile.Metric.DeferredValuesCreated].Should().Be(1);
             profile[PineVMWorkProfile.Metric.DeferredMaterializations].Should().Be(1);
@@ -1320,11 +1320,11 @@ public class PineVMWorkProfileTests
                     PineValueInProcess.CreateDeferredTemplateValue(
                         plan,
                         environments,
-                        collected => plan.Materialize(collected, new DirectInterpreterCounters()));
+                        collected => plan.Materialize(collected, new ExpressionInterpreterCounters()));
 
                 using (profile.WithCause(cause))
                 {
-                    value.Evaluate().Should().Be(plan.Materialize(environments, new DirectInterpreterCounters()));
+                    value.Evaluate().Should().Be(plan.Materialize(environments, new ExpressionInterpreterCounters()));
                     value.Evaluate();
                 }
             }

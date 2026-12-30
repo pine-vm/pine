@@ -1143,8 +1143,8 @@ public partial class StackInstructionTextFormatTests
 
         for (var count = 0; count < 4; ++count)
         {
-            parsed.TemplatePlan!.Materialize(environments[..count], new DirectInterpreterCounters())
-                .Should().Be(plan.Materialize(environments[..count], new DirectInterpreterCounters()));
+            parsed.TemplatePlan!.Materialize(environments[..count], new ExpressionInterpreterCounters())
+                .Should().Be(plan.Materialize(environments[..count], new ExpressionInterpreterCounters()));
         }
 
         parsed.TemplatePlan!.BuildTerminalEnvironment(environments).Evaluate()

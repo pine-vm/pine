@@ -540,14 +540,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -585,14 +585,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -630,14 +630,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -677,14 +677,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -722,14 +722,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -767,14 +767,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 1
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 2
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -838,14 +838,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
 
         EvalWorkCountersFormatting.FormatCounts(report2).ShouldBeWithDiff(
@@ -871,14 +871,14 @@ public class ParserFastTests
             TemplateDirectInvocationCount: 0
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 0
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 

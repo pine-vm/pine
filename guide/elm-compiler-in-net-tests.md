@@ -932,7 +932,7 @@ short suffix at EOF.
 
 Assert one scan instruction with its keys and four-byte stride, the exact
 result and advance count, and no executed backward jump in these scanners.
-Run the emitted Pine through the direct interpreter as a portability check.
+Run the emitted Pine through the expression interpreter as a portability check.
 Negative starts must preserve the original result; they need not take the
 fast path. Also check that an evaluation-closed VM region can lower a scan.
 

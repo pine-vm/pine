@@ -46,7 +46,7 @@ public class PineLanguageStrictModuleTests
                 new Expression.Label(PineValue.List([PineValue.EmptyBlob, environment]), inner)
             ];
 
-        var oracle = DirectInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var oracle = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
 
         foreach (var expression in expressions)
         {

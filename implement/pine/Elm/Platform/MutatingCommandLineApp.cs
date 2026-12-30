@@ -217,7 +217,7 @@ public record CommandLineAppConfig(
         var runRootValue =
             ElmSourceCompilation.EvaluateZeroParameterRoot(
                 declValue,
-                Core.Runtime.DirectInterpreter.WithLocalEvalCache(s_parseCache),
+                Core.Runtime.ExpressionInterpreter.WithLocalEvalCache(s_parseCache),
                 s_parseCache)
             .Extract(err => throw new Exception("Failed evaluating runRoot: " + err));
 

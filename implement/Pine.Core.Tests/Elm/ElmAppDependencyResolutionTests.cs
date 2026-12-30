@@ -1341,7 +1341,7 @@ public class ElmAppDependencyResolutionTests
             ElmInteractiveEnvironment.ParseInteractiveEnvironment(
                 ElmSourceCompilation.EvaluateZeroParameterRoots(
                     compilation.Extract(error => throw new InvalidOperationException(error)).compiledEnvValue,
-                    DirectInterpreter.WithLocalEvalCache(new PineVMParseCache()))
+                    ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache()))
                 .Extract(error => throw new InvalidOperationException(error)))
             .Extract(error => throw new InvalidOperationException(error));
 
@@ -1664,7 +1664,7 @@ public class ElmAppDependencyResolutionTests
             ElmInteractiveEnvironment.ParseInteractiveEnvironment(
                 ElmSourceCompilation.EvaluateZeroParameterRoots(
                     compilation.Extract(error => throw new InvalidOperationException(error)).compiledEnvValue,
-                    DirectInterpreter.WithLocalEvalCache(new PineVMParseCache()))
+                    ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache()))
                 .Extract(error => throw new InvalidOperationException(error)))
             .Extract(error => throw new InvalidOperationException(error));
 
@@ -1716,7 +1716,7 @@ public class ElmAppDependencyResolutionTests
             ElmInteractiveEnvironment.ParseInteractiveEnvironment(
                 ElmSourceCompilation.EvaluateZeroParameterRoots(
                     compiled.compiledEnvValue,
-                    DirectInterpreter.WithLocalEvalCache(new PineVMParseCache()))
+                    ExpressionInterpreter.WithLocalEvalCache(new PineVMParseCache()))
                 .Extract(error => throw new InvalidOperationException(error)))
             .Extract(error => throw new InvalidOperationException(error));
 

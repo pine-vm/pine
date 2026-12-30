@@ -316,7 +316,7 @@ public class ParserStringScanTests
             .Extract(error => throw new InvalidOperationException(error));
 
         var expectedPortable =
-            DirectInterpreter.WithoutEvalCaching(new PineVMParseCache()).EvaluateExpression(expression, environment)
+            ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()).EvaluateExpression(expression, environment)
             .Extract(error => throw new InvalidOperationException(error));
 
         var instructions = new List<StackInstruction>();

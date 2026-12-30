@@ -338,7 +338,7 @@ public partial class BinaryEncodingTests
     public void Specialized_decoding_equals_interpreted_Pine_decoding_as_Elm_values_for_all_concrete_variants()
     {
         var cache = new PineVMParseCache();
-        var interpreter = DirectInterpreter.WithoutEvalCaching(cache);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(cache);
 
         ValueResult<string, PineValue> Evaluate(PineValue expression, PineValue environment) =>
             interpreter.EvaluateExpressionDefault(

@@ -6,7 +6,7 @@ namespace Pine.Core.CodeAnalysis;
 
 /// <summary>
 /// A minimal interpreter for <see cref="StaticExpression{StaticFunctionIdentifier}"/> expressions.
-/// Analog to <see cref="Runtime.DirectInterpreter"/>, but operating on the static
+/// Analog to <see cref="Runtime.ExpressionInterpreter"/>, but operating on the static
 /// expression model rather than the general Pine <see cref="Expression"/> model.
 /// </summary>
 /// <remarks>

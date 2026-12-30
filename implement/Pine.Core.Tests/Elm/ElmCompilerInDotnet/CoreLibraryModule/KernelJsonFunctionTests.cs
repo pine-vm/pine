@@ -1550,14 +1550,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 11
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 13
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1597,14 +1597,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 5
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1679,14 +1679,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 7
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1727,14 +1727,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 18
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 20
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1775,14 +1775,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 2
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1821,14 +1821,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 2
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1909,14 +1909,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 7
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 8
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -1954,14 +1954,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 6
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -2027,14 +2027,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 2
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 2
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
@@ -2097,14 +2097,14 @@ public partial class KernelJsonFunctionTests
             TemplateDirectInvocationCount: 4
             DeferredTemplateValueMaterializationCount: 0
             TemplateConsolidatedEvalCount: 5
-            DirectInterpreterInvocationCount: 0
-            DirectInterpreterExpressionCount: 0
-            DirectInterpreterLiteralCount: 0
-            DirectInterpreterListCount: 0
-            DirectInterpreterEvalCount: 0
-            DirectInterpreterBuiltinCount: 0
-            DirectInterpreterConditionalCount: 0
-            DirectInterpreterEnvironmentCount: 0
+            ExpressionInterpreterInvocationCount: 0
+            ExpressionInterpreterExpressionCount: 0
+            ExpressionInterpreterLiteralCount: 0
+            ExpressionInterpreterListCount: 0
+            ExpressionInterpreterEvalCount: 0
+            ExpressionInterpreterBuiltinCount: 0
+            ExpressionInterpreterConditionalCount: 0
+            ExpressionInterpreterEnvironmentCount: 0
             """);
     }
 
