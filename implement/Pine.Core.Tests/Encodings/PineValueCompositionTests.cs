@@ -64,7 +64,7 @@ public class PineValueCompositionTests
         GC.KeepAlive(result);
 
         allocated.Should().BeLessThan(64 * 1024);
-        result.encodingBytesLength.Should().Be(blob.Bytes.Length + 9);
+        result.encodingBytesLength.Should().Be(blob.Bytes.Length + 5);
     }
 
     [Fact]

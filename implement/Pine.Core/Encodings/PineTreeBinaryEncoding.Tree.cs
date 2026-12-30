@@ -1,4 +1,5 @@
 using Pine.Core.Functional;
+using Pine.Core.PineLanguage;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
@@ -60,15 +61,6 @@ public static partial class PineTreeBinaryEncoding
         private T _first;
     }
 
-    private struct ReferenceEntry<T>
-    {
-        public int _address;
-
-        public bool _isExternalReference;
-
-        public T? _value;
-    }
-
     private struct PooledStack<T>
     {
         private InlineEntries<T> _inline;
@@ -78,12 +70,15 @@ public static partial class PineTreeBinaryEncoding
         public int Count { get; private set; }
 
         [UnscopedRef]
-        public ref T Peek()
+        public ref T Peek() => ref At(Count - 1);
+
+        [UnscopedRef]
+        public ref T At(int index)
         {
             if (_items is { } items)
-                return ref items[Count - 1];
+                return ref items[index];
 
-            return ref _inline[Count - 1];
+            return ref _inline[index];
         }
 
         public void Push(T value)
@@ -92,11 +87,16 @@ public static partial class PineTreeBinaryEncoding
             {
                 var next = ArrayPool<T>.Shared.Rent(checked(Count * 2));
 
-                for (var index = 0; index < Count; ++index)
-                    next[index] = _items is { } items ? items[index] : _inline[index];
-
                 if (_items is { } previous)
+                {
+                    previous.AsSpan(0, Count).CopyTo(next);
                     ArrayPool<T>.Shared.Return(previous, clearArray: true);
+                }
+                else
+                {
+                    for (var index = 0; index < Count; ++index)
+                        next[index] = _inline[index];
+                }
 
                 _inline = default;
                 _items = next;
@@ -127,41 +127,32 @@ public static partial class PineTreeBinaryEncoding
     }
 
     /// <summary>
-    /// A reusable-scope reader. References identify completed entries by byte address, not by
-    /// the target type. Dispose returns temporary reference storage and clears retained objects.
+    /// A shared scope for one or more roots. A new definition reserves a slot in preorder.
+    /// Only a completed value of the requested type may be read back from that slot.
     /// </summary>
     public ref struct TreeDecoder<TItem> where TItem : class
     {
         private readonly ReadOnlyMemory<byte> _source;
 
-        private InlineEntries<ReferenceEntry<TItem>> _inline;
+        private PooledStack<TItem?> _definitions;
 
-        private ReferenceEntry<TItem>[]? _entries;
+        // Only old streams need the map from byte address to slot. Only constructor
+        // expressions need a second view of an external reference as source bytes.
+        private Dictionary<int, int>? _legacyIndices;
 
-        private int _count;
-
-        private int _capacity;
+        private PooledStack<(int Index, int Offset)> _externalOffsets;
 
         private int _depth;
 
         private bool _disposed;
 
-        /// <summary>Starts a fresh scope, indexing reference targets without materializing values.</summary>
+        /// <summary>Starts an independent scope. Legacy tags begin with a zero byte.</summary>
         public TreeDecoder(ReadOnlyMemory<byte> source)
         {
             _source = source;
-            var initialized = false;
 
-            try
-            {
-                ScanReferenceTargets();
-                initialized = true;
-            }
-            finally
-            {
-                if (!initialized)
-                    Dispose();
-            }
+            if (!source.IsEmpty && source.Span[0] == 0)
+                _legacyIndices = [];
         }
 
         /// <summary>Consumed extent, permitting embedding and multiple roots.</summary>
@@ -170,175 +161,101 @@ public static partial class PineTreeBinaryEncoding
         /// <summary>Bytes still available in the enclosing input.</summary>
         public readonly int Remaining => _source.Length - BytesRead;
 
-        /// <summary>Inspects the next tag without advancing the cursor.</summary>
-        public readonly int PeekTag()
+        /// <summary>Upper bound on the number of children that fit in the remaining bytes.</summary>
+        public readonly int MaximumRemainingItems => Remaining / (_legacyIndices is null ? HeaderSize : 8);
+
+        private readonly uint Word(string expected)
         {
             if (_disposed)
                 throw new ObjectDisposedException(nameof(TreeDecoder<>));
 
-            if (Remaining < 4)
-                throw new DecodeException(new DecodeError.UnexpectedEndOfInput(BytesRead, "tag"));
-
-            return BinaryPrimitives.ReadInt32BigEndian(_source.Span.Slice(BytesRead, 4));
-        }
-
-        private int Int32(string expected)
-        {
-            if (_disposed)
-                throw new ObjectDisposedException(nameof(TreeDecoder<>));
-
-            if (Remaining < 4)
+            if (Remaining < HeaderSize)
                 throw new DecodeException(new DecodeError.UnexpectedEndOfInput(BytesRead, expected));
 
-            var value = BinaryPrimitives.ReadInt32BigEndian(_source.Span.Slice(BytesRead, 4));
-            BytesRead += 4;
-            return value;
+            return BinaryPrimitives.ReadUInt32BigEndian(_source.Span[BytesRead..]);
         }
 
-        [UnscopedRef]
-        private ref ReferenceEntry<TItem> Entry(int index)
-        {
-            if (_entries is { } entries)
-                return ref entries[index];
-
-            return ref _inline[index];
-        }
-
-        private static int Slot(int address, int capacity)
-        {
-            // Mix aligned byte offsets before power-of-two probing.
-            var hash = (uint)address;
-            hash = unchecked((hash ^ (hash >> 16)) * 0x7feb352d);
-            hash = unchecked((hash ^ (hash >> 15)) * 0x846ca68b);
-            return (int)((hash ^ (hash >> 16)) & (uint)(capacity - 1));
-        }
-
-        private int Find(int address)
-        {
-            if (_count is 0)
-                return -1;
-
-            var capacity = _entries is null ? 16 : _capacity;
-            var index = Slot(address, capacity);
-
-            while (Entry(index)._address is not 0)
+        private static int LegacyTag(int tag, int address) =>
+            tag switch
             {
-                if (Entry(index)._address == address + 1)
-                    return index;
+                1 => TagBlob,
+                3 => TagList,
+                4 => TagReferenceInternal,
+                5 => TagReferenceExternal256,
+                6 => TagEval,
 
-                index = (index + 1) & (capacity - 1);
+                _ =>
+                throw new DecodeException(new DecodeError.UnknownTag(address, tag))
+            };
+
+        /// <summary>Inspects the wire tag without advancing or reserving a slot.</summary>
+        public readonly int PeekTag()
+        {
+            var word = Word("tag");
+            return _legacyIndices is null ? (int)(word >> 24) : LegacyTag((int)word, BytesRead);
+        }
+
+        // Normalize the extended tags so all readers share length, type and index checks.
+        private int Header(out long argument)
+        {
+            var address = BytesRead;
+            var word = Word("tag");
+            BytesRead += HeaderSize;
+
+            if (_legacyIndices is not null)
+            {
+                var legacy = LegacyTag((int)word, address);
+                argument = 0;
+
+                if (legacy is TagList or TagBlob or TagReferenceInternal)
+                {
+                    argument =
+                        (int)Word(
+                            legacy switch
+                            {
+                                TagBlob => "byte count of blob",
+                                TagList => "item count of list",
+
+                                _ =>
+                                "relative address of reference"
+                            });
+
+                    BytesRead += HeaderSize;
+
+                    if (legacy is TagReferenceInternal)
+                        argument += (long)address + HeaderSize;
+                }
+
+                return legacy;
             }
 
-            return -1;
-        }
+            var tag = (int)(word >> 24);
+            argument = word & ShortMaximum;
 
-        private void AddTarget(int address)
-        {
-            if (Find(address) >= 0)
-                return;
-
-            var capacity = _entries is null ? 16 : _capacity;
-
-            if (_count == capacity * 3 / 4)
+            switch (tag)
             {
-                var nextCapacity = checked(capacity * 2);
-                var next = ArrayPool<ReferenceEntry<TItem>>.Shared.Rent(nextCapacity);
-                System.Array.Clear(next);
+                case TagBlobLong:
+                case TagListLong:
+                case TagReferenceInternalLong:
+                    argument = (argument << 32) | Word("extended entry argument");
+                    BytesRead += HeaderSize;
+                    return tag - 1;
 
-                for (var index = 0; index < capacity; ++index)
-                {
-                    var entry = Entry(index);
-
-                    if (entry._address is 0)
-                        continue;
-
-                    var slot = Slot(entry._address - 1, nextCapacity);
-
-                    while (next[slot]._address is not 0)
-                        slot = (slot + 1) & (nextCapacity - 1);
-
-                    next[slot] = entry;
-                }
-
-                var previous = _entries;
-                _inline = default;
-                _entries = next;
-                _capacity = nextCapacity;
-
-                if (previous is not null)
-                    ArrayPool<ReferenceEntry<TItem>>.Shared.Return(previous, clearArray: true);
-
-                capacity = nextCapacity;
+                case TagEval:
+                case TagReferenceExternal256:
+                    CheckPadding(address + 1, 3);
+                    break;
             }
 
-            var destination = Slot(address, capacity);
-
-            while (Entry(destination)._address is not 0)
-                destination = (destination + 1) & (capacity - 1);
-
-            Entry(destination) = new() { _address = address + 1 };
-            ++_count;
+            return tag;
         }
 
-        private void ScanReferenceTargets()
+        private int Reserve(int address)
         {
-            // Enclosing bytes may follow the valid codec prefix. Only actual reads validate
-            // input and invoke callbacks; this scan merely identifies entries worth retaining.
-            var source = _source.Span;
-            var position = 0;
-
-            while (source.Length - position >= 4)
-            {
-                var tag = BinaryPrimitives.ReadInt32BigEndian(source[position..]);
-
-                if (tag is TagEval)
-                {
-                    position += 4;
-                    continue;
-                }
-
-                if (tag is TagReferenceExternal256)
-                {
-                    if (source.Length - position < 4 + ReferenceExternal256Length)
-                        return;
-
-                    position += 4 + ReferenceExternal256Length;
-                    continue;
-                }
-
-                if (source.Length - position < 8)
-                    return;
-
-                var argument = BinaryPrimitives.ReadInt32BigEndian(source[(position + 4)..]);
-
-                if (tag is TagReferenceInteral)
-                {
-                    var target = (long)position + 4 + argument;
-
-                    if (target >= 0 && target <= source.Length - 4)
-                        AddTarget((int)target);
-
-                    position += 8;
-                }
-                else if (tag is TagList)
-                {
-                    if (argument < 0 || argument > (source.Length - position - 8) / 8)
-                        return;
-
-                    position += 8;
-                }
-                else if (tag is TagBlob)
-                {
-                    var padded = ((long)argument + 3) & ~3L;
-
-                    if (argument < 0 || padded > source.Length - position - 8)
-                        return;
-
-                    position += 8 + (int)padded;
-                }
-                else
-                    return;
-            }
+            var index = _definitions.Count;
+            _legacyIndices?.Add(address, index);
+            _definitions.Push(null);
+            return index;
         }
 
         private void Complete<TNode>(int index, TNode value) where TNode : class
@@ -346,94 +263,111 @@ public static partial class PineTreeBinaryEncoding
             if (value is not TItem item)
                 throw new InvalidOperationException("Decoded node is not a reference-table item.");
 
-            if (index >= 0)
-                Entry(index)._value = item;
+            _definitions.At(index) = item;
         }
 
-        private int ReferenceIndex(int address)
+        private readonly int ReferenceIndex(int address, long target)
         {
-            var addressBase = BytesRead;
-            var relative = Int32("relative address of reference");
-            var target = (long)addressBase + relative;
-
-            if (target >= 0 && target < address)
+            if (_legacyIndices is { } legacy)
             {
-                var index = Find((int)target);
-
-                if (index >= 0)
+                if (target >= 0 && target < address && legacy.TryGetValue((int)target, out var index))
                     return index;
+            }
+            else if ((ulong)target < (ulong)_definitions.Count)
+            {
+                return (int)target;
             }
 
             throw new DecodeException(new DecodeError.InvalidInternalReference(address, target));
         }
 
-        private TNode Reference<TNode>(int address) where TNode : class
+        private TNode Reference<TNode>(int address, long target) where TNode : class
         {
-            var index = ReferenceIndex(address);
+            var index = ReferenceIndex(address, target);
 
-            if (Entry(index)._value is TNode value)
+            if (_definitions.At(index) is TNode value)
                 return value;
 
-            throw new DecodeException(new DecodeError.InvalidInternalReference(address, Entry(index)._address - 1));
+            throw new DecodeException(new DecodeError.InvalidInternalReference(address, target));
         }
 
-        private int Length(int address, int tag, string expected)
+        private readonly int Length(int address, int tag, long length)
         {
-            var length = Int32(expected);
-
             if (length < 0)
-                throw new DecodeException(new DecodeError.NegativeLength(address, tag, length));
+                throw new DecodeException(new DecodeError.NegativeLength(address, tag, (int)length));
 
-            var needed = tag is TagBlob ? ((long)length + 3) & ~3L : (long)length * 8;
+            if (length > int.MaxValue)
+                throw new DecodeException(new DecodeError.UnsupportedLength(address, tag, length));
 
-            if (needed > Remaining)
-                throw new DecodeException(new DecodeError.LengthExceedsRemainingInput(address, tag, length, Remaining));
+            if (tag is TagBlob ? ((length + 3) & ~3L) > Remaining : length > MaximumRemainingItems)
+            {
+                throw new DecodeException(
+                    new DecodeError.LengthExceedsRemainingInput(address, tag, (int)length, Remaining));
+            }
 
-            return length;
+            return (int)length;
         }
 
-        /// <summary>
-        /// Reads an unreferenceable inline constructor environment. Profiles using this API must
-        /// neither emit nor admit references to the skipped environment or its raw scalar fields.
-        /// </summary>
+        /// <summary>Reads an inline environment. Its slot is reserved but never published.</summary>
         public int ReadInlineListLength()
         {
             var address = BytesRead;
 
-            if (Int32("tag") is not TagList)
+            if (Header(out var length) is not TagList)
                 throw Invalid("Expected an inline list");
 
-            return Length(address, TagList, "item count of list");
+            Reserve(address);
+            return Length(address, TagList, length);
         }
 
         /// <summary>Reads a raw, unreferenceable blob slice without constructing a node.</summary>
         public ReadOnlyMemory<byte> ReadInlineBlob()
         {
             var address = BytesRead;
+            var tag = Header(out var argument);
 
-            if (Int32("tag") is not TagBlob)
+            if (tag is not (TagBlob or TagBlob1 or TagBlob2 or TagBlob3))
                 throw Invalid("Expected an inline blob");
 
-            return BlobBytes(address);
+            Reserve(address);
+            return BlobBytes(address, tag, argument);
         }
 
-        /// <summary>
-        /// Reads an unreferenceable inline Eval's external expression reference.
-        /// The caller then consumes its environment; constructor-hash references remain shared.
-        /// </summary>
+        /// <summary>Consumes an inline Eval and its constructor. The caller reads its environment.</summary>
         public ReadOnlyMemory<byte> ReadInlineExternalEval()
         {
-            if (Int32("tag") is not TagEval)
+            var address = BytesRead;
+
+            if (Header(out _) is not TagEval)
                 throw Invalid("Expected an inline Eval");
 
+            Reserve(address);
             return ReadConstructorReference();
         }
 
-        private ReadOnlyMemory<byte> BlobBytes(int address)
+        private readonly void CheckPadding(int start, int count)
         {
-            var length = Length(address, TagBlob, "byte count of blob");
+            for (var i = 0; i < count; ++i)
+            {
+                if (_source.Span[start + i] != 0)
+                    throw new DecodeException(new DecodeError.InvalidPadding(start + i));
+            }
+        }
+
+        private ReadOnlyMemory<byte> BlobBytes(int address, int tag, long argument)
+        {
+            if (tag is not TagBlob)
+            {
+                var size = tag - TagBlob1 + 1;
+                CheckPadding(address + 1 + size, 3 - size);
+                return _source.Slice(address + 1, size);
+            }
+
+            var length = Length(address, tag, argument);
             var result = _source.Slice(BytesRead, length);
-            BytesRead += (int)(((long)length + 3) & ~3L);
+            var padding = (-length) & 3;
+            CheckPadding(BytesRead + length, padding);
+            BytesRead += length + padding;
             return result;
         }
 
@@ -441,7 +375,7 @@ public static partial class PineTreeBinaryEncoding
         public readonly InvalidDataException Invalid(string reason) =>
             new(reason + " at offset " + BytesRead + ".");
 
-        private ReadOnlyMemory<byte> ExternalReference()
+        private ReadOnlyMemory<byte> ExternalReference(int index)
         {
             if (Remaining < ReferenceExternal256Length)
             {
@@ -449,6 +383,7 @@ public static partial class PineTreeBinaryEncoding
                     new DecodeError.UnexpectedEndOfInput(BytesRead, "reference of external reference"));
             }
 
+            _externalOffsets.Push((index, BytesRead));
             var reference = _source.Slice(BytesRead, ReferenceExternal256Length);
             BytesRead += ReferenceExternal256Length;
             return reference;
@@ -457,28 +392,35 @@ public static partial class PineTreeBinaryEncoding
         private ReadOnlyMemory<byte> ReadConstructorReference()
         {
             var address = BytesRead;
-            var tag = Int32("external expression tag");
+            var tag = Header(out var target);
 
             if (tag is TagReferenceExternal256)
+                return ExternalReference(Reserve(address));
+
+            if (tag is TagReferenceInternal)
             {
-                var reference = ExternalReference();
-                var index = Find(address);
+                var index = ReferenceIndex(address, target);
 
-                if (index >= 0)
-                    Entry(index)._isExternalReference = true;
+                // Only external definitions need source offsets. They arrive in index order.
+                var low = 0;
+                var high = _externalOffsets.Count - 1;
 
-                return reference;
-            }
+                while (low <= high)
+                {
+                    var middle = low + ((high - low) >> 1);
+                    var entry = _externalOffsets.At(middle);
 
-            if (tag is TagReferenceInteral)
-            {
-                var index = ReferenceIndex(address);
-                var entry = Entry(index);
+                    if (entry.Index == index)
+                        return _source.Slice(entry.Offset, ReferenceExternal256Length);
 
-                if (entry._isExternalReference)
-                    return _source.Slice(entry._address - 1 + TagSize, ReferenceExternal256Length);
+                    if (entry.Index < index)
+                        low = middle + 1;
 
-                throw new DecodeException(new DecodeError.InvalidInternalReference(address, entry._address - 1));
+                    else
+                        high = middle - 1;
+                }
+
+                throw new DecodeException(new DecodeError.InvalidInternalReference(address, target));
             }
 
             throw Invalid("Expected an external constructor expression or a reference to one");
@@ -522,36 +464,33 @@ public static partial class PineTreeBinaryEncoding
                 while (true)
                 {
                     var address = BytesRead;
-                    var tag = Int32("tag");
+                    var tag = Header(out var argument);
                     TNode completed;
 
-                    if (tag is TagReferenceInteral)
-                        completed = Reference<TNode>(address);
+                    if (tag is TagReferenceInternal)
+                        completed = Reference<TNode>(address, argument);
 
-                    else if (tag is TagBlob)
+                    else if (tag is TagBlob or TagBlob1 or TagBlob2 or TagBlob3)
                     {
-                        var index = Find(address);
-                        completed = adapter.Blob(BlobBytes(address));
+                        var index = Reserve(address);
+                        completed = adapter.Blob(BlobBytes(address, tag, argument));
                         Complete(index, completed);
                     }
                     else if (tag is TagReferenceExternal256)
                     {
-                        var index = Find(address);
-                        var reference = ExternalReference();
+                        var index = Reserve(address);
+                        var reference = ExternalReference(index);
 
                         completed =
                             adapter.ResolveExternal(reference) ??
                             throw new DecodeException(new DecodeError.ExternalReferenceNotFound(address, reference));
 
                         Complete(index, completed);
-
-                        if (index >= 0)
-                            Entry(index)._isExternalReference = true;
                     }
                     else if (tag is TagList)
                     {
-                        var index = Find(address);
-                        var length = Length(address, tag, "item count of list");
+                        var index = Reserve(address);
+                        var length = Length(address, tag, argument);
 
                         if (length is not 0)
                         {
@@ -572,7 +511,7 @@ public static partial class PineTreeBinaryEncoding
                     }
                     else if (tag is TagEval)
                     {
-                        var index = Find(address);
+                        var index = Reserve(address);
 
                         if (adapter.HasExternalEvaluation)
                         {
@@ -654,13 +593,9 @@ public static partial class PineTreeBinaryEncoding
         /// <summary>Releases scratch arrays and clears retained references. The cursor cannot be reused.</summary>
         public void Dispose()
         {
-            if (_entries is { } entries)
-                ArrayPool<ReferenceEntry<TItem>>.Shared.Return(entries, clearArray: true);
-
-            _entries = null;
-            _inline = default;
-            _count = 0;
-            _capacity = 0;
+            _definitions.Dispose();
+            _legacyIndices = null;
+            _externalOffsets.Dispose();
             _disposed = true;
         }
     }
@@ -758,11 +693,33 @@ public static partial class PineTreeBinaryEncoding
             BytesWritten += bytes.Length;
         }
 
-        private void Int32(int value)
+        private const long LongMaximum = 0x00FF_FFFF_FFFF_FFFF;
+
+        private long _definitionCount;
+
+        private void Header(int tag, long argument = 0)
         {
-            Span<byte> bytes = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+            Span<byte> bytes = stackalloc byte[8];
+
+            if ((ulong)argument <= ShortMaximum)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(bytes, (uint)tag << 24 | (uint)argument);
+                Bytes(bytes[..HeaderSize]);
+                return;
+            }
+
+            if ((ulong)argument > LongMaximum)
+                throw new ArgumentOutOfRangeException(nameof(argument));
+
+            // Extended tags immediately follow their short counterparts.
+            BinaryPrimitives.WriteUInt64BigEndian(bytes, (ulong)(tag + 1) << 56 | (ulong)argument);
             Bytes(bytes);
+        }
+
+        private void Definition(int tag, long argument = 0)
+        {
+            Header(tag, argument);
+            ++_definitionCount;
         }
 
         private bool Reference(ref Dictionary<TItem, long>? entries, TItem key)
@@ -776,49 +733,48 @@ public static partial class PineTreeBinaryEncoding
                 :
                 new(referenceComparer);
 
-            ref var address = ref CollectionsMarshal.GetValueRefOrAddDefault(entries, key, out var exists);
+            ref var index = ref CollectionsMarshal.GetValueRefOrAddDefault(entries, key, out var exists);
 
-            if (exists)
+            if (!exists)
             {
-                WriteReference(address);
-                return true;
+                index = _definitionCount;
+                return false;
             }
 
-            address = BytesWritten;
-            return false;
+            // Prefer the earliest reference on ties. A four-byte literal beats a long reference.
+            if (index > ShortMaximum &&
+                key is PineValue.BlobValue { Bytes.Length: <= 3 } or PineValue.ListValue { Items.Length: 0 })
+            {
+                return false;
+            }
+
+            WriteReference(index);
+            return true;
         }
 
-        private void WriteReference(long address)
+        private void WriteReference(long index)
         {
-            var relative = address - (BytesWritten + TagSize);
-
-            if (relative < int.MinValue)
-            {
-                throw new InvalidOperationException(
-                    "Relative address exceeds the range of a 32-bit integer: " + relative);
-            }
-
-            Int32(TagReferenceInteral);
-            Int32((int)relative);
+            Header(TagReferenceInternal, index);
             ++BackreferenceCount;
         }
 
-        /// <summary>Writes an earlier-node reference, or records the start of the next new node.</summary>
+        /// <summary>Writes an earlier-node reference, or records the index of the next new node.</summary>
         public bool TryReference(TItem item) => Reference(ref _nodes, item);
 
-        /// <summary>The same operation in the blob reference domain, preserving Pine's original dictionary layout.</summary>
+        /// <summary>Looks up a blob in a separate dictionary sharing the same definition numbering.</summary>
         public bool TryBlobReference(TItem item) => Reference(ref _blobs, item);
 
-        /// <summary>Writes a list header; the caller then emits exactly count children.</summary>
-        public void StartList(int count)
+        /// <summary>Writes a list header. The caller then emits exactly count children.</summary>
+        public void StartList(int count) => StartList((long)count);
+
+        /// <summary>Starts a streamed list with up to 2^56 - 1 children.</summary>
+        public void StartList(long count)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(count);
-
-            Int32(TagList);
-            Int32(count);
+            Definition(TagList, count);
         }
 
-        /// <summary>Writes an Eval, sharing each external expression hash by backward reference within the scope.</summary>
+        /// <summary>Writes an Eval with a shared external expression and an inline environment.</summary>
         public void StartExternalEval(ReadOnlySpan<byte> reference, int argumentCount)
         {
             if (reference.Length is not ReferenceExternal256Length)
@@ -829,52 +785,82 @@ public static partial class PineTreeBinaryEncoding
 
             _externalReferences ??= _reuseReferences ? DictionaryPool<ExternalReferenceKey>.Rent(null) : [];
 
-            Int32(TagEval);
+            Definition(TagEval);
 
-            ref var address =
+            ref var index =
                 ref CollectionsMarshal.GetValueRefOrAddDefault(
                 _externalReferences, new(reference), out var exists);
 
             if (exists)
-                WriteReference(address);
-
+            {
+                WriteReference(index);
+            }
             else
             {
-                address = BytesWritten;
-                Int32(TagReferenceExternal256);
+                index = _definitionCount;
+                Definition(TagReferenceExternal256);
                 Bytes(reference);
             }
 
             StartList(argumentCount);
         }
 
-        /// <summary>Streams a blob and its alignment padding without copying the payload.</summary>
+        /// <summary>Streams a blob, embedding one to three bytes in a single header word.</summary>
         public void Blob(ReadOnlySpan<byte> bytes)
         {
-            StartBlob(bytes.Length);
-            BlobChunk(bytes);
-            EndBlob(bytes.Length);
+            if (bytes.Length is >= 1 and <= 3)
+            {
+                Span<byte> header = stackalloc byte[HeaderSize];
+                header.Clear();
+                header[0] = (byte)(TagBlob1 + bytes.Length - 1);
+                bytes.CopyTo(header[1..]);
+                ++_definitionCount;
+                Bytes(header);
+                return;
+            }
+
+            Definition(TagBlob, bytes.Length);
+
+            if (!bytes.IsEmpty)
+            {
+                BlobChunk(bytes);
+                EndBlob(bytes.Length);
+            }
         }
 
-        /// <summary>Writes a blob header; the caller then emits exactly length payload bytes.</summary>
-        public void StartBlob(int length)
+        /// <summary>Starts a streamed blob. Embedded forms emit just the tag before the chunks.</summary>
+        public void StartBlob(int length) => StartBlob((long)length);
+
+        /// <summary>Starts a streamed blob containing up to 2^56 - 1 bytes.</summary>
+        public void StartBlob(long length)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(length);
 
-            Int32(TagBlob);
-            Int32(length);
+            if (length is >= 1 and <= 3)
+            {
+                ++_definitionCount;
+                Bytes([(byte)(TagBlob1 + length - 1)]);
+            }
+            else
+            {
+                Definition(TagBlob, length);
+            }
         }
 
-        /// <summary>Writes part of a blob payload after StartBlob, without a header or alignment padding.</summary>
+        /// <summary>Writes part of a blob payload without a header or alignment padding.</summary>
         public void BlobChunk(ReadOnlySpan<byte> bytes) => Bytes(bytes);
 
-        /// <summary>Finishes a streamed blob with alignment padding for its total payload length.</summary>
-        public void EndBlob(int length)
+        /// <summary>Finishes a streamed blob with zero padding up to the next word.</summary>
+        public void EndBlob(int length) => EndBlob((long)length);
+
+        /// <summary>Writes alignment padding for a streamed blob with a 56-bit length.</summary>
+        public void EndBlob(long length)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(length);
             EnsureActive();
 
-            var count = (-length) & 3;
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(length, LongMaximum);
+            var count = (int)(length is >= 1 and <= 3 ? 3 - length : (-length) & 3);
 
             if (count is 0)
                 return;
@@ -884,26 +870,22 @@ public static partial class PineTreeBinaryEncoding
             Bytes(padding[..count]);
         }
 
-        /// <summary>Writes a Pine signed integer directly from its magnitude, without boxing or a Pine blob.</summary>
+        /// <summary>Writes a signed integer without boxing or constructing a Pine blob.</summary>
         public void Integer(BigInteger value)
         {
             var magnitude = BigInteger.Abs(value);
-            var count = magnitude.GetByteCount(isUnsigned: true);
-            Int32(TagBlob);
-            Int32(checked(count + 1));
-            Span<byte> sign = stackalloc byte[1];
-            sign[0] = value.Sign < 0 ? (byte)2 : (byte)4;
-            Bytes(sign);
+            var length = checked(magnitude.GetByteCount(isUnsigned: true) + 1);
             byte[]? rented = null;
-            var buffer = count <= 256 ? stackalloc byte[256] : (rented = ArrayPool<byte>.Shared.Rent(count));
+            Span<byte> buffer = length <= 256 ? stackalloc byte[256] : (rented = ArrayPool<byte>.Shared.Rent(length));
 
             try
             {
-                if (!magnitude.TryWriteBytes(buffer, out var written, isUnsigned: true, isBigEndian: true))
+                buffer[0] = value.Sign < 0 ? (byte)2 : (byte)4;
+
+                if (!magnitude.TryWriteBytes(buffer[1..], out var written, isUnsigned: true, isBigEndian: true))
                     throw new InvalidOperationException("Failed writing an integer.");
 
-                Bytes(buffer[..written]);
-                EndBlob(count + 1);
+                Blob(buffer[..(written + 1)]);
             }
             finally
             {

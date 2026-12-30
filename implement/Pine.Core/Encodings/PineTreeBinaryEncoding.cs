@@ -9,23 +9,49 @@ namespace Pine.Core.Encodings;
 /// <summary>Deterministic binary Pine trees, also usable through retained-model adapters.</summary>
 public static partial class PineTreeBinaryEncoding
 {
-    /// <summary>All tags are big-endian Int32 values.</summary>
-    public const int TagSize = 4;
+    /// <summary>Every entry begins with a one-byte tag in a four-byte word.</summary>
+    public const int TagSize = 1;
 
-    /// <summary>A length-prefixed blob, padded to a multiple of four bytes.</summary>
+    /// <summary>Size of a short header, including its 24-bit argument.</summary>
+    public const int HeaderSize = 4;
+
+    internal const int ShortMaximum = 0xFF_FFFF;
+
+    /// <summary>Blob with a 24-bit byte length.</summary>
     public const int TagBlob = 1;
 
-    /// <summary>A counted list of encoded children.</summary>
+    /// <summary>Blob with a 56-bit byte length.</summary>
+    public const int TagBlobLong = 2;
+
+    /// <summary>List with a 24-bit child count.</summary>
     public const int TagList = 3;
 
-    /// <summary>A backward, relative Int32 reference to a completed entry.</summary>
-    public const int TagReferenceInteral = 4;
+    /// <summary>List with a 56-bit child count.</summary>
+    public const int TagListLong = 4;
 
-    /// <summary>A 256-bit reference resolved by the caller.</summary>
-    public const int TagReferenceExternal256 = 5;
+    /// <summary>24-bit index of a completed definition.</summary>
+    public const int TagReferenceInternal = 5;
+
+    /// <summary>Earlier spelling of <see cref="TagReferenceInternal"/>.</summary>
+    public const int TagReferenceInteral = TagReferenceInternal;
+
+    /// <summary>56-bit index of a completed definition.</summary>
+    public const int TagReferenceInternalLong = 6;
+
+    /// <summary>External 256-bit identifier resolved by the caller.</summary>
+    public const int TagReferenceExternal256 = 7;
 
     /// <summary>An encoded expression followed by its environment.</summary>
-    public const int TagEval = 6;
+    public const int TagEval = 8;
+
+    /// <summary>One payload byte and two zero bytes inside the header.</summary>
+    public const int TagBlob1 = 9;
+
+    /// <summary>Two payload bytes and one zero byte inside the header.</summary>
+    public const int TagBlob2 = 10;
+
+    /// <summary>Three payload bytes inside the header.</summary>
+    public const int TagBlob3 = 11;
 
     /// <summary>External references contain exactly this many bytes.</summary>
     public const int ReferenceExternal256Length = 32;
@@ -34,7 +60,7 @@ public static partial class PineTreeBinaryEncoding
     public static void Encode(System.IO.Stream stream, PineValue composition) =>
         Encode(stream.Write, composition);
 
-    /// <summary>Encodes a Pine tree iteratively, preserving the original byte layout.</summary>
+    /// <summary>Encodes a Pine tree iteratively in compact preorder.</summary>
     public static void Encode(Action<ReadOnlySpan<byte>> write, PineValue composition) =>
         EncodeWithStatistics(write, composition);
 

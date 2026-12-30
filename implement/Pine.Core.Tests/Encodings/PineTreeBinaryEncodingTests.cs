@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pine.Core.Addressing;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
@@ -22,7 +23,7 @@ namespace Pine.Core.Tests.Encodings;
 /// The tests cover four aspects:
 ///   1. The constants of the public API (tag identifiers, tag size).
 ///   2. The exact byte layout of the encoded form for representative small inputs
-///      (header layout, big-endian length encoding, padding bytes, reference offsets).
+///      (header layout, big-endian length encoding, padding bytes, definition indices).
 ///   3. Round-trip equality across a broad variety of inputs (empty, deeply nested,
 ///      mixed, large, all byte values, sharing of components, etc.) along with the
 ///      decode-time interning behaviour.
@@ -179,181 +180,214 @@ public class PineTreeBinaryEncodingTests
     }
 
     /* ------------------------------------------------------------------ */
-    /*  Constants of the public API                                        */
+    /*  Compact wire format                                                */
     /* ------------------------------------------------------------------ */
 
     [Fact]
-    public void Public_tag_constants_have_the_expected_values()
+    public void Compact_headers_and_fixed_blobs_have_exact_big_endian_bytes()
     {
-        // These constants are part of the on-the-wire format. Changing any of them
-        // would break compatibility with previously encoded data.
-        PineTreeBinaryEncoding.TagSize.Should().Be(4);
-        PineTreeBinaryEncoding.TagBlob.Should().Be(1);
-        PineTreeBinaryEncoding.TagList.Should().Be(3);
-        PineTreeBinaryEncoding.TagReferenceInteral.Should().Be(4);
-        PineTreeBinaryEncoding.TagReferenceExternal256.Should().Be(5);
-        PineTreeBinaryEncoding.TagEval.Should().Be(6);
+        PineTreeBinaryEncoding.TagSize.Should().Be(1);
+        PineTreeBinaryEncoding.HeaderSize.Should().Be(4);
         PineTreeBinaryEncoding.ReferenceExternal256Length.Should().Be(32);
-    }
 
-    /* ------------------------------------------------------------------ */
-    /*  Exact byte layout for small inputs                                 */
-    /* ------------------------------------------------------------------ */
+        EncodeToBytes(PineValue.EmptyList).Should().Equal([3, 0, 0, 0]);
+        EncodeToBytes(PineValue.EmptyBlob).Should().Equal([1, 0, 0, 0]);
+        EncodeToBytes(PineValue.Blob([0xff])).Should().Equal([9, 0xff, 0, 0]);
+        EncodeToBytes(PineValue.Blob([0xff, 0x80])).Should().Equal([10, 0xff, 0x80, 0]);
+        EncodeToBytes(PineValue.Blob([0, 0x80, 0xff])).Should().Equal([11, 0, 0x80, 0xff]);
+        EncodeToBytes(PineValue.Blob([1, 2, 3, 4])).Should().Equal([1, 0, 0, 4, 1, 2, 3, 4]);
+        EncodeToBytes(PineValue.Blob([1, 2, 3, 4, 5])).Should().Equal([1, 0, 0, 5, 1, 2, 3, 4, 5, 0, 0, 0]);
 
-    [Fact]
-    public void Encodes_empty_blob_as_eight_bytes_with_big_endian_zero_length()
-    {
-        var encoded = EncodeToBytes(PineValue.EmptyBlob);
+        EncodeToBytes(PineValue.Blob(new byte[0x010203]))[..4].Should().Equal([1, 1, 2, 3]);
 
-        encoded.Should().Equal(
-        [
-            0, 0, 0, 1, // tag = TagBlob
-            0, 0, 0, 0, // length = 0
-        ]);
+        EncodeToBytes(PineValue.List(Enumerable.Repeat<PineValue>(PineValue.EmptyList, 0x0102).ToArray()))[..4]
+            .Should().Equal([3, 0, 1, 2]);
     }
 
     [Fact]
-    public void Encodes_empty_list_as_eight_bytes_with_big_endian_zero_length()
+    public void First_definition_wins_ties_and_references_do_not_consume_slots()
     {
-        var encoded = EncodeToBytes(PineValue.EmptyList);
+        var first = PineValue.Blob([0x42]);
+        var second = PineValue.Blob([1, 2, 3]);
 
-        encoded.Should().Equal(
-        [
-            0, 0, 0, 3, // tag = TagList
-            0, 0, 0, 0, // item count = 0
-        ]);
+        var value =
+            PineValue.List(
+                first,
+                first,
+                PineValue.EmptyList,
+                PineValue.EmptyList,
+                PineValue.EmptyBlob,
+                PineValue.EmptyBlob,
+                second,
+                second);
+
+        var bytes = EncodeToBytes(value);
+
+        bytes.Should().Equal(
+            [
+                3, 0, 0, 8,
+                9, 0x42, 0, 0, 5, 0, 0, 1,
+                3, 0, 0, 0, 5, 0, 0, 2,
+                1, 0, 0, 0, 5, 0, 0, 3,
+                11, 1, 2, 3, 5, 0, 0, 4
+            ]);
+
+        DecodeRootExpectingOk(bytes).Should().Be(value);
     }
 
     [Fact]
-    public void Encodes_single_byte_blob_with_three_trailing_padding_zero_bytes()
+    public void Short_and_extended_headers_meet_at_the_unsigned_24_bit_boundary()
     {
-        var blob = PineValue.Blob([0x42]);
+        var payload = PineValue.Blob(new byte[0x0100_0000]);
+        var bytes = EncodeToBytes(payload);
+        bytes[..8].Should().Equal([2, 0, 0, 0, 1, 0, 0, 0]);
+        bytes.Length.Should().Be(0x0100_0008);
+        DecodeRootExpectingOk(bytes).Should().Be(payload);
 
-        var encoded = EncodeToBytes(blob);
-
-        encoded.Should().Equal(
-        [
-            0, 0, 0, 1, // tag = TagBlob
-            0, 0, 0, 1, // length = 1
-            0x42, // payload
-            0, 0, 0, // 3 padding bytes (len % 4 == 1)
-        ]);
+        using var stream = new MemoryStream();
+        using var writer = new PineTreeBinaryEncoding.TreeEncoder<object>(stream.Write);
+        writer.StartList(0xff_ffff);
+        writer.StartList(0x0100_0000);
+        writer.StartBlob(0xff_ffff);
+        stream.ToArray().Should().Equal([3, 255, 255, 255, 4, 0, 0, 0, 1, 0, 0, 0, 1, 255, 255, 255]);
     }
 
     [Fact]
-    public void Encodes_two_byte_blob_with_two_trailing_padding_zero_bytes()
+    public void Streaming_headers_use_all_seven_argument_bytes_and_reject_overflow()
     {
-        var blob = PineValue.Blob([0xAA, 0xBB]);
+        using var output = new MemoryStream();
+        using var writer = new PineTreeBinaryEncoding.TreeEncoder<object>(output.Write);
 
-        var encoded = EncodeToBytes(blob);
+        writer.StartList(0x01_0203_0405_0607);
+        writer.StartBlob(0xff_ffff_ffff_ffff);
+        output.ToArray().Should().Equal([4, 1, 2, 3, 4, 5, 6, 7, 2, 255, 255, 255, 255, 255, 255, 255]);
 
-        encoded.Should().Equal(
-        [
-            0, 0, 0, 1,
-            0, 0, 0, 2,
-            0xAA, 0xBB,
-            0, 0,
-        ]);
+        const long overflow = 1L << 56;
+        Action startList = () => writer.StartList(overflow);
+        Action startBlob = () => writer.StartBlob(overflow);
+        Action endBlob = () => writer.EndBlob(overflow);
+        startList.Should().Throw<ArgumentOutOfRangeException>();
+        startBlob.Should().Throw<ArgumentOutOfRangeException>();
+        endBlob.Should().Throw<ArgumentOutOfRangeException>();
+        output.Length.Should().Be(16);
     }
 
     [Fact]
-    public void Encodes_three_byte_blob_with_one_trailing_padding_zero_byte()
+    public void Long_references_yield_to_smaller_literals_but_win_eight_byte_ties()
     {
-        var blob = PineValue.Blob([0x10, 0x20, 0x30]);
+        // Advance the definition counter without allocating millions of objects.
+        using var output = new MemoryStream();
+        var capture = false;
 
-        var encoded = EncodeToBytes(blob);
+        using var writer =
+            new PineTreeBinaryEncoding.TreeEncoder<PineValue>(
+                chunk =>
+                {
+                    if (capture)
+                        output.Write(chunk);
+                });
 
-        encoded.Should().Equal(
-        [
-            0, 0, 0, 1,
-            0, 0, 0, 3,
-            0x10, 0x20, 0x30,
-            0,
-        ]);
+        for (var i = 0; i < 0xff_ffff; ++i)
+            writer.StartList(0);
+
+        var first = PineValue.Blob([7]);
+        writer.TryBlobReference(first).Should().BeFalse();
+        writer.Blob([7]);
+        var tiny = PineValue.Blob([8]);
+        writer.TryBlobReference(tiny).Should().BeFalse();
+        writer.Blob([8]);
+        writer.TryReference(PineValue.EmptyList).Should().BeFalse();
+        writer.StartList(0);
+
+        var four = PineValue.Blob([1, 2, 3, 4]);
+        writer.TryBlobReference(four).Should().BeFalse();
+        writer.Blob([1, 2, 3, 4]);
+
+        capture = true;
+        writer.TryBlobReference(first).Should().BeTrue();
+        writer.TryBlobReference(tiny).Should().BeFalse();
+        writer.Blob([8]);
+        writer.TryReference(PineValue.EmptyList).Should().BeFalse();
+        writer.StartList(0);
+        writer.TryBlobReference(four).Should().BeTrue();
+        output.ToArray().Should().Equal([5, 255, 255, 255, 9, 8, 0, 0, 3, 0, 0, 0, 6, 0, 0, 0, 1, 0, 0, 2]);
     }
 
     [Fact]
-    public void Encodes_four_byte_blob_without_any_trailing_padding()
+    public void Invalid_padding_truncated_extensions_and_out_of_range_arguments_are_rejected()
     {
-        var blob = PineValue.Blob([0x01, 0x02, 0x03, 0x04]);
+        foreach (var tag in new byte[] { 2, 4, 6 })
+        {
+            for (var length = 4; length < 8; ++length)
+            {
+                var truncated = new byte[length];
+                truncated[0] = tag;
+                DecodeRootExpectingErr(truncated).Should().BeOfType<DecodeError.UnexpectedEndOfInput>();
+            }
+        }
 
-        var encoded = EncodeToBytes(blob);
+        foreach (var tag in new byte[] { 2, 4 })
+        {
+            DecodeRootExpectingErr(new byte[] { tag, 255, 255, 255, 255, 255, 255, 255 })
+                .Should().BeOfType<DecodeError.UnsupportedLength>().Which.Length.Should().Be(0x00ff_ffff_ffff_ffff);
+        }
 
-        encoded.Should().Equal(
-        [
-            0, 0, 0, 1,
-            0, 0, 0, 4,
-            0x01, 0x02, 0x03, 0x04,
-        ]);
+        foreach (var input in new byte[][]
+        {
+            [9, 1, 0, 7], [10, 1, 2, 7], [1, 0, 0, 5, 1, 2, 3, 4, 5, 0, 1, 0],
+            [7, 0, 1, 0], [8, 1, 0, 0]
+        })
+        {
+            DecodeRootExpectingErr(input).Should().BeOfType<DecodeError.InvalidPadding>();
+        }
+
+        DecodeRootExpectingErr(new byte[] { 6, 1, 0, 0, 0, 0, 0, 0 })
+            .Should().Be(new DecodeError.InvalidInternalReference(0, 1L << 48));
+
+        DecodeRootExpectingErr(new byte[] { 3, 0, 0, 1, 5, 0, 0, 0 })
+            .Should().Be(new DecodeError.InvalidInternalReference(4, 0));
+
+        DecodeRootExpectingErr(new byte[] { 3, 0, 0, 1, 5, 0, 0, 2 })
+            .Should().Be(new DecodeError.InvalidInternalReference(4, 2));
+
+        DecodeRootExpectingErr(new byte[] { 0xff, 0, 0, 0 })
+            .Should().Be(new DecodeError.UnknownTag(0, 255));
     }
 
     [Fact]
-    public void Encodes_blob_length_as_big_endian_int32()
+    public void Extended_and_unshared_representations_converge_to_the_same_compact_bytes_and_flat_hash()
     {
-        // A length of 0x0102 (258) must be encoded as the bytes 00 00 01 02, not 02 01 00 00.
-        var blob = PineValue.Blob(new byte[0x0102]);
+        byte[] canonical = [3, 0, 0, 2, 9, 0x42, 0, 0, 5, 0, 0, 1];
 
-        var encoded = EncodeToBytes(blob);
+        byte[] extended =
+            [
+                4, 0, 0, 0, 0, 0, 0, 2,
+                2, 0, 0, 0, 0, 0, 0, 1, 0x42, 0, 0, 0,
+                6, 0, 0, 0, 0, 0, 0, 1
+            ];
 
-        encoded.AsSpan(0, 4).ToArray().Should().Equal([0, 0, 0, 1]);
-        encoded.AsSpan(4, 4).ToArray().Should().Equal([0, 0, 0x01, 0x02]);
+        byte[] unshared = [3, 0, 0, 2, 1, 0, 0, 1, 0x42, 0, 0, 0, 9, 0x42, 0, 0];
+
+        foreach (var input in new[] { canonical, extended, unshared })
+        {
+            var value = DecodeRootExpectingOk(input);
+            EncodeToBytes(value).Should().Equal(canonical);
+            var (hash, length) = PineValueHashFlat.ComputeHashForValue(value);
+            length.Should().Be(canonical.Length);
+
+            Convert.ToHexStringLower(hash.Span).Should().Be(
+                "6034bbf19f17f898c58dcbb859ce0bf965d7397b4882350a16bf778abf3ed338");
+        }
     }
 
     [Fact]
-    public void Encodes_list_item_count_as_big_endian_int32()
+    public void Reads_legacy_relative_references_in_an_independent_scope()
     {
-        // 260 = 0x00000104 - exposes the byte order of the length field.
-        var items = Enumerable.Range(0, 260).Select(_ => (PineValue)PineValue.EmptyList).ToArray();
-
-        var encoded = EncodeToBytes(PineValue.List(items));
-
-        encoded.AsSpan(0, 4).ToArray().Should().Equal([0, 0, 0, 3]);
-        encoded.AsSpan(4, 4).ToArray().Should().Equal([0, 0, 0x01, 0x04]);
+        var old = Int32Sequence(3, 2, 1, 1, 0x42000000, 4, -16);
+        var value = DecodeRootExpectingOk(old);
+        value.Should().Be(PineValue.List(PineValue.Blob([0x42]), PineValue.Blob([0x42])));
+        EncodeToBytes(value).Should().Equal([3, 0, 0, 2, 9, 0x42, 0, 0, 5, 0, 0, 1]);
     }
-
-    [Fact]
-    public void Encodes_duplicate_empty_blob_as_a_back_reference_with_negative_relative_offset()
-    {
-        // List of two identical empty blobs - the second occurrence must be encoded
-        // as a TagReference pointing back to the first.
-        var composition = PineValue.List(PineValue.EmptyBlob, PineValue.EmptyBlob);
-
-        var encoded = EncodeToBytes(composition);
-
-        // Layout:
-        //   offset  0: list header   (8 bytes)  -> tag(3) + count(2)
-        //   offset  8: first blob    (8 bytes)  -> tag(1) + len(0)
-        //   offset 16: reference     (8 bytes)  -> tag(4) + rel(-12)
-        //
-        // Reference relative offset is computed against the read position AFTER
-        // consuming the 4-byte tag (decoder side), which equals 20 on the encoder side.
-        // Therefore rel = 8 - 20 = -12.
-        encoded.Length.Should().Be(24);
-
-        encoded.AsSpan(0, 8).ToArray().Should().Equal([0, 0, 0, 3, 0, 0, 0, 2]);
-        encoded.AsSpan(8, 8).ToArray().Should().Equal([0, 0, 0, 1, 0, 0, 0, 0]);
-        encoded.AsSpan(16, 4).ToArray().Should().Equal([0, 0, 0, 4]);
-        BinaryPrimitives.ReadInt32BigEndian(encoded.AsSpan(20, 4)).Should().Be(-12);
-    }
-
-    [Fact]
-    public void Encodes_duplicate_empty_list_as_a_back_reference_with_negative_relative_offset()
-    {
-        var composition = PineValue.List(PineValue.EmptyList, PineValue.EmptyList);
-
-        var encoded = EncodeToBytes(composition);
-
-        encoded.Length.Should().Be(24);
-
-        encoded.AsSpan(0, 8).ToArray().Should().Equal([0, 0, 0, 3, 0, 0, 0, 2]);
-        encoded.AsSpan(8, 8).ToArray().Should().Equal([0, 0, 0, 3, 0, 0, 0, 0]);
-        encoded.AsSpan(16, 4).ToArray().Should().Equal([0, 0, 0, 4]);
-        BinaryPrimitives.ReadInt32BigEndian(encoded.AsSpan(20, 4)).Should().Be(-12);
-    }
-
-    /* ------------------------------------------------------------------ */
-    /*  Encoder/decoder API contracts                                      */
-    /* ------------------------------------------------------------------ */
 
     [Fact]
     public void Encode_via_stream_and_via_action_delegate_produce_identical_bytes()
@@ -449,9 +483,7 @@ public class PineTreeBinaryEncodingTests
         var singleEncoded = EncodeToBytes(singleOccurrence);
         var manyEncoded = EncodeToBytes(manyOccurrences);
 
-        // The four additional references should each contribute only 8 bytes
-        // (tag + relative offset), regardless of the blob's size.
-        var expectedExtraBytes = 4 * (PineTreeBinaryEncoding.TagSize + 4);
+        var expectedExtraBytes = 4 * PineTreeBinaryEncoding.HeaderSize;
         manyEncoded.Length.Should().Be(singleEncoded.Length + expectedExtraBytes);
     }
 
@@ -473,50 +505,6 @@ public class PineTreeBinaryEncodingTests
         // The encoded stream should contain exactly two reference markers
         // (one for the 2nd and one for the 3rd occurrence of "inner").
         CountReferenceMarkers(encoded).Should().Be(2);
-    }
-
-    [Fact]
-    public void Reference_relative_offset_is_negative_so_back_references_only_point_to_earlier_bytes()
-    {
-        var blob = PineValue.Blob([0xDE, 0xAD]);
-        var composition = PineValue.List(blob, blob, blob);
-
-        var encoded = EncodeToBytes(composition);
-
-        // Scan the stream and ensure every reference points strictly backwards.
-        var span = encoded.AsSpan();
-        var offset = 0;
-        var foundAnyReference = false;
-
-        while (offset + 4 <= span.Length)
-        {
-            var tag = BinaryPrimitives.ReadInt32BigEndian(span.Slice(offset, 4));
-
-            if (tag == PineTreeBinaryEncoding.TagReferenceInteral)
-            {
-                foundAnyReference = true;
-
-                var relative = BinaryPrimitives.ReadInt32BigEndian(span.Slice(offset + 4, 4));
-
-                relative.Should().BeLessThan(
-                    0,
-                    because: "back references must always point to earlier bytes");
-
-                // The absolute target address must lie within the already-written prefix.
-                var addressBase = offset + 4;
-                var target = addressBase + relative;
-                target.Should().BeGreaterThanOrEqualTo(0);
-                target.Should().BeLessThan(offset);
-
-                offset += 8;
-                continue;
-            }
-
-            // Skip past non-reference entries by their on-the-wire length.
-            offset += AdvancePastNonReferenceEntry(span, offset, tag);
-        }
-
-        foundAnyReference.Should().BeTrue();
     }
 
     /* ------------------------------------------------------------------ */
@@ -639,12 +627,12 @@ public class PineTreeBinaryEncodingTests
         // Total encoded length must be a multiple of 4 (alignment invariant).
         (encoded.Length % 4).Should().Be(0);
 
-        // Header layout: 4 bytes tag + 4 bytes length + payload + padding to multiple of 4.
-        var expectedLength = PineTreeBinaryEncoding.TagSize + 4 + ((blobSize + 3) & ~3);
+        var header = blobSize is >= 1 and <= 3 ? 1 : 4;
+        var expectedLength = (header + blobSize + 3) & ~3;
         encoded.Length.Should().Be(expectedLength);
 
         // Any padding bytes (between payload end and encoded end) must be zero.
-        for (var i = 8 + blobSize; i < encoded.Length; i++)
+        for (var i = header + blobSize; i < encoded.Length; i++)
         {
             encoded[i].Should().Be(0, because: "padding bytes must be zero");
         }
@@ -770,7 +758,7 @@ public class PineTreeBinaryEncodingTests
     }
 
     [Fact]
-    public void Decode_returns_err_for_missing_length()
+    public void Legacy_decode_returns_err_for_missing_length()
     {
         DecodeRootExpectingErr(Int32Sequence(PineTreeBinaryEncoding.TagBlob))
             .Should().Be(new DecodeError.UnexpectedEndOfInput(Offset: 4, Expected: "byte count of blob"));
@@ -778,7 +766,7 @@ public class PineTreeBinaryEncodingTests
         DecodeRootExpectingErr(Int32Sequence(PineTreeBinaryEncoding.TagList))
             .Should().Be(new DecodeError.UnexpectedEndOfInput(Offset: 4, Expected: "item count of list"));
 
-        DecodeRootExpectingErr(Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral))
+        DecodeRootExpectingErr(Int32Sequence(4))
             .Should().Be(new DecodeError.UnexpectedEndOfInput(Offset: 4, Expected: "relative address of reference"));
     }
 
@@ -867,14 +855,14 @@ public class PineTreeBinaryEncodingTests
     }
 
     [Fact]
-    public void Decode_returns_err_for_invalid_reference()
+    public void Legacy_decode_returns_err_for_invalid_reference()
     {
         // Reference pointing to itself (no completed value there).
-        DecodeRootExpectingErr(Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, -4))
+        DecodeRootExpectingErr(Int32Sequence(4, -4))
             .Should().Be(new DecodeError.InvalidInternalReference(Offset: 0, ReferencedAddress: 0));
 
         // Reference pointing outside of the input.
-        DecodeRootExpectingErr(Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, int.MinValue))
+        DecodeRootExpectingErr(Int32Sequence(4, int.MinValue))
             .Should().Be(
             new DecodeError.InvalidInternalReference(Offset: 0, ReferencedAddress: 4L + int.MinValue));
 
@@ -883,7 +871,7 @@ public class PineTreeBinaryEncodingTests
             Int32Sequence(
                 PineTreeBinaryEncoding.TagList,
                 1,
-                PineTreeBinaryEncoding.TagReferenceInteral,
+                4,
                 -12))
             .Should().Be(new DecodeError.InvalidInternalReference(Offset: 8, ReferencedAddress: 0));
     }
@@ -944,10 +932,9 @@ public class PineTreeBinaryEncodingTests
 
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 3),
+                Header(3, 3),
                 EncodeExternalReference(referenceAlfa),
-                Int32Sequence(PineTreeBinaryEncoding.TagBlob, 1),
-                [0x07, 0, 0, 0],
+                [9, 7, 0, 0],
                 EncodeExternalReference(referenceBeta));
 
         var decoded =
@@ -979,13 +966,12 @@ public class PineTreeBinaryEncodingTests
 
         var externalValue = PineValue.Blob([4, 5, 6, 7, 8]);
 
-        // List [ external, reference to the external entry at offset 8 ].
-        // The internal reference is located at offset 8 + 4 + 32 = 44, its address base is 48.
+        // The list reserves slot 0. Its external child occupies slot 1.
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 2),
+                Header(3, 2),
                 EncodeExternalReference(reference),
-                Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, 8 - 48));
+                Header(5, 1));
 
         var resolveCount = 0;
 
@@ -1011,7 +997,7 @@ public class PineTreeBinaryEncodingTests
 
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 1),
+                Header(3, 1),
                 EncodeExternalReference(reference));
 
         var error =
@@ -1024,10 +1010,10 @@ public class PineTreeBinaryEncodingTests
             .Which.Value.Should().BeOfType<DecodeError.ExternalReferenceNotFound>()
             .Subject;
 
-        notFound.Offset.Should().Be(8);
+        notFound.Offset.Should().Be(4);
         notFound.Reference.ToArray().Should().Equal(reference);
 
-        notFound.Should().Be(new DecodeError.ExternalReferenceNotFound(Offset: 8, Reference: reference.ToArray()));
+        notFound.Should().Be(new DecodeError.ExternalReferenceNotFound(Offset: 4, Reference: reference.ToArray()));
 
         notFound.ToString().Should().Contain(Convert.ToHexStringLower(reference));
     }
@@ -1131,22 +1117,13 @@ public class PineTreeBinaryEncodingTests
         var environmentBytes = EncodeToBytes(environment);
         var expressionReference = ExternalReferenceBytes(seed: 1);
         var environmentReference = ExternalReferenceBytes(seed: 2);
-        var evalAddress = 8 + expressionBytes.Length + environmentBytes.Length;
-
-        var evalExpression =
-            EncodeArgument(expressionKind, expressionBytes, expressionReference, 8, evalAddress + 4);
-
-        var evalEnvironment =
-            EncodeArgument(
-                environmentKind,
-                environmentBytes,
-                environmentReference,
-                8 + expressionBytes.Length,
-                evalAddress + 4 + evalExpression.Length);
+        // The root list reserves slot zero. The expression consumes slots 1 through 3.
+        var evalExpression = EncodeArgument(expressionKind, expressionBytes, expressionReference, 1);
+        var evalEnvironment = EncodeArgument(environmentKind, environmentBytes, environmentReference, 4);
 
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 3),
+                Header(3, 3),
                 expressionBytes,
                 environmentBytes,
                 EncodeEval(evalExpression, evalEnvironment));
@@ -1187,11 +1164,11 @@ public class PineTreeBinaryEncodingTests
         evalCount.Should().Be(1);
         resolveCount.Should().Be((expressionKind is 2 ? 1 : 0) + (environmentKind is 2 ? 1 : 0));
 
-        static byte[] EncodeArgument(int kind, byte[] literal, byte[] externalReference, int address, int offset) =>
+        static byte[] EncodeArgument(int kind, byte[] literal, byte[] externalReference, int index) =>
             kind switch
             {
                 0 => literal,
-                1 => Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, address - (offset + 4)),
+                1 => Header(5, index),
                 2 => EncodeExternalReference(externalReference),
 
                 _ =>
@@ -1211,7 +1188,7 @@ public class PineTreeBinaryEncodingTests
         var encoded =
             EncodeEval(
                 Concat(
-                    Int32Sequence(PineTreeBinaryEncoding.TagList, 2),
+                    Header(3, 2),
                     EncodeEval(EncodeToBytes(firstExpression), EncodeToBytes(PineValue.EmptyList)),
                     EncodeToBytes(PineValue.EmptyBlob)),
                 EncodeEval(EncodeToBytes(secondExpression), EncodeToBytes(PineValue.EmptyBlob)));
@@ -1252,17 +1229,13 @@ public class PineTreeBinaryEncodingTests
         var firstResult = PineValue.List(PineValue.Blob([1]));
         var secondResult = PineValue.Blob([2]);
         var firstEval = EncodeEval(EncodeToBytes(PineValue.EmptyBlob), EncodeToBytes(PineValue.EmptyList));
-        var referenceAddress = 8 + firstEval.Length;
-        var secondEvalAddress = referenceAddress + 8;
 
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 3),
+                Header(3, 3),
                 firstEval,
-                Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, 8 - (referenceAddress + 4)),
-                EncodeEval(
-                    Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, 8 - (secondEvalAddress + 8)),
-                    Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, 8 - (secondEvalAddress + 16))));
+                Header(5, 1),
+                EncodeEval(Header(5, 1), Header(5, 1)));
 
         var invocations = new List<(PineValue Expression, PineValue Environment)>();
 
@@ -1289,7 +1262,7 @@ public class PineTreeBinaryEncodingTests
     public void Decode_invokes_delegate_for_each_eval_even_when_arguments_are_identical()
     {
         var eval = EncodeEval(EncodeToBytes(PineValue.EmptyBlob), EncodeToBytes(PineValue.EmptyList));
-        var encoded = Concat(Int32Sequence(PineTreeBinaryEncoding.TagList, 2), eval, eval);
+        var encoded = Concat(Header(3, 2), eval, eval);
         var evalCount = 0;
 
         var decoded =
@@ -1314,7 +1287,7 @@ public class PineTreeBinaryEncodingTests
 
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 3),
+                Header(3, 3),
                 allowedEval,
                 rejectedEval,
                 allowedEval);
@@ -1339,7 +1312,7 @@ public class PineTreeBinaryEncodingTests
 
         var rejection =
             new DecodeError.EvalRejected(
-                Offset: 8 + allowedEval.Length,
+                Offset: 4 + allowedEval.Length,
                 EncodedExpression: rejectedExpression,
                 Environment: environment,
                 Reason: "Function is not whitelisted.");
@@ -1361,13 +1334,13 @@ public class PineTreeBinaryEncodingTests
         var environment = PineValue.Blob([2]);
         var expressionBytes = EncodeToBytes(expression);
         var environmentBytes = EncodeToBytes(environment);
-        var evalAddress = 8 + expressionBytes.Length + environmentBytes.Length;
+        var evalAddress = 4 + expressionBytes.Length + environmentBytes.Length;
         var expressionReference = ExternalReferenceBytes(seed: 1);
         var environmentReference = ExternalReferenceBytes(seed: 2);
 
         var encoded =
             Concat(
-                Int32Sequence(PineTreeBinaryEncoding.TagList, 3),
+                Header(3, 3),
                 expressionBytes,
                 environmentBytes,
                 EncodeEval(
@@ -1375,14 +1348,12 @@ public class PineTreeBinaryEncodingTests
                     ?
                     EncodeExternalReference(expressionReference)
                     :
-                    Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, 8 - (evalAddress + 8)),
+                    Header(5, 1),
                     external
                     ?
                     EncodeExternalReference(environmentReference)
                     :
-                    Int32Sequence(
-                        PineTreeBinaryEncoding.TagReferenceInteral,
-                        8 + expressionBytes.Length - (evalAddress + 16))));
+                    Header(5, 3)));
 
         var result =
             PineTreeBinaryEncoding.DecodeRoot(
@@ -1466,10 +1437,10 @@ public class PineTreeBinaryEncodingTests
             ?
             EncodeEval(
                 EncodeToBytes(PineValue.EmptyList),
-                Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, -16))
+                Header(5, 0))
             :
             EncodeEval(
-                Int32Sequence(PineTreeBinaryEncoding.TagReferenceInteral, -8),
+                Header(5, 0),
                 EncodeToBytes(PineValue.EmptyList));
 
         var evalCount = 0;
@@ -1486,7 +1457,7 @@ public class PineTreeBinaryEncodingTests
 
         result.Should().Be(
             Result<DecodeError, PineValue>.err(
-                new DecodeError.InvalidInternalReference(Offset: inEnvironment ? 12 : 4, ReferencedAddress: 0)));
+                new DecodeError.InvalidInternalReference(Offset: inEnvironment ? 8 : 4, ReferencedAddress: 0)));
 
         evalCount.Should().Be(0);
     }
@@ -1511,7 +1482,7 @@ public class PineTreeBinaryEncodingTests
 
         result.Should().Be(
             Result<DecodeError, PineValue>.err(
-                new DecodeError.ExternalReferenceNotFound(Offset: 12, Reference: reference)));
+                new DecodeError.ExternalReferenceNotFound(Offset: 8, Reference: reference)));
 
         evalCount.Should().Be(0);
     }
@@ -1523,7 +1494,7 @@ public class PineTreeBinaryEncodingTests
 
         using var stream = new MemoryStream();
 
-        var evalTag = Int32Sequence(PineTreeBinaryEncoding.TagEval);
+        var evalTag = Header(8);
 
         for (var i = 0; i < depth; i++)
         {
@@ -1561,7 +1532,7 @@ public class PineTreeBinaryEncodingTests
     /* ------------------------------------------------------------------ */
 
     [Fact]
-    public void Reference_target_index_rehashes_preserves_aliases_and_ignores_enclosing_trailers()
+    public void Definition_table_growth_preserves_aliases_and_ignores_enclosing_trailers()
     {
         var unique =
             Enumerable.Range(0, 64)
@@ -1592,7 +1563,7 @@ public class PineTreeBinaryEncodingTests
             bytes => chunks.Add(bytes.ToArray()),
             PineValue.Blob([1, 2, 3, 4]));
 
-        chunks.Select(chunk => chunk.Length).Should().Equal(4, 4, 4);
+        chunks.Select(chunk => chunk.Length).Should().Equal(4, 4);
     }
 
     [Fact]
@@ -1674,16 +1645,19 @@ public class PineTreeBinaryEncodingTests
 
         bytes.Should().Equal(
             Concat(
-                Int32Sequence(3, 3, 6),
+                Header(3, 3),
+                Header(8),
                 EncodeExternalReference(firstHash),
-                Int32Sequence(3, 1, 1, 2),
-                [4, 1, 0, 0],
-                Int32Sequence(6, 4, -64, 3, 1, 1, 2),
-                [4, 2, 0, 0],
-                Int32Sequence(6),
+                Header(3, 1),
+                [10, 4, 1, 0],
+                Header(8),
+                Header(5, 2),
+                Header(3, 1),
+                [10, 4, 2, 0],
+                Header(8),
                 EncodeExternalReference(secondHash),
-                Int32Sequence(3, 1, 1, 2),
-                [4, 3, 0, 0]));
+                Header(3, 1),
+                [10, 4, 3, 0]));
 
         var resolved = new List<byte[]>();
         var evaluated = new List<PineValue>();
@@ -1717,7 +1691,8 @@ public class PineTreeBinaryEncodingTests
         evaluated[0].Should().BeSameAs(evaluated[1]);
 
         var state = new ExternalDecodeState();
-        using var reader = new PineTreeBinaryEncoding.TreeDecoder<PineValue>(bytes.AsMemory(8));
+        using var reader = new PineTreeBinaryEncoding.TreeDecoder<PineValue>(bytes);
+        reader.ReadInlineListLength().Should().Be(3);
         var adapter = new ExternalBlobDecoding(state);
 
         for (var index = 1; index <= 3; index++)
@@ -1726,7 +1701,7 @@ public class PineTreeBinaryEncodingTests
                 IntegerEncoding.EncodeSignedInteger(index));
         }
 
-        reader.BytesRead.Should().Be(bytes.Length - 8);
+        reader.BytesRead.Should().Be(bytes.Length);
         state.Hashes.Should().HaveCount(3);
         state.Hashes[0].Should().Equal(firstHash);
         state.Hashes[1].Should().Equal(firstHash);
@@ -1734,7 +1709,7 @@ public class PineTreeBinaryEncodingTests
     }
 
     [Fact]
-    public void Specialized_constructor_references_share_across_nested_calls_and_rehashed_target_indexes()
+    public void Specialized_constructor_references_share_across_nested_calls_and_growing_definition_tables()
     {
         const int count = 40;
         var hashes = Enumerable.Range(0, count).Select(index => ExternalReferenceBytes((byte)index)).ToArray();
@@ -1752,7 +1727,7 @@ public class PineTreeBinaryEncodingTests
             }
         }
 
-        stream.Length.Should().Be(count * (60 + 32));
+        stream.Length.Should().Be(count * (48 + 16));
         var state = new ExternalDecodeState();
         using var reader = new PineTreeBinaryEncoding.TreeDecoder<PineValue>(stream.ToArray());
 
@@ -1773,15 +1748,13 @@ public class PineTreeBinaryEncodingTests
         // The outer constructor hash is complete even while its Eval's result is not.
         var nested =
             Concat(
-                Int32Sequence(6),
+                Header(8),
                 EncodeExternalReference(hashes[0]),
-                Int32Sequence(3, 1, 6, 4, -52, 3, 1, 1, 2),
-                [
-                4,
-                7,
-                0,
-                0
-                ]);
+                Header(3, 1),
+                Header(8),
+                Header(5, 1),
+                Header(3, 1),
+                [10, 4, 7, 0]);
 
         var nestedState = new ExternalDecodeState();
         using var nestedReader = new PineTreeBinaryEncoding.TreeDecoder<PineValue>(nested);
@@ -1798,7 +1771,7 @@ public class PineTreeBinaryEncodingTests
     public void Specialized_eval_can_reference_an_external_hash_previously_read_by_the_ordinary_adapter()
     {
         var hash = ExternalReferenceBytes(5);
-        var bytes = Concat(EncodeExternalReference(hash), Int32Sequence(6, 4, -44, 3, 1, 1, 2), [4, 9, 0, 0]);
+        var bytes = Concat(EncodeExternalReference(hash), Header(8), Header(5, 0), Header(3, 1), [10, 4, 9, 0]);
         var resolves = 0;
         using var reader = new PineTreeBinaryEncoding.TreeDecoder<PineValue>(bytes);
 
@@ -1844,32 +1817,30 @@ public class PineTreeBinaryEncodingTests
 
         first.Should().Equal(
             Concat(
-                Int32Sequence(6),
+                Header(8),
                 EncodeExternalReference(firstHash),
-                Int32Sequence(3, 0),
-                Int32Sequence(6),
+                Header(3, 0),
+                Header(8),
                 EncodeExternalReference(secondHash),
-                Int32Sequence(3, 0),
-                Int32Sequence(6, 4, -100, 3, 0)));
+                Header(3, 0),
+                Header(8),
+                Header(5, 1),
+                Header(3, 0)));
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(8)]
-    [InlineData(40)]
-    [InlineData(48)]
-    [InlineData(64)]
-    [InlineData(76)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
     public void Specialized_constructor_references_reject_non_hash_incomplete_and_forward_targets(int target)
     {
         var first =
-            Concat(
-                Int32Sequence(6),
-                EncodeExternalReference(ExternalReferenceBytes(1)),
-                Int32Sequence(3, 1, 1, 2),
-                [4, 1, 0, 0]);
+            Concat(Header(8), EncodeExternalReference(ExternalReferenceBytes(1)), Header(3, 1), [10, 4, 1, 0]);
 
-        var bytes = Concat(first, Int32Sequence(6, 4, target - 68, 3, 1, 1, 2), [4, 2, 0, 0]);
+        var bytes = Concat(first, Header(8), Header(5, target), Header(3, 1), [10, 4, 2, 0]);
         var state = new ExternalDecodeState();
 
         Action decode =
@@ -1881,7 +1852,7 @@ public class PineTreeBinaryEncodingTests
             };
 
         decode.Should().Throw<PineTreeBinaryEncoding.DecodeException>()
-            .Which.Error.Should().Be(new DecodeError.InvalidInternalReference(64, target));
+            .Which.Error.Should().Be(new DecodeError.InvalidInternalReference(52, target));
 
         state.Hashes.Should().HaveCount(1);
     }
@@ -2015,13 +1986,16 @@ public class PineTreeBinaryEncodingTests
     }
 
     private static byte[] EncodeExternalReference(byte[] reference) =>
-        Concat(Int32Sequence(PineTreeBinaryEncoding.TagReferenceExternal256), reference);
+        Concat(Header(7), reference);
 
     private static byte[] EncodeEval(byte[] encodedExpression, byte[] environment) =>
-        Concat(Int32Sequence(PineTreeBinaryEncoding.TagEval), encodedExpression, environment);
+        Concat(Header(8), encodedExpression, environment);
 
     private static byte[] Concat(params byte[][] parts) =>
         [.. parts.SelectMany(part => part)];
+
+    private static byte[] Header(int tag, int argument = 0) =>
+        Int32Sequence((tag << 24) | argument);
 
     private static byte[] Int32Sequence(params int[] values)
     {
@@ -2035,56 +2009,37 @@ public class PineTreeBinaryEncodingTests
         return bytes;
     }
 
-    /// <summary>
-    /// Walks the encoded stream entry-by-entry and counts how many <see cref="PineTreeBinaryEncoding.TagReferenceInteral"/>
-    /// entries appear. The walk uses the on-the-wire layout, so it implicitly
-    /// validates that all non-reference headers are well-formed.
-    /// </summary>
+    // Independent walk over short-form ordinary values in the sharing fixtures.
     private static int CountReferenceMarkers(ReadOnlySpan<byte> encoded)
     {
         var count = 0;
         var offset = 0;
 
-        while (offset + 4 <= encoded.Length)
+        while (offset < encoded.Length)
         {
-            var tag = BinaryPrimitives.ReadInt32BigEndian(encoded.Slice(offset, 4));
+            var header = BinaryPrimitives.ReadUInt32BigEndian(encoded[offset..]);
+            var tag = header >> 24;
+            offset += 4;
 
-            if (tag == PineTreeBinaryEncoding.TagReferenceInteral)
+            switch (tag)
             {
-                count++;
-                offset += 8;
-                continue;
+                case 1:
+                    offset += ((int)(header & 0xff_ffff) + 3) & ~3;
+                    break;
+
+                case 3 or 9 or 10 or 11:
+                    break;
+
+                case 5:
+                    ++count;
+                    break;
+
+                default:
+                    throw new InvalidOperationException("Unexpected ordinary value tag " + tag);
             }
-
-            offset += AdvancePastNonReferenceEntry(encoded, offset, tag);
         }
 
-        offset.Should().Be(
-            encoded.Length,
-            because: "the stream must be fully consumed when stepping through entries");
-
+        offset.Should().Be(encoded.Length);
         return count;
-    }
-
-    /// <summary>
-    /// Returns the number of bytes occupied by a non-reference entry header (plus its inline payload),
-    /// given the entry's tag. List headers are 8 bytes (their items are walked in subsequent steps);
-    /// blob headers are 8 bytes plus the padded payload.
-    /// </summary>
-    private static int AdvancePastNonReferenceEntry(ReadOnlySpan<byte> encoded, int offset, int tag)
-    {
-        if (tag == PineTreeBinaryEncoding.TagList)
-        {
-            return 8;
-        }
-
-        if (tag == PineTreeBinaryEncoding.TagBlob)
-        {
-            var length = BinaryPrimitives.ReadInt32BigEndian(encoded.Slice(offset + 4, 4));
-            var paddedLength = (length + 3) & ~3;
-            return 8 + paddedLength;
-        }
-
-        throw new InvalidOperationException("Unexpected tag at offset " + offset + ": " + tag);
     }
 }

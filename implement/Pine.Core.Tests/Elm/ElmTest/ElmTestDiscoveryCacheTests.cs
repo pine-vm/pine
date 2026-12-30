@@ -10,7 +10,6 @@ using Pine.Core.Files;
 using Pine.Core.IO;
 using Pine.Core.Tests.Elm.LanguageServer;
 using System;
-using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -516,7 +515,7 @@ public class ElmTestDiscoveryCacheTests
             store.GetFileContent(
             directory.Add("prepared-declarations-v3-binary").Add(hex[..2]).Add(hex[2..]))!.Value;
 
-        BinaryPrimitives.ReadInt32BigEndian(entry.Span[64..]).Should().Be(6, "the cache payload is a binary Eval");
+        entry.Span.Slice(64, 4).ToArray().Should().Equal([8, 0, 0, 0], "the cache payload starts with a compact Eval");
     }
 
     [Fact]

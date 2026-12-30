@@ -628,6 +628,8 @@ public sealed class ValueCommandTests : IDisposable
     [InlineData("trailing")]
     [InlineData("external")]
     [InlineData("eval")]
+    [InlineData("legacy-external")]
+    [InlineData("legacy-eval")]
     public void Value_commands_reject_invalid_or_non_standalone_encoding_without_writing(string kind)
     {
         var file = WriteValue("invalid.pine", PineValue.EmptyList);
@@ -639,8 +641,10 @@ public sealed class ValueCommandTests : IDisposable
             {
                 "truncated" => bytes[..^1],
                 "trailing" => [.. bytes, 0],
-                "external" => [0, 0, 0, 5, .. new byte[32]],
-                "eval" => [0, 0, 0, 6, .. bytes, .. bytes],
+                "external" => [7, 0, 0, 0, .. new byte[32]],
+                "eval" => [8, 0, 0, 0, .. bytes, .. bytes],
+                "legacy-external" => [0, 0, 0, 5, .. new byte[32]],
+                "legacy-eval" => [0, 0, 0, 6, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0],
 
                 _ =>
                 throw new NotImplementedException(kind)

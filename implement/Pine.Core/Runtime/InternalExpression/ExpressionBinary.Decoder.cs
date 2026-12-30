@@ -144,7 +144,7 @@ public static partial class ExpressionBinary
                 return new Expression.Literal(Value(ref reader));
 
             case Constructor.List:
-                if (count > reader.Remaining / 8)
+                if (count > reader.MaximumRemainingItems)
                     throw reader.Invalid("Invalid expression list length");
 
                 var items = count is 0 ? [] : new Expression[count];
@@ -184,7 +184,7 @@ public static partial class ExpressionBinary
                 return new Expression.Conditional(Read(ref reader), Read(ref reader), Read(ref reader));
 
             case Constructor.ConditionalChain:
-                if (count < 4 || count > reader.Remaining / 8)
+                if (count < 4 || count > reader.MaximumRemainingItems)
                     throw reader.Invalid("Invalid conditional chain constructor environment arity");
 
                 var whenFalse = Read(ref reader);
@@ -197,7 +197,7 @@ public static partial class ExpressionBinary
                 return new Expression.ConditionalChain(conditions.ToImmutable(), whenFalse, whenTrue);
 
             case Constructor.Switch:
-                if (count < 8 || (count - 2) % 3 != 0 || count > reader.Remaining / 8)
+                if (count < 8 || (count - 2) % 3 != 0 || count > reader.MaximumRemainingItems)
                     throw reader.Invalid("Invalid switch constructor environment arity");
 
                 var selector = Read(ref reader);

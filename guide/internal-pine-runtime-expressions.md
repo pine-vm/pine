@@ -308,8 +308,8 @@ Eval(External256(treeHash(canonicalExpressionEncoding(C))),
 ```
 
 Within one scope, only the first occurrence of a constructor hash is external.
-Later occurrences use an eight-byte backward reference to that hash entry,
-saving 28 bytes each. The shared decoder resolves either form directly to the
+Later occurrences use the definition index of that hash entry, saving 32 bytes
+for a short reference and 28 for a long one. The shared decoder resolves either form directly to the
 same specialized constructor dispatch, without canonical expression objects.
 
 The program produces the **canonical expression-as-Pine-value** represented
@@ -358,12 +358,12 @@ by fusion are not encoded/decoded as retained objects. Int32 enum/count
 fields and the ordering flag are written as inline Pine signed-integer blobs and decoded from spans
 without allocating `PineValue` scalar wrappers. Literal/label payloads still
 retain their ordinary Pine blob/list objects. Shared completed expressions
-and payload nodes can use relative references.
+and payload nodes can share definition indices.
 
 The specialized decoder consumes constructor fields directly, allocates
 only retained nodes and their owned storage, and never constructs canonical
-`Expression` objects or canonical expression value trees. The reference index
-scan/pool can still allocate scratch backing arrays. Constructor hash entries
+`Expression` objects or canonical expression value trees. The one-pass reader can
+rent scratch arrays for definition slots and external-hash offsets. Constructor hash entries
 are referenceable only in constructor positions; inline environments and raw
 scalar fields are **not** referenceable. Unknown hashes, invalid enums/counts, wrong types/arities,
 truncations and invalid references are rejected. Sessions share references

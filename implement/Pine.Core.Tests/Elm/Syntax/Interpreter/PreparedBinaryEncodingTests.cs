@@ -7,7 +7,6 @@ using Pine.Core.Encodings;
 using Pine.Core.Internal;
 using Pine.Core.Runtime;
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -446,10 +445,10 @@ public partial class PreparedBinaryEncodingTests
         var unknown = (byte[])literal.Clone();
         unknown.AsSpan(8, 32).Clear();
         var arity = (byte[])literal.Clone();
-        BinaryPrimitives.WriteInt32BigEndian(arity.AsSpan(44), 0);
+        arity[43] = 0;
         var forward = new byte[] { 0, 0, 0, 4, 0, 0, 0, 4 };
 
-        foreach (var invalid in new[] { unknown, arity, forward, bytes, literal[..48], new byte[8] })
+        foreach (var invalid in new[] { unknown, arity, forward, bytes, literal[..44], new byte[8] })
         {
             Action decode = () => Codec.DecodeExpression(invalid, out _);
             decode.Should().Throw<InvalidDataException>();
@@ -470,14 +469,13 @@ public partial class PreparedBinaryEncodingTests
     public void Prepared_binary_rejects_skipped_incomplete_and_wrong_typed_reference_targets()
     {
         var bytes = Encode(new Expr.ListExpr([Literal(1), Literal(1)]));
-        var second = bytes.Length - 8;
-        BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(second)).Should().Be(4);
+        bytes[^4..].Should().Equal([5, 0, 0, 3]);
 
-        // The first expression begins at 48; its raw value begins at 96.
-        foreach (var target in new[] { 0, 48 + 4, 48 + 40, 96 })
+        // Outer Eval, literal constructor, inline environment and raw literal.
+        foreach (var target in new byte[] { 0, 4, 5, 6 })
         {
             var invalid = (byte[])bytes.Clone();
-            BinaryPrimitives.WriteInt32BigEndian(invalid.AsSpan(second + 4), target - (second + 4));
+            invalid[^1] = target;
             Action decode = () => Codec.DecodeExpression(invalid, out _);
             decode.Should().Throw<InvalidDataException>();
         }
@@ -488,7 +486,7 @@ public partial class PreparedBinaryEncodingTests
         using (var writer = new PineTreeBinaryEncoding.TreeEncoder<object>(stream.Write))
         {
             writer.StartExternalEval(operation.AsSpan(8, 32), 4);
-            stream.Write(Encode(new Expr.GLSLExpression("+")).AsSpan(48));
+            stream.Write(Encode(new Expr.GLSLExpression("+")).AsSpan(44));
             writer.Integer(3);
             stream.Write(Encode(Literal(1)));
             stream.Write(Encode(Literal(2)));
@@ -503,7 +501,7 @@ public partial class PreparedBinaryEncodingTests
     {
         var app = Encode(new Engine.Prepared(new Dictionary<DeclQualifiedName, Engine.PreparedDeclaration>()));
         var odd = (byte[])app.Clone();
-        BinaryPrimitives.WriteInt32BigEndian(odd.AsSpan(44), 1);
+        odd[43] = 1;
         Action oddCount = () => Codec.DecodePrepared(odd, out _);
         oddCount.Should().Throw<InvalidDataException>();
 
@@ -514,7 +512,7 @@ public partial class PreparedBinaryEncodingTests
             writer.StartExternalEval(app.AsSpan(8, 32), 4);
             var syntax = new Declaration.PortDeclaration(new("same", new TypeAnnotation.Unit()));
             // Write a qualified name from an identifier's environment, twice, without cross-scope references.
-            var name = EncodeSyntax(AstExpression.Identifier.Create(["Module"], "same")).AsSpan(48).ToArray();
+            var name = EncodeSyntax(AstExpression.Identifier.Create(["Module"], "same")).AsSpan(44).ToArray();
             stream.Write(name);
             stream.Write(Encode(new Engine.PreparedDeclaration.PortDeclaration(syntax.Signature)));
             stream.Write(name);
@@ -579,7 +577,7 @@ public partial class PreparedBinaryEncodingTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         Codec.Encode(write, expression);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        length.Should().Be(1_000_152);
+        length.Should().Be(1_000_136);
         allocated.Should().BeLessThan(8192);
     }
 

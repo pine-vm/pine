@@ -10,7 +10,6 @@ using Pine.Core.Runtime.IntermediateVM;
 using Pine.Core.Runtime.InternalExpression;
 using Pine.Core.Tests.Elm.ElmCompilerInDotnet;
 using System;
-using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -1788,15 +1787,15 @@ public class InternalExpressionTests
         var bytes = Encode(expression);
 
         Convert.ToHexStringLower(bytes).Should().Be(
-            "0000000600000005b9937055783274d3a36bf45b4cf2a56c3be282325678742baf38769ef1d22f09" +
-            "0000000300000002000000010000000204020000" +
-            "00000006000000058de96843187da81f001af05d563609093b806eb0fdc59d633312d046b61cb2960000000300000000");
+            "0800000007000000b9937055783274d3a36bf45b4cf2a56c3be282325678742baf38769ef1d22f09" +
+            "030000020a040200" +
+            "08000000070000008de96843187da81f001af05d563609093b806eb0fdc59d633312d046b61cb29603000000");
 
         Convert.ToHexStringLower(ExpressionBinary.ComputeHash(expression).Span).Should().Be(
-            "08a242681a7d498dfd2e325f69021a4c0ecb0cdb8ffbac00a10782dab412e621");
+            "6382af277a1ebd20c44e003af057ddc44b1558737dd591a891c6f9ce55c85061");
 
         ExpressionBinary.Decode(bytes, out var consumed).Should().Be(expression);
-        consumed.Should().Be(108);
+        consumed.Should().Be(92);
     }
 
     [Fact]
@@ -1806,18 +1805,25 @@ public class InternalExpressionTests
         var second = new Expression.HeadSkip(2, Expression.Environment.Instance);
         var original = new Expression.List([first, second]);
         var bytes = Encode(original);
-        bytes.Length.Should().Be(196);
+        bytes.Length.Should().Be(156);
 
-        Convert.ToHexStringLower(bytes.AsSpan(156)).Should().Be(
-            "0000000600000004ffffff90000000030000000200000001000000020402000000000004ffffffac");
+        // HeadSkip's constructor is definition 4. The first environment Eval is definition 7.
+        Convert.ToHexStringLower(bytes.AsSpan(136)).Should().Be(
+            "0800000005000004030000020a04020005000007");
 
         ExpressionBinary.Decode(bytes, out _).Should().Be(original);
 
-        using var stream = new MemoryStream();
-        stream.Write(bytes.AsSpan(0, 48));
-        stream.Write(Encode(first));
-        stream.Write(Encode(second));
-        var legacy = stream.ToArray();
+        // The old format used separate big-endian tags and counts, with no hash sharing here.
+        var legacy =
+            Convert.FromHexString(
+                "0000000600000005" + Convert.ToHexString(bytes.AsSpan(8, 32)) + "0000000300000002" +
+                "0000000600000005b9937055783274d3a36bf45b4cf2a56c3be282325678742baf38769ef1d22f09" +
+                "0000000300000002000000010000000204010000" +
+                "00000006000000058de96843187da81f001af05d563609093b806eb0fdc59d633312d046b61cb2960000000300000000" +
+                "0000000600000005b9937055783274d3a36bf45b4cf2a56c3be282325678742baf38769ef1d22f09" +
+                "0000000300000002000000010000000204020000" +
+                "00000006000000058de96843187da81f001af05d563609093b806eb0fdc59d633312d046b61cb2960000000300000000");
+
         ExpressionBinary.Decode(legacy, out _).Should().Be(original);
         Encode(ExpressionBinary.Decode(legacy, out _)).Should().Equal(bytes);
         ExpressionBinary.ComputeHashUncached(original).ToArray().Should().Equal(SHA256.HashData(bytes));
@@ -2106,7 +2112,7 @@ public class InternalExpressionTests
         ExpressionBinary.ComputeHash(left).ToArray().Should().NotEqual(ExpressionBinary.ComputeHash(right).ToArray());
 
         var bytes = Encode(left);
-        bytes[^3] = 2;
+        bytes[^2] = 2;
         Action decode = () => ExpressionBinary.Decode(bytes, out _);
         decode.Should().Throw<InvalidDataException>().WithMessage("*ordering flag*");
     }
@@ -2241,7 +2247,7 @@ public class InternalExpressionTests
         var unknown = (byte[])environment.Clone();
         unknown.AsSpan(8, 32).Clear();
         var wrongArity = (byte[])environment.Clone();
-        BinaryPrimitives.WriteInt32BigEndian(wrongArity.AsSpan(44), 1);
+        wrongArity[43] = 1;
 
         foreach (var bytes in new[] { unknown, wrongArity })
         {
@@ -2264,18 +2270,9 @@ public class InternalExpressionTests
             decode.Should().Throw<InvalidDataException>();
         }
 
-        foreach (var target in new[] { 4, 40 })
+        foreach (var target in new byte[] { 1, 2 })
         {
-            var bytes = new byte[environment.Length + 8];
-            environment.CopyTo(bytes, 0);
-
-            BinaryPrimitives.WriteInt32BigEndian(
-                bytes.AsSpan(environment.Length),
-                PineTreeBinaryEncoding.TagReferenceInteral);
-
-            BinaryPrimitives.WriteInt32BigEndian(
-                bytes.AsSpan(environment.Length + 4),
-                target - (environment.Length + 4));
+            byte[] bytes = [.. environment, 5, 0, 0, target];
 
             Action decode =
                 () =>
@@ -2331,7 +2328,7 @@ public class InternalExpressionTests
         })
         {
             var invalidFunction = Encode(original);
-            invalidFunction[57] = 100;
+            invalidFunction[46] = 100;
             Action invalid = () => ExpressionBinary.Decode(invalidFunction, out _);
             invalid.Should().Throw<InvalidDataException>().WithMessage("*builtin identifier*");
         }

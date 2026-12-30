@@ -87,7 +87,7 @@ public static partial class ElmSyntaxAbstractBinary
 
     private static T[] Array<T>(ref TreeReader reader, int count) where T : class
     {
-        if (count < 0 || count > reader.Remaining / 8)
+        if (count < 0 || count > reader.MaximumRemainingItems)
             throw reader.Invalid("Invalid retained collection length");
 
         if (count == 0)

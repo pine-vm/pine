@@ -55,7 +55,7 @@ public static partial class ElmSyntaxInterpreterPreparedBinary
 
     private static T[] Array<T>(ref TreeReader reader, int count) where T : class
     {
-        if (count < 0 || count > reader.Remaining / 8)
+        if (count < 0 || count > reader.MaximumRemainingItems)
             throw reader.Invalid("Invalid prepared collection length");
 
         if (count == 0)
@@ -111,7 +111,7 @@ public static partial class ElmSyntaxInterpreterPreparedBinary
         {
             case Constructor.App:
                 {
-                    if (count % 2 != 0 || count > reader.Remaining / 8)
+                    if (count % 2 != 0 || count > reader.MaximumRemainingItems)
                         throw reader.Invalid("Invalid prepared app entry count");
 
                     var declarations = new Dictionary<DeclQualifiedName, Engine.PreparedDeclaration>(count / 2);
@@ -354,7 +354,7 @@ public static partial class ElmSyntaxInterpreterPreparedBinary
 
     private static Abstract.Pattern[] Patterns(ref TreeReader reader, int count)
     {
-        if (count < 0 || count > reader.Remaining / 8)
+        if (count < 0 || count > reader.MaximumRemainingItems)
             throw reader.Invalid("Invalid prepared pattern count");
 
         if (count == 0)

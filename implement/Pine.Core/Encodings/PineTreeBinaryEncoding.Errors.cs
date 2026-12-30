@@ -69,9 +69,14 @@ public static partial class PineTreeBinaryEncoding
                 ") exceeds the remaining input length (" + RemainingBytes + " bytes).";
         }
 
+        /// <summary>A padding byte was nonzero.</summary>
+        public sealed record InvalidPadding(long Offset) : DecodeError;
+
+        /// <summary>The encoded length exceeds the reader's addressable range.</summary>
+        public sealed record UnsupportedLength(long Offset, int Tag, long Length) : DecodeError;
+
         /// <summary>
-        /// An internal reference starting at <paramref name="Offset"/> does not point to the start of a
-        /// completely decoded value.
+        /// The target definition index (byte address for legacy data) is unavailable or incomplete.
         /// </summary>
         public sealed record InvalidInternalReference(
             long Offset,
@@ -81,7 +86,7 @@ public static partial class PineTreeBinaryEncoding
             /// <inheritdoc/>
             public override string ToString() =>
                 "Invalid reference at offset " + Offset +
-                ": No completely decoded value starts at offset " + ReferencedAddress + ".";
+                ": No completed definition for target " + ReferencedAddress + ".";
         }
 
         /// <summary>

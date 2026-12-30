@@ -217,7 +217,7 @@ public partial class BinaryEncodingTests
     public void Pads_ASCII_only_at_64_output_bytes_and_preserves_UTF32_decoding_and_deterministic_hashes()
     {
         var unicode = Encode(new Expression.GLSLExpression("\u0080"));
-        var utf32Hash = unicode.AsMemory(56, 32);
+        var utf32Hash = unicode.AsMemory(52, 32);
         var allAscii = new string([.. Enumerable.Range(0, 128).Select(value => (char)value)]);
 
         foreach (var text in new[]
@@ -231,15 +231,15 @@ public partial class BinaryEncodingTests
             var bytes = Encode(expression);
             var padded = text.Length >= 16 && Ascii.IsValid(text);
 
-            bytes.AsSpan(56, 32).SequenceEqual(utf32Hash.Span).Should().BeTrue();
+            bytes.AsSpan(52, 32).SequenceEqual(utf32Hash.Span).Should().BeTrue();
 
-            BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(96)).Should().Be(
+            ((int)bytes[88]).Should().Be(
                 padded ? PineTreeBinaryEncoding.TagEval : PineTreeBinaryEncoding.TagBlob);
 
             if (padded)
-                bytes.AsSpan(104, 32).SequenceEqual(ValueEncodingExpressions.BlobPadBytesTo4Hash).Should().BeTrue();
+                bytes.AsSpan(96, 32).SequenceEqual(ValueEncodingExpressions.BlobPadBytesTo4Hash).Should().BeTrue();
 
-            BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(padded ? 148 : 100)).Should().Be(
+            (BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(padded ? 132 : 88)) & 0xff_ffff).Should().Be(
                 padded ? text.Length : Encoding.UTF32.GetByteCount(text));
 
             ElmSyntaxAbstractBinary.DecodeExpression(bytes, out var consumed).Should().Be(expression);
@@ -276,15 +276,15 @@ public partial class BinaryEncodingTests
 
             if (length >= 16)
             {
-                bytes.Length.Should().Be(152 + ((length + 3) & ~3));
-                bytes.AsSpan(152, length).IndexOfAnyExcept((byte)'x').Should().Be(-1);
-                bytes.AsSpan(152 + length).IndexOfAnyExcept((byte)0).Should().Be(-1);
+                bytes.Length.Should().Be(136 + ((length + 3) & ~3));
+                bytes.AsSpan(136, length).IndexOfAnyExcept((byte)'x').Should().Be(-1);
+                bytes.AsSpan(136 + length).IndexOfAnyExcept((byte)0).Should().Be(-1);
             }
             else
             {
-                bytes.Length.Should().Be(104 + length * 4);
+                bytes.Length.Should().Be(92 + length * 4);
 
-                bytes.AsSpan(104).ToArray().Should().Equal(
+                bytes.AsSpan(92).ToArray().Should().Equal(
                     StringEncoding.BlobValueFromString(expression.ShaderCode).Bytes.ToArray());
             }
 
@@ -298,7 +298,7 @@ public partial class BinaryEncodingTests
         var bytes = Encode(new Expression.GLSLExpression(new string('x', 256)));
 
         for (var index = 0; index < 256; ++index)
-            bytes[152 + index] = (byte)index;
+            bytes[136 + index] = (byte)index;
 
         var expected = new string([.. Enumerable.Range(0, 256).Select(value => (char)value)]);
         ElmSyntaxAbstractBinary.DecodeExpression(bytes, out _).Should().Be(new Expression.GLSLExpression(expected));
@@ -312,25 +312,25 @@ public partial class BinaryEncodingTests
         foreach (var arity in new[] { 0, 2 })
         {
             var invalid = (byte[])bytes.Clone();
-            BinaryPrimitives.WriteInt32BigEndian(invalid.AsSpan(140), arity);
+            invalid[131] = (byte)arity;
             Action decode = () => ElmSyntaxAbstractBinary.DecodeExpression(invalid, out _);
             decode.Should().Throw<InvalidDataException>();
         }
 
         var unknown = (byte[])bytes.Clone();
-        unknown[104] ^= 0xff;
+        unknown[96] ^= 0xff;
         Action decodeUnknown = () => ElmSyntaxAbstractBinary.DecodeExpression(unknown, out _);
         decodeUnknown.Should().Throw<InvalidDataException>();
 
         var wrongPayload = (byte[])bytes.Clone();
-        BinaryPrimitives.WriteInt32BigEndian(wrongPayload.AsSpan(144), PineTreeBinaryEncoding.TagList);
+        wrongPayload[132] = PineTreeBinaryEncoding.TagList;
         Action decodeWrongPayload = () => ElmSyntaxAbstractBinary.DecodeExpression(wrongPayload, out _);
         decodeWrongPayload.Should().Throw<InvalidDataException>();
 
-        Action wrongType = () => ElmSyntaxAbstractBinary.DecodeExpression(bytes.AsMemory(48), out _);
+        Action wrongType = () => ElmSyntaxAbstractBinary.DecodeExpression(bytes.AsMemory(44), out _);
         wrongType.Should().Throw<InvalidDataException>();
 
-        Action paddingAsSyntax = () => ElmSyntaxAbstractBinary.DecodeExpression(bytes.AsMemory(96), out _);
+        Action paddingAsSyntax = () => ElmSyntaxAbstractBinary.DecodeExpression(bytes.AsMemory(88), out _);
         paddingAsSyntax.Should().Throw<InvalidDataException>();
     }
 
@@ -391,7 +391,7 @@ public partial class BinaryEncodingTests
         var unknown = (byte[])unit.Clone();
         unknown.AsSpan(8, 32).Clear();
         var wrongArity = (byte[])unit.Clone();
-        BinaryPrimitives.WriteInt32BigEndian(wrongArity.AsSpan(44), 1);
+        wrongArity[43] = 1;
         var invalidString = Encode(new Expression.GLSLExpression("a"));
         invalidString.AsSpan(invalidString.Length - 4).Fill(0xff);
         var wrongType = Encode(new Expression.Application(Expression.UnitExpr.Instance, []));
@@ -403,16 +403,9 @@ public partial class BinaryEncodingTests
             decode.Should().Throw<InvalidDataException>();
         }
 
-        foreach (var target in new[] { 4, 40 })
+        foreach (var target in new byte[] { 1, 2 })
         {
-            var bytes = new byte[unit.Length + 8];
-            unit.CopyTo(bytes, 0);
-
-            BinaryPrimitives.WriteInt32BigEndian(
-                bytes.AsSpan(unit.Length),
-                PineTreeBinaryEncoding.TagReferenceInteral);
-
-            BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(unit.Length + 4), target - (unit.Length + 4));
+            byte[] bytes = [.. unit, 5, 0, 0, target];
 
             Action decode =
                 () =>
@@ -537,25 +530,17 @@ public partial class BinaryEncodingTests
     public void Binary_layout_uses_hash_addressed_Eval_and_shallow_environments_without_a_version_header()
     {
         var bytes = Encode(new Expression.TupledExpression([Expression.UnitExpr.Instance, new Expression.UnitExpr()]));
-        BinaryPrimitives.ReadInt32BigEndian(bytes).Should().Be(PineTreeBinaryEncoding.TagEval);
-
-        BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(4)).Should().Be(
-            PineTreeBinaryEncoding.TagReferenceExternal256);
-
+        bytes[..8].Should().Equal([8, 0, 0, 0, 7, 0, 0, 0]);
         ElmSyntaxAbstractBinary.ResolveConstructorExpression(bytes.AsMemory(8, 32)).Should().NotBeNull();
-        BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(40)).Should().Be(PineTreeBinaryEncoding.TagList);
-        BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(44)).Should().Be(2);
+        bytes[40..44].Should().Equal([3, 0, 0, 2]);
 
-        BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(96)).Should().Be(
-            PineTreeBinaryEncoding.TagReferenceInteral);
-
-        BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(100)).Should().Be(-52);
-        bytes.Length.Should().Be(104);
+        // Tuple Eval, constructor and environment occupy indices 0-2. Unit starts at 3.
+        bytes[88..].Should().Equal([5, 0, 0, 3]);
 
         var application = Encode(new Expression.Application(Expression.UnitExpr.Instance, [Integer(1), Integer(2)]));
 
-        BinaryPrimitives.ReadInt32BigEndian(application.AsSpan(44)).Should().Be(
-            3,
+        application[40..44].Should().Equal(
+            [3, 0, 0, 3],
             "function and arguments share one shallow environment");
     }
 

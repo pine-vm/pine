@@ -79,6 +79,9 @@ Directory and binary-file arguments may be mixed and retain their command-line o
 
 All value files are standalone `PineTreeBinaryEncoding` encodings of one Pine
 value, using blobs, lists, and internal references. Functions and their captured environments are ordinary data in this encoding.
+New files use the [compact wire format](binary-tree-encoding-via-pine.md#compact-wire-format).
+Pine can still read previous Int32-tagged value files. When bootstrapping,
+use the newer executable to read the earlier executable’s output.
 
 Both `elm  compile` and `value  apply` require `--output`; parent directories are
 created, and complete output atomically replaces an existing file only on

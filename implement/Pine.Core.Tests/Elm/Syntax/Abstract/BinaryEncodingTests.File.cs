@@ -5,7 +5,6 @@ using Pine.Core.Elm.Syntax.Abstract;
 using Pine.Core.Encodings;
 using Pine.Core.Runtime;
 using System;
-using System.Buffers.Binary;
 using System.IO;
 using Xunit;
 
@@ -106,12 +105,12 @@ public partial class BinaryEncodingTests
         }
 
         var invalidCount = (byte[])bytes.Clone();
-        BinaryPrimitives.WriteInt32BigEndian(invalidCount.AsSpan(44), 1);
+        invalidCount[43] = 1;
         Action count = () => ElmSyntaxAbstractBinary.DecodeFile(invalidCount, out _);
         count.Should().Throw<InvalidDataException>();
 
         var exposed = ElmSyntaxAbstractTestHelper.Encode(new TopLevelExpose.TypeExpose(new("", true)));
-        exposed[^3] = 3;
+        exposed[^2] = 3;
 
         Action boolean =
             () =>
@@ -129,7 +128,7 @@ public partial class BinaryEncodingTests
         {
             writer.StartExternalEval(import.AsSpan(8, 32), 2);
             malformed.Write(ElmSyntaxAbstractTestHelper.Encode(new Exposing.All()));
-            malformed.Write(import.AsSpan(import.Length - 48));
+            malformed.Write(import.AsSpan(import.Length - 44));
         }
 
         var invalidOptional = malformed.ToArray();
@@ -150,16 +149,16 @@ public partial class BinaryEncodingTests
             using (var writer = new PineTreeBinaryEncoding.TreeEncoder<object>(invalid.Write))
             {
                 writer.StartExternalEval(import.AsSpan(8, 32), 2);
-                writer.StartExternalEval(import.AsSpan(56, 32), 1);
+                writer.StartExternalEval(import.AsSpan(52, 32), 1);
 
                 invalid.Write(
                     nestedNone
                     ?
-                    import.AsSpan(import.Length - 48)
+                    import.AsSpan(import.Length - 44)
                     :
-                    ElmSyntaxAbstractTestHelper.Encode(new Expression.GLSLExpression("wrong")).AsSpan(48));
+                    ElmSyntaxAbstractTestHelper.Encode(new Expression.GLSLExpression("wrong")).AsSpan(44));
 
-                invalid.Write(import.AsSpan(import.Length - 48));
+                invalid.Write(import.AsSpan(import.Length - 44));
             }
 
             var invalidBytes = invalid.ToArray();
