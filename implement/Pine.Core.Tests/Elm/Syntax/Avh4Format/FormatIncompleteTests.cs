@@ -115,8 +115,7 @@ public class FormatIncompleteTests
 
 
             aList =
-                [ 31
-                , 41
+                [ 31, 41
                 , 59
                 ]
 
@@ -129,8 +128,7 @@ public class FormatIncompleteTests
 
 
             anotherList =
-                [ 81
-                , 83
+                [ 81, 83
                 , 87
                 ]
 

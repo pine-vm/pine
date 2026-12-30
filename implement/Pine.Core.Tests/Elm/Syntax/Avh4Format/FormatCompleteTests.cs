@@ -2886,11 +2886,8 @@ public class FormatCompleteTests
 
 
             declA =
-                [ 31
-                , 37
-                , 41
-                , 43
-                , 47
+                [ 31, 37, 41
+                , 43, 47
                 ]
 
 

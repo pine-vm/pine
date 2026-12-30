@@ -4967,6 +4967,132 @@ public class Avh4Format
                     result.Context);
         }
 
+        // The row boundaries of a table of literals are meaningful even if its rows
+        // have different lengths. Other lists still use the usual vertical layout.
+        private static bool HasLiteralRows(SeparatedSyntaxList<Node<ExpressionSyntax>>.NonEmpty elements)
+        {
+            // The parser represents a minus sign as a separate negation node.
+            static System.Type? LiteralKind(ExpressionSyntax value)
+            {
+                if (value is ExpressionSyntax.Negation negation &&
+                    negation.Expression.Value is ExpressionSyntax.IntegerLiteral or ExpressionSyntax.FloatLiteral)
+                {
+                    value = negation.Expression.Value;
+                }
+
+                return
+                    value is
+                    ExpressionSyntax.CharLiteral or ExpressionSyntax.IntegerLiteral or
+                    ExpressionSyntax.FloatLiteral or ExpressionSyntax.StringLiteral
+                    ?
+                    value.GetType()
+                    :
+                    null;
+            }
+
+            var first = elements.First;
+
+            if (elements.Rest.Count == 0 || first.Range.Start.Row == elements.Rest[^1].Node.Range.Start.Row ||
+                SpansMultipleRows(first.Range) || LiteralKind(first.Value) is not { } kind)
+            {
+                return false;
+            }
+
+            foreach (var (_, item) in elements.Rest)
+            {
+                if (LiteralKind(item.Value) != kind || SpansMultipleRows(item.Range))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private FormattingResult<ExpressionSyntax> FormatLiteralRows(
+            SeparatedSyntaxList<Node<ExpressionSyntax>>.NonEmpty elements,
+            Range range,
+            FormattingContext context)
+        {
+            var alignment = context.SetIndentToCurrentColumn();
+            var content = context.Advance(2).SetIndentToCurrentColumn();
+            var comments = commentQueries.GetWithinRange(range);
+            var index = 0;
+
+            // Consume comments once, in source order. A row can contain several
+            // literals, so a trailing comment belongs to the gap after the last
+            // preceding token, which need not be the first literal on the row.
+            FormattingContext CommentsBefore(FormattingContext ctx, Location limit, int? previousRow)
+            {
+                while (index < comments.Count)
+                {
+                    var comment = comments[index];
+                    var start = comment.Range.Start;
+
+                    if (start.Row > limit.Row || (start.Row == limit.Row && start.Column >= limit.Column))
+                        break;
+
+                    ctx =
+                        previousRow is { } row && start.Row > row
+                        ?
+                        ctx.NextRowToIndent(addMoreLineBreaks: start.Row > row + 1 ? 1 : 0)
+                        :
+                        ctx.Advance(1);
+
+                    ctx = ctx.FormatAndAddComment(comment);
+                    previousRow = comment.Range.End.Row;
+                    index++;
+                }
+
+                return ctx;
+            }
+
+            FormattingResult<Node<ExpressionSyntax>> AfterDelimiter(Node<ExpressionSyntax> item, FormattingContext ctx)
+            {
+                var before = index;
+                ctx = CommentsBefore(ctx.ReturnToIndent(content), item.Range.Start, previousRow: null);
+
+                // Keep line comments and standalone block comments above the item.
+                ctx =
+                    index > before && comments[index - 1].Range.End.Row < item.Range.Start.Row
+                    ?
+                    ctx.NextRowToIndent()
+                    :
+                    ctx.Advance(1);
+
+                return FormatExpression(item, ctx);
+            }
+
+            var first = AfterDelimiter(elements.First, context.Advance(1));
+            var rest = new List<(Location, Node<ExpressionSyntax>)>(elements.Rest.Count);
+            var current = first.Context;
+            var row = elements.First.Range.End.Row;
+
+            foreach (var (comma, item) in elements.Rest)
+            {
+                var newRow = item.Range.Start.Row != row;
+
+                // Moving a trailing comma to the next line leaves any end-of-line
+                // comment with the literals it describes.
+                var limit = newRow && comma.Row == row ? new Location(row + 1, 1) : comma;
+                current = CommentsBefore(current.ReturnToIndent(alignment), limit, row);
+
+                if (newRow)
+                    current = current.NextRowToIndent();
+
+                var formatted = AfterDelimiter(item, current.Advance(1));
+                rest.Add((current.CurrentLocation(), formatted.FormattedNode));
+                current = formatted.Context;
+                row = item.Range.End.Row;
+            }
+
+            current = CommentsBefore(current.ReturnToIndent(alignment), range.End, row);
+
+            return
+                FormattingResult<ExpressionSyntax>.Create(
+                    new ExpressionSyntax.ListExpr(
+                        new SeparatedSyntaxList<Node<ExpressionSyntax>>.NonEmpty(first.FormattedNode, rest)),
+                    current.NextRowToIndent().Advance(1).ReturnToIndent(context));
+        }
+
         private FormattingResult<ExpressionSyntax> FormatExpressionValue(
             ExpressionSyntax expr,
             Range originalRange,
@@ -5367,6 +5493,12 @@ public class Avh4Format
 
                 case ExpressionSyntax.ListExpr listExpr:
                     {
+                        if (listExpr.Elements is SeparatedSyntaxList<Node<ExpressionSyntax>>.NonEmpty elements &&
+                            HasLiteralRows(elements))
+                        {
+                            return FormatLiteralRows(elements, originalRange, context);
+                        }
+
                         // Create reference context at opening bracket column for alignment
                         var listAlignRef = context.SetIndentToCurrentColumn();
                         // Create reference for content indented past bracket

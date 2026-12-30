@@ -185,15 +185,14 @@ public class CommentQueryHelper
     /// Check if any comment starts within the given range.
     /// </summary>
     public bool HasWithinRange(Range range) =>
-        Find(
-            _allComments,
-            comment =>
-            (comment.Range.Start.Row > range.Start.Row ||
-            (comment.Range.Start.Row == range.Start.Row &&
-            comment.Range.Start.Column > range.Start.Column)) &&
-            (comment.Range.Start.Row < range.End.Row ||
-            (comment.Range.Start.Row == range.End.Row &&
-            comment.Range.Start.Column < range.End.Column))) is not null;
+        Find(_allComments, comment => StartsWithin(comment.Range.Start, range)) is not null;
+
+    internal IReadOnlyList<Node<ParsedComment>> GetWithinRange(Range range) =>
+        Filter(_allComments, comment => StartsWithin(comment.Range.Start, range));
+
+    private static bool StartsWithin(Location start, Range range) =>
+        (start.Row > range.Start.Row || (start.Row == range.Start.Row && start.Column > range.Start.Column)) &&
+        (start.Row < range.End.Row || (start.Row == range.End.Row && start.Column < range.End.Column));
 
     /// <summary>
     /// Get all comments on a specific row that start after a given column.
