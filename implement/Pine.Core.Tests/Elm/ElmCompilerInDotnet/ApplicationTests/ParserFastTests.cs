@@ -660,12 +660,12 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 91
-            PhysicalDispatchCount: 64
-            SlotCopyCount: 8
+            InstructionCount: 83
+            PhysicalDispatchCount: 57
+            SlotCopyCount: 10
             FrameCount: 1
-            FrameSlotCount: 14
-            LogicalFrameSlotCount: 24
+            FrameSlotCount: 13
+            LogicalFrameSlotCount: 37
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
@@ -705,12 +705,12 @@ public class ParserFastTests
             BuildListCount: 0
             BuildListItemCount: 0
             LoopIterationCount: 2
-            InstructionCount: 75
-            PhysicalDispatchCount: 52
-            SlotCopyCount: 8
+            InstructionCount: 83
+            PhysicalDispatchCount: 57
+            SlotCopyCount: 10
             FrameCount: 1
-            FrameSlotCount: 14
-            LogicalFrameSlotCount: 24
+            FrameSlotCount: 13
+            LogicalFrameSlotCount: 37
             ArgumentSlotCount: 0
             PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
@@ -750,12 +750,12 @@ public class ParserFastTests
             BuildListCount: 1
             BuildListItemCount: 3
             LoopIterationCount: 1
-            InstructionCount: 111
-            PhysicalDispatchCount: 69
-            SlotCopyCount: 15
+            InstructionCount: 106
+            PhysicalDispatchCount: 66
+            SlotCopyCount: 16
             FrameCount: 2
-            FrameSlotCount: 32
-            LogicalFrameSlotCount: 62
+            FrameSlotCount: 30
+            LogicalFrameSlotCount: 61
             ArgumentSlotCount: 1
             PhysicalListBuildCount: 1
             ReifiedListBuildCount: 0
@@ -778,7 +778,7 @@ public class ParserFastTests
             """);
     }
 
-    [Fact(Skip = "TODO: Reimplement and assert variable length is mapped to loop iterations instead of invocations")]
+    [Fact]
     public void SkipWhileWithoutLinebreakHelp_alpha_longer()
     {
         const string Input1 = "abcdefghijklmnopqrstuvwxyz";
@@ -817,18 +817,18 @@ public class ParserFastTests
 
         EvalWorkCountersFormatting.FormatCounts(report1).ShouldBeWithDiff(
             """
-            InvocationCount: 3
-            BuildListCount: 2
-            BuildListItemCount: 10
+            InvocationCount: 0
+            BuildListCount: 0
+            BuildListItemCount: 0
             LoopIterationCount: 12
-            InstructionCount: 577
-            PhysicalDispatchCount: 405
-            SlotCopyCount: 7
-            FrameCount: 4
-            FrameSlotCount: 37
-            LogicalFrameSlotCount: 50
-            ArgumentSlotCount: 15
-            PhysicalListBuildCount: 2
+            InstructionCount: 284
+            PhysicalDispatchCount: 205
+            SlotCopyCount: 9
+            FrameCount: 1
+            FrameSlotCount: 13
+            LogicalFrameSlotCount: 37
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -850,18 +850,18 @@ public class ParserFastTests
 
         EvalWorkCountersFormatting.FormatCounts(report2).ShouldBeWithDiff(
             """
-            InvocationCount: 3
-            BuildListCount: 2
-            BuildListItemCount: 10
+            InvocationCount: 0
+            BuildListCount: 0
+            BuildListItemCount: 0
             LoopIterationCount: 25
-            InstructionCount: 1_115
-            PhysicalDispatchCount: 783
-            SlotCopyCount: 7
-            FrameCount: 4
-            FrameSlotCount: 36
-            LogicalFrameSlotCount: 49
-            ArgumentSlotCount: 15
-            PhysicalListBuildCount: 2
+            InstructionCount: 531
+            PhysicalDispatchCount: 387
+            SlotCopyCount: 9
+            FrameCount: 1
+            FrameSlotCount: 13
+            LogicalFrameSlotCount: 37
+            ArgumentSlotCount: 0
+            PhysicalListBuildCount: 0
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

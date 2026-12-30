@@ -1527,12 +1527,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 41
             BuildListItemCount: 119
             LoopIterationCount: 18
-            InstructionCount: 1_136
-            PhysicalDispatchCount: 725
+            InstructionCount: 1_134
+            PhysicalDispatchCount: 723
             SlotCopyCount: 124
             FrameCount: 29
             FrameSlotCount: 492
-            LogicalFrameSlotCount: 843
+            LogicalFrameSlotCount: 841
             ArgumentSlotCount: 78
             PhysicalListBuildCount: 39
             ReifiedListBuildCount: 0
@@ -1574,12 +1574,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 21
             BuildListItemCount: 60
             LoopIterationCount: 18
-            InstructionCount: 747
-            PhysicalDispatchCount: 489
+            InstructionCount: 746
+            PhysicalDispatchCount: 488
             SlotCopyCount: 83
             FrameCount: 14
             FrameSlotCount: 288
-            LogicalFrameSlotCount: 503
+            LogicalFrameSlotCount: 502
             ArgumentSlotCount: 36
             PhysicalListBuildCount: 21
             ReifiedListBuildCount: 0
@@ -1752,12 +1752,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 16
-            InstructionCount: 848
-            PhysicalDispatchCount: 555
+            InstructionCount: 847
+            PhysicalDispatchCount: 554
             SlotCopyCount: 108
             FrameCount: 16
             FrameSlotCount: 342
-            LogicalFrameSlotCount: 625
+            LogicalFrameSlotCount: 624
             ArgumentSlotCount: 41
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1798,12 +1798,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 16
-            InstructionCount: 849
-            PhysicalDispatchCount: 556
+            InstructionCount: 848
+            PhysicalDispatchCount: 555
             SlotCopyCount: 108
             FrameCount: 16
             FrameSlotCount: 349
-            LogicalFrameSlotCount: 635
+            LogicalFrameSlotCount: 634
             ArgumentSlotCount: 41
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1886,12 +1886,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 48
             BuildListItemCount: 155
             LoopIterationCount: 14
-            InstructionCount: 1_068
-            PhysicalDispatchCount: 684
+            InstructionCount: 1_066
+            PhysicalDispatchCount: 682
             SlotCopyCount: 101
             FrameCount: 30
             FrameSlotCount: 611
-            LogicalFrameSlotCount: 1_005
+            LogicalFrameSlotCount: 1_003
             ArgumentSlotCount: 77
             PhysicalListBuildCount: 45
             ReifiedListBuildCount: 0
@@ -1931,12 +1931,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 39
             BuildListItemCount: 125
             LoopIterationCount: 15
-            InstructionCount: 1_009
-            PhysicalDispatchCount: 642
+            InstructionCount: 1_007
+            PhysicalDispatchCount: 640
             SlotCopyCount: 102
             FrameCount: 27
             FrameSlotCount: 547
-            LogicalFrameSlotCount: 925
+            LogicalFrameSlotCount: 923
             ArgumentSlotCount: 70
             PhysicalListBuildCount: 36
             ReifiedListBuildCount: 0
@@ -2004,12 +2004,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 38
             BuildListItemCount: 110
             LoopIterationCount: 0
-            InstructionCount: 745
-            PhysicalDispatchCount: 496
+            InstructionCount: 741
+            PhysicalDispatchCount: 492
             SlotCopyCount: 79
             FrameCount: 31
             FrameSlotCount: 565
-            LogicalFrameSlotCount: 1_027
+            LogicalFrameSlotCount: 1_023
             ArgumentSlotCount: 90
             PhysicalListBuildCount: 34
             ReifiedListBuildCount: 0
@@ -2074,12 +2074,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 87
             LoopIterationCount: 19
-            InstructionCount: 1_196
-            PhysicalDispatchCount: 765
+            InstructionCount: 1_195
+            PhysicalDispatchCount: 764
             SlotCopyCount: 116
             FrameCount: 22
             FrameSlotCount: 658
-            LogicalFrameSlotCount: 1_152
+            LogicalFrameSlotCount: 1_151
             ArgumentSlotCount: 59
             PhysicalListBuildCount: 29
             ReifiedListBuildCount: 0

@@ -2406,7 +2406,7 @@ public partial class ElmSyntaxInterpreter
 
     /// <summary>
     /// Builtin implementation of <c>Char.isDigit</c> (code points <c>'0'</c>..<c>'9'</c>),
-    /// mirroring the range check in <c>elm-kernel-modules/Char.elm</c>. Defers to the
+    /// matching the digits in <c>elm-kernel-modules/Char.elm</c>. Defers to the
     /// user-defined implementation when the argument is not a saturated char blob.
     /// </summary>
     private static PineValueInProcess? ResolveCharIsDigit(IReadOnlyList<PineValueInProcess> arguments)
@@ -2477,8 +2477,7 @@ public partial class ElmSyntaxInterpreter
     }
 
     /// <summary>
-    /// Builtin implementation of <c>Char.isAlpha</c> (upper- or lower-case ASCII letters),
-    /// mirroring the two range checks in <c>elm-kernel-modules/Char.elm</c>.
+    /// Builtin implementation of <c>Char.isAlpha</c> (upper- or lower-case ASCII letters).
     /// </summary>
     private static PineValueInProcess? ResolveCharIsAlpha(IReadOnlyList<PineValueInProcess> arguments)
     {
@@ -2494,11 +2493,9 @@ public partial class ElmSyntaxInterpreter
     }
 
     /// <summary>
-    /// Builtin implementation of <c>Char.isAlphaNum</c> (ASCII letters or digits), mirroring the
-    /// three range checks in <c>elm-kernel-modules/Char.elm</c>. This is one of the hottest
-    /// functions in the Elm-syntax parser, so serving it directly removes the nested kernel
-    /// applications (<c>take</c>, <c>concat</c>, <c>int_is_sorted_asc</c>) the interpreter would
-    /// otherwise dispatch for every character.
+    /// Builtin implementation of <c>Char.isAlphaNum</c> (ASCII letters or digits).
+    /// Checking the ranges directly avoids interpreting <c>List.member</c> for each
+    /// character in the Elm syntax parser.
     /// </summary>
     private static PineValueInProcess? ResolveCharIsAlphaNum(IReadOnlyList<PineValueInProcess> arguments)
     {

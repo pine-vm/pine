@@ -692,6 +692,33 @@ a fused switch. The frontend bounds the work and size of substitution.
 
 `SyntaxOptimizationEnabled.ListMembership` exposes these bounds as
 `MaxExpandedListLength`, `MaxClosedEvaluationWork`, and `MaxSubstitutedValueSize`.
+The default limit of 64 items fits all 62 ASCII letters and digits used by
+`Char.isAlphaNum`. The compiler emits the same call for
+`List.member c [ 'a', 'b' ]` and a `case c of` with matching arms for
+`'a'` and `'b'` returning `True` and a wildcard returning `False`.
+
+The kernel implements `Char.range low high` by mapping `Char.fromCode` over the
+inclusive integer range between the two character codes. A descending range is
+empty. For example, the compiler can evaluate the keys in this predicate once
+during compilation.
+
+```elm
+isAlpha : Char -> Bool
+isAlpha char =
+    List.member char (Char.range 'A' 'Z' ++ Char.range 'a' 'z')
+```
+
+The compiler recognizes the same membership call as for a literal list.
+When the probe type alone cannot establish structural equality, the compiler
+can prove it from the element types of all concatenated lists. The work and
+size limits still apply.
+
+The call uses ordinary Pine `Eval`. Its callee is the literal
+`EqualAnyBody.Instance.Encoded`. The environment contains that same value at
+index 0, the character at index 1 and the literal list at index 2. For a
+predicate that tests its argument and returns the result directly, the VM
+executes `Equal_Any_Const` followed by `Return`.
+
 The original expression for an over-budget list remains in the call.
 Set `ListMembership` to `null` to disable the frontend lowering.
 The static tests inspect the emitted calls with `RecognizedCall.TryRecognize`

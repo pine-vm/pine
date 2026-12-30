@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
+using Retained = Pine.Core.Runtime.InternalExpression;
+
 namespace Pine.Core.Tests.Elm.ElmCompilerInDotnet.SequentialIR;
 
 public class MembershipTests
@@ -74,6 +76,117 @@ public class MembershipTests
             else
                 False
         """;
+
+    private const string Upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    private const string Lower = "abcdefghijklmnopqrstuvwxyz";
+
+    private const string Digits = "0123456789";
+
+    [Theory]
+    [InlineData("isDigit", Digits)]
+    [InlineData("isOctDigit", "01234567")]
+    [InlineData("isHexDigit", Digits + "ABCDEFabcdef")]
+    [InlineData("isUpper", Upper)]
+    [InlineData("isLower", Lower)]
+    [InlineData("isAlpha", Upper + Lower)]
+    [InlineData("isAlphaNum", Upper + Lower + Digits)]
+    public void Kernel_character_predicates_are_constant_membership(string name, string characters)
+    {
+        const string Signature = "test : Char -> Bool\ntest c = ";
+        var cache = new Canonicalization.DeclarationCache();
+        var compiled = Compile(Signature + "Char." + name + " c", cache: cache);
+        var literals = string.Join(", ", characters.Select(c => $"'{c}'"));
+        var explicitList = Compile(Signature + $"List.member c [ {literals} ]", cache: cache);
+
+        compiled.Should().Be(explicitList);
+        AssertCharacterMembership(compiled, characters);
+    }
+
+    [Fact]
+    public void Character_case_and_closed_List_member_emit_the_same_constant_membership()
+    {
+        const string Characters = Upper + Lower + Digits;
+        const string Signature = "test : Char -> Bool\ntest c =\n    ";
+        var literals = string.Join(", ", Characters.Select(c => $"'{c}'"));
+        var arms = string.Join("\n", Characters.Select(c => $"        '{c}' -> True"));
+        var cache = new Canonicalization.DeclarationCache();
+        var member = Compile(Signature + $"List.member c [ {literals} ]", cache: cache);
+        var cases = Compile(Signature + $"case c of\n{arms}\n        _ -> False", cache: cache);
+        cases.Should().Be(member);
+        AssertCharacterMembership(member, Characters);
+    }
+
+    [Fact]
+    public void Concatenated_character_ranges_compile_to_the_same_membership_as_literals()
+    {
+        var compiled =
+            Compile(
+                """
+                test c =
+                    List.member c (Char.range 'a' 'c' ++ Char.range 'z' 'a' ++ Char.range 'Ā' 'Ă')
+                """);
+
+        AssertCharacterMembership(compiled, "abcĀāĂ");
+    }
+
+    [Fact]
+    public void Character_membership_evaluates_a_closed_list_at_compile_time()
+    {
+        var compiled =
+            Compile(
+                """
+                test : Char -> Bool
+                test c =
+                    List.member c (List.map Char.fromCode (List.range 65 90))
+                """);
+
+        AssertCharacterMembership(compiled, Upper);
+    }
+
+    [Fact]
+    public void Character_membership_infers_equality_from_a_named_literal_list()
+    {
+        var compiled =
+            Compile(
+                """
+                vowels = [ 'ä', 'ö', 'ü' ]
+
+                test c = List.member c vowels
+                """);
+
+        AssertCharacterMembership(compiled, "äöü");
+    }
+
+    private static void AssertCharacterMembership(PineValue compiled, string characters)
+    {
+        var record =
+            FunctionRecord.ParseFunctionRecordTagged(compiled, new PineVMParseCache())
+            .Extract(error => throw new InvalidOperationException(error));
+
+        var body = Retained.ExpressionConversion.FromCanonical(record.InnerFunction);
+
+        var call =
+            Retained.RecognizedCall.TryRecognize(body).Should().BeOfType<Retained.RecognizedCall.EqualAny>().Which;
+
+        var keys = PineValue.List([.. characters.Select(c => ElmValueEncoding.ElmCharAsPineValue(c))]);
+        call.Sequence.Should().Be(new Retained.Expression.Literal(keys));
+
+        (int Probe, bool Expected)[] examples =
+            [(characters[0], true), (characters[^1], true), ('_', false), (0x1F600, false)];
+
+        foreach (var (probe, expected) in examples)
+        {
+            var (actual, instructions) = Run(compiled, ElmValueEncoding.ElmCharAsPineValue(probe));
+            actual.Should().Be(BuiltinFunction.ValueFromBool(expected));
+
+            instructions.Select(step => step.Instruction.Kind).Should().Equal(
+                StackInstructionKind.Equal_Any_Const,
+                StackInstructionKind.Return);
+
+            instructions[0].Instruction.Literal!.Evaluate().Should().Be(keys);
+        }
+    }
 
     [Fact]
     public void Membership_fixed_uses_one_Equal_Any_Const_on_tuple_keys()
@@ -212,6 +325,20 @@ public class MembershipTests
             frameInput[operands[0]].Should().Be(item);
             frameInput[operands[1]].Should().Be(values);
         }
+    }
+
+    [Fact]
+    public void Concatenating_lists_does_not_assume_structural_equality_for_polymorphic_numbers()
+    {
+        var compiled = Compile("test value = List.member value ([ 17 ] ++ [ 19 ])");
+        var floating = ElmValueEncoding.TagAsPineValue("Elm_Float", [Integer(17), Integer(1)]);
+        var (found, instructions) = Run(compiled, floating);
+
+        found.Should().Be(PineKernelValues.TrueValue);
+
+        instructions.Should().NotContain(
+            step => step.Instruction.Kind == StackInstructionKind.Equal_Any_Binary ||
+                step.Instruction.Kind == StackInstructionKind.Equal_Any_Const);
     }
 
     [Fact]

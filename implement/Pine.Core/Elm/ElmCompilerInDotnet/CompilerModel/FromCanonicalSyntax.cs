@@ -507,11 +507,31 @@ public static class FromCanonicalSyntax
         {
             var listType = Infer(items, context);
 
+            if (listType is Type.ListType list &&
+                BuiltinOperatorLowering.SupportsPrimitiveEquality(list.ElementType, aliases, choices))
+            {
+                return true;
+            }
+
+            if (listType is Type.ListType or Type.UnknownType or Type.TypeVariable &&
+                BuiltinOperatorLowering.SupportsPrimitiveEquality(Infer(item, context), aliases, choices))
+            {
+                return true;
+            }
+
+            // Lowering (++) to Pine_builtin.concat loses the result's Elm list type.
+            // Recover the equality proof from every operand, including nested appends.
             return
-                listType is Type.ListType list &&
-                BuiltinOperatorLowering.SupportsPrimitiveEquality(list.ElementType, aliases, choices) ||
-                listType is Type.ListType or Type.UnknownType or Type.TypeVariable &&
-                BuiltinOperatorLowering.SupportsPrimitiveEquality(Infer(item, context), aliases, choices);
+                items is
+                AST.Expression.Application
+                {
+                    Function: AST.Expression.Identifier
+                    {
+                        QualifiedName: { Namespaces: ["Pine_builtin"], DeclName: "concat" }
+                    },
+                    Arguments: [AST.Expression.ListExpr { Elements.Count: > 0 } parts]
+                } &&
+                parts.Elements.All(part => SupportsStructuralMembership(item, part, context));
         }
 
         private Type Infer(AST.Expression expression, Context context)

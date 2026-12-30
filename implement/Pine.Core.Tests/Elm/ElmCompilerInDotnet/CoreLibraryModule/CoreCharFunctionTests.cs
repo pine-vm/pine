@@ -51,6 +51,25 @@ public class CoreCharFunctionTests
     private static ElmValue ApplyUnary(PineValue functionValue, ElmValue argument) =>
         CoreLibraryTestHelper.ApplyUnary(functionValue, argument, s_vm);
 
+    [Theory]
+    [InlineData('A', 'C', "ABC")]
+    [InlineData('z', 'z', "z")]
+    [InlineData('Z', 'A', "")]
+    [InlineData(0xFF, 0x101, "ÿĀā")]
+    [InlineData(0x1F600, 0x1F602, "😀😁😂")]
+    public void Range_includes_both_endpoints_in_code_point_order(int low, int high, string expected)
+    {
+        var result =
+            CoreLibraryTestHelper.ApplyBinary(
+                GetCharFunction("range"),
+                ElmValue.CharInstance(low),
+                ElmValue.CharInstance(high),
+                s_vm);
+
+        result.Should().Be(
+            ElmValue.ListInstance([.. expected.EnumerateRunes().Select(rune => ElmValue.CharInstance(rune.Value))]));
+    }
+
     // ========== Tests for toCode ==========
 
     [Fact]

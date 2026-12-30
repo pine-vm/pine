@@ -13,15 +13,9 @@ namespace Pine.Core.Tests.Elm.Syntax.Interpreter;
 /// <summary>
 /// Exercises the <c>Char</c> classification builtins (<c>isDigit</c>, <c>isOctDigit</c>,
 /// <c>isHexDigit</c>, <c>isUpper</c>, <c>isLower</c>, <c>isAlpha</c>, <c>isAlphaNum</c>)
-/// registered in <c>ElmSyntaxInterpreter.BuildBuiltinFunctionResolvers</c>. Each builtin
-/// computes the character range check directly on the interpreter's value model, so it must
-/// produce the same <c>Bool</c> result as the recursive Elm implementation in
-/// <c>elm-kernel-modules/Char.elm</c> — which it does by mirroring the same code-point ranges.
-/// <para>
-/// These functions are among the hottest in the Elm-syntax parser, so serving them directly
-/// removes the nested kernel applications (<c>take</c>, <c>concat</c>,
-/// <c>int_is_sorted_asc</c>) the interpreter would otherwise dispatch per character.
-/// </para>
+/// registered in <c>ElmSyntaxInterpreter.BuildBuiltinFunctionResolvers</c>. The interpreter
+/// checks code-point ranges directly. Each check must agree with the character membership
+/// test in <c>elm-kernel-modules/Char.elm</c>.
 /// </summary>
 public class CharBuiltinTests
 {
@@ -29,6 +23,7 @@ public class CharBuiltinTests
         new(
             () => InterpreterTestHelper.PrepareKernelModules(
                 "Char.elm",
+                "List.elm",
                 "Basics.elm"));
 
     private static PineValue EvaluateWithBuiltins(string expression) =>
@@ -109,15 +104,12 @@ public class CharBuiltinTests
     {
         var withBuiltin = LogDirectApplications("Char.isAlphaNum 'a'", enableDefaultBuiltins: true);
 
-        // The builtin resolves the call directly: exactly one Char.isAlphaNum application and
-        // no nested Pine_kernel.int_is_sorted_asc range checks.
         withBuiltin.Count(name => name is "Char.isAlphaNum").Should().Be(1);
-        withBuiltin.Should().NotContain("Pine_builtin.int_is_sorted_asc");
+        withBuiltin.Should().NotContain("List.member");
 
         var withoutBuiltin = LogDirectApplications("Char.isAlphaNum 'a'", enableDefaultBuiltins: false);
 
-        // The Elm implementation re-enters the interpreter for its range checks.
-        withoutBuiltin.Should().Contain("Pine_builtin.int_is_sorted_asc");
+        withoutBuiltin.Should().Contain("List.member");
     }
 
     private static IReadOnlyList<string> LogDirectApplications(string expression, bool enableDefaultBuiltins)

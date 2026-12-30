@@ -11,7 +11,7 @@ toCode char =
         [ -- Add the sign prefix byte
           Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
 
-        -- Use kernel function 'add' to ensure canonical form
+        -- Use kernel function 'int_add' to ensure canonical form
         , 0
         ]
 
@@ -28,6 +28,14 @@ fromCode code =
                 ]
             ]
         )
+
+
+{-| List the characters from low through high in code point order.
+Returns an empty list when low is greater than high.
+-}
+range : Char -> Char -> List Char
+range low high =
+    List.map fromCode (List.range (toCode low) (toCode high))
 
 
 {-| Detect digits `0123456789`
@@ -48,12 +56,7 @@ fromCode code =
 -}
 isDigit : Char -> Bool
 isDigit char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x39 ]
+    List.member char (range '0' '9')
 
 
 {-| Detect octal digits `01234567`
@@ -74,85 +77,43 @@ isDigit char =
 -}
 isOctDigit : Char -> Bool
 isOctDigit char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x37 ]
+    List.member char (range '0' '7')
 
 
 {-| Detect hexadecimal digits `0123456789abcdefABCDEF`
 -}
 isHexDigit : Char -> Bool
 isHexDigit char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x39 ]
-        || Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x46 ]
-        || Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x66 ]
+    List.member char (range '0' '9' ++ range 'A' 'F' ++ range 'a' 'f')
 
 
 isUpper : Char -> Bool
 isUpper char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ]
+    List.member char (range 'A' 'Z')
 
 
 isLower : Char -> Bool
 isLower char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ]
+    List.member char (range 'a' 'z')
 
 
 isAlpha : Char -> Bool
 isAlpha char =
-    let
-        code : Int
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ] then
-        True
-
-    else
-        Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ]
+    List.member char (range 'A' 'Z' ++ range 'a' 'z')
 
 
 isAlphaNum : Char -> Bool
 isAlphaNum char =
-    let
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ] then
-        True
-
-    else if Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ] then
-        True
-
-    else
-        Pine_builtin.int_is_sorted_asc [ 0x30, code, 0x39 ]
+    List.member char (range 'A' 'Z' ++ range 'a' 'z' ++ range '0' '9')
 
 
 toUpper : Char -> Char
 toUpper char =
-    let
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x61, code, 0x7A ] then
+    if isLower char then
+        let
+            code =
+                Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
+        in
         Pine_builtin.concat
             [ Pine_builtin.take [ 3, Pine_builtin.skip [ 2, 0x0000000100000000 ] ]
             , Pine_builtin.skip [ 1, Pine_builtin.int_add [ code, -0x20 ] ]
@@ -164,11 +125,11 @@ toUpper char =
 
 toLower : Char -> Char
 toLower char =
-    let
-        code =
-            Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
-    in
-    if Pine_builtin.int_is_sorted_asc [ 0x41, code, 0x5A ] then
+    if isUpper char then
+        let
+            code =
+                Pine_builtin.concat [ Pine_builtin.take [ 1, 0 ], char ]
+        in
         Pine_builtin.concat
             [ Pine_builtin.take [ 3, Pine_builtin.skip [ 2, 0x0000000100000000 ] ]
             , Pine_builtin.skip [ 1, Pine_builtin.int_add [ code, 0x20 ] ]

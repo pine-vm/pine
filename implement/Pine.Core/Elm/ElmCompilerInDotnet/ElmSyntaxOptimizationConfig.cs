@@ -36,7 +36,7 @@ public abstract record ElmSyntaxOptimizationConfig
     public sealed record ListMembershipOptimization
     {
         /// <summary>Maximum number of items to collect into a literal membership list.</summary>
-        public int MaxExpandedListLength { get; init; } = 16;
+        public int MaxExpandedListLength { get; init; } = 64;
 
         /// <summary>Work budget for trying to evaluate a closed list. Zero skips evaluation.</summary>
         public int MaxClosedEvaluationWork { get; init; } = 20_000;
