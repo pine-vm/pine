@@ -1537,7 +1537,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 691
             SlotCopyCount: 124
             FrameCount: 29
-            FrameSlotCount: 485
+            FrameSlotCount: 482
             LogicalFrameSlotCount: 841
             ArgumentSlotCount: 78
             PhysicalListBuildCount: 39
@@ -1584,7 +1584,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 452
             SlotCopyCount: 83
             FrameCount: 14
-            FrameSlotCount: 283
+            FrameSlotCount: 281
             LogicalFrameSlotCount: 502
             ArgumentSlotCount: 36
             PhysicalListBuildCount: 21
@@ -1666,7 +1666,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 475
             SlotCopyCount: 82
             FrameCount: 13
-            FrameSlotCount: 243
+            FrameSlotCount: 241
             LogicalFrameSlotCount: 463
             ArgumentSlotCount: 33
             PhysicalListBuildCount: 23
@@ -1714,7 +1714,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 928
             SlotCopyCount: 161
             FrameCount: 32
-            FrameSlotCount: 521
+            FrameSlotCount: 517
             LogicalFrameSlotCount: 956
             ArgumentSlotCount: 83
             PhysicalListBuildCount: 58
@@ -1762,7 +1762,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 522
             SlotCopyCount: 108
             FrameCount: 16
-            FrameSlotCount: 335
+            FrameSlotCount: 334
             LogicalFrameSlotCount: 624
             ArgumentSlotCount: 41
             PhysicalListBuildCount: 30
@@ -1808,7 +1808,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 523
             SlotCopyCount: 108
             FrameCount: 16
-            FrameSlotCount: 342
+            FrameSlotCount: 341
             LogicalFrameSlotCount: 634
             ArgumentSlotCount: 41
             PhysicalListBuildCount: 30
@@ -1896,7 +1896,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 669
             SlotCopyCount: 102
             FrameCount: 30
-            FrameSlotCount: 588
+            FrameSlotCount: 587
             LogicalFrameSlotCount: 975
             ArgumentSlotCount: 77
             PhysicalListBuildCount: 45
@@ -1941,7 +1941,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 627
             SlotCopyCount: 103
             FrameCount: 27
-            FrameSlotCount: 524
+            FrameSlotCount: 523
             LogicalFrameSlotCount: 895
             ArgumentSlotCount: 70
             PhysicalListBuildCount: 36
@@ -2014,7 +2014,7 @@ public partial class KernelJsonFunctionTests
             PhysicalDispatchCount: 492
             SlotCopyCount: 79
             FrameCount: 31
-            FrameSlotCount: 558
+            FrameSlotCount: 557
             LogicalFrameSlotCount: 1_023
             ArgumentSlotCount: 90
             PhysicalListBuildCount: 34
@@ -2077,17 +2077,17 @@ public partial class KernelJsonFunctionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 22
-            BuildListCount: 30
-            BuildListItemCount: 87
+            BuildListCount: 33
+            BuildListItemCount: 96
             LoopIterationCount: 19
-            InstructionCount: 1_174
-            PhysicalDispatchCount: 755
-            SlotCopyCount: 117
+            InstructionCount: 1_173
+            PhysicalDispatchCount: 754
+            SlotCopyCount: 118
             FrameCount: 22
-            FrameSlotCount: 605
-            LogicalFrameSlotCount: 1_073
+            FrameSlotCount: 607
+            LogicalFrameSlotCount: 1_075
             ArgumentSlotCount: 59
-            PhysicalListBuildCount: 29
+            PhysicalListBuildCount: 32
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

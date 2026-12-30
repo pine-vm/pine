@@ -125,6 +125,7 @@ public class MalformedExpressionTests
 
         foreach (var (code, expected) in cases)
         {
+            ValueInterpreterDifferentialTests.Check(code, empty, expected);
             var expression = Eval(code, Expression.EmptyList);
             var dynamicEval = new Expression.Eval(Expression.EnvironmentInstance, Expression.EmptyList);
             var decoded = ExpressionEncoding2026.DecodeExpressionFromValue(code);

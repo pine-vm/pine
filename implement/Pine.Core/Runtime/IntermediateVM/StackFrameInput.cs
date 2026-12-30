@@ -134,14 +134,7 @@ public record StackFrameInput
 
         for (var i = 0; i < parameters.ParamsPaths.Count; i++)
         {
-            var envPath = parameters.ParamsPaths[i];
-
-            var valueAtPath =
-                PineValueExtension.ValueFromPathOrEmptyList(
-                    environmentValue,
-                    envPath);
-
-            arguments[i] = PineValueInProcess.Create(valueAtPath);
+            arguments[i] = new ValueView(environmentValue).Project(parameters.ParamsPaths[i]);
         }
 
         return
@@ -169,15 +162,7 @@ public record StackFrameInput
 
         for (var i = 0; i < parameters.ParamsPaths.Count; i++)
         {
-            var envPath = parameters.ParamsPaths[i];
-
-            var valueAtPath =
-                PineValueInProcess.ValueFromPathOrNull(
-                    environmentValue,
-                    envPath)
-                ?? PineValueInProcess.EmptyList;
-
-            arguments[i] = valueAtPath;
+            arguments[i] = new ValueView(environmentValue).Project(parameters.ParamsPaths[i]);
         }
 
         return
@@ -250,11 +235,7 @@ public record StackFrameInput
 
                 if (path.Count >= sourcePath.Count && path.Take(sourcePath.Count).SequenceEqual(sourcePath))
                 {
-                    value =
-                        PineValueInProcess.ValueInProcessFromPathOrNull(
-                            Arguments[source],
-                            path.Skip(sourcePath.Count).ToArray()) ??
-                        PineValueInProcess.EmptyList;
+                    value = new ValueView(Arguments[source]).Project(path, sourcePath.Count);
 
                     break;
                 }

@@ -8,6 +8,7 @@ using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime;
 using Pine.Core.Tests.Elm.ElmCompilerInDotnet.CoreLibraryModule;
+using Pine.Core.Tests.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -86,7 +87,12 @@ public class PineLanguageStrictModuleTests
                 ("bit_xor", pair),
                 ("bit_not", sequence),
                 ("bit_shift_left", PineValue.List([integer(4), sequence])),
-                ("bit_shift_right", PineValue.List([integer(4), sequence]))
+                ("bit_shift_right", PineValue.List([integer(4), sequence])),
+                ("bit_shift_left", PineValue.List([large, sequence])),
+                ("bit_shift_right", PineValue.List([integer(-9), sequence])),
+                ("skip", PineValue.List([large, sequence])),
+                ("take", PineValue.List([large, sequence])),
+                ("concat", PineValue.List([sequence, pair, sequence]))
             ];
 
         foreach (var (function, input) in examples)
@@ -225,7 +231,12 @@ public class PineLanguageStrictModuleTests
                 s_functions.Value[function],
                 [.. arguments.Select(PineLanguageValueEncoding.Encode)]);
 
-        return PineLanguageValueEncoding.Decode(result);
+        var decoded = PineLanguageValueEncoding.Decode(result);
+
+        if (function is "evaluate" && decoded.IsOkOrNull() is { } expected)
+            ValueInterpreterDifferentialTests.Check(arguments[0], arguments[1], expected);
+
+        return decoded;
     }
 
     private static IReadOnlyDictionary<string, PineValue> CompileFunctions()

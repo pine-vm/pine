@@ -26,6 +26,26 @@ public class ImmutableSliceBuilderTests
         => BuiltinFunction.take(PineValue.List([takeCount, source]));
 
     [Fact]
+    public void Huge_counts_saturate_when_composed_with_existing_offsets()
+    {
+        var huge = IntegerEncoding.EncodeSignedInteger(System.Numerics.BigInteger.One << 128);
+        var blob = PineValue.Blob([1, 2, 3]);
+
+        foreach (var sequence in new PineValue[] { blob, PineValue.List([blob, blob, blob]) })
+        {
+            var slice = ImmutableSliceBuilder.Create(sequence).Skip(1);
+            var remaining = KernelSkip(1, sequence);
+            var empty = KernelSkip(huge, remaining);
+
+            slice.GetElementAt(int.MaxValue).Should().Be(empty);
+            slice.Skip(huge).Evaluate().Should().Be(empty);
+            slice.Slice(int.MaxValue, 1).Evaluate().Should().Be(empty);
+            slice.Take(huge).Evaluate().Should().Be(remaining);
+            slice.TakeLast(huge).Evaluate().Should().Be(remaining);
+        }
+    }
+
+    [Fact]
     public void Create_initializes_with_full_range()
     {
         var original =

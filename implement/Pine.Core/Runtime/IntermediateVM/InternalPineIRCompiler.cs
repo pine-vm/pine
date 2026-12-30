@@ -2302,14 +2302,14 @@ internal partial class InternalPineIRCompiler
                             afterSource.Fragment.ReplaceLastOperation(
                                 StackInstruction.Local_Get_Skip_Head_Const(
                                     localIndices[0],
-                                    (int)skipCountConst))
+                                    int.CreateSaturating(skipCountConst)))
                         };
                 }
 
                 return
                     afterSource
                     .AppendInstruction(
-                        StackInstruction.Skip_Head_Const((int)skipCountConst));
+                        StackInstruction.Skip_Head_Const(int.CreateSaturating(skipCountConst)));
             }
 
             var afterSkipCount =
@@ -2408,7 +2408,7 @@ internal partial class InternalPineIRCompiler
                 return
                     afterSource
                     .AppendInstruction(
-                        StackInstruction.Skip_Const((int)skipCount));
+                        StackInstruction.Skip_Const(int.CreateSaturating(skipCount)));
             }
 
             {
@@ -2468,7 +2468,7 @@ internal partial class InternalPineIRCompiler
                     return
                         afterSkipCount
                         .AppendInstruction(
-                            StackInstruction.Slice_Skip_Var_Take_Const((int)takeCount));
+                            StackInstruction.Slice_Skip_Var_Take_Const(int.CreateSaturating(takeCount)));
                 }
 
                 {
@@ -2499,7 +2499,7 @@ internal partial class InternalPineIRCompiler
                     return
                         afterSource
                         .AppendInstruction(
-                            StackInstruction.Take_Const((int)takeCount));
+                            StackInstruction.Take_Const(int.CreateSaturating(takeCount)));
                 }
 
                 var afterTakeCount =
@@ -2533,103 +2533,83 @@ internal partial class InternalPineIRCompiler
         NodeCompilationResult prior,
         PineVMParseCache parseCache)
     {
-        if (input is { IsList: true } listExpr)
+        if (input is { IsList: true, Length: 1 })
+            return CompileExpressionTransitive(input[0], context, prior, parseCache);
+
+        if (input is { IsList: true, Length: 2 } listExpr)
         {
-            if (listExpr.Length is 2)
+            // Check if left side is a list expression - emit Prepend_List_Items
+            if (listExpr[0] is Expression.List leftListExpr && leftListExpr.Items.Length > 0)
             {
-                // Check if left side is a list expression - emit Prepend_List_Items
-                if (listExpr[0] is Expression.List leftListExpr && leftListExpr.Items.Length > 0)
+                // Push items in order (first to last)
+                var afterLeftItems = prior;
+
+                for (var i = 0; i < leftListExpr.Items.Length; ++i)
                 {
-                    // Push items in order (first to last)
-                    var afterLeftItems = prior;
-
-                    for (var i = 0; i < leftListExpr.Items.Length; ++i)
-                    {
-                        afterLeftItems =
-                            CompileExpressionTransitive(
-                                leftListExpr.Items[i],
-                                context,
-                                afterLeftItems,
-                                parseCache);
-                    }
-
-                    var afterRight =
+                    afterLeftItems =
                         CompileExpressionTransitive(
-                            listExpr[1],
+                            leftListExpr.Items[i],
                             context,
                             afterLeftItems,
                             parseCache);
-
-                    return
-                        afterRight
-                        .AppendInstruction(StackInstruction.Prepend_List_Items(leftListExpr.Items.Length));
                 }
 
-                // Check if right side is a list expression - emit Append_List_Items
-                if (listExpr[1] is Expression.List rightListExpr && rightListExpr.Items.Length > 0)
-                {
-                    // Push the target list first
-                    var afterLeft =
-                        CompileExpressionTransitive(
-                            listExpr[0],
-                            context,
-                            prior,
-                            parseCache);
-
-                    // Then push items in order (first to last)
-                    var afterRightItems = afterLeft;
-
-                    for (var i = 0; i < rightListExpr.Items.Length; ++i)
-                    {
-                        afterRightItems =
-                            CompileExpressionTransitive(
-                                rightListExpr.Items[i],
-                                context,
-                                afterRightItems,
-                                parseCache);
-                    }
-
-                    return
-                        afterRightItems
-                        .AppendInstruction(StackInstruction.Append_List_Items(rightListExpr.Items.Length));
-                }
-            }
-
-            var concatOps = prior;
-
-            for (var i = 0; i < listExpr.Length; ++i)
-            {
-                var item = listExpr[i];
-
-                var itemOps =
+                var afterRight =
                     CompileExpressionTransitive(
-                        item,
+                        listExpr[1],
                         context,
-                        concatOps,
+                        afterLeftItems,
                         parseCache);
 
-                concatOps = itemOps;
-
-                if (0 < i)
-                {
-                    concatOps =
-                        concatOps.AppendInstruction(
-                            StackInstruction.Concat_Binary);
-                }
+                return
+                    afterRight
+                    .AppendInstruction(StackInstruction.Prepend_List_Items(leftListExpr.Items.Length));
             }
 
-            return concatOps;
-        }
-        else
-        {
+            // Check if right side is a list expression - emit Append_List_Items
+            if (listExpr[1] is Expression.List rightListExpr && rightListExpr.Items.Length > 0)
+            {
+                // Push the target list first
+                var afterLeft =
+                    CompileExpressionTransitive(
+                        listExpr[0],
+                        context,
+                        prior,
+                        parseCache);
+
+                // Then push items in order (first to last)
+                var afterRightItems = afterLeft;
+
+                for (var i = 0; i < rightListExpr.Items.Length; ++i)
+                {
+                    afterRightItems =
+                        CompileExpressionTransitive(
+                            rightListExpr.Items[i],
+                            context,
+                            afterRightItems,
+                            parseCache);
+                }
+
+                return
+                    afterRightItems
+                    .AppendInstruction(StackInstruction.Append_List_Items(rightListExpr.Items.Length));
+            }
+
             return
-                CompileExpressionTransitive(
-                    input,
-                    context,
-                    prior,
-                    parseCache)
-                .AppendInstruction(StackInstruction.Concat_Generic);
+                prior.ContinueWithExpression(listExpr[0], context, parseCache)
+                .ContinueWithExpression(listExpr[1], context, parseCache)
+                .AppendInstruction(StackInstruction.Concat_Binary);
         }
+
+        // Concat is not associative on mixed sequences. A failed binary concat
+        // produces [], which the next binary concat would treat as an identity.
+        return
+            CompileExpressionTransitive(
+                input,
+                context,
+                prior,
+                parseCache)
+            .AppendInstruction(StackInstruction.Concat_Generic);
     }
 
     /// <summary>
@@ -2654,7 +2634,7 @@ internal partial class InternalPineIRCompiler
 
             return
                 afterSource
-                .AppendInstruction(StackInstruction.Take_Last_Const((int)takeConst.takeCount));
+                .AppendInstruction(StackInstruction.Take_Last_Const(int.CreateSaturating(takeConst.takeCount)));
         }
 
         return
@@ -3374,7 +3354,8 @@ internal partial class InternalPineIRCompiler
             var sourceExpr =
                 listExpr[1];
 
-            if (TryParse_IndependentSignedIntegerRelaxed(shiftCountExpr, parseCache) is { } shiftCount)
+            if (TryParse_IndependentSignedIntegerRelaxed(shiftCountExpr, parseCache) is { } shiftCount &&
+                shiftCount >= int.MinValue && shiftCount <= int.MaxValue)
             {
                 return
                     CompileExpressionTransitive(
@@ -3431,7 +3412,8 @@ internal partial class InternalPineIRCompiler
             var sourceExpr =
                 listExpr[1];
 
-            if (TryParse_IndependentSignedIntegerRelaxed(shiftCountExpr, parseCache) is { } shiftCount)
+            if (TryParse_IndependentSignedIntegerRelaxed(shiftCountExpr, parseCache) is { } shiftCount &&
+                shiftCount >= int.MinValue && shiftCount <= int.MaxValue)
             {
                 return
                     CompileExpressionTransitive(

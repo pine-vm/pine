@@ -1,5 +1,6 @@
 using Pine.Core.Internal;
 using Pine.Core.PineLanguage;
+using System.Collections.Generic;
 
 namespace Pine.Core.Runtime;
 
@@ -49,6 +50,34 @@ internal readonly struct ValueView
 
         var segment = source.Segment(index, out var offset);
         return new(segment.Span[offset]);
+    }
+
+    // VM parameter paths stand for repeated head(skip(...)). Unlike structural
+    // list paths, these can select bytes, including an empty blob past the end.
+    internal PineValueInProcess Project(IReadOnlyList<int> path, int start = 0)
+    {
+        var value = this;
+
+        for (var i = start; i < path.Count; i++)
+        {
+            var index = System.Math.Max(0, path[i]);
+
+            var length = value.ListLength;
+
+            if (length >= 0)
+            {
+                if (index >= length)
+                    return PineValueInProcess.EmptyList;
+
+                value = value.Item(index);
+            }
+            else
+            {
+                value = new ValueView(value.ToInProcess().GetElementAt(index));
+            }
+        }
+
+        return value.ToInProcess();
     }
 
     // Only small blobs can be tags or builtin names. An invalid list can contain
