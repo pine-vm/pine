@@ -385,9 +385,6 @@ public static class SetupVM
         s_defaultPrecompiledLeaves.Value.TryGetValue(key, out var known) &&
         known == implementation;
 
-    private static readonly Lazy<IReadOnlyDictionary<PineValue, PrecompiledLeaf>> s_defaultPrecompiledLeaves =
-        new(() => BuildDefaultPrecompiledLeaves(s_defaultPrecompiledLeafValues.Value));
-
     private static readonly Lazy<IReadOnlyDictionary<string, PineValue>> s_defaultPrecompiledLeafValues =
         new(
             () =>
@@ -405,6 +402,9 @@ public static class SetupVM
                     return BuildDefaultPrecompiledLeafValues();
                 }
             });
+
+    private static readonly Lazy<IReadOnlyDictionary<PineValue, PrecompiledLeaf>> s_defaultPrecompiledLeaves =
+        new(() => BuildDefaultPrecompiledLeaves(s_defaultPrecompiledLeafValues.Value));
 
     private static readonly Lazy<IReadOnlyDictionary<PineValue, PrecompiledLeaf>> s_basicsPrecompiledLeaves =
         new(() => BuildPrecompiledLeavesForNames(BasicsCompareName, BasicsEqName, BasicsIdivName, BasicsGcdName));

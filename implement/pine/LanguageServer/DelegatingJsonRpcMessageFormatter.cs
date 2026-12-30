@@ -33,7 +33,7 @@ public class DelegatingJsonRpcMessageFormatter(
     public bool SerializingRequest =>
         ((IJsonRpcFormatterState)inner).SerializingRequest;
 
-    public JsonRpc? Rpc
+    public JsonRpc Rpc
     {
         set => ((IJsonRpcInstanceContainer)inner).Rpc = value;
     }

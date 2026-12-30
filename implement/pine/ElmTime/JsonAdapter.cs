@@ -1253,7 +1253,7 @@ public class ElmTimeJsonAdapter
 
         return
             new ApplyExposedFunctionResponse(
-                AppState: parseAppStateResult.IsOkOrNull(),
+                AppState: parseAppStateResult.WithDefault(null),
                 ResponseJsonValue: responseJsonValue);
     }
 
