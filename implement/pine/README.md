@@ -11,6 +11,26 @@ It's built on .NET and runs on Linux, Windows, and macOS.
 
 On Linux, empty or relative XDG paths use the defaults.
 
+## Capture a screenshot
+
+```shell
+pine screenshot Main.html --output screenshot.png
+```
+
+The screenshot command renders HTML, SVG or an Elm entry point in Chromium.
+It requires Docker. The Chromium container image is separate from the Playwright driver.
+
+When the driver is missing, Pine downloads the matching Microsoft.Playwright package
+from NuGet on the first screenshot (about 231 MiB). Pine checks the SHA-512 digest
+before extracting the JavaScript package and the Node executable for this platform.
+The driver stays under `playwright/<version>/<platform>` in the cache listed above.
+Subsequent screenshots can reuse it offline if Docker already has the browser image.
+
+For an offline installation, set `PLAYWRIGHT_DRIVER_SEARCH_PATH` to the absolute path
+of a directory **containing** the matching `.playwright` folder, including its
+`node` and `package` subdirectories. This setting takes precedence over a driver
+beside the executable and over Pine's cache.
+
 ## Inspect an SSH worker
 
 ```shell

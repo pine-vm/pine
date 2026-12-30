@@ -60,26 +60,20 @@ public sealed class WebBrowserInstance : IAsyncDisposable
 
         try
         {
-            playwright =
-                await Playwright.CreateAsync()
-                .WaitAsync(options.StartupTimeout, cancellationToken)
-                .ConfigureAwait(false);
+            var driver = await PlaywrightDriver.StartAsync(options, cancellationToken).ConfigureAwait(false);
+            playwright = driver.Client;
 
             switch (executionMode)
             {
                 case WebBrowserExecutionMode.Container:
-                    var localPlaywrightPackage =
-                        Path.Combine(
-                            AppContext.BaseDirectory,
-                            ".playwright",
-                            "package");
+                    var localPlaywrightPackage = driver.Package;
 
                     var playwrightCliPath = Path.Combine(localPlaywrightPackage, "cli.js");
 
                     if (!File.Exists(playwrightCliPath))
                     {
                         throw new FileNotFoundException(
-                            "Could not find the Playwright driver package copied to the application output.",
+                            "Could not find the Playwright driver package at the selected location.",
                             playwrightCliPath);
                     }
 

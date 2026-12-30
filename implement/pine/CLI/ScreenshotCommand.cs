@@ -1,4 +1,5 @@
 using Pine.Core.Files;
+using Pine.Core.IO;
 using Pine.Elm019;
 using Pine.WebBrowserTesting;
 using System;
@@ -18,7 +19,8 @@ public static class ScreenshotCommand
         var command =
             new Command(
                 "screenshot",
-                "Render an HTML, SVG, or Elm entry point and save a screenshot.");
+                "Render an HTML, SVG, or Elm entry point using Docker. " +
+                "Downloads and caches the Playwright driver on first use if needed.");
 
         var entryPointArgument = new Argument<string>("entry-point");
         var declarationNameOption = new Option<string?>("--declaration-name");
@@ -106,7 +108,7 @@ public static class ScreenshotCommand
         command.Add(omitBackgroundOption);
 
         command.SetAction(
-            (parseResult) =>
+            async (parseResult, cancellationToken) =>
             {
                 try
                 {
@@ -168,7 +170,7 @@ public static class ScreenshotCommand
                                 OmitBackground = parseResult.GetValue(omitBackgroundOption),
                             });
 
-                    ExecuteAsync(options, executionMode).GetAwaiter().GetResult();
+                    await ExecuteAsync(options, executionMode, cancellationToken);
                     return 0;
                 }
                 catch (Exception exception)
@@ -248,7 +250,8 @@ public static class ScreenshotCommand
 
     private static async Task ExecuteAsync(
         ScreenshotCommandOptions options,
-        WebBrowserExecutionMode executionMode)
+        WebBrowserExecutionMode executionMode,
+        CancellationToken cancellationToken)
     {
         var entryPointPath = Path.GetFullPath(options.EntryPoint);
 
@@ -272,24 +275,26 @@ public static class ScreenshotCommand
             case ".htm":
                 screenshot =
                     await TakeDocumentScreenshotAsync(
-                        await File.ReadAllBytesAsync(entryPointPath),
+                        await File.ReadAllBytesAsync(entryPointPath, cancellationToken),
                         contentType: "text/html; charset=utf-8",
                         waitForElmApp: false,
                         options.BrowserContext,
                         options.Screenshot,
-                        executionMode);
+                        executionMode,
+                        cancellationToken);
 
                 break;
 
             case ".svg":
                 screenshot =
                     await TakeDocumentScreenshotAsync(
-                        await File.ReadAllBytesAsync(entryPointPath),
+                        await File.ReadAllBytesAsync(entryPointPath, cancellationToken),
                         contentType: "image/svg+xml",
                         waitForElmApp: false,
                         options.BrowserContext,
                         options.Screenshot,
-                        executionMode);
+                        executionMode,
+                        cancellationToken);
 
                 break;
 
@@ -320,7 +325,8 @@ public static class ScreenshotCommand
                         executionMode,
                         options.DeclarationName,
                         options.BrowserContext,
-                        options.Screenshot);
+                        options.Screenshot,
+                        cancellationToken);
 
                 break;
 
@@ -329,7 +335,7 @@ public static class ScreenshotCommand
                     "Entry point files must use an .html, .htm, .svg, or .elm extension.");
         }
 
-        await File.WriteAllBytesAsync(options.OutputPath, screenshot);
+        await File.WriteAllBytesAsync(options.OutputPath, screenshot, cancellationToken);
 
         Console.WriteLine(
             "Saved screenshot to '" + Path.GetFullPath(options.OutputPath) + "'.");
@@ -347,6 +353,12 @@ public static class ScreenshotCommand
         await using var browser =
             await WebBrowserInstance.StartAsync(
                 executionMode: executionMode,
+                options:
+                new WebBrowserProcessOptions
+                {
+                    DriverCacheDirectory = Path.Combine(Filesystem.PineDataCacheDirectory, "playwright"),
+                    DriverLog = Console.Error.WriteLine
+                },
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
