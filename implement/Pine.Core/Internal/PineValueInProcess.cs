@@ -953,22 +953,59 @@ public partial class PineValueInProcess
     /// </summary>
     public int? LengthOrNull => _length >= 0 ? _length : null;
 
-    // A probe only needs the structural hash. Borrow the immutable range for
-    // this computation; never store a view retaining the discarded prefix.
+    // Probing needs only the structural hash. Publication still materializes the arguments.
     internal int InvocationArgumentHash()
+    {
+        // A shared subtree can occur exponentially often in the expanded list. Bound the
+        // entire walk, then let Evaluate memoize the remaining subtrees as usual.
+        var remainingItems = 64;
+        return InvocationArgumentHash(ref remainingItems);
+    }
+
+    private int InvocationArgumentHash(ref int remainingItems)
     {
         if (_evaluated is { } evaluated)
             return evaluated.GetHashCode();
 
-        if (SliceBuilderOrNull is { Original: PineValue.ListValue list, FinalValue: null } slice)
+        if (SliceBuilderOrNull is { } slice)
         {
+            if (slice.FinalValue is { } finalValue)
+                return finalValue.GetHashCode();
+
             var length = slice.GetLength();
 
-            if (length == 0)
-                return PineValue.EmptyList.GetHashCode();
+            // Borrow the range only for this call. An empty range may start beyond the end.
+            if (slice.Original is PineValue.BlobValue blob)
+            {
+                if (length is 0)
+                    return PineValue.EmptyBlob.GetHashCode();
 
-            var range = list.Items.Slice(slice.SkipCount, length);
-            return new PineValue.ListValue.ListValueStruct(range).GetHashCode();
+                var bytes = blob.Bytes.Slice(slice.SkipCount, length);
+                return new PineValue.BlobValue.BlobValueStruct(bytes).GetHashCode();
+            }
+
+            if (slice.Original is PineValue.ListValue list)
+            {
+                if (length is 0)
+                    return PineValue.EmptyList.GetHashCode();
+
+                var range = list.Items.Slice(slice.SkipCount, length);
+                return new PineValue.ListValue.ListValueStruct(range).GetHashCode();
+            }
+        }
+
+        if ((PayloadKind)_kind is PayloadKind.List1 or PayloadKind.List2 or PayloadKind.List &&
+            DirectListOrNull is { } items && items.Count <= remainingItems)
+        {
+            remainingItems -= items.Count;
+
+            // Mirror PineValue.ListValue.ComputeDerivations without allocating a child array.
+            var hash = new HashCode();
+
+            for (var i = 0; i < items.Count; i++)
+                hash.Add(items[i].InvocationArgumentHash(ref remainingItems));
+
+            return hash.ToHashCode();
         }
 
         return Evaluate().GetHashCode();

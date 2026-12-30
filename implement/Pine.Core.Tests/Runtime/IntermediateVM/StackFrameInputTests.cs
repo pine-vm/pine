@@ -66,6 +66,96 @@ public class StackFrameInputTests
     }
 
     [Fact]
+    public void Nested_constructor_and_blob_range_probes_allocate_no_concrete_values()
+    {
+        var bytes = new byte[48];
+
+        for (var i = 0; i < bytes.Length; i++)
+            bytes[i] = (byte)i;
+
+        var source = PineValueInProcess.Create(PineValue.Blob(bytes));
+        var slice = PineValueInProcess.Take(23, PineValueInProcess.Skip(3, source));
+        var singleton = PineValueInProcess.CreateList1(slice);
+        var pair = PineValueInProcess.CreateList2(singleton, PineValueInProcess.EmptyList);
+        var argument = PineValueInProcess.CreateList([pair, singleton, slice]);
+
+        var concreteSlice = PineValue.Blob(bytes[3..26]);
+        var concreteSingleton = PineValue.List([concreteSlice]);
+        var concretePair = PineValue.List([concreteSingleton, PineValue.EmptyList]);
+        var concrete = PineValue.List([concretePair, concreteSingleton, concreteSlice]);
+
+        var expected = concrete.GetHashCode();
+        argument.InvocationArgumentHash().Should().Be(expected);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = argument.InvocationArgumentHash();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        actual.Should().Be(expected);
+        allocated.Should().Be(0);
+
+        var cache = new ConcurrentInvocationCache();
+        var expression = PineValue.Blob([10]);
+        var stored = StackFrameInput.GenericFromEnvironmentValue(concrete);
+        cache.TryAdd(new(expression, stored), PineValue.EmptyBlob).Should().BeTrue();
+        var probe = StackFrameInput.FromArguments(StaticFunctionInterface.Generic, [argument]);
+        cache.TryGet(new(expression, probe), out var result).Should().BeTrue();
+        result.Should().Be(PineValue.EmptyBlob);
+        probe.GetHashCode().Should().Be(stored.GetHashCode());
+        argument.EvaluatedOrNull.Should().BeNull();
+        pair.EvaluatedOrNull.Should().BeNull();
+        singleton.EvaluatedOrNull.Should().BeNull();
+        slice.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_probe_miss_keeps_list_arguments_lazy_until_publication()
+    {
+        var cache = new ConcurrentInvocationCache();
+        var expression = PineValue.Blob([10]);
+        var argument = PineValueInProcess.CreateList2(PineValueInProcess.EmptyList, PineValueInProcess.EmptyBlob);
+        var input = StackFrameInput.FromArguments(StaticFunctionInterface.Generic, [argument]);
+
+        cache.TryGet(new(expression, input), out _).Should().BeFalse();
+        argument.EvaluatedOrNull.Should().BeNull();
+
+        cache.TryAdd(new(expression, input), PineValue.EmptyList).Should().BeTrue();
+        var expected = PineValue.List([PineValue.EmptyList, PineValue.EmptyBlob]);
+        argument.EvaluatedOrNull.Should().Be(expected);
+        var concrete = StackFrameInput.GenericFromEnvironmentValue(expected);
+        cache.TryGet(new(expression, concrete), out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Hashing_exhausted_ranges_distinguishes_empty_blobs_and_lists()
+    {
+        var blob = PineValueInProcess.Create(PineValue.Blob(new byte[48]));
+        var list = PineValueInProcess.Create(PineValue.List([PineValue.EmptyBlob, PineValue.EmptyList]));
+        var bytes = PineValueInProcess.Skip(int.MaxValue, PineValueInProcess.Skip(2, blob));
+        var items = PineValueInProcess.Skip(int.MaxValue, list);
+        var pair = PineValueInProcess.CreateList2(bytes, items);
+        var expected = PineValue.List([PineValue.EmptyBlob, PineValue.EmptyList]);
+
+        pair.InvocationArgumentHash().Should().Be(expected.GetHashCode());
+        PineValueInProcess.AreEqual(pair, expected).Should().BeTrue();
+        pair.EvaluatedOrNull.Should().BeNull();
+        bytes.EvaluatedOrNull.Should().BeNull();
+        items.EvaluatedOrNull.Should().BeNull();
+    }
+
+    [Fact]
+    public void Shared_subtrees_do_not_require_hashing_the_expanded_tree()
+    {
+        var value = PineValueInProcess.EmptyBlob;
+
+        for (var i = 0; i < 40; i++)
+            value = PineValueInProcess.CreateList2(value, value);
+
+        var hash = value.InvocationArgumentHash();
+        hash.Should().Be(value.Evaluate().GetHashCode());
+    }
+
+    [Fact]
     public void Equivalent_inputs_have_equal_hash_codes_and_values()
     {
         var parameters = StaticFunctionInterface.FromPathsSorted([[0], [1]]);
