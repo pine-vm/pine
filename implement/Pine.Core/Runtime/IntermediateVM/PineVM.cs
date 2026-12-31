@@ -1137,6 +1137,10 @@ public partial class PineVM : ICancellablePineVM
             :
             null;
 
+        var interpretConstructors =
+            CanInterpretValues && !_disableDirectInvocation &&
+            reportMalformedExpression is null && reportEnteredStackFrame is null;
+
         var rootInstructions =
             hybrid is null
             ?
@@ -1467,6 +1471,31 @@ public partial class PineVM : ICancellablePineVM
             out bool evaluated,
             ExpressionTemplatePlan? establishedPlan = null)
         {
+            // This path has its own work bound and remains available on
+            // handoff from an exhausted hybrid entry, even without instructions.
+            if (establishedPlan is null && interpretConstructors &&
+                templateValue.EvaluatedOrNull is PineValue.ListValue code &&
+                code.Stages[0] is ProgramStages.Stage.Constructor &&
+                code.Stages[1] is ProgramStages.Stage.Unknown or ProgramStages.Stage.Invalid &&
+                IsColdTarget(code) && !_expressionTemplatePlanCache.Entries.ContainsKey(code))
+            {
+                var interpreter = new ConstructorInterpreter();
+
+                if (interpreter.TryEvaluate(code, environment) is { } result)
+                {
+                    evaluated = true;
+
+                    if (IncrementInvocationCountAndEnforceLimits() is { } error)
+                        return error;
+
+                    instructionCount += interpreter.Nodes;
+                    buildListCount += interpreter.Lists;
+                    buildListItemCount += interpreter.Items;
+                    stack.Peek().CompleteCall(result);
+                    return null;
+                }
+            }
+
             var plan = establishedPlan;
             var existingEnvironments = CollectedTemplateEnvironments.Empty;
 

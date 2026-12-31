@@ -16,15 +16,7 @@ public partial class PineVM
     private HybridEntry? TryStartHybridEntry(Retained root)
     {
         if (root is not Retained.Eval { Encoded: Retained.Literal code, Environment: Retained.Literal argument } ||
-            _selectPrecompiled is not null ||
-            _expressionCompilationOverrides is not null ||
-            _reportFunctionApplication is not null ||
-            _reportExecutedStackInstruction is not null ||
-            _reportTailLoopIteration is not null ||
-            _reportEvaluationEvent is not null ||
-            _workProfile is not null ||
-            _disableDirectContinueForSimpleEval ||
-            _disableDirectEvalForSimpleTemplate ||
+            !CanInterpretValues ||
             TryGetExpressionEntry(CompilationKey(root), out _))
         {
             return null;
@@ -38,19 +30,27 @@ public partial class PineVM
         return new HybridEntry(root, code.Value, argument.Value, nodesLeft);
     }
 
-    private bool CanInterpret(PineValue code, ref int nodesLeft)
-    {
-        if (CompilationConfiguration.NativeLeafTargets.Contains(code) ||
-            _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(code) ||
-            _invocationCache?.MayContainExpression(code) is true ||
-            (ParseCache.GetValidatedExpression(code) is { } parsed &&
-            TryGetExpressionEntry(CompilationKey(parsed), out _)))
-        {
-            return false;
-        }
+    private bool CanInterpretValues =>
+        _selectPrecompiled is null &&
+        _expressionCompilationOverrides is null &&
+        _reportFunctionApplication is null &&
+        _reportExecutedStackInstruction is null &&
+        _reportTailLoopIteration is null &&
+        _reportEvaluationEvent is null &&
+        _workProfile is null &&
+        !_disableDirectContinueForSimpleEval &&
+        !_disableDirectEvalForSimpleTemplate;
 
-        return ExpressionValueEncoding.FitsInterpretationBudget(code, ref nodesLeft, depthLeft: 32);
-    }
+    private bool IsColdTarget(PineValue code) =>
+        !CompilationConfiguration.NativeLeafTargets.Contains(code) &&
+        !_invocationCacheConfiguration.AlwaysCacheExpressions.Contains(code) &&
+        _invocationCache?.MayContainExpression(code) is not true &&
+        !(ParseCache.GetValidatedExpression(code) is { } parsed &&
+        TryGetExpressionEntry(CompilationKey(parsed), out _));
+
+    private bool CanInterpret(PineValue code, ref int nodesLeft) =>
+        IsColdTarget(code) &&
+        ExpressionValueEncoding.FitsInterpretationBudget(code, ref nodesLeft, depthLeft: 32);
 
     // A single stepwise VM frame owns the interpreter stack. Yielding a call
     // preserves all pending work, even a list or branch around a non-tail Eval.

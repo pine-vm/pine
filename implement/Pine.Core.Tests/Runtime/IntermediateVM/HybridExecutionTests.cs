@@ -303,4 +303,44 @@ public class HybridExecutionTests
 
         literalCache.Count.Should().Be(0);
     }
+
+    [Fact]
+    public void Constructor_after_four_programs_needs_no_parse_plan_or_compilation()
+    {
+        var compiled = new ConcurrentExpressionCompilationCache();
+        var vm = Create(compiled);
+        var data = PineValue.Blob([42]);
+        var constructor = Expression.ListInst([Expression.EnvironmentInstance, Expression.LitralInst(data)]);
+        var fifth = Call(constructor, Expression.LitralInst(data));
+        var root = Call(Call(Call(Call(fifth))));
+
+        var report = vm.EvaluateExpressionOnCustomStack(root, PineValue.EmptyList, s_hybrid).IsOkOrNull()!;
+
+        report.ReturnValue.Evaluate().Should().Be(PineValue.List([data, data]));
+        report.Counters.InvocationCount.Should().Be(5);
+        report.Counters.BuildListCount.Should().Be(1);
+        report.Counters.BuildListItemCount.Should().Be(2);
+        report.CachedWorkCounters.ExpressionTemplatePlanParseCount.Should().Be(0);
+        vm.ParseCache.Count.Should().Be(0);
+        compiled.Count.Should().Be(0);
+
+        var limited = s_hybrid with { InvocationCountLimit = 4 };
+        vm.EvaluateExpressionOnCustomStack(root, PineValue.EmptyList, limited).IsErrOrNull()!
+            .Reason.Should().BeOfType<EvaluationErrorReason.QuotaExhausted>();
+    }
+
+    [Fact]
+    public void A_constructor_proof_does_not_exempt_shared_syntax_from_work_limits()
+    {
+        var env = Expression.EnvironmentInstance;
+        Expression body = env;
+
+        for (var i = 0; i < 10; ++i)
+            body = Expression.ListInst([body, body]);
+
+        var code = (PineValue.ListValue)Encode(body);
+        var interpreter = new ConstructorInterpreter();
+        code.Stages[0].Should().Be(ProgramStages.Stage.Constructor);
+        interpreter.TryEvaluate(code, PineValueInProcess.EmptyList).Should().BeNull();
+    }
 }
