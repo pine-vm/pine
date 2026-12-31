@@ -53,7 +53,8 @@ internal sealed class ExpressionTemplateProofCache
                                     key,
                                     Parameterize(key, []),
                                     parseCache,
-                                    environmentOffset: 1));
+                                    environmentOffset: 1,
+                                    out _));
                     });
         }
 

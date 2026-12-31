@@ -46,8 +46,16 @@ internal sealed record ExpressionTemplatePlan(
     public static ExpressionTemplatePlan? TryParseTemplate(
         PineValue templateValue,
         PineVMParseCache parseCache,
-        ExpressionInterpreterCounters? counters = null)
+        ExpressionInterpreterCounters? counters = null) =>
+        TryParseTemplate(templateValue, parseCache, out _);
+
+    internal static ExpressionTemplatePlan? TryParseTemplate(
+        PineValue templateValue,
+        PineVMParseCache parseCache,
+        out PineValue? awaitingValidation)
     {
+        awaitingValidation = null;
+
         if (parseCache.TemplateProofs.TryResolve(templateValue, parseCache) is { } shared)
             return shared;
 
@@ -56,15 +64,18 @@ internal sealed record ExpressionTemplatePlan(
                 templateValue,
                 new TemplateValueRecipe.Constant(templateValue),
                 parseCache,
-                0);
+                0,
+                out awaitingValidation);
     }
 
     internal static ExpressionTemplatePlan? TryParseTemplateUncached(
         PineValue templateValue,
         TemplateValueRecipe current,
         PineVMParseCache parseCache,
-        int environmentOffset)
+        int environmentOffset,
+        out PineValue? awaitingValidation)
     {
+        awaitingValidation = null;
         var budget = new RecognitionBudget();
         var intermediates = new List<TemplateValueRecipe>();
         (PineValue Code, int Stage)? lastInvariantConstructor = null;
@@ -98,7 +109,7 @@ internal sealed record ExpressionTemplatePlan(
 
                 if (terminalCode is not null &&
                     terminalInput is not null &&
-                    ParseBounded(terminalCode, parseCache, budget) is { } terminal)
+                    ParseBounded(terminalCode, parseCache, budget, ref awaitingValidation, hasConstructorPrefix: stage > 0) is { } terminal)
                 {
                     return
                         new(
@@ -116,7 +127,7 @@ internal sealed record ExpressionTemplatePlan(
             // A literal containing a slot is not invariant code, even though its encoding tag is fixed.
             if (intermediates.Count > 0 &&
                 current.TryGetConstant() is { } constantCode &&
-                ParseBounded(constantCode, parseCache, budget) is { } body)
+                ParseBounded(constantCode, parseCache, budget, ref awaitingValidation) is { } body)
             {
                 return
                     new(
@@ -132,7 +143,7 @@ internal sealed record ExpressionTemplatePlan(
             // a literal returning a blob or Environment returning arbitrary user data.
             // Do not mistake an unfamiliar result for malformed code to execute now.
             if (lastInvariantConstructor is { } boundary &&
-                ParseBounded(boundary.Code, parseCache, budget) is { } constructorBody)
+                ParseBounded(boundary.Code, parseCache, budget, ref awaitingValidation) is { } constructorBody)
             {
                 return
                     new(
@@ -151,13 +162,30 @@ internal sealed record ExpressionTemplatePlan(
         return null;
     }
 
-    internal static InternalExpression.Expression? ParseBounded(
+    private static InternalExpression.Expression? ParseBounded(
         PineValue value,
         PineVMParseCache parseCache,
-        RecognitionBudget budget)
+        RecognitionBudget budget,
+        ref PineValue? awaitingValidation,
+        bool hasConstructorPrefix = true)
     {
-        if (!parseCache.TemplateProofs.CheckValue(value, budget))
+        // A cache hit avoids walking the terminal, including large opaque literal payloads.
+        // It must never bypass a budget exhausted while proving the constructor prefix.
+        if (budget.Exhausted)
             return null;
+
+        // Keep the original budget for bare Eval. It has no constructor to fuse and
+        // admitting it based on cache history can displace static call optimizations.
+        if (hasConstructorPrefix && parseCache.GetValidatedExpression(value) is { } known)
+            return known;
+
+        if (!parseCache.TemplateProofs.CheckValue(value, budget))
+        {
+            if (hasConstructorPrefix)
+                awaitingValidation = value;
+
+            return null;
+        }
 
         var parsed = parseCache.ParseInternalExpression(value).IsOkOrNull();
 

@@ -19,6 +19,11 @@ public class PineVMParseCache
     private readonly ConcurrentDictionary<PineValue, ExpressionValueEncoding.Decoded>
         _internalExpressions = [];
 
+    // A malformed value has an executable fallback too. Only a successful full decode
+    // is evidence that a template can safely dispatch to this exact program.
+    internal Runtime.InternalExpression.Expression? GetValidatedExpression(PineValue expressionValue) =>
+        _internalExpressions.TryGetValue(expressionValue, out var decoded) ? decoded.Expression : null;
+
     internal Result<string, Runtime.InternalExpression.Expression> ParseInternalExpression(PineValue expressionValue) =>
         ParseInternalExpressionWithoutResultAllocation(expressionValue).ToPublicResult();
 

@@ -4644,8 +4644,18 @@ public partial class PineVM : ICancellablePineVM
         var entries = _expressionTemplatePlanCache.Entries;
 
         if (entries.TryGetValue(templateValue, out var resolution))
+        {
             _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheHits);
 
+            if (resolution is PineVMExpressionTemplatePlanCache.AwaitingValidation pending &&
+                ParseCache.GetValidatedExpression(pending.Code) is not null)
+            {
+                // The parameterized shape may still have a negative proof. Recognition
+                // always retries the exact value when that proof cannot supply a plan.
+                resolution = ParseTemplate(templateValue, reportPlanParse, counters);
+                entries.TryUpdate(templateValue, resolution, pending);
+            }
+        }
         else
         {
             _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheMisses);
@@ -4669,7 +4679,7 @@ public partial class PineVM : ICancellablePineVM
         _workProfile?.Count(PineVMWorkProfile.Metric.TemplateCacheFactoryRuns);
         reportPlanParse();
         var budgetFailuresBefore = _workProfile?[PineVMWorkProfile.Metric.RecognizerBudgetFailures] ?? 0;
-        var plan = ExpressionTemplatePlan.TryParseTemplate(value, ParseCache, counters);
+        var plan = ExpressionTemplatePlan.TryParseTemplate(value, ParseCache, out var awaitingValidation);
 
         if (plan is null && _workProfile is not null)
         {
@@ -4681,7 +4691,12 @@ public partial class PineVM : ICancellablePineVM
                 PineVMWorkProfile.Metric.RecognizerMalformedOrUnsupportedFailures);
         }
 
-        return new(plan);
+        return
+            plan is null && awaitingValidation is not null
+            ?
+            new PineVMExpressionTemplatePlanCache.AwaitingValidation(awaitingValidation)
+            :
+            new PineVMExpressionTemplatePlanCache.Resolution(plan);
     }
 
     private Retained DecodeExpression(PineValue expressionValue)
