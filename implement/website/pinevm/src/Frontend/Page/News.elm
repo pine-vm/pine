@@ -17,7 +17,11 @@ type alias NewsItem =
 
 newsItems : List NewsItem
 newsItems =
-    [ { year = 2024
+    [ { year = 2026
+      , title = "Introducing the Elm Test Explorer for VS Code"
+      , url = "https://distillateur.org/blog/introducing-the-elm-test-explorer-for-vs-code"
+      }
+    , { year = 2024
       , title = "Introducing the Pine VS Code extension and Elm language server"
       , url = "https://distillateur.org/blog/introducing-the-pine-vs-code-extension-and-elm-language-server"
       }
