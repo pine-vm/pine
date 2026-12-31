@@ -1160,7 +1160,7 @@ public partial class StackInstructionTextFormatTests
             recipe = new TemplateValueRecipe.List([recipe, recipe]);
 
         var plan =
-            new ExpressionTemplatePlan(
+            new ExpressionTemplatePlan.Fixed(
                 PineValue.EmptyList,
                 ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance),
                 Expression.EnvironmentInstance,
@@ -1210,7 +1210,7 @@ public partial class StackInstructionTextFormatTests
         var intermediates = new SingleReadList<TemplateValueRecipe>([recipe, recipe]);
 
         var plan =
-            new ExpressionTemplatePlan(
+            new ExpressionTemplatePlan.Fixed(
                 PineValue.EmptyList,
                 ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance),
                 Expression.EnvironmentInstance,
@@ -1730,7 +1730,7 @@ public partial class StackInstructionTextFormatTests
             ];
 
         return
-            new(
+            new ExpressionTemplatePlan.Fixed(
                 PineValue.EmptyBlob,
                 ExpressionEncoding2024.EncodeExpressionAsValue(Expression.EnvironmentInstance),
                 Expression.EnvironmentInstance,

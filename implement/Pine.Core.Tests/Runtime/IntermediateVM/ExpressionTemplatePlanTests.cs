@@ -25,7 +25,14 @@ public class ExpressionTemplatePlanTests
         var terminal = Expression.EnvironmentInstance;
         var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(terminal, count)!;
         var cache = new PineVMParseCache();
-        var plan = ExpressionTemplatePlan.TryParseTemplate(entry, cache)!;
+
+        cache.ParseInternalExpression(ExpressionEncoding.EncodeExpressionAsValue(terminal))
+            .IsOkOrNull().Should().NotBeNull();
+
+        var plan =
+            ExpressionTemplatePlan.TryParseTemplate(entry, cache)
+            .Should().BeOfType<ExpressionTemplatePlan.Fixed>().Which;
+
         plan.Should().NotBeNull();
         plan.EnvironmentCount.Should().Be(count);
         plan.TerminalExpression.Should().Be(terminal);
@@ -83,7 +90,14 @@ public class ExpressionTemplatePlanTests
 
         var entry = ExpressionEncoding.EncodeExpressionAsValue(entryExpression);
         var cache = new PineVMParseCache();
-        var plan = ExpressionTemplatePlan.TryParseTemplate(entry, cache)!;
+
+        cache.ParseInternalExpression(ExpressionEncoding.EncodeExpressionAsValue(terminal))
+            .IsOkOrNull().Should().NotBeNull();
+
+        var plan =
+            ExpressionTemplatePlan.TryParseTemplate(entry, cache)
+            .Should().BeOfType<ExpressionTemplatePlan.Fixed>().Which;
+
         plan.Should().NotBeNull();
         plan.EnvironmentCount.Should().Be(2);
         plan.TerminalExpression.Should().Be(terminal);
@@ -232,7 +246,11 @@ public class ExpressionTemplatePlanTests
         var terminal = Expression.BuiltinInst("length", Expression.EnvironmentInstance);
         var terminalValue = ExpressionEncoding.EncodeExpressionAsValue(terminal);
         var entry = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(terminalValue));
-        var plan = ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())!;
+
+        var plan =
+            ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())
+            .Should().BeOfType<ExpressionTemplatePlan.Fixed>().Which;
+
         plan.EnvironmentCount.Should().Be(2);
         plan.TerminalExpression.Should().Be(terminal);
         plan.TerminalEnvironmentRecipe.Should().BeSameAs(TemplateValueRecipe.EnvironmentSlot(1));
@@ -252,7 +270,11 @@ public class ExpressionTemplatePlanTests
 
         var terminalValue = ExpressionEncoding.EncodeExpressionAsValue(terminal);
         var entry = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(terminalValue));
-        var plan = ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())!;
+
+        var plan =
+            ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())
+            .Should().BeOfType<ExpressionTemplatePlan.Fixed>().Which;
+
         plan.Should().NotBeNull();
         plan.EnvironmentCount.Should().Be(2);
         plan.TerminalExpression.Should().Be(terminal);
@@ -301,7 +323,11 @@ public class ExpressionTemplatePlanTests
     public void Materializing_a_saturated_plan_is_not_an_intermediate_value()
     {
         var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(Expression.EnvironmentInstance, 1)!;
-        var plan = ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())!;
+
+        var plan =
+            ExpressionTemplatePlan.TryParseTemplate(entry, new PineVMParseCache())
+            .Should().BeOfType<ExpressionTemplatePlan.Fixed>().Which;
+
         var materialize = () => plan.Materialize([PineValueInProcess.EmptyList], new ExpressionInterpreterCounters());
         materialize.Should().Throw<ArgumentOutOfRangeException>();
     }

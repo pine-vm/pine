@@ -451,13 +451,22 @@ public class StaticRecursiveDispatchTests
         var plan = caches.ExpressionTemplatePlans.Entries[template].Plan!;
         var dispatch = caches.ExpressionCompilations.GetStaticDispatch(vm.CompilationConfiguration);
 
-        dispatch.Templates.TryGetValue(plan, out var resolution)
+        var target =
+            plan is ExpressionTemplatePlan.TerminalEval eval
+            ?
+            dispatch.ResolvedTerminals.TryGetValue(eval, out var fixedPlan) ? fixedPlan : null
+            :
+            (ExpressionTemplatePlan.Fixed)plan;
+
+        target.Should().NotBeNull();
+
+        dispatch.Templates.TryGetValue(target!, out var resolution)
             .Should().BeTrue();
 
         var secondEnvironment = PineValue.List([template, NumberValue(17), NumberValue(19)]);
         var second = Evaluate(secondVm, expression, secondEnvironment);
 
-        dispatch.Templates.TryGetValue(plan, out var reused)
+        dispatch.Templates.TryGetValue(target!, out var reused)
             .Should().BeTrue();
 
         reused.Should().BeSameAs(resolution);

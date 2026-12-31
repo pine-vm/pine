@@ -518,6 +518,196 @@ public class ExpressionTemplateRuntimeTests
         cache.Count.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Constant_eval_body_is_not_parsed_until_saturation(bool oversized)
+    {
+        var payload =
+            oversized
+            ?
+            PineValue.List(Enumerable.Repeat<PineValue>(PineValue.EmptyBlob, 17_000).ToArray())
+            :
+            IntegerEncoding.EncodeSignedInteger(17);
+
+        var body = Expression.LitralInst(payload);
+        var encoded = ExpressionEncoding.EncodeExpressionAsValue(body);
+        var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(body, 2)!;
+        var vm = CreateVm();
+        var cache = vm.ParseCache;
+
+        var plan =
+            ExpressionTemplatePlan.TryParseTemplate(entry, cache)
+            .Should().BeOfType<ExpressionTemplatePlan.TerminalEval>().Which;
+
+        plan.Code.TryGetConstant().Should().Be(encoded);
+        cache.Count.Should().Be(0);
+        cache.TemplateBoundedValueProofCount.Should().Be(0);
+
+        var partial = BuildEvalChain(Expression.EnvironmentInstance, PineValue.EmptyBlob);
+
+        vm.EvaluateExpression(partial, entry).IsOkOrNull().Should().Be(
+            EvaluateWithExpressionInterpreter(partial, entry));
+
+        cache.GetValidatedExpression(encoded).Should().BeNull();
+
+        var full = BuildEvalChain(Expression.EnvironmentInstance, PineValue.EmptyBlob, PineValue.EmptyList);
+        vm.EvaluateExpression(full, entry).IsOkOrNull().Should().Be(payload);
+        cache.GetValidatedExpression(encoded).Should().NotBeNull();
+
+        ExpressionTemplatePlan.TryParseTemplate(entry, cache)
+            .Should().BeOfType<ExpressionTemplatePlan.Fixed>().Which
+            .EncodedTerminalExpression.Should().Be(encoded);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Terminal_eval_uses_each_supplied_program_and_preserves_overapplication(bool literal)
+    {
+        var entry = BuildDynamicEvalTemplate();
+        var vm = CreateVm(enableDirectInvocation: literal);
+        var first = IntegerEncoding.EncodeSignedInteger(23);
+        var second = IntegerEncoding.EncodeSignedInteger(37);
+
+        var function = literal ? Expression.LitralInst(entry) : Expression.EnvironmentInstance;
+
+        foreach (var target in new[]
+        {
+            Expression.EnvironmentInstance,
+            Expression.LitralInst(first),
+            Expression.LitralInst(second),
+            Expression.BuiltinInst("length", Expression.EnvironmentInstance)
+        })
+        {
+            var code = ExpressionEncoding.EncodeExpressionAsValue(target);
+            var call = BuildEvalChain(function, code, second);
+            vm.EvaluateExpression(call, entry).IsOkOrNull().Should().Be(EvaluateWithExpressionInterpreter(call, entry));
+        }
+
+        var identity = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+        var overapplied = BuildEvalChain(function, identity, identity, first);
+        vm.EvaluateExpression(overapplied, entry).IsOkOrNull().Should().Be(first);
+
+        var malformed = BuildEvalChain(function, PineValue.EmptyBlob, second);
+        vm.EvaluateExpression(malformed, entry).IsOkOrNull().Should().Be(PineValue.EmptyList);
+    }
+
+    [Fact]
+    public void Terminal_eval_metadata_preserves_both_recipes_and_deferred_code_observes_limits()
+    {
+        var template = BuildDynamicEvalTemplate();
+        var cache = new PineVMParseCache();
+        var plan = ExpressionTemplatePlan.TryParseTemplate(template, cache)!;
+        var encoded = StackInstructionMetadataEncoding.EncodePlan(plan);
+
+        var restored =
+            StackInstructionMetadataEncoding.DecodePlan(encoded)
+            .Should().BeOfType<ExpressionTemplatePlan.TerminalEval>().Which;
+
+        StackInstructionMetadataEncoding.EncodePlan(restored).Should().Be(encoded);
+        var code = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+        var input = IntegerEncoding.EncodeSignedInteger(19);
+        var operands = restored.Instantiate([PineValueInProcess.Create(code), PineValueInProcess.Create(input)]);
+        operands.code.Evaluate().Should().Be(code);
+        operands.environment.Evaluate().Should().Be(input);
+
+        var partial = BuildEvalChain(template, code);
+        var deferred = EvaluateWithPineVm(partial);
+        deferred.ReturnValue.DeferredTemplateValueOrNull.Should().NotBeNull();
+        deferred.ReturnValue.Evaluate().Should().Be(EvaluateWithExpressionInterpreter(partial));
+
+        var full = BuildEvalChain(template, code, input);
+        var limited = EvaluateResultWithPineVm(full, config: new(0, null, null));
+        limited.IsErrOrNull().Should().NotBeNull();
+        var result = EvaluateWithPineVm(full);
+        result.ReturnValue.Evaluate().Should().Be(input);
+        result.Counters.InvocationCount.Should().Be(1);
+        result.Counters.DeferredTemplateValueMaterializationCount.Should().Be(0);
+    }
+
+    // The first argument becomes the literal code operand of Eval. Its environment
+    // operand reads the second argument. No part of the first argument is fixed.
+    private static PineValue BuildDynamicEvalTemplate() =>
+        ExpressionEncoding.EncodeExpressionAsValue(
+            Expression.ListInst(
+                [
+                Expression.LitralInst(StringEncoding.ValueFromString("Eval")),
+                Expression.ListInst(
+                    [
+                    Expression.LitralInst(StringEncoding.ValueFromString("Litral")),
+                    Expression.EnvironmentInstance
+                    ]),
+                Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance))
+                ]));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Oversized_constructor_terminal_uses_validated_decode_in_either_cache_order(bool warmFirst)
+    {
+        var cache = new PineVMExpressionTemplatePlanCache();
+        var vm = CreateVm(templateCache: cache);
+        var payload = PineValue.List(Enumerable.Repeat<PineValue>(PineValue.EmptyBlob, 17_000).ToArray());
+
+        var body =
+            ExpressionEncoding.EncodeExpressionAsValue(
+                Expression.BuiltinInst("length", Expression.LitralInst(payload)));
+
+        var wrapper = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(body));
+        var expected = IntegerEncoding.EncodeSignedInteger(17_000);
+        var call = BuildEvalChain(Expression.EnvironmentInstance, PineValue.EmptyList, PineValue.EmptyBlob);
+
+        if (warmFirst)
+            vm.ParseCache.ParseInternalExpression(body).IsOkOrNull().Should().NotBeNull();
+
+        else
+        {
+            ExpressionTemplatePlan.TryParseTemplate(wrapper, vm.ParseCache).Should().BeNull();
+            vm.ParseCache.GetValidatedExpression(body).Should().BeNull();
+            vm.EvaluateExpression(call, wrapper).IsOkOrNull().Should().Be(expected);
+            cache.Entries[wrapper].Plan.Should().BeNull();
+        }
+
+        var validated = vm.ParseCache.GetValidatedExpression(body);
+        validated.Should().NotBeNull();
+        vm.EvaluateExpression(call, wrapper).IsOkOrNull().Should().Be(expected);
+
+        cache.Entries[wrapper].Plan.Should().BeOfType<ExpressionTemplatePlan.Fixed>()
+            .Which.RetainedTerminalExpression.Should().BeSameAs(validated);
+    }
+
+    [Fact]
+    public void A_bare_eval_keeps_its_proof_budget_even_with_a_validated_target()
+    {
+        var cache = new PineVMParseCache();
+        var payload = PineValue.List(Enumerable.Repeat<PineValue>(PineValue.EmptyBlob, 17_000).ToArray());
+        var body = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(payload));
+
+        var wrapper =
+            ExpressionEncoding.EncodeExpressionAsValue(
+                new Expression.Eval(Expression.LitralInst(body), Expression.EnvironmentInstance));
+
+        cache.ParseInternalExpression(body).IsOkOrNull().Should().NotBeNull();
+        ExpressionTemplatePlan.TryParseTemplate(wrapper, cache).Should().BeNull();
+    }
+
+    [Fact]
+    public void Malformed_executable_fallback_does_not_validate_a_template_target()
+    {
+        var cache = new PineVMParseCache();
+        var malformed = PineValue.List([StringEncoding.ValueFromString("List"), PineValue.EmptyBlob]);
+        var decoded = cache.ParseInternalExpressionWithoutResultAllocation(malformed);
+        decoded.Error.Should().NotBeNull();
+        cache.GetValidatedExpression(malformed).Should().BeNull();
+
+        var wrapper =
+            ExpressionEncoding.EncodeExpressionAsValue(
+                new Expression.Eval(Expression.LitralInst(malformed), Expression.EnvironmentInstance));
+
+        ExpressionTemplatePlan.TryParseTemplate(wrapper, cache).Should().BeNull();
+    }
+
     [Fact]
     public void Varying_supplied_environments_do_not_create_template_plan_cache_entries()
     {
@@ -959,12 +1149,15 @@ public class ExpressionTemplateRuntimeTests
                 BuildRepeatedEnvironmentTemplate(terminal),
                 [PineValue.EmptyList, PineValue.EmptyBlob, final]);
 
-        CreateVm(templateCache: templateCache).EvaluateExpression(expression, PineValue.EmptyList)
-            .IsOkOrNull().Should().Be(final);
+        var vm = CreateVm(templateCache: templateCache);
+        var decoded = vm.ParseCache.ParseInternalExpression(terminalValue).IsOkOrNull()!;
+        vm.EvaluateExpression(expression, PineValue.EmptyList).IsOkOrNull().Should().Be(final);
+        Core.Runtime.InternalExpression.ExpressionConversion.HasCachedCanonical(decoded).Should().BeFalse();
 
         var plans =
             templateCache.Entries.Values.Select(resolution => resolution.Plan)
-            .Where(plan => plan?.EncodedTerminalExpression == terminalValue).ToArray();
+            .OfType<ExpressionTemplatePlan.Fixed>()
+            .Where(plan => plan.EncodedTerminalExpression == terminalValue).ToArray();
 
         plans.Should().NotBeEmpty();
 

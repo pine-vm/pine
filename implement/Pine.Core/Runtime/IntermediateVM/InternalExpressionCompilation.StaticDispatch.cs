@@ -34,7 +34,12 @@ internal static partial class InternalExpressionCompilation
 
     internal sealed class StaticDispatchCache
     {
-        public readonly ConditionalWeakTable<ExpressionTemplatePlan, Lazy<StackFrameInstructions?>>
+        // A constant body is resolved at saturation. Do not extend the lifetime of
+        // its template or specialize a recipe that depends on an argument.
+        public readonly ConditionalWeakTable<ExpressionTemplatePlan.TerminalEval, ExpressionTemplatePlan.Fixed>
+            ResolvedTerminals = [];
+
+        public readonly ConditionalWeakTable<ExpressionTemplatePlan.Fixed, Lazy<StackFrameInstructions?>>
             Templates = [];
 
         public readonly ConcurrentDictionary<
@@ -105,7 +110,7 @@ internal static partial class InternalExpressionCompilation
             return new(generic, specialized);
         }
 
-        public StackFrameInstructions? CompileTemplate(ExpressionTemplatePlan plan)
+        public StackFrameInstructions? CompileTemplate(ExpressionTemplatePlan.Fixed plan)
         {
             // Generated code values must not create a specialized template wrapper on every application.
             var constraint =

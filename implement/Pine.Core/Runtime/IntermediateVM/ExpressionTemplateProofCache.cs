@@ -53,7 +53,8 @@ internal sealed class ExpressionTemplateProofCache
                                     key,
                                     Parameterize(key, []),
                                     parseCache,
-                                    environmentOffset: 1));
+                                    environmentOffset: 1,
+                                    out _));
                     });
         }
 
@@ -72,13 +73,28 @@ internal sealed class ExpressionTemplateProofCache
 
         profile?.Count(PineVMWorkProfile.Metric.TemplateShapeApplications);
 
-        return
+        var instance =
             plan with
             {
                 TemplateValue = value,
                 IntermediateRecipes = intermediates,
                 TerminalEnvironmentRecipe = Bind(plan.TerminalEnvironmentRecipe, root, bound)
             };
+
+        if (instance is not ExpressionTemplatePlan.TerminalEval eval)
+            return instance;
+
+        // Rebind both operands with the same memo. A proof can predate validation
+        // of its body, or a slot can become constant only after binding.
+        var code = Bind(eval.Code, root, bound);
+
+        return
+            code.TryGetConstant() is { } encoded &&
+            parseCache.GetValidatedExpression(encoded) is { } terminal
+            ?
+            eval.BindTarget(encoded, terminal)
+            :
+            eval with { Code = code };
     }
 
     internal bool CheckValue(PineValue value, ExpressionTemplatePlan.RecognitionBudget budget)

@@ -429,16 +429,12 @@ public class BasicsPrecompiledLeavesEffectivenessTests
     /// few-steps case; with the leaf registered, both collapse to a single short-circuited
     /// invocation.
     /// </summary>
-    [Fact]
-    public void Basics_gcd_leaf_short_circuits_recursion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Basics_gcd_leaf_short_circuits_recursion(bool warm)
     {
         var functionValue = GetTestFunction("gcdOf");
-
-        var vmWithoutLeaves =
-            CreateVM(ImmutableDictionary<PineValue, PrecompiledLeaf>.Empty);
-
-        var vmWithLeaves =
-            CreateVM(DefaultPrecompiledLeaves);
 
         var simpleA = ElmValue.Integer(12);
         var simpleB = ElmValue.Integer(8);
@@ -449,11 +445,27 @@ public class BasicsPrecompiledLeavesEffectivenessTests
         var complexA = ElmValue.Integer(832_040);
         var complexB = ElmValue.Integer(514_229);
 
-        var simpleNoLeaves = Apply(functionValue, simpleA, simpleB, vmWithoutLeaves);
-        var complexNoLeaves = Apply(functionValue, complexA, complexB, vmWithoutLeaves);
+        // The first application can validate an oversized terminal and make the
+        // second one cheaper. Compare both inputs with the same cache history.
+        (ElmValue value, EvalWorkCounters counters) Measure(
+            ElmValue a,
+            ElmValue b,
+            IReadOnlyDictionary<PineValue, PrecompiledLeaf> leaves)
+        {
+            var vm = CreateVM(leaves);
 
-        var simpleWithLeaves = Apply(functionValue, simpleA, simpleB, vmWithLeaves);
-        var complexWithLeaves = Apply(functionValue, complexA, complexB, vmWithLeaves);
+            // Use a third pair so neither measured call reuses an exact partial application.
+            if (warm)
+                Apply(functionValue, ElmValue.Integer(21), ElmValue.Integer(14), vm);
+
+            return Apply(functionValue, a, b, vm);
+        }
+
+        var empty = ImmutableDictionary<PineValue, PrecompiledLeaf>.Empty;
+        var simpleNoLeaves = Measure(simpleA, simpleB, empty);
+        var complexNoLeaves = Measure(complexA, complexB, empty);
+        var simpleWithLeaves = Measure(simpleA, simpleB, DefaultPrecompiledLeaves);
+        var complexWithLeaves = Measure(complexA, complexB, DefaultPrecompiledLeaves);
 
         simpleNoLeaves.value.Should().Be(ElmValue.Integer(4));
         complexNoLeaves.value.Should().Be(ElmValue.Integer(1));
