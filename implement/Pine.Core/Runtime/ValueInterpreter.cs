@@ -82,111 +82,166 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
             return root;
         }
 
-        var code = new ValueView(encodedExpression);
-        var stack = new FrameStack();
-        long nodes = 0, calls = 0, builtins = 0, substitutions = 0, fusions = 0;
+        var machine = new Machine();
 
         try
         {
+            var result = machine.Run(encodedExpression, environment, this, cancellationToken, out _);
+            counters = machine.Counters;
+            return result;
+        }
+        finally
+        {
+            machine.Dispose();
+        }
+    }
+
+    // One machine owns the pending operations, including partially built lists.
+    // A standalone interpreter follows calls in this loop. A VM host can instead
+    // suspend at each Eval, then enter the callee or supply its computed result.
+    internal struct Machine : IDisposable
+    {
+        private FrameStack _stack;
+
+        private long _calls;
+
+        private long _builtins;
+
+        private long _substitutions;
+
+        private long _fusions;
+
+        internal long Nodes { readonly get; private set; }
+
+        internal readonly ValueInterpreterCounters Counters =>
+            new(Nodes, _calls, _builtins, _stack.Maximum, _substitutions, _fusions);
+
+        internal readonly bool HasPendingOperations => _stack.HasPendingOperations;
+
+        internal long ListsBuilt { get; private set; }
+
+        internal long ListItemsBuilt { get; private set; }
+
+        // A non-null environment enters code. A null environment resumes with
+        // a value. On suspension the return value is code and the out parameter
+        // is the argument, both already evaluated in the caller's environment.
+        internal Value Run(
+            Value codeOrResult,
+            Value? initialEnvironment,
+            ValueInterpreter? interpreter,
+            CancellationToken cancellationToken,
+            out Value? callEnvironment)
+        {
+            callEnvironment = null;
+            var environment = initialEnvironment!;
+            var code = new ValueView(codeOrResult);
+            var resume = initialEnvironment is null;
+
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ++nodes;
 
                 Value result;
-                var length = code.ListLength;
 
-                switch (ReadKind(code, length))
+                if (resume)
                 {
-                    case Kind.Literal:
-                        result = code.Item(1).ToInProcess();
-                        break;
+                    result = codeOrResult;
+                    resume = false;
+                }
+                else
+                {
+                    ++Nodes;
+                    var length = code.ListLength;
 
-                    case Kind.Environment:
-                        result = environment;
-                        break;
-
-                    case Kind.Label:
-                        code = code.Item(2);
-                        continue;
-
-                    case Kind.Conditional:
-                        stack.Push(new(Operation.Select, code, environment));
-                        code = code.Item(1);
-                        continue;
-
-                    case Kind.List:
-                        if (length == 1)
-                        {
-                            result = Value.EmptyList;
+                    switch (ReadKind(code, length))
+                    {
+                        case Kind.Literal:
+                            result = code.Item(1).ToInProcess();
                             break;
-                        }
 
-                        stack.Push(
-                            new(Operation.List, code, environment)
+                        case Kind.Environment:
+                            result = environment;
+                            break;
+
+                        case Kind.Label:
+                            code = code.Item(2);
+                            continue;
+
+                        case Kind.Conditional:
+                            _stack.Push(new(Operation.Select, code, environment));
+                            code = code.Item(1);
+                            continue;
+
+                        case Kind.List:
+                            if (length == 1)
                             {
-                                Index = 1,
-                                Items = length > 3 ? new Value[length - 1] : null
-                            });
+                                result = Value.EmptyList;
+                                break;
+                            }
 
-                        code = code.Item(1);
-                        continue;
+                            _stack.Push(
+                                new(Operation.List, code, environment)
+                                {
+                                    Index = 1,
+                                    Items = length > 3 ? new Value[length - 1] : null
+                                });
 
-                    case Kind.Eval:
+                            code = code.Item(1);
+                            continue;
 
-                        // Both operands use the caller's environment. Match ExpressionInterpreter's order.
-                        stack.Push(new(Operation.EnvironmentReady, code.Item(1), environment));
-                        code = code.Item(2);
-                        continue;
+                        case Kind.Eval:
 
-                    case Kind.Builtin:
-                        if (code.Item(1).NameBlob() is { } name &&
-                            Encoding.TryParseBuiltinName(name, out var function))
-                        {
-                            ++builtins;
-                            var input = code.Item(2);
+                            // Both operands use the caller's environment. Match ExpressionInterpreter's order.
+                            _stack.Push(new(Operation.EnvironmentReady, code.Item(1), environment));
+                            code = code.Item(2);
+                            continue;
 
-                            if (_enableLocalFusions &&
-                                TryFuse(function, input, out var first, out var second, out var fusion))
+                        case Kind.Builtin:
+                            if (code.Item(1).NameBlob() is { } name &&
+                                Encoding.TryParseBuiltinName(name, out var function))
                             {
-                                ++fusions;
+                                ++_builtins;
+                                var input = code.Item(2);
 
-                                stack.Push(
-                                    new(Operation.SecondOperand, second, environment)
-                                    {
-                                        Function =
-                                        function,
-                                        Fusion =
-                                        fusion
-                                    });
+                                if ((interpreter is null || interpreter._enableLocalFusions) &&
+                                    TryFuse(function, input, out var first, out var second, out var fusion))
+                                {
+                                    ++_fusions;
 
-                                code = first;
+                                    _stack.Push(
+                                        new(Operation.SecondOperand, second, environment)
+                                        {
+                                            Function =
+                                            function,
+                                            Fusion =
+                                            fusion
+                                        });
+
+                                    code = first;
+                                    continue;
+                                }
+
+                                _stack.Push(new(Operation.Apply) { Function = function });
+                                code = input;
                                 continue;
                             }
 
-                            stack.Push(new(Operation.Apply) { Function = function });
-                            code = input;
-                            continue;
-                        }
+                            // An unknown builtin does not evaluate its input.
+                            result = Value.EmptyList;
+                            break;
 
-                        // An unknown builtin does not evaluate its input.
-                        result = Value.EmptyList;
-                        break;
-
-                    default:
-                        result = Value.EmptyList;
-                        break;
+                        default:
+                            result = Value.EmptyList;
+                            break;
+                    }
                 }
 
                 // Return through as many completed frames as possible. Branches, labels and
                 // the body of an Eval enter the main loop without pushing a return frame.
                 while (true)
                 {
-                    if (!stack.TryPop(out var frame))
-                    {
-                        counters = new(nodes, calls, builtins, stack.Maximum, substitutions, fusions);
+                    if (!_stack.TryPop(out var frame))
                         return result;
-                    }
 
                     cancellationToken.ThrowIfCancellationRequested();
 
@@ -198,18 +253,25 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                             break;
 
                         case Operation.EnvironmentReady:
-                            stack.Push(new(Operation.CodeReady) { First = result });
+                            _stack.Push(new(Operation.CodeReady) { First = result });
                             code = frame.Code;
                             environment = frame.Environment!;
                             break;
 
                         case Operation.CodeReady:
-                            ++calls;
+                            ++_calls;
                             environment = frame.First!;
 
-                            if (_substituteEval?.Invoke(result, environment, cancellationToken) is { } replacement)
+                            if (interpreter is null)
                             {
-                                ++substitutions;
+                                callEnvironment = environment;
+                                return result;
+                            }
+
+                            if (interpreter._substituteEval?.Invoke(result, environment, cancellationToken) is
+                                { } replacement)
+                            {
+                                ++_substitutions;
                                 result = replacement;
                                 continue;
                             }
@@ -226,7 +288,7 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                                 continue;
                             }
 
-                            stack.Push(
+                            _stack.Push(
                                 new(Operation.Combine)
                                 {
                                     First =
@@ -255,6 +317,9 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
 
                             if (++frame.Index == frame.Code.ListLength)
                             {
+                                ++ListsBuilt;
+                                ListItemsBuilt += frame.Index - 1;
+
                                 result =
                                     frame.Items is { } complete
                                     ?
@@ -274,7 +339,7 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
 
                             code = frame.Code.Item(frame.Index);
                             environment = frame.Environment!;
-                            stack.Push(frame);
+                            _stack.Push(frame);
                             break;
 
                         default:
@@ -285,10 +350,8 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
                 }
             }
         }
-        finally
-        {
-            stack.Dispose();
-        }
+
+        public void Dispose() => _stack.Dispose();
     }
 
     private static Kind? ReadKind(ValueView code, int length)
@@ -353,7 +416,9 @@ public sealed partial class ValueInterpreter : IPineValueInterpreter
 
         private int _count;
 
-        internal int Maximum { get; private set; }
+        internal readonly bool HasPendingOperations => _count > 0;
+
+        internal int Maximum { readonly get; private set; }
 
         internal void Push(Frame frame)
         {

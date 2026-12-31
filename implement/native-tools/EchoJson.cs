@@ -15,9 +15,14 @@ public class EchoJson
     {
         while (true)
         {
-            var lineText = Console.ReadLine()?.Trim();
+            var line = Console.ReadLine();
 
-            if (string.IsNullOrEmpty(lineText))
+            if (line is null)
+                return 0;
+
+            var lineText = line.Trim();
+
+            if (lineText.Length is 0)
             {
                 continue;
             }

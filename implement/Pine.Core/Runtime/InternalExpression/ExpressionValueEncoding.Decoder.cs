@@ -165,14 +165,40 @@ public static partial class ExpressionValueEncoding
         return new(executable, error);
     }
 
-    private static ValueResult<string, Shape> ReadShape(PineValue value, bool fuse)
+    // Inspect syntax only. Literal payloads can contain entire programs and must
+    // never be traversed as children. Count occurrences, including repeated DAG
+    // edges, because the interpreter visits each occurrence independently.
+    internal static bool FitsInterpretationBudget(PineValue code, ref int nodesLeft, int depthLeft)
+    {
+        if (depthLeft <= 0 || nodesLeft <= 0)
+            return false;
+
+        --nodesLeft;
+
+        var parsed = ReadShape(code, fuse: false, describeUnknown: false);
+
+        if (parsed.IsErr || parsed.Value.ChildCount > nodesLeft)
+            return false;
+
+        var shape = parsed.Value;
+
+        for (var i = 0; i < shape.ChildCount; ++i)
+        {
+            if (!FitsInterpretationBudget(shape.Child(i), ref nodesLeft, depthLeft - 1))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static ValueResult<string, Shape> ReadShape(PineValue value, bool fuse, bool describeUnknown = true)
     {
         if (value is not PineValue.ListValue list || list.Items.Length is 0)
             return "Expected a nonempty expression list.";
 
         var tag = list.Items.Span[0];
         var fields = list.Items[1..];
-        var header = ReadHeader(tag, fields.Length);
+        var header = ReadHeader(tag, fields.Length, describeUnknown);
 
         if (header.IsErr)
             return header.Error;

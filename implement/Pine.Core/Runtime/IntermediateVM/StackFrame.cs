@@ -256,7 +256,7 @@ public record ApplyStepwise
     /// The current step result, indicating whether to continue with another sub-expression evaluation
     /// or that the computation has completed.
     /// </summary>
-    public StepResult CurrentStep { private set; get; }
+    public StepResult CurrentStep { get; internal set; }
 
     /// <summary>
     /// Initializes a new <see cref="ApplyStepwise"/> with the given initial continuation step.

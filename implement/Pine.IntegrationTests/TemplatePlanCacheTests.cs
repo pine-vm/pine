@@ -126,10 +126,33 @@ public class TemplatePlanCacheTests
         plans.Count.Should().Be(1);
     }
 
-    private static PineValue BuildTemplate() =>
+    [Fact]
+    public void Short_partial_application_escapes_without_populating_the_shared_plan_cache()
+    {
+        var plans = new PineVMExpressionTemplatePlanCache();
+        var template = BuildTemplate(parameterCount: 3);
+
+        for (var argument = 11; argument <= 13; ++argument)
+        {
+            var vm = SetupVM.Create(disableReductionInCompilation: true, expressionTemplatePlanCache: plans);
+            var report = Evaluate(vm, template, argument);
+            report.CachedWorkCounters.ExpressionTemplatePlanParseCount.Should().Be(0);
+            report.ReturnValue.EvaluatedOrNull.Should().BeNull();
+
+            report.ReturnValue.Evaluate().Should().Be(
+                ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache())
+                .EvaluateExpressionDefault(BuildExpression(argument), template));
+        }
+
+        plans.Count.Should().Be(0);
+    }
+
+    // The six-argument producer exceeds the direct interpreter's work bound.
+    // Keep exercising real plan sharing, including escaped and concurrent results.
+    private static PineValue BuildTemplate(int parameterCount = 6) =>
         FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(
             Expression.EnvironmentInstance,
-            parameterCount: 3)
+            parameterCount: parameterCount)
         ?? throw new InvalidOperationException("Failed to build template.");
 
     private static Expression BuildExpression(int argument) =>

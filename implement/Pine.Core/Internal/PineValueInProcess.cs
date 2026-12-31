@@ -65,6 +65,26 @@ public partial class PineValueInProcess
 
     private byte _kind;
 
+    // A conservative summary on the transient representation. Lists may
+    // retain deferred children. Slice/concat builders store canonical values.
+    private bool _containsDeferred;
+
+    internal bool MayContainDeferred => _containsDeferred && _evaluated is null;
+
+    internal Runtime.ConstructorInterpreter.DeferredList? DeferredConstructor =>
+        _payload as Runtime.ConstructorInterpreter.DeferredList;
+
+    internal static bool ContainsDeferred(IReadOnlyList<PineValueInProcess> items)
+    {
+        for (var i = 0; i < items.Count; ++i)
+        {
+            if (items[i].MayContainDeferred)
+                return true;
+        }
+
+        return false;
+    }
+
     private sealed class List1Value : PineValueInProcess, IReadOnlyList<PineValueInProcess>
     {
         public List1Value(PineValueInProcess item0)
@@ -72,6 +92,7 @@ public partial class PineValueInProcess
             _payload = item0;
             _length = 1;
             _kind = (byte)PayloadKind.List1;
+            _containsDeferred = item0.MayContainDeferred;
         }
 
         public PineValueInProcess Item0 => (PineValueInProcess)_payload!;
@@ -99,6 +120,7 @@ public partial class PineValueInProcess
             Item1 = item1;
             _length = 2;
             _kind = (byte)PayloadKind.List2;
+            _containsDeferred = item0.MayContainDeferred || item1.MayContainDeferred;
         }
 
         public PineValueInProcess Item0 => (PineValueInProcess)_payload!;
@@ -233,6 +255,10 @@ public partial class PineValueInProcess
         PineValueInProcess? environment,
         IReadOnlyList<BoundTemplateRecipe>? items)
     {
+        internal bool ContainsDeferredValue { get; } =
+            environment?.MayContainDeferred is true ||
+            (items is not null && items.Any(static child => child.ContainsDeferredValue));
+
         private PineValueInProcess? _environment = environment;
 
         private PineValueInProcess? _value;
@@ -254,7 +280,7 @@ public partial class PineValueInProcess
                     TemplateValueRecipe.ProjectedSlot slot =>
                     ValueFromPathOrNull(_environment!, slot.Path) ?? EmptyList,
 
-                    TemplateValueRecipe.List => CreateList(new TemplateRecipeItems(items!)),
+                    TemplateValueRecipe.List => CreateList(new TemplateRecipeItems(items!), ContainsDeferredValue),
 
                     _ =>
                     throw new NotImplementedException(
@@ -574,7 +600,12 @@ public partial class PineValueInProcess
                 return CreateList2(item, items[0]);
 
             if (items is PrependListView || items.Count >= PrependMinBackLength)
-                return CreateList(PrependListView.Prepend([item], items));
+            {
+                return
+                    CreateList(
+                        PrependListView.Prepend([item], items),
+                        item.MayContainDeferred || list.MayContainDeferred);
+            }
         }
 
         var length = list.GetLength();
@@ -698,7 +729,19 @@ public partial class PineValueInProcess
     /// This avoids computing aggregate derivations (hash codes, counts, etc.) until they are actually needed via <see cref="Evaluate"/>.
     /// </remarks>
     /// <returns>A new <see cref="PineValueInProcess"/> representing the list.</returns>
-    public static PineValueInProcess CreateList(IReadOnlyList<PineValueInProcess> list)
+    public static PineValueInProcess CreateList(IReadOnlyList<PineValueInProcess> list) =>
+        CreateList(
+            list,
+            list switch
+            {
+                PineValueInProcess[] or List<PineValueInProcess> => ContainsDeferred(list),
+
+                // Never force a lazy view to classify its contents.
+                _ =>
+                true
+            });
+
+    private static PineValueInProcess CreateList(IReadOnlyList<PineValueInProcess> list, bool containsDeferred)
     {
         var profile = PineVMWorkProfile.Current;
         profile?.Count(PineVMWorkProfile.Metric.CreateListCalls);
@@ -713,6 +756,7 @@ public partial class PineValueInProcess
             new PineValueInProcess
             {
                 _payload = list,
+                _containsDeferred = containsDeferred,
                 _length = list.Count,
                 _kind = (byte)PayloadKind.List,
             };
@@ -759,6 +803,7 @@ public partial class PineValueInProcess
                     items,
                     items is null && value._evaluated is null ? value : null),
                 _kind = (byte)PayloadKind.DeferredTemplate,
+                _containsDeferred = true,
             };
 
         return
@@ -1403,7 +1448,7 @@ public partial class PineValueInProcess
             if (remaining is 2)
                 return CreateList2(list[skipCount], list[skipCount + 1]);
 
-            return CreateList(ListItemsSlice.Create(list, skipCount, remaining));
+            return CreateList(ListItemsSlice.Create(list, skipCount, remaining), source.MayContainDeferred);
         }
 
         var evaluated = source.Evaluate();
@@ -1464,7 +1509,7 @@ public partial class PineValueInProcess
             if (count is 2)
                 return CreateList2(list[skipCount], list[skipCount + 1]);
 
-            return CreateList(ListItemsSlice.Create(list, skipCount, count));
+            return CreateList(ListItemsSlice.Create(list, skipCount, count), source.MayContainDeferred);
         }
 
         var evaluated = source.Evaluate();
@@ -1594,7 +1639,7 @@ public partial class PineValueInProcess
             if (takeCount is 2)
                 return CreateList2(list[0], list[1]);
 
-            return CreateList(ListItemsSlice.Create(list, 0, takeCount));
+            return CreateList(ListItemsSlice.Create(list, 0, takeCount), source.MayContainDeferred);
         }
 
         var evaluated = source.Evaluate();
@@ -2014,7 +2059,10 @@ public partial class PineValueInProcess
             frontItems = copiedFrontItems;
         }
 
-        return CreateList(PrependListView.Prepend(frontItems, backList));
+        return
+            CreateList(
+                PrependListView.Prepend(frontItems, backList),
+                front.MayContainDeferred || back.MayContainDeferred);
     }
 
     /// <summary>
@@ -2036,7 +2084,10 @@ public partial class PineValueInProcess
         if (list.DirectListOrNull is { } backList &&
             (backList is PrependListView || backList.Count >= PrependMinBackLength))
         {
-            return CreateList(PrependListView.Prepend([item], backList));
+            return
+                CreateList(
+                    PrependListView.Prepend([item], backList),
+                    item.MayContainDeferred || list.MayContainDeferred);
         }
 
         var items = new PineValueInProcess[length + 1];
@@ -2160,7 +2211,7 @@ public partial class PineValueInProcess
     /// <remarks>This method preserves any deferred or incremental evaluation present in the input values,
     /// enabling efficient concatenation of large or lazily-evaluated data. The resulting value may not be fully
     /// materialized until evaluated. Short lists with directly accessible items are concatenated via
-    /// <see cref="CreateList"/> without evaluating the operands or their child items.</remarks>
+    /// <see cref="CreateList(IReadOnlyList{PineValueInProcess})"/> without evaluating the operands or their child items.</remarks>
     /// <param name="left">The first value to concatenate. Represents the left operand in the concatenation.</param>
     /// <param name="right">The second value to concatenate. Represents the right operand in the concatenation.</param>
     /// <returns>A new PineValueInProcess instance containing the concatenated binary content of the left and right values.</returns>

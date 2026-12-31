@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pine.Core;
@@ -19,6 +20,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 using ApiRouteMethodConfig =
     System.Func<
@@ -28,7 +31,7 @@ using ApiRouteMethodConfig =
 
 namespace ElmTime.Platform.WebService;
 
-public class StartupAdminInterface
+public class StartupAdminInterface : IDisposable
 {
     public static string PathApiDeployAndInitAppState => "/api/deploy-and-init-app-state";
 
@@ -76,33 +79,72 @@ public class StartupAdminInterface
 
     private readonly ILogger<StartupAdminInterface> logger;
 
+    private readonly object avoidConcurrencyLock = new();
+
+    private PublicHostProcess? publicAppHost;
+
+    private CancellationTokenSource? publicAppCancellation;
+
+    private bool disposed;
+
     public StartupAdminInterface(ILogger<StartupAdminInterface> logger)
     {
         this.logger = logger;
-
-        System.Threading.Tasks.TaskScheduler.UnobservedTaskException +=
-            (sender, eventArgs) =>
-            {
-                logger.LogError(
-                    eventArgs.Exception,
-                    "Unobserved task exception in sender {Sender}",
-                    sender?.ToString());
-            };
+        TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
 
         BeginMakeAdminGuiHtml();
     }
 
+    private void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs eventArgs) =>
+        logger.LogError(
+            eventArgs.Exception,
+            "Unobserved task exception in sender {Sender}",
+            sender?.ToString());
+
     public static void ConfigureServices(IServiceCollection services)
     {
-        var serviceProvider = services.BuildServiceProvider();
+        services.AddSingleton<StartupAdminInterface>();
+        services.TryAddSingleton<Func<DateTimeOffset>>(() => DateTimeOffset.UtcNow);
+    }
 
-        var getDateTimeOffset = serviceProvider.GetService<Func<DateTimeOffset>>();
+    public void Dispose()
+    {
+        lock (avoidConcurrencyLock)
+        {
+            if (disposed)
+                return;
 
-        if (getDateTimeOffset != null)
-            return;
+            disposed = true;
+            TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
+            StopPublicApp();
+        }
+    }
 
-        getDateTimeOffset = () => DateTimeOffset.UtcNow;
-        services.AddSingleton(getDateTimeOffset);
+    private void StopPublicApp()
+    {
+        lock (avoidConcurrencyLock)
+        {
+            publicAppCancellation?.Cancel();
+            publicAppCancellation?.Dispose();
+            publicAppCancellation = null;
+
+            if (publicAppHost is not { } host)
+                return;
+
+            publicAppHost = null;
+
+            logger.LogInformation("Begin to stop the public app.");
+
+            try
+            {
+                using (host.WebHost)
+                    host.WebHost.StopAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            }
+            finally
+            {
+                host.ProcessLiveRepresentation.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
     }
 
     public record PublicHostProcess(
@@ -126,38 +168,11 @@ public class StartupAdminInterface
 
         var adminPassword = configuration?.GetValue<string>(Configuration.AdminPasswordSettingKey);
 
-        object avoidConcurrencyLock = new();
-
         var processStoreFileStore = processStoreForFileStore.fileStore;
 
-        PublicHostProcess? publicAppHost = null;
-
-        System.Threading.CancellationTokenSource applicationStoppingCancellationTokenSource = new();
-
-        void StopPublicApp()
-        {
-            applicationStoppingCancellationTokenSource.Cancel();
-
-            lock (avoidConcurrencyLock)
-            {
-                if (publicAppHost is null)
-                    return;
-
-                logger.LogInformation("Begin to stop the public app.");
-
-                publicAppHost?.WebHost?.StopAsync(TimeSpan.FromSeconds(10)).Wait();
-                publicAppHost?.WebHost?.Dispose();
-                publicAppHost?.ProcessLiveRepresentation?.DisposeAsync().AsTask().Wait();
-                publicAppHost = null;
-            }
-        }
-
-        appLifetime.ApplicationStopping.Register(
-            () =>
-            {
-                logger.LogInformation("Application stopping, stopping the public app if running.");
-                StopPublicApp();
-            });
+        // Stop promptly on graceful shutdown. Disposing the admin host without StopAsync
+        // also disposes this singleton, even when ApplicationStopping never fires.
+        appLifetime.ApplicationStopping.Register(Dispose);
 
         var processStoreWriter =
             new ProcessStoreWriterInFileStore(
@@ -170,9 +185,12 @@ public class StartupAdminInterface
         {
             lock (avoidConcurrencyLock)
             {
+                if (disposed)
+                    return;
+
                 StopPublicApp();
 
-                applicationStoppingCancellationTokenSource = new();
+                publicAppCancellation = new();
 
                 logger.LogInformation("Begin to build the process live representation.");
 
@@ -180,7 +198,7 @@ public class StartupAdminInterface
                     PersistentProcessLive.LoadFromStoreAndRestoreProcess(
                         new ProcessStoreReaderInFileStore(processStoreFileStore),
                         processStoreWriter,
-                        applicationStoppingCancellationTokenSource.Token,
+                        publicAppCancellation.Token,
                         getDateTimeOffset,
                         logger: logEntry => logger.LogInformation(logEntry),
                         eventLogCountLimit: eventLogCountLimit);
