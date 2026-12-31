@@ -57,7 +57,7 @@ internal readonly struct ProgramStages
             _ => Stage.Invalid
         };
 
-    private static ProgramStages Of(PineValue value) =>
+    internal static ProgramStages Of(PineValue value) =>
         value is PineValue.ListValue list
         ? list.Stages
         : new((uint)Tag(((PineValue.BlobValue)value).Bytes.Span));

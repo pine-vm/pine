@@ -1383,6 +1383,83 @@ public partial class PineVM : ICancellablePineVM
             }
         }
 
+        // Exact plans win on reuse. The interpreter does not populate a
+        // second cache and never interprets across custom dispatch boundaries.
+        bool ColdConstructor(PineValue.ListValue code) =>
+            code.Stages[0] is ProgramStages.Stage.Constructor &&
+            !_expressionTemplatePlanCache.Entries.ContainsKey(code) && IsColdTarget(code);
+
+        void ChargeConstruction(ConstructorInterpreter interpreter)
+        {
+            instructionCount += interpreter.Nodes;
+            buildListCount += interpreter.Lists;
+            buildListItemCount += interpreter.Items;
+        }
+
+        PineValueInProcess? TrySimpleConstructor(PineValue code, PineValueInProcess argument)
+        {
+            if (code is not PineValue.ListValue list ||
+                list.Stages[1] is not (ProgramStages.Stage.Unknown or ProgramStages.Stage.Invalid) ||
+                !ColdConstructor(list))
+                return null;
+
+            var interpreter = new ConstructorInterpreter();
+
+            if (interpreter.TryEvaluate(list, argument) is not { } result)
+                return null;
+
+            ChargeConstruction(interpreter);
+            return result;
+        }
+
+        EvaluationError? TryApplyConstructors(
+            PineValueInProcess function,
+            PineValueInProcess[] arguments,
+            bool replaceCurrentFrame,
+            out bool handled)
+        {
+            handled = false;
+
+            if (!interpretConstructors || arguments.Length is < 2 or > ProgramStages.Capacity ||
+                CompilationConfiguration.ProtectedNativeLeafTargets.Count != 0 ||
+                CompilationConfiguration.AlwaysCacheExpressions.Count != 0 ||
+                function.DeferredTemplateValueOrNull is not null ||
+                function.Evaluate() is not PineValue.ListValue code ||
+                !ColdConstructor(code))
+                return null;
+
+            var interpreter = new ConstructorInterpreter();
+
+            if (!interpreter.TryApply(code, arguments, out var target, out var value))
+                return null;
+
+            handled = true;
+            evalCount += arguments.Length;
+            ChargeConstruction(interpreter);
+
+            if (IncrementInvocationCountAndEnforceLimits() is { } error)
+                return error;
+
+            if (target is null)
+            {
+                stack.Peek().CompleteCall(value!);
+                return null;
+            }
+
+            // As for a resolved template, charge the consolidated invocation
+            // once and dispatch the terminal with the original return convention.
+            var encoded = target.Evaluate();
+
+            if (TrySimpleConstructor(encoded, value!) is { } simple)
+            {
+                stack.Peek().CompleteCall(simple);
+                return null;
+            }
+
+            return InvokePrecompiledOrBuildStackFrame(
+                encoded, DecodeExpression(encoded), value!, replaceCurrentFrame);
+        }
+
         bool TryResolveExpressionTemplate(
             PineValueInProcess templateValue,
             out ExpressionTemplatePlan? plan,
@@ -1474,26 +1551,16 @@ public partial class PineVM : ICancellablePineVM
             // This path has its own work bound and remains available on
             // handoff from an exhausted hybrid entry, even without instructions.
             if (establishedPlan is null && interpretConstructors &&
-                templateValue.EvaluatedOrNull is PineValue.ListValue code &&
-                code.Stages[0] is ProgramStages.Stage.Constructor &&
-                code.Stages[1] is ProgramStages.Stage.Unknown or ProgramStages.Stage.Invalid &&
-                IsColdTarget(code) && !_expressionTemplatePlanCache.Entries.ContainsKey(code))
+                templateValue.EvaluatedOrNull is { } concrete &&
+                TrySimpleConstructor(concrete, environment) is { } result)
             {
-                var interpreter = new ConstructorInterpreter();
+                evaluated = true;
 
-                if (interpreter.TryEvaluate(code, environment) is { } result)
-                {
-                    evaluated = true;
+                if (IncrementInvocationCountAndEnforceLimits() is { } error)
+                    return error;
 
-                    if (IncrementInvocationCountAndEnforceLimits() is { } error)
-                        return error;
-
-                    instructionCount += interpreter.Nodes;
-                    buildListCount += interpreter.Lists;
-                    buildListItemCount += interpreter.Items;
-                    stack.Peek().CompleteCall(result);
-                    return null;
-                }
+                stack.Peek().CompleteCall(result);
+                return null;
             }
 
             var plan = establishedPlan;
@@ -3759,6 +3826,17 @@ public partial class PineVM : ICancellablePineVM
                                 environments[i] =
                                     currentFrame.Read(operands.Input(operation, environmentCount - i - 1));
                             }
+
+                            if (TryApplyConstructors(
+                                templateValue,
+                                environments,
+                                frameInstructions.CanForwardReturn(
+                                    currentFrame.InstructionPointer, ReturnValueLayout.Canonical),
+                                out var handled) is { } constructorError)
+                                return constructorError;
+
+                            if (handled)
+                                continue;
 
                             if (TryResolveExpressionTemplate(
                                 templateValue,

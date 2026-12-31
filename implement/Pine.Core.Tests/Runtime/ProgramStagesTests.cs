@@ -111,6 +111,8 @@ public class ProgramStagesTests
             return true;
         }
 
+        var arguments = new PineValueInProcess[4];
+
         for (var trial = 0; trial < 10000; ++trial)
         {
             if (Generate(4) is not PineValue.ListValue root)
@@ -121,17 +123,39 @@ public class ProgramStagesTests
 
             for (var j = 0; j < 4; ++j)
             {
+                arguments[j] = PineValueInProcess.Create(Pick());
+
+                PineValue Evaluate(PineValue body) =>
+                    ValueInterpreter.Reference.Evaluate(PineValueInProcess.Create(body), arguments[j]).Evaluate();
+
+                var interpreter = new ConstructorInterpreter();
+                var supplied = arguments.AsSpan(0, j + 1);
+
                 if (root.Stages[j] is TerminalEval)
                 {
                     var fields = ((PineValue.ListValue)code).Items.Span;
                     (fields.Length is 3 && fields[0] == eval && Simple(fields[1]) && Simple(fields[2])).Should().BeTrue();
+
+                    if (j > 0)
+                    {
+                        interpreter.TryApply(root, supplied, out var target, out var input).Should().BeTrue();
+                        target!.Evaluate().Should().Be(Evaluate(fields[1]));
+                        input!.Evaluate().Should().Be(Evaluate(fields[2]));
+                    }
                 }
 
                 if (root.Stages[j] is not Constructor)
                     break;
 
-                (Simple(code)).Should().BeTrue();
-                code = ValueInterpreter.Reference.Evaluate(PineValueInProcess.Create(code), PineValueInProcess.Create(Pick())).Evaluate();
+                Simple(code).Should().BeTrue();
+                code = Evaluate(code);
+
+                if (j > 0)
+                {
+                    interpreter.TryApply(root, supplied, out var target, out var result).Should().BeTrue();
+                    target.Should().BeNull();
+                    result!.Evaluate().Should().Be(code);
+                }
             }
         }
     }
