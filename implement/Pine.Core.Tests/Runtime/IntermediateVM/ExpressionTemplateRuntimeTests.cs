@@ -518,6 +518,71 @@ public class ExpressionTemplateRuntimeTests
         cache.Count.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Oversized_constructor_terminal_uses_validated_decode_in_either_cache_order(bool warmFirst)
+    {
+        var cache = new PineVMExpressionTemplatePlanCache();
+        var vm = CreateVm(templateCache: cache);
+        var payload = PineValue.List(Enumerable.Repeat<PineValue>(PineValue.EmptyBlob, 17_000).ToArray());
+
+        var body =
+            ExpressionEncoding.EncodeExpressionAsValue(
+                Expression.BuiltinInst("length", Expression.LitralInst(payload)));
+
+        var wrapper = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(body));
+        var expected = IntegerEncoding.EncodeSignedInteger(17_000);
+        var call = BuildEvalChain(Expression.EnvironmentInstance, PineValue.EmptyList, PineValue.EmptyBlob);
+
+        if (warmFirst)
+            vm.ParseCache.ParseInternalExpression(body).IsOkOrNull().Should().NotBeNull();
+
+        else
+        {
+            ExpressionTemplatePlan.TryParseTemplate(wrapper, vm.ParseCache).Should().BeNull();
+            vm.ParseCache.GetValidatedExpression(body).Should().BeNull();
+            vm.EvaluateExpression(call, wrapper).IsOkOrNull().Should().Be(expected);
+            cache.Entries[wrapper].Plan.Should().BeNull();
+        }
+
+        var validated = vm.ParseCache.GetValidatedExpression(body);
+        validated.Should().NotBeNull();
+        vm.EvaluateExpression(call, wrapper).IsOkOrNull().Should().Be(expected);
+        cache.Entries[wrapper].Plan!.RetainedTerminalExpression.Should().BeSameAs(validated);
+    }
+
+    [Fact]
+    public void A_bare_eval_keeps_its_proof_budget_even_with_a_validated_target()
+    {
+        var cache = new PineVMParseCache();
+        var payload = PineValue.List(Enumerable.Repeat<PineValue>(PineValue.EmptyBlob, 17_000).ToArray());
+        var body = ExpressionEncoding.EncodeExpressionAsValue(Expression.LitralInst(payload));
+
+        var wrapper =
+            ExpressionEncoding.EncodeExpressionAsValue(
+                new Expression.Eval(Expression.LitralInst(body), Expression.EnvironmentInstance));
+
+        cache.ParseInternalExpression(body).IsOkOrNull().Should().NotBeNull();
+        ExpressionTemplatePlan.TryParseTemplate(wrapper, cache).Should().BeNull();
+    }
+
+    [Fact]
+    public void Malformed_executable_fallback_does_not_validate_a_template_target()
+    {
+        var cache = new PineVMParseCache();
+        var malformed = PineValue.List([StringEncoding.ValueFromString("List"), PineValue.EmptyBlob]);
+        var decoded = cache.ParseInternalExpressionWithoutResultAllocation(malformed);
+        decoded.Error.Should().NotBeNull();
+        cache.GetValidatedExpression(malformed).Should().BeNull();
+
+        var wrapper =
+            ExpressionEncoding.EncodeExpressionAsValue(
+                new Expression.Eval(Expression.LitralInst(malformed), Expression.EnvironmentInstance));
+
+        ExpressionTemplatePlan.TryParseTemplate(wrapper, cache).Should().BeNull();
+    }
+
     [Fact]
     public void Varying_supplied_environments_do_not_create_template_plan_cache_entries()
     {

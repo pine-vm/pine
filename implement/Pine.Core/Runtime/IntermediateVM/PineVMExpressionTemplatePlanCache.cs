@@ -10,7 +10,11 @@ namespace Pine.Core.Runtime.IntermediateVM;
 /// </summary>
 public sealed class PineVMExpressionTemplatePlanCache
 {
-    internal sealed record Resolution(ExpressionTemplatePlan? Plan);
+    internal record Resolution(ExpressionTemplatePlan? Plan);
+
+    // A size rejection can become obsolete after ordinary execution validates the body.
+    // Keep the dependency only for these misses, never for ordinary negative entries.
+    internal sealed record AwaitingValidation(PineValue Code) : Resolution(Plan: null);
 
     internal ConcurrentDictionary<PineValue, Resolution> Entries { get; } = [];
 

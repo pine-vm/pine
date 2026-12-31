@@ -33,7 +33,7 @@ public class ExpressionTemplateProofCacheTests
 
             var ordinary =
                 ExpressionTemplatePlan.TryParseTemplateUncached(
-                partial, new TemplateValueRecipe.Constant(partial), new PineVMParseCache(), 0)!;
+                partial, new TemplateValueRecipe.Constant(partial), new PineVMParseCache(), 0, out _)!;
 
             plan.Should().NotBeNull();
             plan.TemplateValue.Should().BeSameAs(partial);
