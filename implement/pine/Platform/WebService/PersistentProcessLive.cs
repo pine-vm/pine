@@ -1,6 +1,7 @@
 using ElmTime.Platform.WebService.ProcessStoreSupportingMigrations;
 using Pine.Core;
 using Pine.Core.CodeAnalysis;
+using Pine.Core.CodeGen.Pine;
 using Pine.Core.Elm;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
@@ -245,6 +246,25 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             ExpressionForPath(
                 pathToStateInReturnValue,
                 appliedFunction.InnerFunction);
+
+        // Tagged Function records are always called with [functions, arguments].
+        // Preserve that persisted format, adapting the environment for a flat
+        // body. The argument list already includes any collected arguments.
+        if (!appliedFunction.UsesNestedArgFormat)
+        {
+            var functions = ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
+            var arguments = ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance);
+
+            var flat =
+                Expression.BuiltinInst(
+                    nameof(BuiltinFunction.concat),
+                    Expression.ListInst([Expression.ListInst([functions]), arguments]));
+
+            getStateExpr =
+                new Expression.Eval(
+                    Expression.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(getStateExpr)),
+                    flat);
+        }
 
         return
             FunctionRecord.EncodeFunctionRecordInValueTagged(

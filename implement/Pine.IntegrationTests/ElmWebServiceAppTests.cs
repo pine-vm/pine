@@ -1,7 +1,10 @@
 using AwesomeAssertions;
+using ElmTime.Platform.WebService;
 using MoreLinq;
+using Pine.Core.CodeAnalysis;
 using Pine.Core.Elm.Syntax;
 using Pine.Core.Files;
+using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using System;
 using System.Linq;
@@ -58,6 +61,44 @@ public class ElmWebServiceAppTests
 
     public static PineValue HttpProxyWebApp =>
         TestSetup.AppConfigComponentFromFiles(TestSetup.HttpProxyWebApp);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Logged_updates_replay_the_original_environment_layout(bool nested)
+    {
+        var functions = new PineValue[] { PineValue.Blob([11]) };
+        var captured = PineValue.Blob([12]);
+        var request = PineValue.Blob([13]);
+        var state = PineValue.Blob([14]);
+
+        // Return the environment as the state so every slot is observable.
+        var function =
+            new FunctionRecord(
+                Expression.ListInst([Expression.EnvironmentInstance]),
+                ParameterCount: 3,
+                EnvFunctions: functions,
+                ArgumentsAlreadyCollected: new PineValue[] { captured },
+                UsesNestedArgFormat: nested);
+
+        var logged = PersistentProcessLive.BuildDatabaseFunctionLogEntry(function, new int[] { 0 });
+
+        var replayed =
+            PersistentProcessLive.ApplyUpdate(
+                new(logged, PineValue.List([request])),
+                state,
+                Pine.IntermediateVM.SetupVM.Create(),
+                new PineVMParseCache());
+
+        var expected =
+            nested
+            ?
+            PineValue.List([PineValue.List(functions), PineValue.List([captured, request, state])])
+            :
+            PineValue.List([PineValue.List(functions), captured, request, state]);
+
+        replayed.IsOkOrNull().Should().Be(expected);
+    }
 
     [Fact]
     public async System.Threading.Tasks.Task Restore_counter_http_web_app_on_server_restart()
