@@ -31,8 +31,11 @@ public static class CoreDebug
     /// Returns the encoded Pine function value for the native Debug.toString implementation.
     /// </summary>
     public static PineValue ToString_FunctionValue() =>
-        ExpressionEncoding.EncodeExpressionAsValue(
-            Internal_ToString(Expression.EnvironmentInstance));
+        s_toStringFunction.Value;
+
+    private static readonly System.Lazy<PineValue> s_toStringFunction =
+        new(() => ExpressionEncoding.EncodeExpressionAsValue(
+            Internal_ToString(Expression.EnvironmentInstance)));
 
     private static PineValue IntToStringFunctionValue() =>
         ExpressionEncoding.EncodeExpressionAsValue(
