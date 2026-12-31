@@ -3820,7 +3820,11 @@ public static partial class TypeInference
     public static InferredType ExpandTypeAliases(
         InferredType inferredType,
         IReadOnlyDictionary<DeclQualifiedName, TypeAliasDefinition> aliasDefinitions) =>
-        ExpandTypeAliases(inferredType, aliasDefinitions, ImmutableHashSet<DeclQualifiedName>.Empty);
+        NeedsExpansion(inferredType, aliasDefinitions, null)
+        ?
+        ExpandTypeAliases(inferredType, aliasDefinitions, ImmutableHashSet<DeclQualifiedName>.Empty)
+        :
+        inferredType;
 
     /// <summary>
     /// Expands type aliases while resolving unqualified alias references against the current module.
@@ -3829,9 +3833,85 @@ public static partial class TypeInference
         InferredType inferredType,
         IReadOnlyDictionary<DeclQualifiedName, TypeAliasDefinition> aliasDefinitions,
         IReadOnlyList<string> currentModuleName) =>
+        NeedsExpansion(inferredType, aliasDefinitions, currentModuleName)
+        ?
         ExpandTypeAliases(
             QualifyLocalTypeAliases(inferredType, aliasDefinitions, currentModuleName),
-            aliasDefinitions);
+            aliasDefinitions,
+            ImmutableHashSet<DeclQualifiedName>.Empty)
+        :
+        inferredType;
+
+    // Most inferred types are already expanded. Return the original tree if neither
+    // alias resolution nor the List.List normalization can affect any node.
+    private static bool NeedsExpansion(
+        InferredType type,
+        IReadOnlyDictionary<DeclQualifiedName, TypeAliasDefinition> aliases,
+        IReadOnlyList<string>? module)
+    {
+        switch (type)
+        {
+            case InferredType.ChoiceType choice:
+                if (choice.ModuleName is ["List"] && choice.TypeName is "List" &&
+                    choice.TypeArguments.Count == 1)
+                    return true;
+
+                if (aliases.ContainsKey(DeclQualifiedName.Create(choice.ModuleName, choice.TypeName)) ||
+                    (choice.ModuleName.Count == 0 && module is not null &&
+                    aliases.ContainsKey(DeclQualifiedName.Create(module, choice.TypeName))))
+                    return true;
+
+                return AnyArgument(choice.TypeArguments, aliases, module);
+
+            case InferredType.ListType list:
+                return NeedsExpansion(list.ElementType, aliases, module);
+
+            case InferredType.FunctionType function:
+                return NeedsExpansion(function.ArgumentType, aliases, module) ||
+                    NeedsExpansion(function.ReturnType, aliases, module);
+
+            case InferredType.TupleType tuple:
+                return AnyArgument(tuple.ElementTypes, aliases, module);
+
+            case InferredType.RecordType record:
+                return AnyField(record.Fields, aliases, module);
+
+            case InferredType.OpenRecordType open:
+                return AnyField(open.KnownFields, aliases, module);
+
+            case InferredType.IntType or InferredType.FloatType or InferredType.StringType or
+                InferredType.CharType or InferredType.BoolType or InferredType.NumberType or
+                InferredType.TypeVariable or InferredType.UnknownType:
+                return false;
+
+            default:
+                return true;
+        }
+
+        static bool AnyArgument(
+            IReadOnlyList<InferredType> items,
+            IReadOnlyDictionary<DeclQualifiedName, TypeAliasDefinition> aliases,
+            IReadOnlyList<string>? module)
+        {
+            for (var i = 0; i < items.Count; i++)
+                if (NeedsExpansion(items[i], aliases, module))
+                    return true;
+
+            return false;
+        }
+
+        static bool AnyField(
+            IReadOnlyList<(string FieldName, InferredType FieldType)> fields,
+            IReadOnlyDictionary<DeclQualifiedName, TypeAliasDefinition> aliases,
+            IReadOnlyList<string>? module)
+        {
+            for (var i = 0; i < fields.Count; i++)
+                if (NeedsExpansion(fields[i].FieldType, aliases, module))
+                    return true;
+
+            return false;
+        }
+    }
 
     private static InferredType QualifyLocalTypeAliases(
         InferredType inferredType,
