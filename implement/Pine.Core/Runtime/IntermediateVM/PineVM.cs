@@ -823,6 +823,12 @@ public partial class PineVM : ICancellablePineVM
         public bool MaterializeResult { get; init; }
 
         /// <summary>
+        /// Interpret a bounded prefix of a cold literal Eval before handing calls to
+        /// the ordinary dispatcher. Intended for workloads with one-shot entry points.
+        /// </summary>
+        public bool InterpretColdLiteralCalls { get; init; }
+
+        /// <summary>
         /// Bounded defaults used by <see cref="EvaluateExpression(Expression, PineValue)"/>
         /// when the VM was not constructed with a custom default configuration.
         /// </summary>
@@ -1124,16 +1130,27 @@ public partial class PineVM : ICancellablePineVM
 
         var rootExpression = ExpressionConversion.FromCanonicalCached(canonicalRootExpression);
 
+        using var hybrid =
+            config.InterpretColdLiteralCalls && reportMalformedExpression is null && reportEnteredStackFrame is null
+            ?
+            TryStartHybridEntry(rootExpression)
+            :
+            null;
+
         var rootInstructions =
+            hybrid is null
+            ?
             GetExpressionEntry(rootExpression)
             .Compilation
-            .SelectInstructionsForEnvironment(PineValueInProcess.Create(rootEnvironment));
+            .SelectInstructionsForEnvironment(PineValueInProcess.Create(rootEnvironment))
+            :
+            null;
 
         var rootStackFrameInput =
             StackFrameInput.FromEnvironmentValue(
                 environmentValue: rootEnvironment,
-                parameters: rootInstructions.Parameters,
-                environmentConstraint: rootInstructions.TrackEnvConstraint);
+                parameters: rootInstructions?.Parameters ?? StaticFunctionInterface.ZeroParameters,
+                environmentConstraint: rootInstructions?.TrackEnvConstraint);
 
         void FireTailLoopIteration(
             TailLoopIterationKind kind,
@@ -1747,6 +1764,7 @@ public partial class PineVM : ICancellablePineVM
             if (expressionValue is not null &&
                 (!expression.ContainsMalformed || reportMalformedExpression is null) &&
                 (currentFrame.Instructions is not null ||
+                (hybrid is not null && ReferenceEquals(hybrid.Frame, currentFrame.Specialization)) ||
                 _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
                 _invocationCache is { } invocationCache &&
                 invocationCache.MayContainExpression(expressionValue))
@@ -1975,7 +1993,7 @@ public partial class PineVM : ICancellablePineVM
             {
                 return
                     new EvaluationReport(
-                        Identity: _expressionEncodingCache.GetIdentity(rootExpression),
+                        Identity: hybrid?.Identity ?? _expressionEncodingCache.GetIdentity(rootExpression),
                         Input: rootStackFrameInput,
                         Counters: CurrentCounters(),
                         ReturnValue: Canonical(),
@@ -2027,15 +2045,29 @@ public partial class PineVM : ICancellablePineVM
             return stackTrace;
         }
 
-        if (BuildAndPushStackFrame(
-            expressionValue: null,
-            rootExpression,
-            rootInstructions,
-            rootStackFrameInput,
-            replaceCurrentFrame: false) is { } rootStackDepthError)
-        {
+        var rootStackDepthError =
+            hybrid is null
+            ?
+            BuildAndPushStackFrame(
+                expressionValue: null,
+                rootExpression,
+                rootInstructions!,
+                rootStackFrameInput,
+                replaceCurrentFrame: false)
+            :
+            PushStackFrame(
+                new StackFrame(
+                    expressionValue: null,
+                    identity: hybrid.Identity,
+                    instructions: null,
+                    inputValues: rootStackFrameInput,
+                    slots: [],
+                    profilingBaseline: FrameBaseline(),
+                    specialization: hybrid.Frame),
+                replaceCurrentFrame: false);
+
+        if (rootStackDepthError is not null)
             return rootStackDepthError;
-        }
 
         static ExecutionErrorReport BuildErrorReport(StackFrame stackFrame)
         {
@@ -2064,6 +2096,20 @@ public partial class PineVM : ICancellablePineVM
 
                     if (stepResult is ApplyStepwise.StepResult.Complete complete)
                     {
+                        if (hybrid is not null && ReferenceEquals(specializedFrame, hybrid.Frame) &&
+                            hybrid.HasPendingOperations)
+                        {
+                            hybrid.Advance(
+                                complete.PineValue,
+                                environment: null,
+                                cancellationToken,
+                                ref instructionCount,
+                                ref buildListCount,
+                                ref buildListItemCount);
+
+                            continue;
+                        }
+
                         var returnOverall =
                             ReturnFromStackFrame(complete.PineValue);
 
@@ -2120,6 +2166,23 @@ public partial class PineVM : ICancellablePineVM
                         if (continueEval.CountInvocation)
                         {
                             ++evalCount;
+
+                            if (hybrid is not null && ReferenceEquals(specializedFrame, hybrid.Frame) &&
+                                hybrid.CanEnter(this, continueEval.ExpressionValue))
+                            {
+                                if (IncrementInvocationCountAndEnforceLimits() is { } callError)
+                                    return callError;
+
+                                hybrid.Advance(
+                                    continueEval.ExpressionValue,
+                                    continueEval.EnvironmentValue,
+                                    cancellationToken,
+                                    ref instructionCount,
+                                    ref buildListCount,
+                                    ref buildListItemCount);
+
+                                continue;
+                            }
 
                             if (TryEvaluateTemplate(
                                 continueEval.ExpressionValue,
@@ -4667,6 +4730,12 @@ public partial class PineVM : ICancellablePineVM
                         throw new NotImplementedException(
                             "Unexpected VM opcode: " + opcode);
                 }
+            }
+            catch (OperationCanceledException) when (
+                hybrid is not null && ReferenceEquals(currentFrame.Specialization, hybrid.Frame) &&
+                cancellationToken.IsCancellationRequested)
+            {
+                return BuildEvaluationError(new EvaluationErrorReason.CancellationRequested());
             }
             catch (Exception e) when (e is not OperationCanceledException || _workProfile is null)
             {
