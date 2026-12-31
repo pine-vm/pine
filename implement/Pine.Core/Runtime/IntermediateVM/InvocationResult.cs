@@ -45,6 +45,21 @@ public readonly struct InvocationResult
     /// <summary>Constructs the canonical result only when requested.</summary>
     public PineValueInProcess Materialize() => _canonical ?? Layout.Materialize(_slots.Span);
 
+    internal bool MayContainDeferred
+    {
+        get
+        {
+            if (_canonical is not null)
+                return _canonical.MayContainDeferred;
+
+            foreach (var slot in _slots.Span)
+                if (slot?.MayContainDeferred is true)
+                    return true;
+
+            return false;
+        }
+    }
+
     internal PineValueInProcess Project(ReadOnlySpan<int> path) =>
         _canonical is null
         ?

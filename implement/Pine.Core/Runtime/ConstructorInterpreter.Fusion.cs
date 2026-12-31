@@ -12,7 +12,7 @@ internal partial struct ConstructorInterpreter
     // A view denotes either an argument, a constant or a list whose children
     // still need the applications in Mask. A literal drops an application,
     // so the remaining bits need not be contiguous. No argument is forced.
-    private readonly record struct View(PineValue? Source, int Mask = 0, int SlotPlusOne = 0)
+    internal readonly record struct View(PineValue? Source, int Mask = 0, int SlotPlusOne = 0)
     {
         internal bool Valid => Source is not null || SlotPlusOne > 0;
 
@@ -34,19 +34,21 @@ internal partial struct ConstructorInterpreter
         target = resultOrEnvironment = null;
         var order = arguments.Length;
 
-        if (order is < 2 or > ProgramStages.Capacity)
+        if (order is < 1 or > ProgramStages.Capacity)
             return false;
 
         var stages = program.Stages;
 
         for (var j = 0; j < order - 1; ++j)
+        {
             if (stages[j] is not Stage.Constructor)
                 return false;
+        }
 
         if (stages[order - 1] is not (Stage.Constructor or Stage.TerminalEval))
             return false;
 
-        var code = ApplyPrefix(new View(program), order);
+        var code = order == 1 ? new View(program) : ApplyPrefix(new View(program), order);
 
         if (!code.Valid)
             return false;
@@ -65,6 +67,18 @@ internal partial struct ConstructorInterpreter
         }
 
         var result = Apply(code, order - 1, DepthLimit);
+
+        if (result.Mask != 0 && stages[order] is Stage.Constructor or Stage.TerminalEval)
+        {
+            // Check the work of every field now, including repeated edges.
+            // This bounds both later materialization and selective reads.
+            if (Resolve(result, arguments, DepthLimit, checkOnly: true) is null)
+                return false;
+
+            resultOrEnvironment = Value.CreateList(new DeferredList(program, arguments, result, _usedSlots));
+            return true;
+        }
+
         resultOrEnvironment = Resolve(result, arguments, DepthLimit);
         return resultOrEnvironment is not null;
     }
@@ -80,17 +94,26 @@ internal partial struct ConstructorInterpreter
             Stage.EnvironmentTag => new View(null, SlotPlusOne: slot + 1),
             Stage.ListTag => new View(code.Source, code.Mask | (1 << slot)),
             Stage.LabelTag => Apply(Item(code, 2, depth - 1), slot, depth - 1),
-            _ => throw new InvalidOperationException("Inconsistent constructor stage.")
+
+            _ =>
+            throw new InvalidOperationException("Inconsistent constructor stage.")
         };
     }
 
-    private Value? Resolve(View view, ReadOnlySpan<Value> arguments, int depth)
+    private Value? Resolve(View view, ReadOnlySpan<Value> arguments, int depth, bool checkOnly = false)
     {
         if (!view.Valid || depth <= 0)
             return null;
 
         if (view.Mask is 0)
-            return view.SlotPlusOne == 0 ? Value.Create(view.Source!) : arguments[view.SlotPlusOne - 1];
+        {
+            if (view.SlotPlusOne == 0)
+                return checkOnly ? Value.EmptyList : Value.Create(view.Source!);
+
+            var slot = view.SlotPlusOne - 1;
+            _usedSlots |= 1 << slot;
+            return arguments[slot];
+        }
 
         var length = view.Fields.Length;
 
@@ -102,23 +125,31 @@ internal partial struct ConstructorInterpreter
 
         ++Lists;
         Items += length;
-        var items = length > 2 ? new Value[length] : null;
+        var items = !checkOnly && length > 2 ? new Value[length] : null;
         Value? first = null;
 
         for (var i = 0; i < length; ++i)
         {
-            var child = Resolve(Item(view, i, depth - 1), arguments, depth - 1);
+            var child = Resolve(Item(view, i, depth - 1), arguments, depth - 1, checkOnly);
 
             if (child is null)
                 return null;
 
+            if (checkOnly)
+                continue;
+
             if (items is not null)
                 items[i] = child;
+
             else if (i is 0)
                 first = child;
+
             else
                 return Value.CreateList2(first!, child);
         }
+
+        if (checkOnly)
+            return Value.EmptyList;
 
         return items is null ? Value.CreateList1(first!) : Value.CreateList(items);
     }

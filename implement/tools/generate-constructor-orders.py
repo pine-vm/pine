@@ -18,7 +18,9 @@ for order in orders:
         expr = f"Apply({expr}, {slot}, DepthLimit)"
     lines.append(f"            {order} => {expr},")
 lines += [
-    "            _ => default",
+    "",
+    "            _ =>",
+    "            default",
     "        };",
     "",
     "    private View Item(View list, int index, int depth)",

@@ -37,11 +37,17 @@ internal readonly struct ProgramStages
     // During bootstrapping the expression encoder itself builds Pine lists.
     // Match the canonical UTF-32BE bytes without initializing its value tables.
     private static readonly byte[] s_list = Text.UnicodeUtility.EncodeUtf32BigEndian("List");
+
     private static readonly byte[] s_eval = Text.UnicodeUtility.EncodeUtf32BigEndian("Eval");
+
     private static readonly byte[] s_label = Text.UnicodeUtility.EncodeUtf32BigEndian("Label");
+
     private static readonly byte[] s_litral = Text.UnicodeUtility.EncodeUtf32BigEndian("Litral");
+
     private static readonly byte[] s_builtin = Text.UnicodeUtility.EncodeUtf32BigEndian("Builtin");
+
     private static readonly byte[] s_environment = Text.UnicodeUtility.EncodeUtf32BigEndian("Environment");
+
     private static readonly byte[] s_conditional = Text.UnicodeUtility.EncodeUtf32BigEndian("Conditional");
 
     internal static Stage Tag(ReadOnlySpan<byte> bytes) =>
@@ -54,13 +60,17 @@ internal readonly struct ProgramStages
             28 when bytes.SequenceEqual(s_builtin) => Stage.BuiltinTag,
             44 when bytes.SequenceEqual(s_environment) => Stage.EnvironmentTag,
             44 when bytes.SequenceEqual(s_conditional) => Stage.ConditionalTag,
-            _ => Stage.Invalid
+
+            _ =>
+            Stage.Invalid
         };
 
     internal static ProgramStages Of(PineValue value) =>
         value is PineValue.ListValue list
-        ? list.Stages
-        : new((uint)Tag(((PineValue.BlobValue)value).Bytes.Span));
+        ?
+        list.Stages
+        :
+        new((uint)Tag(((PineValue.BlobValue)value).Bytes.Span));
 
     internal static ProgramStages Classify(ReadOnlySpan<PineValue> fields)
     {
@@ -93,9 +103,13 @@ internal readonly struct ProgramStages
 
                 case Stage.LabelTag when count is 2:
                     var body = Of(fields[j + 2]);
-                    return body[j] is Stage.Constructor
-                        ? new(prefix | (body._packed & (uint.MaxValue << shift)))
-                        : new(prefix);
+
+                    return
+                        body[j] is Stage.Constructor
+                        ?
+                        new(prefix | (body._packed & (uint.MaxValue << shift)))
+                        :
+                        new(prefix);
 
                 case Stage.ListTag:
                     for (var i = j + 1; i < fields.Length; ++i)

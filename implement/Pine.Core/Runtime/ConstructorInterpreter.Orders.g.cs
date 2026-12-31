@@ -9,7 +9,9 @@ internal partial struct ConstructorInterpreter
             2 => Apply(code, 0, DepthLimit),
             3 => Apply(Apply(code, 0, DepthLimit), 1, DepthLimit),
             4 => Apply(Apply(Apply(code, 0, DepthLimit), 1, DepthLimit), 2, DepthLimit),
-            _ => default
+
+            _ =>
+            default
         };
 
     private View Item(View list, int index, int depth)

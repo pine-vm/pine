@@ -13,14 +13,21 @@ namespace Pine.Core.Runtime;
 internal partial struct ConstructorInterpreter
 {
     private const int NodeLimit = 512;
+
     private const int DepthLimit = 32;
 
+    private int _usedSlots;
+
     internal int Nodes { get; private set; }
+
     internal int Lists { get; private set; }
+
     internal int Items { get; private set; }
 
     internal Value? TryEvaluate(PineValue.ListValue code, Value environment) =>
         code.Stages[0] is Stage.Constructor
-        ? Resolve(Apply(new View(code), 0, DepthLimit), [environment], DepthLimit)
-        : null;
+        ?
+        Resolve(Apply(new View(code), 0, DepthLimit), [environment], DepthLimit)
+        :
+        null;
 }

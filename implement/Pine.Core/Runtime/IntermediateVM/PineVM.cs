@@ -1256,7 +1256,7 @@ public partial class PineVM : ICancellablePineVM
                     if (!malformed && expressionValue is not null &&
                         CompilationConfiguration.NativeLeafTargets.Contains(expressionValue))
                     {
-                        var cache = alwaysCache ? _invocationCache : null;
+                        var cache = alwaysCache && !environmentValue.MayContainDeferred ? _invocationCache : null;
                         EvalCacheEntryKey? leafKey = null;
 
                         EvalCacheEntryKey BuildLeafKey() =>
@@ -1386,7 +1386,6 @@ public partial class PineVM : ICancellablePineVM
         // Exact plans win on reuse. The interpreter does not populate a
         // second cache and never interprets across custom dispatch boundaries.
         bool ColdConstructor(PineValue.ListValue code) =>
-            code.Stages[0] is ProgramStages.Stage.Constructor &&
             !_expressionTemplatePlanCache.Entries.ContainsKey(code) && IsColdTarget(code);
 
         void ChargeConstruction(ConstructorInterpreter interpreter)
@@ -1399,9 +1398,12 @@ public partial class PineVM : ICancellablePineVM
         PineValueInProcess? TrySimpleConstructor(PineValue code, PineValueInProcess argument)
         {
             if (code is not PineValue.ListValue list ||
+                list.Stages[0] is not ProgramStages.Stage.Constructor ||
                 list.Stages[1] is not (ProgramStages.Stage.Unknown or ProgramStages.Stage.Invalid) ||
                 !ColdConstructor(list))
+            {
                 return null;
+            }
 
             var interpreter = new ConstructorInterpreter();
 
@@ -1414,27 +1416,66 @@ public partial class PineVM : ICancellablePineVM
 
         EvaluationError? TryApplyConstructors(
             PineValueInProcess function,
-            PineValueInProcess[] arguments,
+            ReadOnlySpan<PineValueInProcess> arguments,
             bool replaceCurrentFrame,
             out bool handled)
         {
             handled = false;
 
-            if (!interpretConstructors || arguments.Length is < 2 or > ProgramStages.Capacity ||
+            if (!interpretConstructors || arguments.Length > ProgramStages.Capacity ||
                 CompilationConfiguration.ProtectedNativeLeafTargets.Count != 0 ||
                 CompilationConfiguration.AlwaysCacheExpressions.Count != 0 ||
-                function.DeferredTemplateValueOrNull is not null ||
-                function.Evaluate() is not PineValue.ListValue code ||
-                !ColdConstructor(code))
+                function.DeferredTemplateValueOrNull is not null)
+            {
                 return null;
+            }
+
+            var partial = function.DeferredConstructor;
+            var program = partial?.Program ?? function.Evaluate();
+
+            if (program is not PineValue.ListValue code ||
+                code.Stages[0] is not (ProgramStages.Stage.Constructor or ProgramStages.Stage.TerminalEval))
+            {
+                return null;
+            }
 
             var interpreter = new ConstructorInterpreter();
+            var supplied = arguments.Length;
 
-            if (!interpreter.TryApply(code, arguments, out var target, out var value))
+            if (partial is not null)
+            {
+                if (supplied + partial.Arguments.Length > ProgramStages.Capacity)
+                    return null;
+
+                PineValueInProcess[] combined = [.. partial.Arguments, .. arguments];
+                arguments = combined;
+            }
+            else if (code.Stages[0] is ProgramStages.Stage.TerminalEval)
+            {
+                // Only a fixed-code terminal can consolidate a single call.
+                if (supplied != 1 || code.Items.Span[1] is not PineValue.ListValue encodedOperand ||
+                    ProgramStages.Of(encodedOperand.Items.Span[0])[0] is not ProgramStages.Stage.LiteralTag)
+                {
+                    return null;
+                }
+            }
+            else if (supplied == 1 &&
+                code.Stages[1] is
+                not
+                (ProgramStages.Stage.Constructor or ProgramStages.Stage.TerminalEval))
+            {
+                return null;
+            }
+
+            if (!ColdConstructor(code) || !interpreter.TryApply(code, arguments, out var target, out var value))
                 return null;
 
             handled = true;
-            evalCount += arguments.Length;
+
+            // Single Eval instructions have already charged their own Eval.
+            if (supplied > 1)
+                evalCount += supplied;
+
             ChargeConstruction(interpreter);
 
             if (IncrementInvocationCountAndEnforceLimits() is { } error)
@@ -1456,8 +1497,12 @@ public partial class PineVM : ICancellablePineVM
                 return null;
             }
 
-            return InvokePrecompiledOrBuildStackFrame(
-                encoded, DecodeExpression(encoded), value!, replaceCurrentFrame);
+            return
+                InvokePrecompiledOrBuildStackFrame(
+                    encoded,
+                    DecodeExpression(encoded),
+                    value!,
+                    replaceCurrentFrame);
         }
 
         bool TryResolveExpressionTemplate(
@@ -1561,6 +1606,14 @@ public partial class PineVM : ICancellablePineVM
 
                 stack.Peek().CompleteCall(result);
                 return null;
+            }
+
+            if (establishedPlan is null && interpretConstructors)
+            {
+                var error = TryApplyConstructors(templateValue, [environment], replaceCurrentFrame, out evaluated);
+
+                if (evaluated)
+                    return error;
             }
 
             var plan = establishedPlan;
@@ -1863,7 +1916,8 @@ public partial class PineVM : ICancellablePineVM
                 (hybrid is not null && ReferenceEquals(hybrid.Frame, currentFrame.Specialization)) ||
                 _invocationCacheConfiguration.AlwaysCacheExpressions.Contains(expressionValue)) &&
                 _invocationCache is { } invocationCache &&
-                invocationCache.MayContainExpression(expressionValue))
+                invocationCache.MayContainExpression(expressionValue) &&
+                !PineValueInProcess.ContainsDeferred(stackFrameInput.Arguments))
             {
                 var cacheKey = new EvalCacheEntryKey(expressionValue, stackFrameInput);
 
@@ -2006,7 +2060,8 @@ public partial class PineVM : ICancellablePineVM
         {
             using var cause = _workProfile?.WithCause(PineVMWorkProfile.MaterializationCause.InvocationCache);
 
-            if (cache.TryAddResult(key, result))
+            if (!result.MayContainDeferred && !PineValueInProcess.ContainsDeferred(key.StackFrameInput.Arguments) &&
+                cache.TryAddResult(key, result))
             {
                 lastCacheEntryInstructionCount = instructionCount;
                 lastCacheEntryEvalCount = evalCount;
@@ -3831,9 +3886,12 @@ public partial class PineVM : ICancellablePineVM
                                 templateValue,
                                 environments,
                                 frameInstructions.CanForwardReturn(
-                                    currentFrame.InstructionPointer, ReturnValueLayout.Canonical),
+                                    currentFrame.InstructionPointer,
+                                    ReturnValueLayout.Canonical),
                                 out var handled) is { } constructorError)
+                            {
                                 return constructorError;
+                            }
 
                             if (handled)
                                 continue;

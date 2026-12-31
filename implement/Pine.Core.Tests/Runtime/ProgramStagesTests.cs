@@ -74,6 +74,7 @@ public class ProgramStagesTests
                 return Pick();
 
             PineValue Child() => Generate(depth - 1);
+
             return random.Next(10) switch
             {
                 0 => Quote(Child()),
@@ -84,7 +85,9 @@ public class ProgramStagesTests
                 5 => Node("List", Quote(eval), Child(), Child()),
                 6 => Node("Eval", Child(), Child()),
                 7 => Node("List", env, Child()),
-                _ => Pick()
+
+                _ =>
+                Pick()
             };
         }
 
@@ -105,8 +108,10 @@ public class ProgramStagesTests
                 return node == env;
 
             foreach (var item in fields[1..])
+            {
                 if (!Simple(item))
                     return false;
+            }
 
             return true;
         }

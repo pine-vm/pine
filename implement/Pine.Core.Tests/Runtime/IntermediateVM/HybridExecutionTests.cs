@@ -325,6 +325,7 @@ public class HybridExecutionTests
         compiled.Count.Should().Be(0);
 
         var limited = s_hybrid with { InvocationCountLimit = 4 };
+
         vm.EvaluateExpressionOnCustomStack(root, PineValue.EmptyList, limited).IsErrOrNull()!
             .Reason.Should().BeOfType<EvaluationErrorReason.QuotaExhausted>();
     }
