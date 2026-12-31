@@ -340,7 +340,7 @@ public class PineValueInProcessTests
                 ]);
 
         var plan =
-            new ExpressionTemplatePlan(
+            new ExpressionTemplatePlan.Fixed(
                 PineValue.EmptyList,
                 PineValue.EmptyList,
                 Expression.EnvironmentInstance,
@@ -703,7 +703,7 @@ public class PineValueInProcessTests
         }
 
         var plan =
-            new ExpressionTemplatePlan(
+            new ExpressionTemplatePlan.Fixed(
                 PineValue.EmptyList,
                 PineValue.EmptyList,
                 Expression.EnvironmentInstance,
@@ -878,7 +878,7 @@ public class PineValueInProcessTests
         if (deferredParent)
         {
             var plan =
-                new ExpressionTemplatePlan(
+                new ExpressionTemplatePlan.Fixed(
                     PineValue.EmptyList,
                     PineValue.EmptyList,
                     Expression.EnvironmentInstance,

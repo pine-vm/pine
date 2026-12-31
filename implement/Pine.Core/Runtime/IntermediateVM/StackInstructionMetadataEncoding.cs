@@ -159,16 +159,33 @@ internal static class StackInstructionMetadataEncoding
 
         var terminalId = IntegerEncoding.EncodeSignedInteger(Include(plan.TerminalEnvironmentRecipe));
 
+        // Keep the existing fixed-plan encoding. A terminal Eval refers to the same
+        // recipe table as the input, preserving sharing between the two operands.
+        var (target, expression, kind) =
+            plan switch
+            {
+                ExpressionTemplatePlan.Fixed fixedPlan =>
+                (fixedPlan.EncodedTerminalExpression,
+                ExpressionEncoding.EncodeExpressionAsValue(fixedPlan.TerminalExpression),
+                fixedPlan.ElidesTerminalEval ? 1 : 0),
+
+                ExpressionTemplatePlan.TerminalEval eval =>
+                (IntegerEncoding.EncodeSignedInteger(Include(eval.Code)), PineValue.EmptyList, 2),
+
+                _ =>
+                throw new NotImplementedException("Unknown template terminal.")
+            };
+
         return
             PineValue.List(
                 [
                     plan.TemplateValue,
-                    plan.EncodedTerminalExpression,
-                    ExpressionEncoding.EncodeExpressionAsValue(plan.TerminalExpression),
+                    target,
+                    expression,
                     IntegerEncoding.EncodeSignedInteger(plan.EnvironmentCount),
                     intermediateIds,
                     terminalId,
-                    IntegerEncoding.EncodeSignedInteger(plan.ElidesTerminalEval ? 1 : 0),
+                    IntegerEncoding.EncodeSignedInteger(kind),
                     PineValue.List([.. nodes])
                 ]);
     }
@@ -176,17 +193,6 @@ internal static class StackInstructionMetadataEncoding
     public static ExpressionTemplatePlan DecodePlan(PineValue value)
     {
         var fields = List(value, 8);
-
-        var elides =
-            Int(fields[6]) switch
-            {
-                0 => false,
-                1 => true,
-
-                _ =>
-                throw new FormatException("Invalid template elision flag.")
-            };
-
         var recipes = new List<TemplateValueRecipe>();
 
         TemplateValueRecipe Recipe(PineValue id)
@@ -204,15 +210,35 @@ internal static class StackInstructionMetadataEncoding
         foreach (var node in List(fields[7]))
             recipes.Add(DecodeRecipeNode(node, Recipe));
 
+        var kind = Int(fields[6]);
+        var count = Int(fields[3]);
+        var intermediates = List(fields[4]).Select(Recipe).ToArray();
+        var environment = Recipe(fields[5]);
+
         return
-            new(
-                fields[0],
-                fields[1],
-                InternalExpression.ExpressionConversion.FromCanonicalCached(DecodeExpression(fields[2])),
-                Int(fields[3]),
-                [.. List(fields[4]).Select(Recipe)],
-                Recipe(fields[5]),
-                elides);
+            kind switch
+            {
+                0 or 1 =>
+                new ExpressionTemplatePlan.Fixed(
+                    fields[0],
+                    fields[1],
+                    InternalExpression.ExpressionConversion.FromCanonicalCached(DecodeExpression(fields[2])),
+                    count,
+                    intermediates,
+                    environment,
+                    kind is 1),
+
+                2 when fields[2] == PineValue.EmptyList && count > 1 && intermediates.Length == count - 1 =>
+                new ExpressionTemplatePlan.TerminalEval(
+                    fields[0],
+                    Recipe(fields[1]),
+                    count,
+                    intermediates,
+                    environment),
+
+                _ =>
+                throw new FormatException("Invalid template terminal.")
+            };
     }
 
     private static TemplateValueRecipe ParseRecipeNode(TemplateValueRecipe recipe) =>
