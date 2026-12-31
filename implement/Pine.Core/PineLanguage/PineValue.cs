@@ -300,6 +300,8 @@ public abstract record PineValue : IEquatable<PineValue>
 
         private readonly int _slimHashCode;
 
+        internal readonly ProgramStages Stages;
+
         /// <summary>
         /// Gets a read-only memory region containing the items of the list.
         /// </summary>
@@ -339,6 +341,7 @@ public abstract record PineValue : IEquatable<PineValue>
             Items = listValueStruct.Items;
 
             _slimHashCode = listValueStruct.SlimHashCode;
+            Stages = ProgramStages.Classify(Items.Span);
             NodesCount = listValueStruct.NodesCount;
             BlobsBytesCount = listValueStruct.BlobsBytesCount;
             MaxDepth = listValueStruct.MaxDepth;
