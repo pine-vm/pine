@@ -1758,12 +1758,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 16
-            InstructionCount: 779
-            PhysicalDispatchCount: 522
+            InstructionCount: 780
+            PhysicalDispatchCount: 523
             SlotCopyCount: 108
             FrameCount: 16
-            FrameSlotCount: 334
-            LogicalFrameSlotCount: 624
+            FrameSlotCount: 335
+            LogicalFrameSlotCount: 625
             ArgumentSlotCount: 41
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1804,12 +1804,12 @@ public partial class KernelJsonFunctionTests
             BuildListCount: 30
             BuildListItemCount: 84
             LoopIterationCount: 16
-            InstructionCount: 780
-            PhysicalDispatchCount: 523
+            InstructionCount: 781
+            PhysicalDispatchCount: 524
             SlotCopyCount: 108
             FrameCount: 16
-            FrameSlotCount: 341
-            LogicalFrameSlotCount: 634
+            FrameSlotCount: 342
+            LogicalFrameSlotCount: 635
             ArgumentSlotCount: 41
             PhysicalListBuildCount: 30
             ReifiedListBuildCount: 0
@@ -1888,17 +1888,17 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 31
-            BuildListCount: 48
-            BuildListItemCount: 155
+            InvocationCount: 29
+            BuildListCount: 47
+            BuildListItemCount: 152
             LoopIterationCount: 14
-            InstructionCount: 1_038
+            InstructionCount: 1_029
             PhysicalDispatchCount: 669
             SlotCopyCount: 102
-            FrameCount: 30
+            FrameCount: 29
             FrameSlotCount: 587
-            LogicalFrameSlotCount: 975
-            ArgumentSlotCount: 77
+            LogicalFrameSlotCount: 974
+            ArgumentSlotCount: 76
             PhysicalListBuildCount: 45
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -1906,9 +1906,9 @@ public partial class KernelJsonFunctionTests
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 7
+            TemplateDirectInvocationCount: 8
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 8
+            TemplateConsolidatedEvalCount: 10
             ExpressionInterpreterInvocationCount: 0
             ExpressionInterpreterExpressionCount: 0
             ExpressionInterpreterLiteralCount: 0
@@ -1933,17 +1933,17 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 29
-            BuildListCount: 39
-            BuildListItemCount: 125
+            InvocationCount: 27
+            BuildListCount: 38
+            BuildListItemCount: 122
             LoopIterationCount: 15
-            InstructionCount: 979
-            PhysicalDispatchCount: 627
+            InstructionCount: 969
+            PhysicalDispatchCount: 626
             SlotCopyCount: 103
-            FrameCount: 27
-            FrameSlotCount: 523
-            LogicalFrameSlotCount: 895
-            ArgumentSlotCount: 70
+            FrameCount: 26
+            FrameSlotCount: 522
+            LogicalFrameSlotCount: 893
+            ArgumentSlotCount: 69
             PhysicalListBuildCount: 36
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -1951,9 +1951,9 @@ public partial class KernelJsonFunctionTests
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 5
+            TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 6
+            TemplateConsolidatedEvalCount: 8
             ExpressionInterpreterInvocationCount: 0
             ExpressionInterpreterExpressionCount: 0
             ExpressionInterpreterLiteralCount: 0
@@ -2076,17 +2076,17 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 22
-            BuildListCount: 33
-            BuildListItemCount: 96
+            InvocationCount: 20
+            BuildListCount: 32
+            BuildListItemCount: 93
             LoopIterationCount: 19
-            InstructionCount: 1_173
-            PhysicalDispatchCount: 754
+            InstructionCount: 1_163
+            PhysicalDispatchCount: 753
             SlotCopyCount: 118
-            FrameCount: 22
-            FrameSlotCount: 607
-            LogicalFrameSlotCount: 1_075
-            ArgumentSlotCount: 59
+            FrameCount: 21
+            FrameSlotCount: 606
+            LogicalFrameSlotCount: 1_073
+            ArgumentSlotCount: 58
             PhysicalListBuildCount: 32
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
@@ -2094,9 +2094,9 @@ public partial class KernelJsonFunctionTests
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 4
+            TemplateDirectInvocationCount: 5
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 5
+            TemplateConsolidatedEvalCount: 7
             ExpressionInterpreterInvocationCount: 0
             ExpressionInterpreterExpressionCount: 0
             ExpressionInterpreterLiteralCount: 0
