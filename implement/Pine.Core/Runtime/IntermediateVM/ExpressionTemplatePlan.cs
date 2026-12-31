@@ -9,33 +9,74 @@ using System.Collections.Generic;
 namespace Pine.Core.Runtime.IntermediateVM;
 
 /// <summary>
-/// A fixed-code chain proved by symbolic constructor evaluation, independent of supplied environments.
+/// A chain of constructor stages proved independently of the supplied environments.
+/// Only the terminal operation needs to know whether a callee has been validated.
 /// </summary>
-internal sealed record ExpressionTemplatePlan(
+internal abstract record ExpressionTemplatePlan(
     PineValue TemplateValue,
-    PineValue EncodedTerminalExpression,
-    InternalExpression.Expression RetainedTerminalExpression,
     int EnvironmentCount,
     IReadOnlyList<TemplateValueRecipe> IntermediateRecipes,
-    TemplateValueRecipe TerminalEnvironmentRecipe,
-    bool ElidesTerminalEval = false)
+    TemplateValueRecipe TerminalEnvironmentRecipe)
 {
-    public ExpressionTemplatePlan(
+    internal sealed record Fixed(
         PineValue TemplateValue,
         PineValue EncodedTerminalExpression,
-        Expression TerminalExpression,
+        InternalExpression.Expression RetainedTerminalExpression,
         int EnvironmentCount,
         IReadOnlyList<TemplateValueRecipe> IntermediateRecipes,
         TemplateValueRecipe TerminalEnvironmentRecipe,
         bool ElidesTerminalEval = false)
-        : this(TemplateValue, EncodedTerminalExpression,
-            InternalExpression.ExpressionConversion.FromCanonicalCached(TerminalExpression),
-            EnvironmentCount, IntermediateRecipes, TerminalEnvironmentRecipe, ElidesTerminalEval)
+        : ExpressionTemplatePlan(TemplateValue, EnvironmentCount, IntermediateRecipes, TerminalEnvironmentRecipe)
     {
+        public Fixed(
+            PineValue TemplateValue,
+            PineValue EncodedTerminalExpression,
+            Expression TerminalExpression,
+            int EnvironmentCount,
+            IReadOnlyList<TemplateValueRecipe> IntermediateRecipes,
+            TemplateValueRecipe TerminalEnvironmentRecipe,
+            bool ElidesTerminalEval = false)
+            : this(TemplateValue, EncodedTerminalExpression,
+                InternalExpression.ExpressionConversion.FromCanonicalCached(TerminalExpression),
+                EnvironmentCount, IntermediateRecipes, TerminalEnvironmentRecipe, ElidesTerminalEval)
+        {
+        }
+
+        public Expression TerminalExpression =>
+            InternalExpression.ExpressionConversion.ToCanonicalCached(RetainedTerminalExpression);
     }
 
-    public Expression TerminalExpression =>
-        InternalExpression.ExpressionConversion.ToCanonicalCached(RetainedTerminalExpression);
+    /// <summary>
+    /// The constructor prefix ends in an ordinary Eval. Both operands may depend on
+    /// supplied arguments. The code is data until the last environment arrives.
+    /// </summary>
+    internal sealed record TerminalEval(
+        PineValue TemplateValue,
+        TemplateValueRecipe Code,
+        int EnvironmentCount,
+        IReadOnlyList<TemplateValueRecipe> IntermediateRecipes,
+        TemplateValueRecipe TerminalEnvironmentRecipe)
+        : ExpressionTemplatePlan(TemplateValue, EnvironmentCount, IntermediateRecipes, TerminalEnvironmentRecipe)
+    {
+        internal Fixed BindTarget(PineValue code, InternalExpression.Expression terminal) =>
+            new(
+                TemplateValue,
+                code,
+                terminal,
+                EnvironmentCount,
+                IntermediateRecipes,
+                TerminalEnvironmentRecipe,
+                ElidesTerminalEval: true);
+
+        internal (PineValueInProcess code, PineValueInProcess environment) Instantiate(
+            IReadOnlyList<PineValueInProcess> environments)
+        {
+            Dictionary<TemplateValueRecipe, PineValueInProcess>? memo = null;
+            var environment = TerminalEnvironmentRecipe.Instantiate(environments, ref memo, preserveSharing: true);
+            var code = Code.Instantiate(environments, ref memo, preserveSharing: true);
+            return (code, environment);
+        }
+    }
 
     public int RemainingEnvironmentCount => EnvironmentCount;
 
@@ -104,22 +145,44 @@ internal sealed record ExpressionTemplatePlan(
 
             if (TryGetEvalArguments(current, out var encoded, out var input))
             {
-                var terminalCode = TryConstruct(encoded, environment, budget, 0, constructedNodes)?.TryGetConstant();
+                var terminalCode = TryConstruct(encoded, environment, budget, 0, constructedNodes);
                 var terminalInput = TryConstruct(input, environment, budget, 0, constructedNodes);
 
-                if (terminalCode is not null &&
-                    terminalInput is not null &&
-                    ParseBounded(terminalCode, parseCache, budget, ref awaitingValidation, hasConstructorPrefix: stage > 0) is { } terminal)
+                if (terminalCode is not null && terminalInput is not null)
                 {
-                    return
-                        new(
-                            templateValue,
-                            terminalCode,
-                            terminal,
-                            stage + 1,
-                            [.. intermediates],
-                            terminalInput,
-                            ElidesTerminalEval: true);
+                    // After a constructor there is no need to inspect the body at all.
+                    // Even a small constant may escape without ever being executed.
+                    if (terminalCode.TryGetConstant() is { } code &&
+                        (stage > 0
+                        ?
+                        parseCache.GetValidatedExpression(code)
+                        :
+                        ParseBounded(code, parseCache, budget, ref awaitingValidation, hasConstructorPrefix: false)) is { } terminal)
+                    {
+                        return
+                            new Fixed(
+                                templateValue,
+                                code,
+                                terminal,
+                                stage + 1,
+                                [.. intermediates],
+                                terminalInput,
+                                ElidesTerminalEval: true);
+                    }
+
+                    // Both operands were proved before trying to specialize the callee.
+                    // Keep this proof even when the callee is dynamic or too large.
+                    // A bare dynamic Eval has no constructor stage to consolidate.
+                    if (stage > 0)
+                    {
+                        return
+                            new TerminalEval(
+                                templateValue,
+                                terminalCode,
+                                stage + 1,
+                                [.. intermediates],
+                                terminalInput);
+                    }
                 }
             }
 
@@ -130,7 +193,7 @@ internal sealed record ExpressionTemplatePlan(
                 ParseBounded(constantCode, parseCache, budget, ref awaitingValidation) is { } body)
             {
                 return
-                    new(
+                    new Fixed(
                         templateValue,
                         constantCode,
                         body,
@@ -146,7 +209,7 @@ internal sealed record ExpressionTemplatePlan(
                 ParseBounded(boundary.Code, parseCache, budget, ref awaitingValidation) is { } constructorBody)
             {
                 return
-                    new(
+                    new Fixed(
                         templateValue,
                         boundary.Code,
                         constructorBody,

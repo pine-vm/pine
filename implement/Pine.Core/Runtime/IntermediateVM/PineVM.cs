@@ -794,7 +794,7 @@ public partial class PineVM : ICancellablePineVM
     }
 
     private static Lazy<StackFrameInstructions?> PrepareTemplateCompilation(
-        ExpressionTemplatePlan plan,
+        ExpressionTemplatePlan.Fixed plan,
         InternalExpressionCompilation.StaticDispatchCompilation compilation) =>
         new(() => compilation.CompileTemplate(plan));
 
@@ -1487,13 +1487,80 @@ public partial class PineVM : ICancellablePineVM
                 return null;
             }
 
-            if (IncrementInvocationCountAndEnforceLimits() is { } limitError)
+            if (PrepareTerminal(plan, out var fixedPlan) is { } limitError)
                 return limitError;
 
-            if (plan.ElidesTerminalEval)
+            if (fixedPlan is null)
+            {
+                return
+                    InvokeTerminalEval(
+                        (ExpressionTemplatePlan.TerminalEval)plan,
+                        combinedEnvironments,
+                        [],
+                        0,
+                        replaceCurrentFrame);
+            }
+
+            return InvokeTemplateDirectly(fixedPlan, combinedEnvironments, replaceCurrentFrame);
+        }
+
+        EvaluationError? PrepareTerminal(
+            ExpressionTemplatePlan plan,
+            out ExpressionTemplatePlan.Fixed? target)
+        {
+            target = plan as ExpressionTemplatePlan.Fixed;
+
+            // An argument-dependent call goes through ContinueEval, including its
+            // normal invocation charge. Check a fixed call's quota before decoding.
+            if (plan is ExpressionTemplatePlan.TerminalEval { Code: not TemplateValueRecipe.Constant })
+                return null;
+
+            if (IncrementInvocationCountAndEnforceLimits() is { } error)
+                return error;
+
+            if (target is null)
+            {
+                var eval = (ExpressionTemplatePlan.TerminalEval)plan;
+                var resolved = _staticDispatchCache.ResolvedTerminals;
+
+                if (!resolved.TryGetValue(eval, out target))
+                {
+                    var code = ((TemplateValueRecipe.Constant)eval.Code).Value;
+                    var decoded = ParseCache.ParseInternalExpressionWithoutResultAllocation(code);
+
+                    // Leave malformed code to ordinary Eval and its reporting.
+                    if (decoded.Expression is { } terminal)
+                        target = resolved.GetOrAdd(eval, eval.BindTarget(code, terminal));
+                }
+            }
+
+            if (target is { ElidesTerminalEval: true })
                 ++templateConsolidatedEvalCount;
 
-            return InvokeTemplateDirectly(plan, combinedEnvironments, replaceCurrentFrame);
+            return null;
+        }
+
+        EvaluationError? InvokeTerminalEval(
+            ExpressionTemplatePlan.TerminalEval plan,
+            CollectedTemplateEnvironments environments,
+            IReadOnlyList<PineValueInProcess> supplied,
+            int nextEnvironment,
+            bool replaceCurrentFrame)
+        {
+            // Collapse the wrapper, then dispatch its Eval through the ordinary VM
+            // continuation. A malformed constant was already charged by PrepareTerminal.
+            ++templateConsolidatedEvalCount;
+
+            var (code, environment) = plan.Instantiate(environments);
+
+            var step =
+                new ApplyStepwise.StepResult.ContinueEval(
+                    ExpressionValue: code,
+                    EnvironmentValue: environment,
+                    Callback: result => BuildEvalSteps(result, supplied, nextEnvironment),
+                    CountInvocation: plan.Code is not TemplateValueRecipe.Constant);
+
+            return PushEvalContinuation(step, replaceCurrentFrame);
         }
 
         EvaluationError? InvokeListMapItem(StackFrame.ListMapOperation map)
@@ -1517,7 +1584,7 @@ public partial class PineVM : ICancellablePineVM
         }
 
         (StackFrameInstructions instructions, StackFrameInput input) ProjectTemplateInput(
-            ExpressionTemplatePlan plan,
+            ExpressionTemplatePlan.Fixed plan,
             IReadOnlyList<PineValueInProcess> environments)
         {
             var compilation = GetExpressionEntry(plan.RetainedTerminalExpression).Compilation;
@@ -1545,7 +1612,7 @@ public partial class PineVM : ICancellablePineVM
         }
 
         (PineValueInProcess? environment, Func<PrecompiledResult>? selected) SelectTemplateNative(
-            ExpressionTemplatePlan plan,
+            ExpressionTemplatePlan.Fixed plan,
             IReadOnlyList<PineValueInProcess> environments)
         {
             if (_selectPrecompiled is null)
@@ -1566,7 +1633,7 @@ public partial class PineVM : ICancellablePineVM
         }
 
         EvaluationError? InvokeTemplateDirectly(
-            ExpressionTemplatePlan plan,
+            ExpressionTemplatePlan.Fixed plan,
             IReadOnlyList<PineValueInProcess> environments,
             bool replaceCurrentFrame)
         {
@@ -3633,16 +3700,30 @@ public partial class PineVM : ICancellablePineVM
                                     continue;
                                 }
 
-                                if (IncrementInvocationCountAndEnforceLimits() is { } limitError)
+                                if (PrepareTerminal(plan, out var fixedPlan) is { } limitError)
                                     return limitError;
 
-                                if (plan.ElidesTerminalEval)
-                                    ++templateConsolidatedEvalCount;
+                                if (fixedPlan is null)
+                                {
+                                    if (InvokeTerminalEval(
+                                        (ExpressionTemplatePlan.TerminalEval)plan,
+                                        combinedEnvironments,
+                                        environments,
+                                        remainingEnvironmentCount,
+                                        frameInstructions.CanForwardReturn(
+                                            currentFrame.InstructionPointer,
+                                            ReturnValueLayout.Canonical)) is { } evalError)
+                                    {
+                                        return evalError;
+                                    }
+
+                                    continue;
+                                }
 
                                 if (environments.Length == remainingEnvironmentCount)
                                 {
                                     if (InvokeTemplateDirectly(
-                                        plan,
+                                        fixedPlan,
                                         combinedEnvironments,
                                         replaceCurrentFrame:
                                         frameInstructions.CanForwardReturn(
@@ -3656,17 +3737,18 @@ public partial class PineVM : ICancellablePineVM
                                 }
 
                                 ++templateDirectInvocationCount;
-                                var native = SelectTemplateNative(plan, combinedEnvironments);
+                                var native = SelectTemplateNative(fixedPlan, combinedEnvironments);
 
                                 var nativeLeaf =
-                                    CompilationConfiguration.NativeLeafTargets.Contains(plan.EncodedTerminalExpression);
+                                    CompilationConfiguration.NativeLeafTargets.Contains(
+                                        fixedPlan.EncodedTerminalExpression);
 
                                 var projected =
                                     native.selected is not null || nativeLeaf
                                     ?
                                     default
                                     :
-                                    ProjectTemplateInput(plan, combinedEnvironments);
+                                    ProjectTemplateInput(fixedPlan, combinedEnvironments);
 
                                 var extraEnvironments =
                                     new PineValueInProcess[environments.Length - remainingEnvironmentCount];
@@ -3680,12 +3762,13 @@ public partial class PineVM : ICancellablePineVM
 
                                 var initialStep =
                                     new ApplyStepwise.StepResult.Continue(
-                                        Identity: _expressionEncodingCache.GetIdentity(plan.RetainedTerminalExpression),
+                                        Identity:
+                                        _expressionEncodingCache.GetIdentity(fixedPlan.RetainedTerminalExpression),
                                         EnvironmentValue:
                                         native.environment ??
                                         (nativeLeaf
                                         ?
-                                        plan.BuildTerminalEnvironment(combinedEnvironments)
+                                        fixedPlan.BuildTerminalEnvironment(combinedEnvironments)
                                         :
                                         PineValueInProcess.EmptyList),
                                         Callback:
@@ -3695,7 +3778,7 @@ public partial class PineVM : ICancellablePineVM
                                             extraEnvironments,
                                             environmentIndex: 0),
                                         CountInvocation: false,
-                                        ExpressionValue: plan.EncodedTerminalExpression,
+                                        ExpressionValue: fixedPlan.EncodedTerminalExpression,
                                         ProjectedInput: projected.input,
                                         ProjectedInstructions: projected.instructions,
                                         SelectedPrecompiled: native.selected,

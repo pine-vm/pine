@@ -20,6 +20,10 @@ public class ExpressionTemplateProofCacheTests
     public void Fixed_constructor_proofs_rebind_changing_captures_and_preserve_escaped_encodings()
     {
         var cache = new PineVMParseCache();
+
+        cache.ParseInternalExpression(ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance))
+            .IsOkOrNull().Should().NotBeNull();
+
         using var profile = new PineVMWorkProfile(referenceCapacity: 0);
         using var scope = profile.Enter();
         var entry = FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(Expression.EnvironmentInstance, 3)!;
@@ -29,11 +33,11 @@ public class ExpressionTemplateProofCacheTests
         {
             var captured = PineValue.List([IntegerEncoding.EncodeSignedInteger(index), PineValue.EmptyBlob]);
             var partial = Apply(interpreter, entry, captured);
-            var plan = ExpressionTemplatePlan.TryParseTemplate(partial, cache)!;
+            var plan = (ExpressionTemplatePlan.Fixed)ExpressionTemplatePlan.TryParseTemplate(partial, cache)!;
 
             var ordinary =
-                ExpressionTemplatePlan.TryParseTemplateUncached(
-                partial, new TemplateValueRecipe.Constant(partial), new PineVMParseCache(), 0, out _)!;
+                (ExpressionTemplatePlan.Fixed)ExpressionTemplatePlan.TryParseTemplateUncached(
+                partial, new TemplateValueRecipe.Constant(partial), cache, 0, out _)!;
 
             plan.Should().NotBeNull();
             plan.TemplateValue.Should().BeSameAs(partial);
@@ -83,7 +87,7 @@ public class ExpressionTemplateProofCacheTests
             foreach (var captured in capturedValues)
             {
                 var partial = Apply(interpreter, entry, captured);
-                var plan = ExpressionTemplatePlan.TryParseTemplate(partial, cache)!;
+                var plan = (ExpressionTemplatePlan.Fixed)ExpressionTemplatePlan.TryParseTemplate(partial, cache)!;
                 plan.Should().NotBeNull();
                 plan.TerminalExpression.Should().Be(body);
                 PineValueInProcess[] arguments = [PineValueInProcess.EmptyBlob];
