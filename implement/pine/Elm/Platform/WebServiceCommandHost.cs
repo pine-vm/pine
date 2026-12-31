@@ -24,6 +24,8 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
 
     private readonly ConcurrentDictionary<string, VolatileProcess> _volatileProcesses = new();
 
+    private volatile bool _disposed;
+
     private readonly OutgoingHttpClient _outgoingHttpClient = new();
 
     private readonly ConcurrentQueue<WebServiceInterface.Command> _commands = new();
@@ -161,9 +163,7 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
 
         if (cmd is WebServiceInterface.Command.TerminateVolatileProcess terminateVolatileProcess)
         {
-            _volatileProcesses.TryRemove(terminateVolatileProcess.ProcessId, out var volatileProcess);
-
-            (volatileProcess as IDisposable)?.Dispose();
+            TerminateVolatileProcess(terminateVolatileProcess.ProcessId);
         }
 
         return null;
@@ -237,29 +237,12 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
     public CreateVolatileProcessResult PerformProcessTaskCreateVolatileProcess(
         WebServiceInterface.CreateVolatileProcessStruct createVolatileProcess)
     {
-        try
-        {
-            var volatileProcess =
-                new VolatileProcessCSharp(
+        return
+            CreateVolatileProcess(
+                () => new VolatileProcessCSharp(
                     GetBlobWithSHA256,
                     createVolatileProcess.ProgramCode,
-                    scriptGlobals: null);
-
-            var volatileProcessId =
-                System.Threading.Interlocked.Increment(ref _createVolatileProcessAttempts).ToString();
-
-            _volatileProcesses[volatileProcessId] = volatileProcess;
-
-            return
-                new WebServiceInterface.CreateVolatileProcessComplete(
-                    ProcessId: volatileProcessId);
-        }
-        catch (Exception createVolatileProcessException)
-        {
-            return
-                new WebServiceInterface.CreateVolatileProcessErrorStruct(
-                    ExceptionToString: createVolatileProcessException.ToString());
-        }
+                    scriptGlobals: null));
     }
 
     public PineValue PerformProcessTaskCreateVolatileProcessNativeAndEncode(
@@ -274,17 +257,29 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
     public CreateVolatileProcessResult PerformProcessTaskCreateVolatileProcessNative(
         WebServiceInterface.CreateVolatileProcessNativeRequestStruct createVolatileProcess)
     {
+        return CreateVolatileProcess(() => new VolatileProcessNative(GetBlobWithSHA256, createVolatileProcess));
+    }
+
+    private CreateVolatileProcessResult CreateVolatileProcess(Func<VolatileProcess> create)
+    {
         try
         {
-            var volatileProcess =
-                new VolatileProcessNative(
-                    GetBlobWithSHA256,
-                    createVolatileProcess);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            var volatileProcess = create();
 
             var volatileProcessId =
                 System.Threading.Interlocked.Increment(ref _createVolatileProcessAttempts).ToString();
 
             _volatileProcesses[volatileProcessId] = volatileProcess;
+
+            // Creation can overlap shutdown, for example while fetching the executable.
+            // If disposal already took its snapshot, the creator must clean up instead.
+            if (_disposed)
+            {
+                TerminateVolatileProcess(volatileProcessId);
+                throw new ObjectDisposedException(nameof(WebServiceCommandHost));
+            }
 
             return
                 new WebServiceInterface.CreateVolatileProcessComplete(ProcessId: volatileProcessId);
@@ -467,18 +462,18 @@ public class WebServiceCommandHost(IReadOnlyList<PineValue> sourceCompositions)
         return BlobLibrary.GetBlobWithSHA256(sha256)?.ToArray();
     }
 
+    private void TerminateVolatileProcess(string processId)
+    {
+        if (_volatileProcesses.TryRemove(processId, out var process))
+            (process as IDisposable)?.Dispose();
+    }
+
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _outgoingHttpClient.Dispose();
 
-        await
-            Task.WhenAll(
-            _volatileProcesses.Select(
-                kvp =>
-                Task.Run(
-                    () =>
-                    {
-                        (kvp.Value as IDisposable)?.Dispose();
-                    })));
+        await Task.WhenAll(
+            _volatileProcesses.Keys.Select(id => Task.Run(() => TerminateVolatileProcess(id))));
     }
 }

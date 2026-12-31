@@ -2,7 +2,6 @@ using ElmTime.Platform.WebService;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Pine.Core.Addressing;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
@@ -158,7 +157,7 @@ public class RunServer
 
         var app = builder.Build();
 
-        var startup = new StartupAdminInterface(app.Services.GetRequiredService<ILogger<StartupAdminInterface>>());
+        var startup = app.Services.GetRequiredService<StartupAdminInterface>();
 
         startup.Configure(
             app,

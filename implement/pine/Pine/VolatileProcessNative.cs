@@ -32,6 +32,8 @@ public class VolatileProcessNative : VolatileProcess, IDisposable
 
     private readonly CancellationTokenSource disposedCancellationTokenSource = new();
 
+    private int disposed;
+
     public VolatileProcessNative(
         Func<byte[], byte[]?>? getFileFromHashSHA256,
         WebServiceInterface.CreateVolatileProcessNativeRequestStruct createRequest)
@@ -78,17 +80,13 @@ public class VolatileProcessNative : VolatileProcess, IDisposable
 
         process.Start();
 
-        Task.Run(
-            () => ReadFromStreamToQueueLoopAsync(
-                stdOutQueue,
-                process.StandardOutput.BaseStream,
-                cancellationToken: disposedCancellationTokenSource.Token));
+        // Capture the streams before Dispose can release the process handle.
+        var stdout = process.StandardOutput.BaseStream;
+        var stderr = process.StandardError.BaseStream;
+        var cancellation = disposedCancellationTokenSource.Token;
 
-        Task.Run(
-            () => ReadFromStreamToQueueLoopAsync(
-                stdErrQueue,
-                process.StandardError.BaseStream,
-                cancellationToken: disposedCancellationTokenSource.Token));
+        Task.Run(() => ReadFromStreamToQueueLoopAsync(stdOutQueue, stdout, cancellation));
+        Task.Run(() => ReadFromStreamToQueueLoopAsync(stdErrQueue, stderr, cancellation));
     }
 
     public void WriteToStdIn(ReadOnlyMemory<byte> data)
@@ -159,23 +157,44 @@ public class VolatileProcessNative : VolatileProcess, IDisposable
         catch (EndOfStreamException)
         {
         }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // The pipe may already be closed by process disposal.
+        }
 
         return aggregateBytesRead;
     }
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref disposed, 1) != 0)
+            return;
+
         try
         {
             disposedCancellationTokenSource.Cancel();
 
-            if (process is not null && !process.HasExited)
+            if (!process.HasExited)
                 process.Kill();
 
-            if (containerDirectory is not null)
-                Directory.Delete(containerDirectory, recursive: true);
+            // Kill is asynchronous. Wait before releasing handles and deleting the executable.
+            process.WaitForExit();
         }
-        catch
-        { }
+        finally
+        {
+            process.Dispose();
+            disposedCancellationTokenSource.Dispose();
+
+            try
+            {
+                Directory.Delete(containerDirectory, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
     }
 }

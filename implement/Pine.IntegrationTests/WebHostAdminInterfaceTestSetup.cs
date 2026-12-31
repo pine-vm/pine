@@ -2,7 +2,6 @@ using ElmTime.Platform.WebService;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Pine.Core.Addressing;
 using Pine.Core.IO;
 using Pine.Core.PineLanguage;
@@ -77,7 +76,7 @@ public class WebHostAdminInterfaceTestSetup : IDisposable
 
         var app = builder.Build();
 
-        var startup = new StartupAdminInterface(app.Services.GetRequiredService<ILogger<StartupAdminInterface>>());
+        var startup = app.Services.GetRequiredService<StartupAdminInterface>();
 
         startup.Configure(
             app,

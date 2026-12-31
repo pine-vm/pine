@@ -7,6 +7,7 @@ using Pine.Elm.Platform;
 using System;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -35,18 +36,29 @@ public class ElmWebServiceUsingVolatileProcessNativeTest
             WebHostAdminInterfaceTestSetup.Setup(
                 deployAppAndInitElmState: ElmWebServiceVolatileProcessNative);
 
-        using var server = testSetup.StartWebHost();
+        using (var server = testSetup.StartWebHost())
+        {
+            using var client = testSetup.BuildPublicAppHttpClient();
 
-        using var client = testSetup.BuildPublicAppHttpClient();
+            using var httpResponse =
+                await client.PostAsync(
+                    "/",
+                    new StringContent("[ 1,  3, 4 ]\n"));
 
-        var httpResponse =
-            await client.PostAsync(
-                "/",
-                new StringContent("[ 1,  3, 4 ]\n"));
+            var httpResponseContent = await httpResponse.Content.ReadAsStringAsync();
 
-        var httpResponseContent = await httpResponse.Content.ReadAsStringAsync();
+            httpResponseContent.Trim().Should().Be(
+                "[1,3,4]",
+                "Response content should match the expected JSON format.");
+        }
 
-        httpResponseContent.Trim().Should().Be("[1,3,4]", "Response content should match the expected JSON format.");
+        // Disposing the admin host without calling StopAsync must also stop the public
+        // host that owns the native process.
+        var publicUrl = new Uri(testSetup.PublicWebHostUrl);
+        using var connection = new TcpClient();
+        Func<Task> connect = () => connection.ConnectAsync(publicUrl.Host, publicUrl.Port);
+
+        await connect.Should().ThrowAsync<SocketException>();
     }
 
     [Fact]
