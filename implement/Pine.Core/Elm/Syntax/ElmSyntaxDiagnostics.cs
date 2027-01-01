@@ -873,7 +873,7 @@ internal static class ElmSyntaxDiagnostics
             .AndThen(s => s.ReadExpression())
             .AndThen(
                 s =>
-                s.At("else") && s.Current.Start.Column < start.Column
+                s.At("else") && !s.Indented
                 ?
                 s.Fail(SyntaxErrorBranch.WeirdElseBranch, s.Current.Start, s.Current.End, context: start)
                 :

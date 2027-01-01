@@ -3292,10 +3292,17 @@ public class Avh4Format
                         {
                             var nextDecl = declarations[nextItem.originalIndex];
 
+                            // A one-line function emits its own trailing comments.
                             var commentsBetween =
-                                commentQueries.GetBetweenRowsInclusiveEnd(
+                                commentQueries.GetBetweenRowsInclusiveEndWithColumnFilter(
                                     decl.Range.End.Row,
-                                    nextDecl.Range.Start.Row);
+                                    nextDecl.Range.Start.Row,
+                                    nextDecl.Value is Declaration.FunctionDeclaration &&
+                                    !SpansMultipleRows(nextDecl.Range)
+                                    ?
+                                    nextDecl.Range.End.Column
+                                    :
+                                    int.MaxValue);
 
                             if (declResult.FormattedNode.Value is Declaration.InfixDeclaration &&
                                 nextDecl.Value is Declaration.InfixDeclaration)
@@ -3389,6 +3396,25 @@ public class Avh4Format
                     $"Formatting for declaration type '{decl.Value.GetType().Name}' is not implemented " +
                     $"at row {decl.Range.Start.Row}, column {decl.Range.Start.Column}.")
             };
+        }
+
+        // The last branch of a case shares its end with the enclosing expression.
+        // Place the comment once, where the next token is known to be on a later row.
+        private FormattingContext FormatTrailingComments(
+            Range range,
+            FormattingContext context,
+            int nextTokenRow = int.MaxValue)
+        {
+            // ToFullSyntaxModel gives declarations and comments the same empty range.
+            // Without source positions we cannot tell which comments follow this expression.
+            if (range.Start != range.End && range.End.Row < nextTokenRow)
+            {
+                // Ranges end just past the last token, even if there is no space before the comment.
+                foreach (var comment in commentQueries.GetOnRowAfterColumn(range.End.Row, range.End.Column - 1))
+                    context = context.AdvanceSpaceSeparator().FormatAndAddComment(comment);
+            }
+
+            return context;
         }
 
         private FormattingResult<Node<Declaration>> FormatFunctionDeclaration(
@@ -3567,7 +3593,7 @@ public class Avh4Format
             return
                 FormattingResult<Node<Declaration>>.Create(
                     MakeNode<Declaration>(range, new Declaration.FunctionDeclaration(formattedFunc)),
-                    exprResult.Context.ReturnToIndent(context));
+                    FormatTrailingComments(originalDeclRange, exprResult.Context).ReturnToIndent(context));
         }
 
         private FormattingResult<Node<Declaration>> FormatAliasDeclaration(
@@ -6234,7 +6260,9 @@ public class Avh4Format
                     ifBlock.ElseTokenLocation.Row);
 
             // Format comments after then-block
-            var afterThenBlockContext = thenResult.Context;
+            var afterThenBlockContext =
+                FormatTrailingComments(ifBlock.ThenBlock.Range, thenResult.Context, ifBlock.ElseTokenLocation.Row);
+
             FormattingContext elseContext;
 
             if (commentsAfterThenBlock.Count > 0)
@@ -6410,7 +6438,12 @@ public class Avh4Format
                         innerIfBlock.ElseTokenLocation.Row);
 
                 // Format comments after inner then-block
-                var afterInnerThenBlockContext = innerThenResult.Context;
+                var afterInnerThenBlockContext =
+                    FormatTrailingComments(
+                        innerIfBlock.ThenBlock.Range,
+                        innerThenResult.Context,
+                        innerIfBlock.ElseTokenLocation.Row);
+
                 FormattingContext innerElseContext;
 
                 if (commentsAfterInnerThenBlock.Count > 0)
@@ -6720,7 +6753,13 @@ public class Avh4Format
                 if (i < caseExpr.CaseBlock.Cases.Count - 1)
                 {
                     // Maintain the case-specific indentation for subsequent branches
-                    caseContext = caseExprResult.Context.ReturnToIndent(caseBranchIndentContext).NextRowToIndent();
+                    caseContext =
+                        FormatTrailingComments(
+                            caseItem.Expression.Range,
+                            caseExprResult.Context,
+                            caseExpr.CaseBlock.Cases[i + 1].Pattern.Range.Start.Row)
+                        .ReturnToIndent(caseBranchIndentContext)
+                        .NextRowToIndent();
                 }
                 else
                 {
@@ -6804,7 +6843,14 @@ public class Avh4Format
                 var declResult = FormatLetDeclaration(decl, declContext);
                 formattedDecls.Add(declResult.FormattedNode);
 
-                declContext = declResult.Context.NextRowToIndent();
+                var nextTokenRow =
+                    i + 1 < letExpr.Value.Declarations.Count
+                    ?
+                    letExpr.Value.Declarations[i + 1].Range.Start.Row
+                    :
+                    letExpr.Value.InTokenLocation.Row;
+
+                declContext = FormatTrailingComments(decl.Range, declResult.Context, nextTokenRow).NextRowToIndent();
             }
 
             // Check for comments between last declaration and "in"
