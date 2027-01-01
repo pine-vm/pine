@@ -6,7 +6,6 @@ import FileTree
 import Frontend.MonacoEditor
 import LanguageService
 import LanguageServiceInterface
-import LanguageServiceWorker
 import Test
 
 
@@ -196,35 +195,7 @@ function argumentName =
     argumentName
 
 """
-                    [ """
-    type Int = Int
-
-An `Int` is a whole number. Valid syntax for integers includes:
-
-    0
-    42
-    9000
-    0xFF   -- 255 in hexadecimal
-    0x000A --  10 in hexadecimal
-
-**Note:** `Int` math is well-defined in the range `-2^31` to `2^31 - 1`. Outside
-of that range, the behavior is determined by the compilation target. When
-generating JavaScript, the safe range expands to `-(2^53 - 1)` to `2^53 - 1` for some
-operations, but if we generate WebAssembly some day, we would do the traditional
-[integer overflow][io]. This quirk is necessary to get good performance on
-quirky compilation targets.
-
-**Historical Note:** The name `Int` comes from the term [integer][]. It appears
-that the `int` abbreviation was introduced in [ALGOL 68][68], shortening it
-from `integer` in [ALGOL 60][60]. Today, almost all programming languages use
-this abbreviation.
-
-[io]: https://en.wikipedia.org/wiki/Integer_overflow
-[integer]: https://en.wikipedia.org/wiki/Integer
-[60]: https://en.wikipedia.org/wiki/ALGOL_60
-[68]: https://en.wikipedia.org/wiki/ALGOL_68
-"""
-                    ]
+                    [ "    type Int\n        = Int\n\n" ++ intDocumentation ]
         , Test.test "On not" <|
             \_ ->
                 expectationFromScenarioInMain
@@ -244,6 +215,7 @@ not : Bool -> Bool
 Negate a boolean value.
 
     not True == False
+
     not False == True
 """
                     ]
@@ -1024,7 +996,7 @@ name =
                       , range = { endColumn = 21, endLineNumber = 15, startColumn = 11, startLineNumber = 15 }
                       }
                     , { fileLocation = fileLocationFromPathItems [ "src", "Main.elm" ]
-                      , range = { endColumn = 21, endLineNumber = 8, startColumn = 11, startLineNumber = 8 }
+                      , range = { endColumn = 15, endLineNumber = 7, startColumn = 5, startLineNumber = 7 }
                       }
                     ]
         , Test.test "From ref to local" <|
@@ -1258,6 +1230,66 @@ init =
         ]
 
 
+exposedImports : Test.Test
+exposedImports =
+    let
+        library =
+            ( [ "src", "Library.elm" ]
+            , """module Library exposing (value, Choice(..), Opaque)
+
+value = 42
+
+private = 0
+
+type Choice = A | B
+
+type Opaque = Hidden
+"""
+            )
+
+        expectDefinition importText body expected =
+            definitionExpectationFromScenario
+                [ library ]
+                ( [ "src", "Main.elm" ], "module Main exposing (..)\nimport Library " ++ importText ++ "\n\n" ++ body )
+                expected
+
+        inLibrary line start end =
+            { fileLocation = fileLocationFromPathItems [ "src", "Library.elm" ]
+            , range = { startLineNumber = line, endLineNumber = line, startColumn = start, endColumn = end }
+            }
+    in
+    Test.describe "Exposed imports"
+        [ Test.test "An alias preserves the unqualified definition" <|
+            \_ ->
+                expectDefinition "as Lib exposing (value)" "answer = va👈🚁lue" [ inLibrary 3 1 11 ]
+        , Test.test "A local argument shadows the import only in its own scope" <|
+            \_ ->
+                expectDefinition "exposing (..)" "f value = value\nanswer = va👈🚁lue" [ inLibrary 3 1 11 ]
+        , Test.test "A local argument takes precedence over the imported value" <|
+            \_ ->
+                expectDefinition "exposing (value)" "f value = va👈🚁lue"
+                    [ { fileLocation = fileLocationFromPathItems [ "src", "Main.elm" ]
+                      , range = { startLineNumber = 4, endLineNumber = 4, startColumn = 3, endColumn = 8 }
+                      }
+                    ]
+        , Test.test "Only names listed in the import are in scope" <|
+            \_ ->
+                expectDefinition "exposing (Choice)" "answer = va👈🚁lue" []
+        , Test.test "Exposing all cannot import a private declaration" <|
+            \_ ->
+                expectDefinition "exposing (..)" "answer = priv👈🚁ate" []
+        , Test.test "Exposing a type with constructors resolves its tags" <|
+            \_ ->
+                expectDefinition "exposing (Choice(..))" "answer = 👈🚁B" [ inLibrary 7 19 20 ]
+        , Test.test "Exposing only the type keeps its constructors out of scope" <|
+            \_ ->
+                expectDefinition "exposing (Choice)" "answer = 👈🚁B" []
+        , Test.test "Exposing all respects opaque types in the defining module" <|
+            \_ ->
+                expectDefinition "exposing (..)" "answer = Hid👈🚁den" []
+        ]
+
+
 definitionExpectationFromScenario :
     List ( List String, String )
     -> ( List String, String )
@@ -1442,6 +1474,75 @@ referenceExpectationFromScenarioDescribingOpenFile otherFiles fileOpenedInEditor
     Expect.equal expectedItems computedItems
 
 
+{-| Standalone Elm tests do not embed CompilationInterface.SourceFiles.
+Parse the two declarations used here from elm-core-modules/implicit-import/Basics.elm.
+-}
+initialLanguageServiceState : LanguageService.LanguageServiceState
+initialLanguageServiceState =
+    LanguageService.initLanguageServiceState
+        [ { implicitImport = True
+          , moduleText =
+                """module Basics exposing (Int, not)
+
+{-| Tons of useful functions that get imported by default.
+-}
+
+{-| """
+                    ++ intDocumentation
+                    ++ """
+
+-}
+type Int
+    = Int -- NOTE: The compiler provides the real implementation.
+
+
+{-| Negate a boolean value.
+
+    not True == False
+
+    not False == True
+
+-}
+not : Bool -> Bool
+not =
+    Elm.Kernel.Basics.not
+"""
+          }
+        ]
+
+
+intDocumentation : String
+intDocumentation =
+    """An `Int` is a whole number. Valid syntax for integers includes:
+
+    0
+
+    42
+
+    9000
+
+    0xFF -- 255 in hexadecimal
+
+    0x0A --  10 in hexadecimal
+
+**Note:** `Int` math is well-defined in the range `-2^31` to `2^31 - 1`. Outside
+of that range, the behavior is determined by the compilation target. When
+generating JavaScript, the safe range expands to `-(2^53 - 1)` to `2^53 - 1` for some
+operations, but if we generate WebAssembly some day, we would do the traditional
+[integer overflow][io]. This quirk is necessary to get good performance on
+quirky compilation targets.
+
+**Historical Note:** The name `Int` comes from the term [integer]. It appears
+that the `int` abbreviation was introduced in [ALGOL 68][68], shortening it
+from `integer` in [ALGOL 60][60]. Today, almost all programming languages use
+this abbreviation.
+
+[io]: https://en.wikipedia.org/wiki/Integer_overflow
+[integer]: https://en.wikipedia.org/wiki/Integer
+[60]: https://en.wikipedia.org/wiki/ALGOL_60
+[68]: https://en.wikipedia.org/wiki/ALGOL_68"""
+
+
 buildLanguageServiceStateFindingParsableModuleText :
     { maxLinesToRemoveBeforeCursor : Int }
     -> List ( List String, String )
@@ -1481,7 +1582,7 @@ buildLanguageServiceStateFindingParsableModuleText { maxLinesToRemoveBeforeCurso
     List.range 0 maxLinesToRemoveBeforeCursor
         |> List.foldr
             (fileTreeWithPreviousLinesRemoved >> LanguageService.updateLanguageServiceState)
-            LanguageServiceWorker.initLanguageServiceState
+            initialLanguageServiceState
 
 
 fileContentFromString : String -> LanguageServiceInterface.FileTreeBlobNode

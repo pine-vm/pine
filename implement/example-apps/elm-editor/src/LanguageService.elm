@@ -105,13 +105,16 @@ type LocationInFile range
     = LocationInFile LanguageServiceInterface.FileLocation range
 
 
+type alias TopLevelItem =
+    { completionItem : CompletionItem
+    , declarationName : String
+    , isExposed : Bool
+    , range : DeclarationRange
+    }
+
+
 type alias ModuleCompletionItems =
-    { fromTopLevel :
-        List
-            { completionItem : CompletionItem
-            , isExposed : Bool
-            , range : DeclarationRange
-            }
+    { fromTopLevel : List TopLevelItem
     , fromLocals : List ( CompletionItem, DeclarationRange, Range )
     }
 
@@ -472,6 +475,7 @@ type alias ImportedModule =
     , canonicalName : List String
     , importedName : Elm.Syntax.ModuleName.ModuleName
     , parsedModule : Maybe ( Elm.Syntax.File.File, ModuleCompletionItems )
+    , exposingList : Maybe Elm.Syntax.Exposing.Exposing
     , referencesRanges : List Elm.Syntax.Range.Range
     }
 
@@ -496,42 +500,14 @@ hoverItemsFromParsedModule ( parsedModuleSyntax, currentModuleDeclarations, curr
             listReferencesInFile
                 parsedModuleSyntax
 
-        localDeclarationsAndImportExposings :
-            List
-                ( ( LanguageServiceInterface.FileLocation, DeclarationRange )
-                , DeclarationScope
-                , CompletionItem
-                )
-        localDeclarationsAndImportExposings =
+        unqualifiedDeclarations : List ( ( LanguageServiceInterface.FileLocation, DeclarationRange ), CompletionItem )
+        unqualifiedDeclarations =
             List.concat
-                [ List.concat
-                    [ List.map
-                        (\fromTopLevel ->
-                            ( ( currentModuleFileLocation, fromTopLevel.range )
-                            , TopLevelScope
-                            , fromTopLevel.completionItem
-                            )
-                        )
-                        currentModuleDeclarations.fromTopLevel
-                    , commonImplicitTopLevelImports languageServiceState
-                        |> List.map
-                            (\( declRange, completionItem ) ->
-                                ( declRange, TopLevelScope, completionItem )
-                            )
-
-                    {-
-                       , importExposingsFromFile parsedModule languageServiceState
-                           |> List.map (Tuple.pair (TopLevelScope { start = { row = 1, column = 1 }, end = { row = 11, column = 13 } }))
-                    -}
-                    ]
-                , List.map
-                    (\( completionItem, declRange, scopeRange ) ->
-                        ( ( currentModuleFileLocation, declRange )
-                        , LocalScope scopeRange
-                        , completionItem
-                        )
-                    )
-                    currentModuleDeclarations.fromLocals
+                [ List.map
+                    (\item -> ( ( currentModuleFileLocation, item.range ), item.completionItem ))
+                    currentModuleDeclarations.fromTopLevel
+                , declarationsExposedByImports importedModules
+                , commonImplicitTopLevelImports languageServiceState
                 ]
 
         importedModulesCompletionItems :
@@ -594,59 +570,35 @@ hoverItemsFromParsedModule ( parsedModuleSyntax, currentModuleDeclarations, curr
                                         )
                     )
 
-        localModuleItemsBeforeFiltering :
-            List
-                ( String
-                , ( Maybe Range
-                  , LocationInFile DeclarationRange
-                  , CompletionItem
-                  )
-                )
-        localModuleItemsBeforeFiltering =
-            localDeclarationsAndImportExposings
-                |> List.map
-                    (\( ( declFileLocation, declRange ), scope, (CompletionItem completionItemLabel _ _ _) as completionItem ) ->
-                        let
-                            ( maybeFilterRange, completionItemRange ) =
-                                case scope of
-                                    TopLevelScope ->
-                                        ( Nothing, declRange )
-
-                                    LocalScope scopeRange ->
-                                        ( Just scopeRange, declRange )
-                        in
-                        ( completionItemLabel
-                        , ( maybeFilterRange
-                          , LocationInFile declFileLocation completionItemRange
-                          , completionItem
-                          )
-                        )
-                    )
-
         getHoverForFunctionOrName :
             SyntaxNode ( Elm.Syntax.ModuleName.ModuleName, String )
             -> Maybe ( LocationInFile DeclarationRange, String )
         getHoverForFunctionOrName (SyntaxNode (Range ( startRow, startColumn ) _) ( moduleName, nameInModule )) =
             if moduleName == [] then
-                case Common.assocListGet nameInModule localModuleItemsBeforeFiltering of
-                    Nothing ->
-                        Nothing
-
-                    Just ( maybeFilterRange, locationUnderFilePath, CompletionItem _ _ _ completionItemDocumentation ) ->
-                        case maybeFilterRange of
-                            Nothing ->
-                                Just ( locationUnderFilePath, completionItemDocumentation )
-
-                            Just filterRange ->
-                                if
-                                    rangeContainsLocation
-                                        ( startRow, startColumn )
-                                        filterRange
-                                then
-                                    Just ( locationUnderFilePath, completionItemDocumentation )
+                case
+                    currentModuleDeclarations.fromLocals
+                        |> Common.listMapFind
+                            (\( CompletionItem label _ _ documentation, range, scope ) ->
+                                if label == nameInModule && rangeContainsLocation ( startRow, startColumn ) scope then
+                                    Just ( LocationInFile currentModuleFileLocation range, documentation )
 
                                 else
                                     Nothing
+                            )
+                of
+                    Just local ->
+                        Just local
+
+                    Nothing ->
+                        unqualifiedDeclarations
+                            |> Common.listMapFind
+                                (\( ( fileLocation, range ), CompletionItem label _ _ documentation ) ->
+                                    if label == nameInModule then
+                                        Just ( LocationInFile fileLocation range, documentation )
+
+                                    else
+                                        Nothing
+                                )
 
             else
                 case Common.assocListGet moduleName importedModulesCompletionItems of
@@ -1439,7 +1391,7 @@ provideCompletionItemsInModule request languageServiceState =
         importExposings : List CompletionItem
         importExposings =
             List.concat
-                [ importExposingsFromFile request.fileOpenedInEditor languageServiceState
+                [ List.map Tuple.second (declarationsExposedByImports importedModules)
                 , List.map Tuple.second (commonImplicitTopLevelImports languageServiceState)
                 ]
 
@@ -1563,6 +1515,7 @@ importedModulesFromFile fileSyntax languageServiceState =
                                 , canonicalName = canonicalName
                                 , importedName = canonicalName
                                 , parsedModule = Just ( coreModule.parseResult.syntax, coreModule.parseResult.completionItems )
+                                , exposingList = Nothing
                                 , referencesRanges = []
                                 }
 
@@ -1590,6 +1543,7 @@ importedModulesFromFile fileSyntax languageServiceState =
                                                             , canonicalName = moduleModuleName
                                                             , importedName = moduleModuleName
                                                             , parsedModule = Just ( moduleSyntax, moduleCompletionItems )
+                                                            , exposingList = Nothing
                                                             , referencesRanges = []
                                                             }
 
@@ -1662,6 +1616,7 @@ importedModulesFromFile fileSyntax languageServiceState =
                                     , canonicalName = canonicalName
                                     , importedName = importedName
                                     , parsedModule = Just ( moduleSyntax, moduleCompletionItems )
+                                    , exposingList = Maybe.map Elm.Syntax.Node.value importSyntax.exposingList
                                     , referencesRanges = [ moduleNameRange ]
                                     }
 
@@ -1721,90 +1676,30 @@ modulesAvailableForImportFromState languageServiceState =
         ]
 
 
-importExposingsFromFile :
-    ParsedCookedModuleCache
-    -> LanguageServiceState
-    -> List CompletionItem
-importExposingsFromFile fileOpenedInEditor languageServiceState =
-    fileOpenedInEditor.syntax.imports
+{-| Keep each declaration's original file and range so an unqualified use
+resolves to the same definition as a qualified use.
+-}
+declarationsExposedByImports :
+    List ImportedModule
+    -> List ( ( LanguageServiceInterface.FileLocation, DeclarationRange ), CompletionItem )
+declarationsExposedByImports importedModules =
+    importedModules
         |> List.concatMap
-            (\(Elm.Syntax.Node.Node _ importSyntax) ->
-                case importSyntax.exposingList of
-                    Nothing ->
+            (\imported ->
+                case ( imported.exposingList, imported.parsedModule ) of
+                    ( Just exposingList, Just ( _, items ) ) ->
+                        items.fromTopLevel
+                            |> List.filterMap
+                                (\item ->
+                                    if item.isExposed && exposesItem exposingList item.declarationName item.completionItem then
+                                        Just ( ( imported.fileLocation, item.range ), item.completionItem )
+
+                                    else
+                                        Nothing
+                                )
+
+                    _ ->
                         []
-
-                    Just (Elm.Syntax.Node.Node _ exposingList) ->
-                        let
-                            (Elm.Syntax.Node.Node _ canonicalName) =
-                                importSyntax.moduleName
-                        in
-                        case
-                            languageServiceState.documentCache
-                                |> Dict.toList
-                                |> Common.listMapFind
-                                    (\( _, fileCache ) ->
-                                        case fileCache.parsedFileLastSuccess of
-                                            Nothing ->
-                                                Nothing
-
-                                            Just moduleCandidate ->
-                                                let
-                                                    (Elm.Syntax.Node.Node _ candidateModuleDefinition) =
-                                                        moduleCandidate.syntax.moduleDefinition
-                                                in
-                                                if Elm.Syntax.Module.moduleName candidateModuleDefinition == canonicalName then
-                                                    Just moduleCandidate
-
-                                                else
-                                                    Nothing
-                                    )
-                        of
-                            Nothing ->
-                                []
-
-                            Just importedParsedModule ->
-                                let
-                                    importedModuleItems =
-                                        importedParsedModule.completionItems.fromTopLevel
-                                            |> List.filterMap
-                                                (\item ->
-                                                    if item.isExposed then
-                                                        Just item.completionItem
-
-                                                    else
-                                                        Nothing
-                                                )
-                                in
-                                case exposingList of
-                                    Elm.Syntax.Exposing.All _ ->
-                                        importedModuleItems
-
-                                    Elm.Syntax.Exposing.Explicit topLevelExposings ->
-                                        topLevelExposings
-                                            |> List.concatMap
-                                                (\(Elm.Syntax.Node.Node _ topLevelExpose) ->
-                                                    let
-                                                        exposedName : String
-                                                        exposedName =
-                                                            case topLevelExpose of
-                                                                Elm.Syntax.Exposing.InfixExpose name ->
-                                                                    name
-
-                                                                Elm.Syntax.Exposing.FunctionExpose name ->
-                                                                    name
-
-                                                                Elm.Syntax.Exposing.TypeOrAliasExpose name ->
-                                                                    name
-
-                                                                Elm.Syntax.Exposing.TypeExpose typeExpose ->
-                                                                    typeExpose.name
-                                                    in
-                                                    importedModuleItems
-                                                        |> List.filter
-                                                            (\(CompletionItem _ insertText _ _) ->
-                                                                insertText == exposedName
-                                                            )
-                                                )
             )
 
 
@@ -2125,38 +2020,21 @@ completionItemsFromModule moduleCache =
         cookedDeclarations =
             listDeclarationsInFile moduleCache.syntax (SourceContentForCooking textLines)
 
-        fromTopLevel :
-            List
-                { completionItem : CompletionItem
-                , isExposed : Bool
-                , range : DeclarationRange
-                }
+        fromTopLevel : List TopLevelItem
         fromTopLevel =
             cookedDeclarations
                 |> List.concatMap
                     (\( declName, ( declOrRef, scope ) ) ->
                         case scope of
                             TopLevelScope ->
-                                let
-                                    isExposed : Bool
-                                    isExposed =
-                                        case declOrRef of
-                                            FunctionOrValueDeclaration _ ->
-                                                Elm.Syntax.Exposing.exposesFunction declName exposingList
-
-                                            TypeAliasDeclaration _ ->
-                                                exposingListExposesTypeOrAlias declName exposingList
-
-                                            ChoiceTypeDeclaration _ _ ->
-                                                exposingListExposesTypeOrAlias declName exposingList
-                                in
                                 completionItemsFromParsedDeclaration
                                     declName
                                     declOrRef
                                     |> List.map
                                         (\( completionItem, declRangeInner ) ->
                                             { completionItem = completionItem
-                                            , isExposed = isExposed
+                                            , declarationName = declName
+                                            , isExposed = exposesItem exposingList declName completionItem
                                             , range = declRangeInner
                                             }
                                         )
@@ -2189,28 +2067,32 @@ completionItemsFromModule moduleCache =
     }
 
 
-exposingListExposesTypeOrAlias : String -> Elm.Syntax.Exposing.Exposing -> Bool
-exposingListExposesTypeOrAlias name exposingList =
+{-| A constructor is exposed by Type(..), but not by Type alone.
+Check both the defining module's exports and the importing module's exposing list.
+-}
+exposesItem : Elm.Syntax.Exposing.Exposing -> String -> CompletionItem -> Bool
+exposesItem exposingList declarationName (CompletionItem _ _ kind _) =
     case exposingList of
         Elm.Syntax.Exposing.All _ ->
             True
 
-        Elm.Syntax.Exposing.Explicit topLevelExposings ->
-            topLevelExposings
+        Elm.Syntax.Exposing.Explicit exposed ->
+            exposed
                 |> List.any
-                    (\(Elm.Syntax.Node.Node _ topLevelExpose) ->
-                        case topLevelExpose of
-                            Elm.Syntax.Exposing.TypeOrAliasExpose exposedName ->
-                                exposedName == name
+                    (\(Elm.Syntax.Node.Node _ entry) ->
+                        case entry of
+                            Elm.Syntax.Exposing.FunctionExpose name ->
+                                name == declarationName
+
+                            Elm.Syntax.Exposing.TypeOrAliasExpose name ->
+                                name == declarationName && kind /= Frontend.MonacoEditor.EnumMemberCompletionItemKind
 
                             Elm.Syntax.Exposing.TypeExpose typeExpose ->
-                                typeExpose.name == name
+                                typeExpose.name == declarationName
+                                    && (typeExpose.open /= Nothing || kind /= Frontend.MonacoEditor.EnumMemberCompletionItemKind)
 
                             Elm.Syntax.Exposing.InfixExpose _ ->
                                 False
-
-                            Elm.Syntax.Exposing.FunctionExpose functionName ->
-                                name == functionName
                     )
 
 
@@ -2903,10 +2785,7 @@ listDeclarationsInExpression sourceContent (Elm.Syntax.Node.Node rangeRecord exp
             listDeclarationsInLetBlock
                 sourceContent
                 letBlock
-                |> List.map
-                    (\( name, ( declaration, _ ) ) ->
-                        ( name, ( declaration, LocalScope blockRange ) )
-                    )
+                |> List.map (constrainScopeToRange blockRange)
 
         Elm.Syntax.Expression.CaseExpression caseBlock ->
             [ listDeclarationsInExpression
@@ -3092,6 +2971,7 @@ listDeclarationsForFunction ((SourceContentForCooking textLines) as sourceConten
                             argument
                     )
                 |> List.concat
+                |> List.map (constrainScopeToRange (rangeFromRecordRange declRange))
     in
     List.concat
         [ [ ( functionName
@@ -3327,14 +3207,17 @@ listDeclarationsInLetDeclaration sourceContent declarationNode =
             listDeclarationsInExpression sourceContent letDestructuring
 
 
-constrainScopeToRange : Range -> DeclarationScope -> DeclarationScope
-constrainScopeToRange range scope =
+constrainScopeToRange :
+    Range
+    -> ( String, ( ParsedDeclaration, DeclarationScope ) )
+    -> ( String, ( ParsedDeclaration, DeclarationScope ) )
+constrainScopeToRange range (( name, ( declaration, scope ) ) as item) =
     case scope of
         LocalScope _ ->
-            scope
+            item
 
         TopLevelScope ->
-            LocalScope range
+            ( name, ( declaration, LocalScope range ) )
 
 
 expandRangeToLineStart : Range -> Range
