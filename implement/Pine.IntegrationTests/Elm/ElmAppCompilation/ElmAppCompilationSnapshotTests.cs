@@ -137,6 +137,25 @@ public class ElmAppCompilationSnapshotTests
     }
 
     [Fact]
+    public void ElmAppCompilation_ElmMake_propagates_optimize_to_the_nested_compiler()
+    {
+        var result =
+            LowerAppWithElmMakeDependency(
+                frontendOutsideProject: false,
+                """
+                module Frontend exposing (main)
+                import Html
+                main = Html.text (Debug.log "input" "nested")
+                """,
+                "FrontendAssets.elm_make____Frontend_elm.optimize.javascript.utf8",
+                variant: "optimize");
+
+        var error = result.IsErrOrNull().Should().ContainSingle().Subject;
+        var cause = error.error.DependencyError!.Cause.Should().BeOfType<ElmMakeError.Diagnostics>().Subject;
+        cause.Problems.Should().Contain(problem => problem.Kind.Code == ElmMakeProblemCode.DebugRemnants);
+    }
+
+    [Fact]
     public void ElmAppCompilation_ElmMake_reports_request_site_and_preserves_nested_diagnostics()
     {
         var result =
@@ -225,7 +244,8 @@ public class ElmAppCompilationSnapshotTests
         ElmTime.ElmAppCompilation.CompilationSuccess> LowerAppWithElmMakeDependency(
         bool frontendOutsideProject,
         string frontendSource,
-        string? demandTestAccess = null)
+        string? demandTestAccess = null,
+        string variant = "debug")
     {
         var access = demandTestAccess ?? "FrontendAssets.elm_make____Frontend_elm.javascript.utf8";
 
@@ -234,14 +254,15 @@ public class ElmAppCompilationSnapshotTests
             ?
             "{ javascript : { utf8 : String } }"
             :
-            "{ debug : { javascript : { utf8 : String } }, javascript : { utf8 : String } }";
+            "{ " + variant + " : { javascript : { utf8 : String } }, javascript : { utf8 : String } }";
 
         var placeholder =
             demandTestAccess is null
             ?
             "{ javascript = { utf8 = \"placeholder\" } }"
             :
-            "{ debug = { javascript = { utf8 = \"placeholder\" } }, javascript = { utf8 = \"placeholder\" } }";
+            "{ " + variant +
+            " = { javascript = { utf8 = \"placeholder\" } }, javascript = { utf8 = \"placeholder\" } }";
 
         var files =
             new (IReadOnlyList<string> path, string content)[]

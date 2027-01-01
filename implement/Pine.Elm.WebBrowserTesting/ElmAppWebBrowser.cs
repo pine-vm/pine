@@ -16,7 +16,8 @@ public static class ElmAppWebBrowser
         string? entryPointDeclarationName = null,
         WebBrowserContextOptions? browserContextOptions = null,
         CancellationToken cancellationToken = default,
-        WebBrowserRenderWaitOptions? renderWaitOptions = null)
+        WebBrowserRenderWaitOptions? renderWaitOptions = null,
+        bool useElm019 = false)
     {
         ArgumentNullException.ThrowIfNull(browser);
         ArgumentNullException.ThrowIfNull(sourceFiles);
@@ -27,7 +28,8 @@ public static class ElmAppWebBrowser
                 sourceFiles,
                 entryPointFilePath,
                 entryPointDeclarationName,
-                cancellationToken);
+                cancellationToken,
+                useElm019);
 
         var page =
             await browser.CreatePageAsync(browserContextOptions, cancellationToken)

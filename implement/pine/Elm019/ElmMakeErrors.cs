@@ -131,7 +131,7 @@ public sealed record ElmMakeUnsupportedProblem(
 public enum ElmMakeInternalProblemKind
 {
     MissingPackageSources, InvalidPackageSources, InvalidRequest, InvalidSourceLocation,
-    MissingGraphNode, CompilerInvariant, PackageResolution, PineVM, Interpreter,
+    MissingGraphNode, CompilerInvariant, PackageResolution, PineVM, Interpreter, ClassicCompiler,
 }
 
 public sealed record ElmMakeInternalProblem(ElmMakeInternalProblemKind Kind, string Context);

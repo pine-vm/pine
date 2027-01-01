@@ -96,6 +96,7 @@ public static class Elm019Binaries
         var requestIdentifier =
             new ElmMakeRequestIdentifier(
                 elmCodeFilesHash: elmCodeFilesHash,
+                workingDirectoryRelative: workingDirectoryRelative ?? [],
                 pathToFileWithElmEntryPoint: pathToFileWithElmEntryPoint,
                 outputFileName: outputFileName,
                 elmMakeCommandAppendix: elmMakeCommandAppendix);
@@ -340,6 +341,7 @@ public static class Elm019Binaries
 
     private record ElmMakeRequestIdentifier(
         string elmCodeFilesHash,
+        IReadOnlyList<string> workingDirectoryRelative,
         IReadOnlyList<string> pathToFileWithElmEntryPoint,
         string outputFileName,
         string? elmMakeCommandAppendix);

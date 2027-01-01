@@ -13,9 +13,13 @@ namespace ElmTime.Gui;
 
 public class MakeGuiCache
 {
-    public static readonly Lazy<Task<Result<string, string>>> MakeGuiHtmlTask = new(() => Task.Run(MakeGuiHtml));
+    public static readonly Lazy<Task<Result<string, string>>> MakeGuiHtmlTask =
+        new(() => Task.Run(() => MakeGuiHtml()));
 
-    public static Result<string, string> MakeGuiHtml()
+    internal static readonly Lazy<Task<Result<string, string>>> MakeGuiHtmlWithElm019Task =
+        new(() => Task.Run(() => MakeGuiHtml(useElm019: true)));
+
+    public static Result<string, string> MakeGuiHtml(bool useElm019 = false)
     {
         var makeResult =
             LoadGuiElmProgramCodeFiles()
@@ -26,7 +30,8 @@ public class MakeGuiCache
                     workingDirectoryRelative: null,
                     pathToFileWithElmEntryPoint: ["src", "Frontend", "Main.elm"],
                     outputFileName: "index.html",
-                    elmMakeCommandAppendix: null));
+                    elmMakeCommandAppendix: null,
+                    useElm019: useElm019));
 
         if (makeResult.IsErrOrNull() is { } err)
         {

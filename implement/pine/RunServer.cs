@@ -26,7 +26,8 @@ public class RunServer
         bool deletePreviousProcess,
         string? copyProcess,
         string? deployApp,
-        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
+        int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit,
+        bool useElm019 = false)
     {
         if ((deletePreviousProcess || copyProcess is not null) && processStorePath is not null)
         {
@@ -127,7 +128,8 @@ public class RunServer
             var testDeployResult =
                 PersistentProcessLive.TestContinueWithCompositionEvent(
                     compositionLogEvent: compositionLogEvent,
-                    fileStoreReader: processStoreFileStore)
+                    fileStoreReader: processStoreFileStore,
+                    useElm019: useElm019)
                 .Extract(error => throw new Exception("Attempt to deploy app config failed: " + error));
 
             foreach (var (filePath, fileContent) in testDeployResult.ProjectedFiles)
@@ -153,7 +155,7 @@ public class RunServer
             builder.Configuration[Configuration.AdminPasswordSettingKey] = adminPassword;
         }
 
-        StartupAdminInterface.ConfigureServices(builder.Services);
+        StartupAdminInterface.ConfigureServices(builder.Services, useElm019);
 
         var app = builder.Build();
 

@@ -14,11 +14,11 @@ This guide focuses on integrating frontend Elm apps with a backend Elm app. For 
 To make a web browser load the frontend app, we deliver it as an HTML file in response to an HTTP request. We might also include other files, but in any case, we need at least one main HTML document.
 
 So we subscribe to HTTP requests in the backend app and then send an HTTP response containing the HTML document.
-But how do we get that HTML into the backend program? Our code repository contains the Elm modules making up the frontend app. We invoke the Elm compiler as part of the backend build to get the corresponding HTML or JavaScript. We do this by adding a declaration to the `CompilationInterface.ElmMake` Elm module. For each declaration in that module, The build process invokes the `make` command and then replaces the declaration in `CompilationInterface.ElmMake` to hold the resulting file.
+To make that HTML available to the backend, add a declaration to [`CompilationInterface.ElmMake`](./customizing-elm-app-builds-with-compilation-interfaces.md#compilationinterfaceelmmake-module). During the backend build, Pine compiles the frontend in-process and replaces the placeholder in the declaration with the resulting HTML or JavaScript.
 
-The `make` command allows us to build the frontend into a single HTML file embedding the necessary JavaScript code. We don't have to deliver a separate JavaScript file to the web browser when we use this option.
+By default, Pine builds a single HTML document that embeds the JavaScript. We can serve that document in one HTTP response.
 
-Since the file produced by `elm make` is now a value in the backend Elm program, we can apply any post-processing before handing it to the client. For example, we can add a `<script>` tag to the HTML document to load a JavaScript file from a CDN or change the `<title>` tag.
+Since the generated file is now a value in the backend Elm program, we can apply any post-processing before handing it to the client. For example, we can add a `<script>` tag to the HTML document to load a JavaScript file from a CDN or change the `<title>` tag.
 
 
 ## How to Enable Type-Checking between Frontend and Backend

@@ -12,6 +12,7 @@ using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Runtime.IntermediateVM;
 using Pine.Elm;
+using Pine.Elm019;
 using Pine.IntermediateVM;
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,9 @@ public static class MakeCommand
 
         var optimizeOption = new Option<bool>("--optimize");
 
+        var useElm019Option = PineCliCommand.UseElm019Option();
+        command.Add(useElm019Option);
+
         command.Add(entryPointElmFileArgument);
         command.Add(outputOption);
         command.Add(inputDirectoryOption);
@@ -65,7 +69,8 @@ public static class MakeCommand
                         entryPointElmFile: entryPoint,
                         outputPathArgument: actualOutput,
                         enableDebug: debug,
-                        enableOptimize: optimize);
+                        enableOptimize: optimize,
+                        useElm019: parseResult.GetValue(useElm019Option));
             });
 
         return command;
@@ -76,7 +81,8 @@ public static class MakeCommand
         string entryPointElmFile,
         string outputPathArgument,
         bool enableDebug,
-        bool enableOptimize)
+        bool enableOptimize,
+        bool useElm019)
     {
         var loadInputDirectoryFailedFiles =
             new Dictionary<IReadOnlyList<string>, IOException>(
@@ -92,16 +98,6 @@ public static class MakeCommand
                     return true;
                 })
             .LogToActions(Console.WriteLine);
-
-        var elmMakeCommandOptions = new List<string>();
-
-        if (enableDebug)
-            elmMakeCommandOptions.Add("--debug");
-
-        if (enableOptimize)
-            elmMakeCommandOptions.Add("--optimize");
-
-        var elmMakeCommandAppendix = string.Join(" ", elmMakeCommandOptions);
 
         int ReturnLoadingFromSourceError(string errorDetail)
         {
@@ -257,7 +253,7 @@ public static class MakeCommand
             var workingDirectoryRelative =
                 PathRelativeToCommonParentFromAbsolute(inputDirectoryAbsolute);
 
-            var pathToElmFileAbsolute = Path.GetFullPath(pathToElmFile);
+            var pathToElmFileAbsolute = Path.GetFullPath(pathToElmFile, inputDirectoryAbsolute);
 
             var pathToFileWithElmEntryPoint =
                 PathRelativeToCommonParentFromAbsolute(pathToElmFileAbsolute);
@@ -330,7 +326,9 @@ public static class MakeCommand
                 workingDirectoryRelative: loadSourceFilesOk.WorkingDirectoryRelative,
                 pathToFileWithElmEntryPoint: loadSourceFilesOk.PathToFileWithElmEntryPoint,
                 outputFileName: Path.GetFileName(outputPathArgument),
-                elmMakeCommandAppendix: elmMakeCommandAppendix);
+                enableDebug: enableDebug,
+                enableOptimize: enableOptimize,
+                useElm019: useElm019);
 
         if (makeResult.IsErrOrNull() is { } makeErr)
         {
@@ -407,12 +405,44 @@ public static class MakeCommand
         IReadOnlyList<string>? workingDirectoryRelative,
         IReadOnlyList<string> pathToFileWithElmEntryPoint,
         string outputFileName,
-        string? elmMakeCommandAppendix)
+        string? elmMakeCommandAppendix,
+        bool useElm019 = false)
     {
+        var flags = (elmMakeCommandAppendix ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        if (flags.Any(flag => flag is not ("--debug" or "--optimize")))
+            return "Expected --debug or --optimize for Elm make.";
+
+        return
+            Make(
+                sourceFiles,
+                workingDirectoryRelative,
+                pathToFileWithElmEntryPoint,
+                outputFileName,
+                flags.Contains("--debug"),
+                flags.Contains("--optimize"),
+                useElm019);
+    }
+
+    private static Result<string, Elm019Binaries.ElmMakeOk> Make(
+        IReadOnlyDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> sourceFiles,
+        IReadOnlyList<string>? workingDirectoryRelative,
+        IReadOnlyList<string> pathToFileWithElmEntryPoint,
+        string outputFileName,
+        bool enableDebug,
+        bool enableOptimize,
+        bool useElm019)
+    {
+        if (enableDebug && enableOptimize)
+            return "Elm make cannot combine --debug and --optimize.";
+
         workingDirectoryRelative ??= [];
 
         IReadOnlyList<string> pathToFileWithElmEntryPointFromWorkingDir =
             [.. pathToFileWithElmEntryPoint.Skip(workingDirectoryRelative.Count)];
+
+        if (!sourceFiles.TryGetValue(pathToFileWithElmEntryPoint, out var entryPointSourceFile))
+            return "Entry point file not found: " + string.Join('/', pathToFileWithElmEntryPoint);
 
         var loweringResult =
             ElmAppCompilation.AsCompletelyLoweredElmApp(
@@ -421,10 +451,8 @@ public static class MakeCommand
                 interfaceConfig:
                 new ElmAppInterfaceConfig(
                     CompilationRootFilePath: pathToFileWithElmEntryPoint,
-                    SkipUnreferencedElmMake: true));
-
-        var entryPointSourceFile =
-            sourceFiles[pathToFileWithElmEntryPoint];
+                    SkipUnreferencedElmMake: true,
+                    UseElm019: useElm019));
 
         var entryPointSourceFileText =
             Encoding.UTF8.GetString(entryPointSourceFile.Span);
@@ -460,13 +488,22 @@ public static class MakeCommand
 
         Result<string, Elm019Binaries.ElmMakeOk> ContinueWithClassicEntryPoint()
         {
+            var extension = Path.GetExtension(outputFileName).ToLowerInvariant();
+
+            if (extension is not (".js" or ".html"))
+                return "Elm make output must have a .js or .html extension.";
+
             return
-                Elm019Binaries.ElmMake(
+                ElmMakeBuild.Compile(
                     sourceFilesAfterLowering,
-                    workingDirectoryRelative: workingDirectoryRelative,
-                    pathToFileWithElmEntryPoint: pathToFileWithElmEntryPointFromWorkingDir,
-                    outputFileName: outputFileName.Replace('\\', '/').Split('/').Last(),
-                    elmMakeCommandAppendix: elmMakeCommandAppendix);
+                    workingDirectoryRelative,
+                    pathToFileWithElmEntryPointFromWorkingDir,
+                    extension is ".js" ? ElmMakeOutputType.JavaScript : ElmMakeOutputType.Html,
+                    enableDebug,
+                    enableOptimize,
+                    useElm019)
+                .MapError(ElmAppCompilation.DescribeElmMakeError)
+                .Map(bytes => new Elm019Binaries.ElmMakeOk(FileTree.File(bytes)));
         }
 
         Result<string, Elm019Binaries.ElmMakeOk> ContinueWithBlobEntryPoint()

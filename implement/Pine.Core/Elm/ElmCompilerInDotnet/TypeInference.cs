@@ -3854,12 +3854,16 @@ public static partial class TypeInference
             case InferredType.ChoiceType choice:
                 if (choice.ModuleName is ["List"] && choice.TypeName is "List" &&
                     choice.TypeArguments.Count == 1)
+                {
                     return true;
+                }
 
                 if (aliases.ContainsKey(DeclQualifiedName.Create(choice.ModuleName, choice.TypeName)) ||
                     (choice.ModuleName.Count == 0 && module is not null &&
                     aliases.ContainsKey(DeclQualifiedName.Create(module, choice.TypeName))))
+                {
                     return true;
+                }
 
                 return AnyArgument(choice.TypeArguments, aliases, module);
 
@@ -3867,7 +3871,8 @@ public static partial class TypeInference
                 return NeedsExpansion(list.ElementType, aliases, module);
 
             case InferredType.FunctionType function:
-                return NeedsExpansion(function.ArgumentType, aliases, module) ||
+                return
+                    NeedsExpansion(function.ArgumentType, aliases, module) ||
                     NeedsExpansion(function.ReturnType, aliases, module);
 
             case InferredType.TupleType tuple:
@@ -3894,8 +3899,10 @@ public static partial class TypeInference
             IReadOnlyList<string>? module)
         {
             for (var i = 0; i < items.Count; i++)
+            {
                 if (NeedsExpansion(items[i], aliases, module))
                     return true;
+            }
 
             return false;
         }
@@ -3906,8 +3913,10 @@ public static partial class TypeInference
             IReadOnlyList<string>? module)
         {
             for (var i = 0; i < fields.Count; i++)
+            {
                 if (NeedsExpansion(fields[i].FieldType, aliases, module))
                     return true;
+            }
 
             return false;
         }

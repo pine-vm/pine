@@ -28,6 +28,9 @@ public static class DeployCommand
 
         var initAppStateOption = new Option<bool>("--init-app-state");
 
+        var useElm019Option = PineCliCommand.UseElm019Option();
+        command.Add(useElm019Option);
+
         command.Add(sourceArgument);
         command.Add(siteArgument);
         command.Add(sitePasswordOption);
@@ -41,6 +44,16 @@ public static class DeployCommand
                 var sitePassword = parseResult.GetValue(sitePasswordOption);
                 var initAppState = parseResult.GetValue(initAppStateOption);
 
+                var useElm019 = parseResult.GetValue(useElm019Option);
+
+                if (useElm019 && !PineCliCommand.LooksLikeLocalSite(site))
+                {
+                    Console.Error.WriteLine(
+                        "Remote deployments are compiled on the server. Start the receiving server with run-server --use-elm019.");
+
+                    return 1;
+                }
+
                 var actualPassword = sitePassword ?? UserSecrets.LoadPasswordForSite(site);
 
                 var deployReport =
@@ -49,7 +62,8 @@ public static class DeployCommand
                         site: site,
                         siteDefaultPassword: actualPassword,
                         initElmAppState: initAppState,
-                        promptForPasswordOnConsole: true);
+                        promptForPasswordOnConsole: true,
+                        useElm019: useElm019);
 
                 PineCliCommand.WriteReportToFileInReportDirectory(
                     reportContent:
@@ -81,7 +95,8 @@ public static class DeployCommand
         string site,
         string? siteDefaultPassword,
         bool initElmAppState,
-        bool promptForPasswordOnConsole)
+        bool promptForPasswordOnConsole,
+        bool useElm019 = false)
     {
         var beginTime = BytesConversions.TimeStringViewForReport(DateTimeOffset.UtcNow);
 
@@ -206,7 +221,8 @@ public static class DeployCommand
                 var (statusCode, responseReport) =
                     ElmTimePlatform.WebService.StartupAdminInterface.AttemptContinueWithCompositionEventAndCommit(
                         compositionLogEvent,
-                        processStoreFileStore);
+                        processStoreFileStore,
+                        useElm019: useElm019);
 
                 responseFromServer =
                     new PineCliCommand.ResponseFromServerReport(

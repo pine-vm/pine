@@ -105,6 +105,7 @@ type alias ElmMakeRequestStructure =
     , entryPointFilePath : List String
     , outputType : ElmMakeOutputType
     , enableDebug : Bool
+    , enableOptimize : Bool
     }
 
 
@@ -4369,6 +4370,7 @@ prepareElmMakeFunctionForEmit sourceDirs sourceFiles dependencies { filePathRepr
                     , entryPointFilePath = entryPointFilePath
                     , outputType = config.elmMakeConfig.outputType
                     , enableDebug = config.elmMakeConfig.enableDebug
+                    , enableOptimize = config.elmMakeConfig.enableOptimize
                     }
 
                 dependencyKey : DependencyKey

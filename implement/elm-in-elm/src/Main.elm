@@ -162,17 +162,19 @@ jsonEncodeElmMakeRequest elmMakeRequest =
     , ( "entryPointFilePath", Json.Encode.list Json.Encode.string elmMakeRequest.entryPointFilePath )
     , ( "outputType", jsonEncodeElmMakeOutputType elmMakeRequest.outputType )
     , ( "enableDebug", Json.Encode.bool elmMakeRequest.enableDebug )
+    , ( "enableOptimize", Json.Encode.bool elmMakeRequest.enableOptimize )
     ]
         |> Json.Encode.object
 
 
 jsonDecodeElmMakeRequest : Json.Decode.Decoder CompileElmApp.ElmMakeRequestStructure
 jsonDecodeElmMakeRequest =
-    Json.Decode.map4 CompileElmApp.ElmMakeRequestStructure
+    Json.Decode.map5 CompileElmApp.ElmMakeRequestStructure
         (Json.Decode.field "files" jsonDecodeAppCode)
         (Json.Decode.field "entryPointFilePath" (Json.Decode.list Json.Decode.string))
         (Json.Decode.field "outputType" jsonDecodeElmMakeOutputType)
         (Json.Decode.field "enableDebug" Json.Decode.bool)
+        (Json.Decode.field "enableOptimize" Json.Decode.bool)
 
 
 jsonEncodeElmMakeOutputType : CompileElmApp.ElmMakeOutputType -> Json.Encode.Value

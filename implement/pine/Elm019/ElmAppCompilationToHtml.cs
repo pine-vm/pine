@@ -18,8 +18,10 @@ public static class ElmAppCompilationToHtml
         FileTree sourceFiles,
         IReadOnlyList<string> entryPointFilePath,
         string? entryPointDeclarationName = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool useElm019 = false)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(sourceFiles);
         ArgumentNullException.ThrowIfNull(entryPointFilePath);
 
@@ -34,7 +36,9 @@ public static class ElmAppCompilationToHtml
                 workingDirectoryRelative: [],
                 ElmAppInterfaceConfig.Default with
                 {
-                    CompilationRootFilePath = entryPointFilePath
+                    CompilationRootFilePath = entryPointFilePath,
+                    SkipUnreferencedElmMake = true,
+                    UseElm019 = useElm019
                 });
 
         if (loweringResult.IsErrOrNull() is { } loweringErr)
@@ -63,7 +67,6 @@ public static class ElmAppCompilationToHtml
                 nameof(entryPointFilePath));
 
         var compilationEntryPointFilePath = entryPointFilePath;
-        (IReadOnlyList<string> path, string content)? virtualModule = null;
 
         if (entryPointDeclarationName is not null)
         {
@@ -72,16 +75,18 @@ public static class ElmAppCompilationToHtml
             var sourceDirectoryPath =
                 InferSourceDirectoryPath(entryPointFilePath, entryPointModuleName);
 
-            var virtualModuleName =
-                "PineWebBrowserEntryPoint" + Guid.NewGuid().ToString("N");
+            // Keep generated source stable across captures so identical builds can use the output cache.
+            var virtualModuleName = "PineWebBrowserEntryPoint";
+
+            while (sourceFiles.EnumerateFilesTransitive().Any(file => file.path[^1] == virtualModuleName + ".elm"))
+                virtualModuleName += "X";
 
             var virtualModulePath =
                 sourceDirectoryPath
                 .Append(virtualModuleName + ".elm")
                 .ToArray();
 
-            virtualModule =
-                (virtualModulePath,
+            var virtualModule =
                 $"""
                 module {virtualModuleName} exposing (main)
 
@@ -90,26 +95,50 @@ public static class ElmAppCompilationToHtml
 
                 main =
                     {string.Join('.', entryPointModuleName)}.{entryPointDeclarationName}
-                """);
+                """;
+
+            sourceFiles =
+                sourceFiles.SetNodeAtPathSorted(
+                    virtualModulePath,
+                    FileTree.File(Encoding.UTF8.GetBytes(virtualModule)));
 
             compilationEntryPointFilePath = virtualModulePath;
             entryPointModuleName = [virtualModuleName];
         }
 
-        return
-            await CompileHtmlDocumentAsync(
+        if (useElm019)
+        {
+            return
+                await CompileWithElm019Async(
+                    sourceFiles,
+                    compilationEntryPointFilePath,
+                    entryPointModuleName,
+                    cancellationToken).ConfigureAwait(false);
+        }
+
+        var result =
+            await ElmMakeCompiler.CompileWithPackagesAsync(
                 sourceFiles,
                 compilationEntryPointFilePath,
-                entryPointModuleName,
-                virtualModule,
-                cancellationToken);
+                ElmMakeOutputType.JavaScript,
+                ElmMakeFlavor.Development,
+                cancellationToken,
+                workingDirectoryRelative: []).ConfigureAwait(false);
+
+        var javascript =
+            result.Extract(
+                error => throw new ElmAppCompilationException(
+                    1,
+                    "",
+                    ElmAppCompilation.DescribeElmMakeError(error)));
+
+        return BuildHtmlDocument(Encoding.UTF8.GetBytes(javascript), string.Join('.', entryPointModuleName));
     }
 
-    private static async Task<ReadOnlyMemory<byte>> CompileHtmlDocumentAsync(
+    private static async Task<ReadOnlyMemory<byte>> CompileWithElm019Async(
         FileTree sourceFiles,
         IReadOnlyList<string> compilationEntryPointFilePath,
         IReadOnlyList<string> entryPointModuleName,
-        (IReadOnlyList<string> path, string content)? virtualModule,
         CancellationToken cancellationToken)
     {
         var temporaryDirectory =
@@ -129,21 +158,6 @@ public static class ElmAppCompilationToHtml
                 Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
 
                 await File.WriteAllBytesAsync(filePath, content.ToArray(), cancellationToken)
-                .ConfigureAwait(false);
-            }
-
-            if (virtualModule is { } module)
-            {
-                var virtualModuleFilePath =
-                    Path.Combine([temporaryDirectory, .. module.path]);
-
-                Directory.CreateDirectory(Path.GetDirectoryName(virtualModuleFilePath)!);
-
-                await File.WriteAllTextAsync(
-                    virtualModuleFilePath,
-                    module.content,
-                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-                    cancellationToken)
                 .ConfigureAwait(false);
             }
 

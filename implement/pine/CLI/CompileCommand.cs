@@ -25,6 +25,9 @@ public static class CompileCommand
 
         var sourceArgument = PineCliCommand.RequiredArgument("source");
 
+        var useElm019Option = PineCliCommand.UseElm019Option();
+        command.Add(useElm019Option);
+
         command.Add(sourceArgument);
 
         command.SetAction(
@@ -32,7 +35,8 @@ public static class CompileCommand
             {
                 var source = parseResult.GetRequiredValue(sourceArgument);
 
-                var compileReport = CompileAppAndSaveCompositionToZipArchive(source).report;
+                var compileReport =
+                    CompileAppAndSaveCompositionToZipArchive(source, parseResult.GetValue(useElm019Option)).report;
 
                 PineCliCommand.WriteReportToFileInReportDirectory(
                     reportContent:
@@ -48,9 +52,9 @@ public static class CompileCommand
     }
 
     private static (CompileAppReport report, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>? compiledAppFiles)
-        CompileAppAndSaveCompositionToZipArchive(string sourcePath)
+        CompileAppAndSaveCompositionToZipArchive(string sourcePath, bool useElm019)
     {
-        var compileResult = CompileApp(sourcePath);
+        var compileResult = CompileApp(sourcePath, useElm019);
 
         if (compileResult.compiledAppFiles != null)
         {
@@ -106,7 +110,7 @@ public static class CompileCommand
     }
 
     public static (CompileAppReport report, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>? compiledAppFiles)
-        CompileApp(string sourcePath)
+        CompileApp(string sourcePath, bool useElm019 = false)
     {
         var totalStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -212,7 +216,8 @@ public static class CompileCommand
             var interfaceConfig =
                 ElmAppInterfaceConfig.Default with
                 {
-                    CompilationRootFilePath = compilationRootFilePath
+                    CompilationRootFilePath = compilationRootFilePath,
+                    UseElm019 = useElm019
                 };
 
             var compilationResult =

@@ -2266,10 +2266,11 @@ type alias LoadDependencyStruct =
 
     public static WebServiceConfig ConfigFromSourceFilesAndEntryFileName(
         FileTree sourceFiles,
-        IReadOnlyList<string> entryFileName)
+        IReadOnlyList<string> entryFileName,
+        bool useElm019 = false)
     {
         var compiledModulesValue =
-            CompiledModulesFromSourceFilesAndEntryFileName(sourceFiles, entryFileName);
+            CompiledModulesFromSourceFilesAndEntryFileName(sourceFiles, entryFileName, useElm019);
 
         return
             ConfigFromCompiledModules(
@@ -2281,7 +2282,8 @@ type alias LoadDependencyStruct =
 
     public static PineValue CompiledModulesFromSourceFilesAndEntryFileName(
         FileTree sourceFiles,
-        IReadOnlyList<string> entryFileName)
+        IReadOnlyList<string> entryFileName,
+        bool useElm019 = false)
     {
         var loweringResult =
             ElmAppCompilation.AsCompletelyLoweredElmApp(
@@ -2289,7 +2291,8 @@ type alias LoadDependencyStruct =
                 workingDirectoryRelative: [],
                 ElmAppInterfaceConfig.Default with
                 {
-                    CompilationRootFilePath = entryFileName
+                    CompilationRootFilePath = entryFileName,
+                    UseElm019 = useElm019
                 });
 
         if (loweringResult.IsErrOrNull() is { } loweringErr)

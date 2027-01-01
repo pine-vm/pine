@@ -291,6 +291,29 @@ public class PineCliOptionsTests
         testHelp.StandardError.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("elm", "make")]
+    [InlineData("make")]
+    [InlineData("compile")]
+    [InlineData("deploy")]
+    [InlineData("run-server")]
+    [InlineData("screenshot")]
+    public void Elm019_override_is_hidden(params string[] command)
+    {
+        var result = RunPine([.. command, "--use-elm019", "--help"]);
+        result.ExitCode.Should().Be(0);
+        result.StandardOutput.Should().NotContain("--use-elm019");
+        result.StandardError.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Remote_deployment_explains_where_to_select_the_compiler()
+    {
+        var result = RunPine("deploy", ".", "https://deployment.invalid", "--use-elm019");
+        result.ExitCode.Should().Be(1);
+        result.StandardError.Should().Contain("run-server --use-elm019");
+    }
+
     [Fact]
     public void Elm_make_exposes_arguments_and_options()
     {

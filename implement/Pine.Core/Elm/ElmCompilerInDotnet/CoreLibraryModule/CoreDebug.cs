@@ -34,8 +34,9 @@ public static class CoreDebug
         s_toStringFunction.Value;
 
     private static readonly System.Lazy<PineValue> s_toStringFunction =
-        new(() => ExpressionEncoding.EncodeExpressionAsValue(
-            Internal_ToString(Expression.EnvironmentInstance)));
+        new(
+            () => ExpressionEncoding.EncodeExpressionAsValue(
+                Internal_ToString(Expression.EnvironmentInstance)));
 
     private static PineValue IntToStringFunctionValue() =>
         ExpressionEncoding.EncodeExpressionAsValue(

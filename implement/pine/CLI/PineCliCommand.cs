@@ -24,6 +24,9 @@ public partial class PineCliCommand
             Arity = ArgumentArity.ExactlyOne
         };
 
+    internal static Option<bool> UseElm019Option() =>
+        new("--use-elm019") { Hidden = true };
+
     internal static int Invoke(string[] args)
     {
         return MainLessDispose(args);

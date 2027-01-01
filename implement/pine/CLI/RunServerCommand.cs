@@ -64,6 +64,9 @@ public static class RunServerCommand
                 }
             });
 
+        var useElm019Option = PineCliCommand.UseElm019Option();
+        command.Add(useElm019Option);
+
         command.Add(processStoreOption);
         command.Add(processStoreReadonlyOption);
         command.Add(deletePreviousProcessOption);
@@ -102,7 +105,8 @@ public static class RunServerCommand
                         deletePreviousProcess: deletePreviousProcess,
                         copyProcess: copyProcess,
                         deployApp: deploy,
-                        eventLogCountLimit: parseResult.GetValue(eventLogCountLimitOption));
+                        eventLogCountLimit: parseResult.GetValue(eventLogCountLimitOption),
+                        useElm019: parseResult.GetValue(useElm019Option));
 
                 Console.WriteLine("Starting web server with admin interface...");
 

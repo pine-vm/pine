@@ -87,12 +87,19 @@ public class StartupAdminInterface : IDisposable
 
     private bool disposed;
 
-    public StartupAdminInterface(ILogger<StartupAdminInterface> logger)
+    private readonly bool _useElm019;
+
+    private readonly Task<Result<string, string>> _adminGuiHtml;
+
+    public StartupAdminInterface(ILogger<StartupAdminInterface> logger, bool useElm019 = false)
     {
         this.logger = logger;
         TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
 
-        BeginMakeAdminGuiHtml();
+        _useElm019 = useElm019;
+
+        _adminGuiHtml =
+            (useElm019 ? Gui.MakeGuiCache.MakeGuiHtmlWithElm019Task : Gui.MakeGuiCache.MakeGuiHtmlTask).Value;
     }
 
     private void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs eventArgs) =>
@@ -101,9 +108,12 @@ public class StartupAdminInterface : IDisposable
             "Unobserved task exception in sender {Sender}",
             sender?.ToString());
 
-    public static void ConfigureServices(IServiceCollection services)
+    public static void ConfigureServices(IServiceCollection services, bool useElm019 = false)
     {
-        services.AddSingleton<StartupAdminInterface>();
+        services.AddSingleton(
+            provider =>
+            new StartupAdminInterface(provider.GetRequiredService<ILogger<StartupAdminInterface>>(), useElm019));
+
         services.TryAddSingleton<Func<DateTimeOffset>>(() => DateTimeOffset.UtcNow);
     }
 
@@ -201,6 +211,7 @@ public class StartupAdminInterface : IDisposable
                         publicAppCancellation.Token,
                         getDateTimeOffset,
                         logger: logEntry => logger.LogInformation(logEntry),
+                        overrideElmAppInterfaceConfig: ElmAppInterfaceConfig.Default with { UseElm019 = _useElm019 },
                         eventLogCountLimit: eventLogCountLimit);
 
                 restoreProcessResult
@@ -333,7 +344,7 @@ public class StartupAdminInterface : IDisposable
                 stopPublicApp: StopPublicApp));
     }
 
-    private static RequestDelegate AdminInterfaceRun(
+    private RequestDelegate AdminInterfaceRun(
         ILogger logger,
         IFileStore processStoreFileStore,
         IProcessStoreWriter processStoreWriter,
@@ -357,7 +368,7 @@ public class StartupAdminInterface : IDisposable
                 context: context);
     }
 
-    private static async System.Threading.Tasks.Task AdminInterfaceRunAsync(
+    private async System.Threading.Tasks.Task AdminInterfaceRunAsync(
         ILogger logger,
         IFileStore processStoreFileStore,
         IProcessStoreWriter processStoreWriter,
@@ -1056,7 +1067,8 @@ public class StartupAdminInterface : IDisposable
                     AttemptContinueWithCompositionEventAndCommit(
                         compositionLogEvent,
                         processStoreFileStore,
-                        testContinueLogger: logEntry => logger.LogInformation(logEntry));
+                        testContinueLogger: logEntry => logger.LogInformation(logEntry),
+                        useElm019: _useElm019);
 
                 report =
                     report with
@@ -1119,7 +1131,7 @@ public class StartupAdminInterface : IDisposable
 
         if (context.Request.Path.Equals(PathString.Empty) || context.Request.Path.Equals(new PathString("/")))
         {
-            var html = ComposeAdminGuiHtml();
+            var html = (await _adminGuiHtml).Unpack(fromErr: ComposeAdminGuiStaticHtml, fromOk: html => html);
 
             context.Response.StatusCode = 200;
             await context.Response.WriteAsync(html);
@@ -1129,18 +1141,6 @@ public class StartupAdminInterface : IDisposable
         context.Response.StatusCode = 404;
         await context.Response.WriteAsync("Not Found");
     }
-
-    private static void BeginMakeAdminGuiHtml() =>
-        System.Threading.Tasks.Task.Run(BuildAdminGuiInteractiveHtml);
-
-    private static string ComposeAdminGuiHtml() =>
-        BuildAdminGuiInteractiveHtml()
-        .Unpack(
-            fromErr: ComposeAdminGuiStaticHtml,
-            fromOk: html => html);
-
-    private static Result<string, string> BuildAdminGuiInteractiveHtml() =>
-        Gui.MakeGuiCache.MakeGuiHtmlTask.Value.Result;
 
     private static string ComposeAdminGuiStaticHtml(string buildInteractiveGuiError)
     {
@@ -1180,7 +1180,8 @@ public class StartupAdminInterface : IDisposable
     public static (int statusCode, AttemptContinueWithCompositionEventReport responseReport) AttemptContinueWithCompositionEventAndCommit(
         CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
         IFileStore processStoreFileStore,
-        Action<string>? testContinueLogger = null)
+        Action<string>? testContinueLogger = null,
+        bool useElm019 = false)
     {
         var beginTime = BytesConversions.TimeStringViewForReport(DateTimeOffset.UtcNow);
 
@@ -1192,6 +1193,7 @@ public class StartupAdminInterface : IDisposable
             PersistentProcessLive.TestContinueWithCompositionEvent(
                 compositionLogEvent: compositionLogEvent,
                 fileStoreReader: processStoreFileStore,
+                useElm019: useElm019,
                 logger:
                 message =>
                 {

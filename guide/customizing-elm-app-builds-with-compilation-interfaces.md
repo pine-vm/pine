@@ -11,7 +11,7 @@ There are dedicated Elm compilation interfaces for various kinds of data sources
 
 + Generate JSON encoders/decoders to/from Elm values -> `GenerateJsonConverters` module
 + Integrate and read source files of any type -> `SourceFiles` module
-+ Invoke an `elm make` command to generate JavaScript or HTML documents -> `ElmMake` module.
++ Build JavaScript or HTML with Pine’s Elm compiler -> `ElmMake` module.
 + Integrate files from other sources into the compilation and build process.
 
 ### `CompilationInterface.GenerateJsonConverters` Module
@@ -102,19 +102,24 @@ In the example module linked above, we use this interface to get the contents of
 
 ### `CompilationInterface.ElmMake` Module
 
-The `ElmMake` module provides an interface to run the `elm make` command and use the output file value in our Elm app.
-For each function declaration in this module, the compiler replaces the placeholder expression with the output(s) from `elm make`.
+Pine builds HTML and JavaScript in-process with its Elm compiler. Run either command from the directory containing `elm.json` to build a frontend directly.
+
+```sh
+pine elm make src/Frontend/Main.elm --output=frontend.html
+pine elm make src/Frontend/Main.elm --optimize --output=frontend.js
+```
+
+To embed the same output in another Elm program, declare it in `CompilationInterface.ElmMake`. Pine replaces each placeholder expression with the requested output when you build the app. For remote deployments, the receiving server runs the build.
 When `pine elm make` builds an entry point that does not directly or transitively import an `ElmMake` interface, it skips the nested builds. This lets you build a frontend directly from the same source tree as its packaging entry point.
 For qualified uses that access only a subfield, `pine elm make` generates only the corresponding outputs. Imports with `exposing` and uses that pass the whole value still generate all applicable outputs.
 
 If compilation fails, `pine compile` writes a compilation report and exits with a nonzero status without producing a composition.
 
-Using the name of the declaration, we specify the source file name.
-Using a type signature on the function declaration, we select the flags for elm make and the encoding of the output file. This signature must always be a record type or an alias of a record type declared in the same module. Using the record field names, we select:
+The declaration name identifies the source file. Its type signature must be a record type or an alias of a record type declared in the same module. The field names specify the build mode, output type, and encoding.
 
-+ Flags for `elm  make`: `debug` or `optimize` or none.
-+ Output type: `javascript`, `html` or none. If none is specified, the output defaults to HTML.
-+ Encoding: Either `bytes` or `base64` or `utf8`.
++ Use `debug` or `optimize` for a particular output, or omit both for a development build. As with `--debug` and `--optimize` on the command line, the two modes are mutually exclusive.
++ Choose `javascript` or `html`. The default is HTML.
++ Choose `bytes`, `base64`, or `utf8` for the encoding.
 
 Here is an example that compiles a source file located at path `src/Frontend/Main.elm`:
 
@@ -162,9 +167,9 @@ Since the compilation flags differ between the two paths, Pine builds a separate
 
 If a nested build fails, Pine reports the requesting declaration in `CompilationInterface.ElmMake` and the requested entry point. The nested compiler diagnostics retain their own locations, including package names and versions for errors in dependencies.
 
-For web-service builds, Pine caches successful `ElmMake` output on disk across invocations. It resolves packages before checking the cache and rebuilds when the compiler, source or resolved package contents, entry point, output type, or build flags change. Debug and non-debug outputs are cached separately. The `elm-make-ecmascript/output-v1` subdirectory of Pine's data cache can be deleted to force a rebuild.
+For web-service builds, Pine caches successful `ElmMake` output on disk across invocations. It resolves packages before checking the cache and rebuilds when the compiler, source or resolved package contents, entry point, output type, or build flags change. Development, debug, and optimized outputs are cached separately. The `elm-make-ecmascript/output-v1` subdirectory of Pine's data cache can be deleted to force a rebuild.
 
-Backend apps often use the output from `elm  make` send the frontend to web browsers with HTTP responses. We can also see this in the [example app](https://github.com/pine-vm/pine/blob/3a5c9d0052ab344984bafa5094d2debc3ad1ecb7/implement/example-apps/docker-image-default-app/src/Backend/Main.elm#L46-L62) mentioned earlier:
+The backend can send the generated frontend in an HTTP response, as shown in the [example app](https://github.com/pine-vm/pine/blob/3a5c9d0052ab344984bafa5094d2debc3ad1ecb7/implement/example-apps/docker-image-default-app/src/Backend/Main.elm#L46-L62) mentioned earlier.
 
 ```Elm
     httpResponse =

@@ -886,7 +886,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         var appConfigParsed =
             WebServiceInterface.ConfigFromSourceFilesAndEntryFileName(
                 appConfigTree,
-                compilationRootFilePath);
+                compilationRootFilePath,
+                useElm019: overrideElmAppInterfaceConfig?.UseElm019 ?? false);
 
         return appConfigParsed;
     }
@@ -1012,7 +1013,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         TestContinueWithCompositionEvent(
         CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
         IFileStoreReader fileStoreReader,
-        Action<string>? logger = null)
+        Action<string>? logger = null,
+        bool useElm019 = false)
     {
         var projectionResult =
             IProcessStoreReader.ProjectFileStoreReaderForAppendedCompositionLogEvent(
@@ -1029,7 +1031,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                     storeWriter: discardingWriter,
                     cancellationToken: default,
                     getDateTimeOffset: () => DateTimeOffset.Now,
-                    logger: message => logger?.Invoke(message))
+                    logger: message => logger?.Invoke(message),
+                    overrideElmAppInterfaceConfig: ElmAppInterfaceConfig.Default with { UseElm019 = useElm019 })
                 .Map(_ => projectionResult);
         }
         catch (Exception e)

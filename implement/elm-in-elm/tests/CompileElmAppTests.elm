@@ -30,6 +30,7 @@ dependencies_encoding_roundtrip =
             { files = []
             , entryPointFilePath = []
             , enableDebug = False
+            , enableOptimize = False
             , outputType = CompileElmApp.ElmMakeOutputTypeHtml
             }
       )
@@ -45,6 +46,7 @@ dependencies_encoding_roundtrip =
                 ]
             , entryPointFilePath = defaultSourceDirs.mainSourceDirectoryPath ++ [ "Main.elm" ]
             , enableDebug = True
+            , enableOptimize = False
             , outputType = CompileElmApp.ElmMakeOutputTypeHtml
             }
       )
@@ -59,7 +61,8 @@ dependencies_encoding_roundtrip =
                   )
                 ]
             , entryPointFilePath = defaultSourceDirs.mainSourceDirectoryPath ++ [ "Main.elm" ]
-            , enableDebug = True
+            , enableDebug = False
+            , enableOptimize = True
             , outputType = CompileElmApp.ElmMakeOutputTypeJs
             }
       )

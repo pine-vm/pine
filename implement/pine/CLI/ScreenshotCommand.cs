@@ -86,6 +86,9 @@ public static class ScreenshotCommand
         var fullPageOption = new Option<bool>("--full-page");
         var omitBackgroundOption = new Option<bool>("--omit-background");
 
+        var useElm019Option = PineCliCommand.UseElm019Option();
+        command.Add(useElm019Option);
+
         command.Add(entryPointArgument);
         command.Add(declarationNameOption);
         command.Add(outputOption);
@@ -128,6 +131,7 @@ public static class ScreenshotCommand
                     var options =
                         new ScreenshotCommandOptions(
                             EntryPoint: entryPoint,
+                            UseElm019: parseResult.GetValue(useElm019Option),
                             DeclarationName: declarationName,
                             OutputPath:
                             parseResult.GetValue(outputOption)
@@ -226,14 +230,16 @@ public static class ScreenshotCommand
         string? entryPointDeclarationName = null,
         WebBrowserContextOptions? browserContextOptions = null,
         WebBrowserScreenshotOptions? screenshotOptions = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool useElm019 = false)
     {
         var document =
             await ElmAppCompilationToHtml.CompileHtmlDocumentAsync(
                 sourceFiles,
                 entryPointFilePath,
                 entryPointDeclarationName,
-                cancellationToken)
+                cancellationToken,
+                useElm019)
             .ConfigureAwait(false);
 
         return
@@ -326,7 +332,8 @@ public static class ScreenshotCommand
                         options.DeclarationName,
                         options.BrowserContext,
                         options.Screenshot,
-                        cancellationToken);
+                        cancellationToken,
+                        options.UseElm019);
 
                 break;
 
@@ -429,6 +436,7 @@ public static class ScreenshotCommand
 
     private sealed record ScreenshotCommandOptions(
         string EntryPoint,
+        bool UseElm019,
         string? DeclarationName,
         string OutputPath,
         WebBrowserContextOptions BrowserContext,

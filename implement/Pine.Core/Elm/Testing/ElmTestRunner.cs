@@ -57,7 +57,9 @@ public static class ElmTestRunner
             InvocationCountLimit: null,
             LoopIterationCountLimit: null,
             StackDepthLimit: 100_000)
-        { InterpretColdLiteralCalls = true };
+        {
+            InterpretColdLiteralCalls = true
+        };
 
     /// <summary>Test-scoped terminal substitutions for the pinned Elm test/fuzz engine and pure PCG generator.</summary>
     public static readonly Lazy<ElmDependencyResolutionConfiguration> DefaultResolutionConfiguration =
