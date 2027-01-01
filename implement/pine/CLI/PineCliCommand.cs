@@ -24,6 +24,27 @@ public partial class PineCliCommand
             Arity = ArgumentArity.ExactlyOne
         };
 
+    // System.CommandLine otherwise consumes unknown switches as additional paths
+    // or Elm submissions. Allow actual Elm comments in multiline submissions.
+    internal static void RejectUnrecognizedOptions(params Option<string[]>[] options)
+    {
+        foreach (var option in options)
+        {
+            option.Validators.Add(
+                result =>
+                {
+                    foreach (var token in result.Tokens)
+                    {
+                        if (token.Value.StartsWith("--", StringComparison.Ordinal) &&
+                            token.Value.Length > 2 && !token.Value.Split('=', 2)[0].Any(char.IsWhiteSpace))
+                        {
+                            result.AddError("Unrecognized option '" + token.Value + "'.");
+                        }
+                    }
+                });
+        }
+    }
+
     internal static Option<bool> UseElm019Option() =>
         new("--use-elm019") { Hidden = true };
 

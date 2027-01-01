@@ -172,7 +172,7 @@ public class ElmTestDiscoveryTests
 
     [Theory]
     [InlineData("PineLanguageStrictTests.elm", "Label leaves evaluation unchanged")]
-    [InlineData("ElmInteractive2024Tests.elm", "floor 0.1")]
+    [InlineData("CompileElmAppTests.elm", "ElmMakeDependency with only Main.elm to HTML")]
     [InlineData("LanguageService/CompletionTests.elm", "Function arguments are suggested within their scope")]
     public void Syntax_test_execution_preserves_bundled_project_semantics(string testFile, string selector)
     {

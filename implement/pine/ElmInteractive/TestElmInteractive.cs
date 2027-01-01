@@ -124,7 +124,6 @@ public partial class TestElmInteractive
 
     public static ImmutableDictionary<string, InteractiveScenarioTestReport> TestElmInteractiveScenarios(
         ParsedScenarios scenarios,
-        IInteractiveSessionConfig interactiveConfig,
         IConsole console,
         Action<TestInteractiveScenariosLogEntry>? asyncLogDelegate)
     {
@@ -134,7 +133,7 @@ public partial class TestElmInteractive
             TestElmInteractiveScenarios(
                 scenarios.NamedDistinctScenarios,
                 namedScenario => (namedScenario.Key, namedScenario.Value),
-                interactiveConfig.InteractiveSessionFromAppCode,
+                IInteractiveSession.Create,
                 asyncLogDelegate: asyncLogDelegate);
 
         var allSteps =
@@ -173,9 +172,7 @@ public partial class TestElmInteractive
                 scenarios.ScenariosTreeCompositionHash[..10] +
                 " (Pine " +
                 Pine.CLI.PineCliCommand.AppVersionId +
-                " with Elm compiler " +
-                interactiveConfig.CompilerId +
-                ")"),
+                " with Elm syntax interpreter)"),
             color: !failedSteps.IsEmpty ? IConsole.TextColor.Red : IConsole.TextColor.Green);
 
         var failedScenarios =
@@ -317,13 +314,7 @@ public partial class TestElmInteractive
                                     {
                                         if (sessionStep.step.ExpectedResponse is { } expectedResponse)
                                         {
-                                            if (submissionResultOk.InteractiveResponse?.DisplayText is
-                                                not { } responseDisplayText)
-                                            {
-                                                return
-                                                    ContinueWithErrorMessage(
-                                                        "Expected response but got null as display text");
-                                            }
+                                            var responseDisplayText = submissionResultOk.DisplayText;
 
                                             if (StringDiff.CompareStringsChunkwiseAndReportFirstDifference(
                                                 [expectedResponse],

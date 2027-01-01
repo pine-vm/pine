@@ -11,8 +11,7 @@ using System.Linq;
 namespace Pine.Core.Optimization;
 
 /// <summary>
-/// Holds references to instances of <see cref="PineValue"/>s and <see cref="ElmValue"/>s
-/// reused in popular transformations across the .NET Pine implementation.
+/// Holds shared <see cref="PineValue"/> and <see cref="Expression"/> instances.
 /// 
 /// This reuse happens solely to improve runtime efficiency, reducing memory usage, heap allocations, and equality checks.
 /// </summary>
@@ -20,7 +19,7 @@ public record ReusedInstances(
     System.Func<IEnumerable<Expression>> LoadExpressionRootsSource)
 {
     /// <summary>
-    /// Provides the process-wide cache of reused Pine, Elm, and expression instances loaded during startup.
+    /// Provides the process-wide cache of reused Pine values and expressions loaded during startup.
     /// </summary>
     public static readonly ReusedInstances Instance =
         new(LoadExpressionRootsSource: ExpressionsSource);
@@ -64,34 +63,6 @@ public record ReusedInstances(
     /// </summary>
     public FrozenDictionary<PineValue.ListValue, Expression>? ExpressionDecodings { private set; get; }
 
-    /// <summary>
-    /// Gets the reused Elm values covered by the compiler-oriented cache.
-    /// </summary>
-    public FrozenSet<ElmValue>? ElmValues { private set; get; }
-
-    /// <summary>
-    /// Gets mappings from reused Elm values back to the Pine values the Elm compiler convention would decode from them.
-    /// </summary>
-    public FrozenDictionary<ElmValue, PineValue>? ElmValueDecodedAsInElmCompiler { private set; get; }
-
-    /// <summary>
-    /// Gets mappings from reused Pine values to the Elm values produced by the Elm compiler's encoding convention.
-    /// </summary>
-    public FrozenDictionary<PineValue, ElmValue>? ElmValueEncodedAsInElmCompiler { private set; get; }
-
-    internal FrozenDictionary<ElmValue.ElmTag.ElmTagStruct, ElmValue.ElmTag>? ElmTagValues { private set; get; }
-
-    /// <summary>
-    /// Gets cached decodings from standard Pine-encoded Elm values back to reused Elm value instances.
-    /// </summary>
-    public FrozenDictionary<PineValue, ElmValue>? ElmValueDecoding { private set; get; }
-
-    /// <summary>
-    /// Gets cached encodings from reused Elm values into the standard Pine representation.
-    /// </summary>
-    public FrozenDictionary<ElmValue, PineValue>? ElmValueEncoding { private set; get; }
-
-
     static ReusedInstances()
     {
         Instance.BuildFromEmbedded();
@@ -117,24 +88,7 @@ public record ReusedInstances(
     public static IReadOnlyDictionary<string, PineValue> PrebuildListEntries(
         PineListValueReusedInstances source)
     {
-        var (_, allBlobs) =
-            PineValue.CollectAllComponentsFromRoots(
-                [
-                .. source.PineValueLists.Values,
-                ..source.ValuesExpectedInCompilerLists,
-                ..source.ValuesExpectedInCompilerBlobs
-                ]);
-
-        var mutatedBlobsDict = new Dictionary<PineValue.BlobValue, string>();
-
-        var listsOrdered =
-            source.PineValueLists.Values
-            .Concat(source.ValuesExpectedInCompilerLists)
-            .Distinct()
-            .OrderBy(l => l.NodesCount)
-            .ToList();
-
-        var mutatedDict =
+        var entries =
             new Dictionary<string, PineValue>
             {
                 [expectedInCompilerKey] =
@@ -146,7 +100,7 @@ public record ReusedInstances(
                     ])
             };
 
-        mutatedDict["other-reused"] =
+        entries["other-reused"] =
             PineValue.List(
                 [
                 PineValue.List([..source.PineValueLists.Values]),
@@ -154,7 +108,7 @@ public record ReusedInstances(
                 PineValue.List([..source.ValuesExpectedInCompilerBlobs]),
                 ]);
 
-        return mutatedDict;
+        return entries;
     }
 
     /// <summary>
@@ -316,62 +270,29 @@ public record ReusedInstances(
                 })
             ];
 
-        var valueRootsFromProgramsSorted =
+        var valueRoots =
             listsFromElmSyntaxLocations
             .Concat(expressionRootsSource.Select(ExpressionEncoding.EncodeExpressionAsValue))
             .Concat(PopularExpression.BuildPopularValueDictionary().Values)
-            .OrderBy(pineValue => pineValue is PineValue.ListValue listValue ? listValue.NodesCount : 0)
             .ToList();
 
         var (valuesExpectedInCompilerLists, valuesExpectedInCompilerBlobs) =
-            PineValue.CollectAllComponentsFromRoots(valueRootsFromProgramsSorted);
+            PineValue.CollectAllComponentsFromRoots(valueRoots);
 
         IReadOnlyDictionary<PineValue.ListValue.ListValueStruct, PineValue.ListValue> PineValueLists;
 
         {
-            var tempEncodingDict = new Dictionary<PineValue, ElmValue>(valueRootsFromProgramsSorted.Count);
-
-            foreach (var valueInCompiler in valueRootsFromProgramsSorted)
-            {
-                var encodedInCompilerElm =
-                    ElmValueInterop.PineValueEncodedAsInElmCompiler(
-                        valueInCompiler,
-                        tempEncodingDict,
-                        reportNewEncoding:
-                        (pineValue, encoding) => tempEncodingDict.TryAdd(pineValue, encoding));
-
-                tempEncodingDict[valueInCompiler] = encodedInCompilerElm;
-            }
-
-            var sourceElmValues =
-                tempEncodingDict.Values
-                .Concat(PopularValues.PopularElmValuesSource());
-
-            var sourceElmValuesByDepth =
-                GroupValuesByDepth(sourceElmValues)
-                .OrderBy(kvp => kvp.Key)
-                .ToList();
-
-            var tempElmValueEncodingDict =
-                new Dictionary<ElmValue, PineValue>(sourceElmValuesByDepth.Sum(group => group.Value.Count));
-
-            foreach (var depthGroup in sourceElmValuesByDepth)
-            {
-                foreach (var elmValue in depthGroup.Value)
-                {
-                    tempElmValueEncodingDict[elmValue] =
-                        Elm.ElmValueEncoding.ElmValueAsPineValue(
-                            elmValue,
-                            tempElmValueEncodingDict,
-                            reportNewEncoding:
-                            (elmValue, encoding) => tempElmValueEncodingDict.TryAdd(elmValue, encoding));
-                }
-            }
+            // Keep common Elm data in its runtime representation. The interactive
+            // interpreter does not wrap Pine values in Elm BlobValue/ListValue tags.
+            var popularValues =
+                PopularValues.PopularElmValuesSource()
+                .Select(ElmValueEncoding.ElmValueAsPineValue)
+                .ToArray();
 
             var (allListsComponents, _) =
                 PineValue.CollectAllComponentsFromRoots(
                     valuesExpectedInCompilerLists
-                    .Concat(tempElmValueEncodingDict.Values)
+                    .Concat(popularValues)
                     .Concat(additionalRoots));
 
             var allListComponentsByDepthSorted =
@@ -456,24 +377,6 @@ public record ReusedInstances(
             .ToFrozenDictionary(
                 keySelector: kvp => kvp.Value.Items.Span[0],
                 elementSelector: kvp => kvp.Value);
-
-        var blobValuesExpectedInCompiler =
-            PineValue.ReusedBlobInstances
-            .Concat(loadedPineListValues.ValuesExpectedInCompilerBlobs)
-            .ToList();
-
-        var listValuesExpectedInCompilerByDepth =
-            loadedPineListValues.ValuesExpectedInCompilerLists
-            .Where(list => list.MaxDepth < 100 && list.NodesCount < 10_000)
-            .GroupBy(listValue => listValue.MaxDepth)
-            .OrderBy(g => g.Key)
-            .ToList();
-
-        var valuesExpectedInCompilerSorted =
-            blobValuesExpectedInCompiler
-            .Cast<PineValue>()
-            .Concat(listValuesExpectedInCompilerByDepth.SelectMany(g => g))
-            .ToList();
 
         {
             /*
@@ -575,178 +478,6 @@ public record ReusedInstances(
             ExpressionDecodings =
                 decodedDict.ToFrozenDictionary();
         }
-
-        {
-            var coveredElmValues =
-                CollectAllComponentsFromRoots(
-                    ProduceElmValuesEncodedInCompiler(valuesExpectedInCompilerSorted));
-
-            var coveredElmValuesByDepth =
-                GroupValuesByDepth(coveredElmValues)
-                .OrderBy(kvp => kvp.Key)
-                .ToList();
-
-            var elmValueReusedInstances = new Dictionary<ElmValue, ElmValue>(coveredElmValues.Count);
-
-            foreach (var elmValue in coveredElmValuesByDepth[0].Value)
-            {
-                elmValueReusedInstances[elmValue] = elmValue;
-            }
-
-            foreach (var depthGroup in coveredElmValuesByDepth.Skip(1))
-            {
-                foreach (var elmValue in depthGroup.Value)
-                {
-                    var rebuiltInstance =
-                        elmValue switch
-                        {
-                            ElmValue.ElmChar elmChar =>
-                            elmValue,
-
-                            ElmValue.ElmInteger elmInteger =>
-                            ElmValue.Integer(elmInteger.Value),
-
-                            ElmValue.ElmString elmString =>
-                            ElmValue.StringInstance(elmString.Value),
-
-                            ElmValue.ElmList elmList =>
-                            ElmValue.ListInstance(
-                                [.. elmList.Items.Select(item => elmValueReusedInstances[item])]),
-
-                            ElmValue.ElmRecord elmRecord =>
-                            new ElmValue.ElmRecord(
-                                [
-                                .. elmRecord.Fields.Select(kvp => (kvp.FieldName, elmValueReusedInstances[kvp.Value]))
-                                ]),
-
-                            ElmValue.ElmTag elmTag =>
-                            ElmValue.TagInstance(
-                                tagName: elmTag.TagName,
-                                arguments: [.. elmTag.Arguments.Select(arg => elmValueReusedInstances[arg])]),
-
-                            ElmValue.ElmInternal elmInternal =>
-                            elmValue,
-
-                            _ =>
-                            throw new System.NotImplementedException(
-                                "Unexpected ElmValue type: " + elmValue.GetType())
-                        };
-
-                    elmValueReusedInstances[rebuiltInstance] = rebuiltInstance;
-                }
-            }
-
-            ElmValues =
-                elmValueReusedInstances.Values.ToFrozenSet();
-
-            ElmTagValues =
-                elmValueReusedInstances.Values
-                .OfType<ElmValue.ElmTag>()
-                .ToFrozenDictionary(
-                    keySelector: tag => new ElmValue.ElmTag.ElmTagStruct(tag.TagName, tag.Arguments),
-                    elementSelector: tag => tag);
-
-            var encodedForCompilerDict = new Dictionary<PineValue, ElmValue>(valuesExpectedInCompilerSorted.Count);
-
-            foreach (var pineValueBeforeRef in valuesExpectedInCompilerSorted)
-            {
-                var pineValue = ReusedInstance(pineValueBeforeRef);
-
-                if (pineValue is null)
-                {
-                    if (pineValueBeforeRef is PineValue.BlobValue blobValue && 2 < blobValue.Bytes.Length)
-                    {
-                        pineValue = pineValueBeforeRef;
-                    }
-                    else
-                    {
-                        throw new System.Exception(
-                            "Expected reusable instance already set up for " + pineValueBeforeRef);
-                    }
-                }
-
-                var reusedElmValue =
-                    ElmValueInterop.PineValueEncodedAsInElmCompiler(
-                        pineValue,
-                        encodedForCompilerDict,
-                        reportNewEncoding:
-                        (pineValue, encoding) => encodedForCompilerDict.TryAdd(pineValue, encoding));
-
-                {
-                    ElmValues.TryGetValue(reusedElmValue, out var refFromDict);
-
-                    if (!ReferenceEquals(refFromDict, reusedElmValue))
-                    {
-                        throw new System.Exception(
-                            "Unexpected difference in references: " + refFromDict + " /= " + reusedElmValue);
-                    }
-                }
-
-                encodedForCompilerDict[pineValue] = reusedElmValue;
-            }
-
-            ElmValueEncodedAsInElmCompiler =
-                encodedForCompilerDict.ToFrozenDictionary();
-
-            ElmValueDecodedAsInElmCompiler =
-                encodedForCompilerDict
-                .ToFrozenDictionary(
-                    keySelector: kvp => kvp.Value,
-                    elementSelector: kvp => kvp.Key);
-        }
-
-        {
-            var encodedDict = new Dictionary<ElmValue, PineValue>(ElmValues.Count);
-
-            var elmValuesByDepth =
-                GroupValuesByDepth(ElmValues)
-                .OrderBy(kvp => kvp.Key)
-                .ToList();
-
-            foreach (var depthGroup in elmValuesByDepth)
-            {
-                foreach (var elmValue in depthGroup.Value)
-                {
-                    encodedDict[elmValue] =
-                        Elm.ElmValueEncoding.ElmValueAsPineValue(
-                            elmValue,
-                            encodedDict,
-                            reportNewEncoding:
-                            (elmValue, encoding) => encodedDict.TryAdd(elmValue, encoding));
-                }
-            }
-
-            ElmValueEncoding =
-                encodedDict.ToFrozenDictionary();
-
-            ElmValueDecoding =
-                encodedDict
-                .ToFrozenDictionary(
-                    keySelector: kvp => kvp.Value,
-                    elementSelector: kvp => kvp.Key);
-        }
-    }
-
-    private static IReadOnlyDictionary<int, IReadOnlyList<ElmValue>> GroupValuesByDepth(IEnumerable<ElmValue> values)
-    {
-        var builderDict = new Dictionary<int, List<ElmValue>>();
-
-        foreach (var value in values)
-        {
-            if (!builderDict.TryGetValue(value.MaxDepth, out var builder))
-            {
-                builder = [];
-                builderDict[value.MaxDepth] = builder;
-            }
-
-            builder.Add(value);
-        }
-
-        return
-            builderDict
-            .ToDictionary(
-                kvp => kvp.Key,
-                kvp => (IReadOnlyList<ElmValue>)[.. kvp.Value]);
     }
 
     /// <summary>
@@ -781,9 +512,6 @@ public record ReusedInstances(
         var listValues =
             ListValues ?? throw new System.NullReferenceException();
 
-        var elmValues =
-            ElmValues ?? throw new System.NullReferenceException();
-
         var expressions =
             Expressions ?? throw new System.NullReferenceException();
 
@@ -792,12 +520,6 @@ public record ReusedInstances(
 
         var expressionDecodings =
             ExpressionDecodings ?? throw new System.NullReferenceException();
-
-        var elmValueDecodedAsInElmCompiler =
-            ElmValueDecodedAsInElmCompiler ?? throw new System.NullReferenceException();
-
-        var elmValueEncodedAsInElmCompiler =
-            ElmValueEncodedAsInElmCompiler ?? throw new System.NullReferenceException();
 
         static void AssertReferenceEqual<T>(T? refA, T? refB)
             where T : class
@@ -849,38 +571,6 @@ public record ReusedInstances(
                 fromReusedListValues,
                 expressionDecoded.Key);
         }
-
-        foreach (var elmValueDecoded in elmValueDecodedAsInElmCompiler)
-        {
-            elmValues.TryGetValue(elmValueDecoded.Key, out var fromElmValues);
-
-            AssertReferenceEqual(fromElmValues, elmValueDecoded.Key);
-
-            if (elmValueDecoded.Value is PineValue.ListValue listValue)
-            {
-                listValues.TryGetValue(
-                    new PineValue.ListValue.ListValueStruct(listValue.Items),
-                    out var fromPineValues);
-
-                AssertReferenceEqual(fromPineValues, elmValueDecoded.Value);
-            }
-        }
-
-        foreach (var elmValueEncoded in elmValueEncodedAsInElmCompiler)
-        {
-            elmValues.TryGetValue(elmValueEncoded.Value, out var fromElmValues);
-
-            AssertReferenceEqual(fromElmValues, elmValueEncoded.Value);
-
-            if (elmValueEncoded.Key is PineValue.ListValue elmList)
-            {
-                listValues.TryGetValue(
-                    new PineValue.ListValue.ListValueStruct(elmList.Items),
-                    out var fromPineValues);
-
-                AssertReferenceEqual(fromPineValues, elmValueEncoded.Key);
-            }
-        }
     }
 
     /// <summary>
@@ -912,16 +602,6 @@ public record ReusedInstances(
 
         throw new System.NotImplementedException(
             "Unexpected type: " + pineValue.GetType());
-    }
-
-    private ElmValue? ReusedInstance(ElmValue elmValue)
-    {
-        if (ElmValues?.TryGetValue(elmValue, out var reusedInstance) ?? false)
-        {
-            return reusedInstance;
-        }
-
-        return elmValue;
     }
 
     /// <summary>
@@ -977,57 +657,4 @@ public record ReusedInstances(
 
         return componentValues;
     }
-
-    private static IEnumerable<ElmValue> ProduceElmValuesEncodedInCompiler(
-        IEnumerable<PineValue> pineValues)
-    {
-        pineValues.TryGetNonEnumeratedCount(out var rootCount);
-        var encodedForCompilerDict = new Dictionary<PineValue, ElmValue>(rootCount);
-
-        /*
-         * Encode the smaller values first, so that the larger values can reuse the instances of smaller values.
-         * */
-
-        var pineBlobs =
-            pineValues
-            .OfType<PineValue.BlobValue>()
-            .ToList();
-
-        var pineListsByDepth =
-            pineValues
-            .OfType<PineValue.ListValue>()
-            .GroupBy(listValue => listValue.MaxDepth)
-            .OrderBy(g => g.Key)
-            .ToList();
-
-        foreach (var pineValue in pineBlobs)
-        {
-            var pineValueEncoded =
-                ElmValueInterop.PineValueEncodedAsInElmCompiler(
-                    pineValue,
-                    additionalReusableEncodings: encodedForCompilerDict,
-                    reportNewEncoding:
-                    (pineValue, encoding) => encodedForCompilerDict.TryAdd(pineValue, encoding));
-
-            encodedForCompilerDict[pineValue] = pineValueEncoded;
-        }
-
-        foreach (var depthGroup in pineListsByDepth)
-        {
-            foreach (var pineValue in depthGroup)
-            {
-                var pineValueEncoded =
-                    ElmValueInterop.PineValueEncodedAsInElmCompiler(
-                        pineValue,
-                        additionalReusableEncodings: encodedForCompilerDict,
-                        reportNewEncoding:
-                        (pineValue, encoding) => encodedForCompilerDict.TryAdd(pineValue, encoding));
-
-                encodedForCompilerDict[pineValue] = pineValueEncoded;
-            }
-        }
-
-        return encodedForCompilerDict.Values;
-    }
-
 }

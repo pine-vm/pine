@@ -12,7 +12,7 @@ namespace Pine.IntegrationTests;
 public class InteractiveSessionSyntaxTests
 {
     private static string Submit(IInteractiveSession session, string source) =>
-        session.Submit(source).Extract(error => throw new Exception(error)).InteractiveResponse.DisplayText;
+        session.Submit(source).Extract(error => throw new Exception(error)).DisplayText;
 
     [Fact(Timeout = 1000 * 60 * 10)]
     public void TestElmInteractiveScenarios()
@@ -29,7 +29,7 @@ public class InteractiveSessionSyntaxTests
             TestElmInteractive.TestElmInteractiveScenarios(
                 scenarios.NamedDistinctScenarios,
                 scenario => (scenario.Key, scenario.Value),
-                appCodeTree => new InteractiveSessionSyntax(appCodeTree),
+                IInteractiveSession.Create,
                 asyncLogDelegate: null);
 
         results.Count.Should().Be(scenarios.NamedDistinctScenarios.Count);
@@ -46,6 +46,14 @@ public class InteractiveSessionSyntaxTests
                 .Select(step => scenario.Key.Key + "/" + step.name + ": " + step.result.IsErrOrNull()!.errorAsText));
 
         failures.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Interactive_expressions_preserve_whitespace_inside_multiline_strings()
+    {
+        using var session = IInteractiveSession.Create(null);
+
+        Submit(session, "String.length \"\"\"a\n  b\nc\"\"\"").Should().Be("7");
     }
 
     [Fact]
@@ -71,8 +79,7 @@ public class InteractiveSessionSyntaxTests
         Submit(session, "render [ 1, 2 ]").Should().Be("\"[1,2]\"");
 
         var result = session.Submit("Debug.log \"ignored\" 42").Extract(error => throw new Exception(error));
-        result.InteractiveResponse.DisplayText.Should().Be("42");
-        result.InspectionLog.Should().BeNullOrEmpty();
+        result.DisplayText.Should().Be("42");
     }
 
     [Fact]

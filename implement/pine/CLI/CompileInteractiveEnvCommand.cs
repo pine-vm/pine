@@ -48,14 +48,13 @@ public static class CompileInteractiveEnvCommand
 
         var gzipOption = new Option<bool>("--gzip");
 
-        var overrideCompilerOption = new Option<string?>("--override-compiler");
+        PineCliCommand.RejectUnrecognizedOptions(envSourceOption, rootModuleFilePathOption);
 
         command.Add(envSourceOption);
         command.Add(outputCompactBuildOption);
         command.Add(rootModuleFilePathOption);
         command.Add(skipLoweringOption);
         command.Add(gzipOption);
-        command.Add(overrideCompilerOption);
 
         command.SetAction(
             (parseResult) =>
@@ -65,7 +64,6 @@ public static class CompileInteractiveEnvCommand
                 var rootModuleFilePaths = parseResult.GetValue(rootModuleFilePathOption);
                 var skipLowering = parseResult.GetValue(skipLoweringOption);
                 var gzip = parseResult.GetValue(gzipOption);
-                var overrideCompiler = parseResult.GetValue(overrideCompilerOption);
 
                 IReadOnlyList<IReadOnlyList<string>> rootFilePaths =
                     [
@@ -119,37 +117,16 @@ public static class CompileInteractiveEnvCommand
                         ", ",
                         rootFilePaths.Select(path => string.Join("/", path))));
 
-                ElmCompilerInElm2024? overrideElmCompiler = null;
-
-                if (overrideCompiler is { } overrideCompilerPath)
-                {
-                    Console.WriteLine("Using Elm compiler from " + overrideCompilerPath);
-
-                    overrideElmCompiler =
-                        ElmCompilerInElm2024.LoadCompilerFromBundleFile(overrideCompilerPath)
-                        .Extract(
-                            err =>
-                            throw new Exception("Failed to load Elm compiler from " + overrideCompilerPath + ": " + err));
-
-                    var elmCompilerHash =
-                        new ConcurrentPineValueHashCache()
-                        .GetHash(overrideElmCompiler.CompilerEnvironment);
-
-                    Console.WriteLine(
-                        "Loaded Elm compiler with hash " + Convert.ToHexStringLower(elmCompilerHash.Span)[..8]);
-                }
-
                 var compiledEnvironments =
                     environmentsSourceTrees
                     .Select(
                         sourceTree =>
                         {
                             var compiledEnv =
-                                ElmCompilerInElm2024.LoadOrCompileInteractiveEnvironment(
+                                AppEnvironmentCompilation.LoadOrCompileInteractiveEnvironment(
                                     sourceTree,
                                     rootFilePaths: rootFilePaths,
-                                    skipLowering: skipLowering,
-                                    overrideElmCompiler: overrideElmCompiler)
+                                    skipLowering: skipLowering)
                                 .Extract(err => throw new Exception("Failed compilation: " + err));
 
                             return new KeyValuePair<FileTree, PineValue>(sourceTree, compiledEnv);

@@ -1,6 +1,5 @@
 using ElmTime;
 using ElmTime.Elm019;
-using ElmTime.ElmInteractive;
 using Pine.Core;
 using Pine.Core.Addressing;
 using Pine.Core.CLI;
@@ -529,14 +528,9 @@ public static class MakeCommand
 
             var parseCache = new Core.CodeAnalysis.PineVMParseCache();
 
-            var elmCompilerCache = new ElmCompilerCache2024();
-
             var compileResult =
-                InteractiveSessionPine2024.CompileInteractiveEnvironment(
-                    appCodeTree: sourceFilesWithMergedPackages.files,
-                    overrideSkipLowering: true,
-                    entryPointsFilePaths: [pathToFileWithElmEntryPoint],
-                    skipFilteringForSourceDirs: false,
+                AppEnvironmentCompilation.Compile(
+                    sourceFilesWithMergedPackages.files,
                     rootDeclarations: [Core.CodeAnalysis.DeclQualifiedName.Create(entryPointModuleNameOk, "blobMain")]);
 
             if (compileResult.IsErrOrNull() is { } compileErr)

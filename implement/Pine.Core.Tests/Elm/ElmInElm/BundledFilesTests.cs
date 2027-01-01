@@ -15,11 +15,9 @@ public class BundledFilesTests
         string[][] expectedPaths =
             [
                 ["elm.json"],
-                ["src", "ElmCompiler2024.elm"],
-                ["src", "Pine2024.elm"],
+                ["src", "LanguageService.elm"],
                 ["src", "PineLanguageStrict.elm"],
-                ["src", "ElmInteractive2024.elm"],
-                ["src", "FirCompiler2024.elm"],
+                ["src", "CompileElmApp.elm"],
                 ["elm-syntax", "src", "Elm", "Syntax", "Expression.elm"],
                 ["pine-elm-syntax", "elm.json"],
                 ["pine-elm-syntax", "src", "ElmSyntax", "Concrete", "Parser", "FromString.elm"]
@@ -34,6 +32,14 @@ public class BundledFilesTests
 
         files.GetNodeAtPath(["elm-kernel-modules"]).Should().BeNull();
         files.GetNodeAtPath(["src", "ElmCompiler.elm"]).Should().BeNull();
+
+        files.EnumerateFilesTransitive().Should().NotContain(
+            file =>
+            file.path[file.path.Count - 1].EndsWith("2024.elm") ||
+            file.path[file.path.Count - 1].EndsWith("2024Tests.elm"));
+
+        files.GetNodeAtPath(["src", "ElmInteractiveCoreModules.elm"]).Should().BeNull();
+        files.GetNodeAtPath(["src", "ElmInteractiveKernelModules.elm"]).Should().BeNull();
     }
 
     [Fact]

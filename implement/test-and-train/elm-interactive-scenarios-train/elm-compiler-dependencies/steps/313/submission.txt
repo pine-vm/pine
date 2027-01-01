@@ -1,5 +1,5 @@
 Bytes.Decode.decode
-    (DecodeExtra.list  986  Bytes.Decode.unsignedInt8)
+    (DecodeExtra.list  970  Bytes.Decode.unsignedInt8)
     (Bytes.Encode.encode
         (Bytes.Encode.string
                 """

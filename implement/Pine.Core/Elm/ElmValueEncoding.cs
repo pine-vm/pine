@@ -1,6 +1,5 @@
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
-using Pine.Core.Optimization;
 using Pine.Core.PineLanguage;
 using Pine.Core.Text;
 using System;
@@ -178,9 +177,6 @@ public static class ElmValueEncoding
     {
         if (listValue.Items.Length is 0)
             return s_emptyList;
-
-        if (ReusedInstances.Instance.ElmValueDecoding?.TryGetValue(listValue, out var reused) ?? false)
-            return reused;
 
         Result<string, ElmValue> DecodeWithoutReport()
         {
@@ -722,15 +718,8 @@ public static class ElmValueEncoding
         IReadOnlyDictionary<ElmValue, PineValue>? additionalReusableEncodings,
         Action<ElmValue, PineValue>? reportNewEncoding)
     {
-        {
-            if (additionalReusableEncodings?.TryGetValue(elmValue, out var reused) ?? false)
-                return reused;
-        }
-
-        {
-            if (ReusedInstances.Instance.ElmValueEncoding?.TryGetValue(elmValue, out var reused) ?? false)
-                return reused;
-        }
+        if (additionalReusableEncodings?.TryGetValue(elmValue, out var reused) ?? false)
+            return reused;
 
         var encoded =
             elmValue switch
@@ -1032,9 +1021,6 @@ public static class ElmValueEncoding
         IReadOnlyDictionary<ElmValue, PineValue>? additionalReusableEncodings,
         Action<ElmValue, PineValue>? reportNewEncoding)
     {
-        // Reused-instance lookup is intentionally NOT consulted here: the cached entries
-        // are produced by the production (flat-layout) encoder.
-
         var encoded =
             elmValue switch
             {

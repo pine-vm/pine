@@ -2,7 +2,6 @@ using AwesomeAssertions;
 using Pine.Core.Elm;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
-using Pine.Core.Optimization;
 using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
@@ -31,33 +30,22 @@ public class ElmValueEncodingTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void Standard_encoding_cache_hits_allocate_nothing_and_do_not_report_new_encodings(
-        bool additionalCache,
-        bool observe)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Caller_supplied_encoding_cache_hits_allocate_nothing_and_do_not_report_new_encodings(bool observe)
     {
-        var reused = ReusedInstances.Instance;
-        var globalCache = reused.ElmValueEncoding!;
-        var reusedTag = reused.ElmTagValues!.Values.First();
-        var reusedList = reused.ElmValues!.OfType<ElmValue.ElmList>().First();
+        var integer = ElmValue.Integer(42);
+        var list = ElmValue.ListInstance([integer]);
+        var tag = ElmValue.TagInstance("BlobValue", [list]);
+        ElmValue[] values = [integer, list, tag];
 
-        ElmValue[] values =
-            [
-            new ElmValue.ElmInteger(42),
-            new ElmValue.ElmTag(reusedTag.TagName, reusedTag.Arguments),
-            new ElmValue.ElmList(reusedList.Items)
-            ];
-
-        var cache = additionalCache ? values.ToDictionary(value => value, _ => (PineValue)PineValue.EmptyList) : null;
+        var cache = values.ToDictionary(value => value, value => ElmValueEncoding.ElmValueAsPineValue(value));
         var reports = 0;
         Action<ElmValue, PineValue>? reporter = observe ? (_, _) => reports++ : null;
 
         foreach (var value in values)
         {
-            var expected = additionalCache ? cache![value] : globalCache[value];
+            var expected = cache[value];
 
             for (var i = 0; i < 10_000; i++)
                 ElmValueEncoding.ElmValueAsPineValue(value, cache, reporter);
@@ -83,7 +71,8 @@ public class ElmValueEncodingTests
     {
         var cachedChild = ElmValue.Integer(42);
         var cachedEncoding = PineValue.Blob([17, 18, 19, 20, 21]);
-        var shared = new ElmValue.ElmTag("EncoderRegressionShared", [ElmValue.Integer(7)]);
+        var seven = ElmValue.Integer(7);
+        var shared = new ElmValue.ElmTag("EncoderRegressionShared", [seven]);
         var leaf = new ElmValue.ElmTag("EncoderRegressionLeaf", []);
         var record = new ElmValue.ElmRecord([("z", leaf), ("a", shared)]);
         var list = new ElmValue.ElmList([record, leaf]);
@@ -123,7 +112,11 @@ public class ElmValueEncodingTests
                 PineValue.List([expectedRecord, expectedLeaf])));
 
         reports.Select(report => report.value).Should().Equal(
-            memoize ? [shared, leaf, record, list, root] : [shared, shared, shared, leaf, record, leaf, list, root]);
+            memoize
+            ?
+            [seven, shared, leaf, record, list, root]
+            :
+            [seven, shared, seven, shared, seven, shared, leaf, record, leaf, list, root]);
 
         reports.Last().encoding.Should().BeSameAs(actual);
 

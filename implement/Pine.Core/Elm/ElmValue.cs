@@ -11,7 +11,7 @@ using System.Linq;
 namespace Pine.Core.Elm;
 
 /// <summary>
-/// Corresponding to the type ElmValue in ElmInteractive.elm
+/// An Elm value represented in .NET for decoding, encoding and display.
 /// </summary>
 public abstract record ElmValue
 {
@@ -44,7 +44,6 @@ public abstract record ElmValue
     /// <summary>
     /// Corresponding to the Elm expression 'True'.
     /// </summary>
-    // Cache construction itself consumes these values; do not enter ReusedInstances during type initialization.
     public static readonly ElmValue TrueValue = new ElmTag("True", []);
 
     /// <summary>
@@ -335,37 +334,15 @@ public abstract record ElmValue
 
     /// <summary>
     /// Creates an <see cref="ElmTag"/> instance with the specified tag name and arguments.
-    /// This method may return a cached instance for frequently used tags.
     /// </summary>
-    public static ElmTag TagInstance(string tagName, IReadOnlyList<ElmValue> arguments)
-    {
-        var tagStruct =
-            new ElmTag.ElmTagStruct(tagName, arguments);
-
-        if (ReusedInstances.Instance.ElmTagValues?.TryGetValue(tagStruct, out var reusedInstance) ?? false)
-        {
-            return reusedInstance;
-        }
-
-        return new ElmTag(tagStruct);
-    }
+    public static ElmTag TagInstance(string tagName, IReadOnlyList<ElmValue> arguments) =>
+        new(tagName, arguments);
 
     /// <summary>
     /// Creates an <see cref="ElmRecord"/> instance from a read-only list of field name-value pairs.
     /// </summary>
-    public static ElmRecord RecordInstance(IReadOnlyList<(string FieldName, ElmValue Value)> fields)
-    {
-        var newInstance = new ElmRecord(fields);
-
-        if (ReusedInstances.Instance.ElmValues is { } reusedInstances &&
-            reusedInstances.TryGetValue(newInstance, out var reusedInstance) &&
-            reusedInstance is ElmRecord reusedRecord)
-        {
-            return reusedRecord;
-        }
-
-        return newInstance;
-    }
+    public static ElmRecord RecordInstance(IReadOnlyList<(string FieldName, ElmValue Value)> fields) =>
+        new(fields);
 
     /// <summary>
     /// Creates an <see cref="ElmChar"/> instance from an integer representing a Unicode code point.
@@ -448,22 +425,18 @@ public abstract record ElmValue
         internal ElmTag(
             string tagName,
             IReadOnlyList<ElmValue> arguments)
-            :
-            this(new ElmTagStruct(tagName, arguments))
         {
-        }
+            TagName = tagName;
+            Arguments = arguments;
 
-        internal ElmTag(ElmTagStruct elmTagStruct)
-        {
-            TagName = elmTagStruct.TagName;
-            Arguments = elmTagStruct.Arguments;
-
-            _slimHashCode = elmTagStruct.SlimHashCode;
+            var hashCode = new HashCode();
+            hashCode.Add(tagName);
 
             ContainedNodesCount = 0;
 
             for (var i = 0; i < Arguments.Count; i++)
             {
+                hashCode.Add(Arguments[i]);
                 ContainedNodesCount += Arguments[i].ContainedNodesCount + 1;
 
                 var argumentMaxDepth = Arguments[i].MaxDepth + 1;
@@ -473,6 +446,8 @@ public abstract record ElmValue
                     MaxDepth = argumentMaxDepth;
                 }
             }
+
+            _slimHashCode = hashCode.ToHashCode();
         }
 
         /// <inheritdoc/>
@@ -511,95 +486,6 @@ public abstract record ElmValue
         /// <inheritdoc/>
         override public int GetHashCode() =>
             _slimHashCode;
-
-        /// <summary>
-        /// A struct representing the essential data of an <see cref="ElmTag"/>, used for efficient hashing and equality comparison.
-        /// </summary>
-        internal readonly record struct ElmTagStruct
-        {
-            /// <summary>
-            /// Gets the name of the tag.
-            /// </summary>
-            public string TagName { get; }
-
-            /// <summary>
-            /// Gets the list of arguments associated with the tag.
-            /// </summary>
-            public IReadOnlyList<ElmValue> Arguments { get; }
-
-            /// <summary>
-            /// Gets the precomputed hash code.
-            /// </summary>
-            public readonly int SlimHashCode;
-
-            /// <summary>
-            /// Initializes a new instance of the <see cref="ElmTagStruct"/> struct.
-            /// </summary>
-            /// <param name="tagName">The name of the tag.</param>
-            /// <param name="arguments">The arguments associated with the tag.</param>
-            public ElmTagStruct(string tagName, IReadOnlyList<ElmValue> arguments)
-            {
-                TagName = tagName;
-                Arguments = arguments;
-
-                SlimHashCode = ComputeHashCode(tagName, arguments);
-            }
-
-            /// <inheritdoc/>
-            public override int GetHashCode() =>
-                SlimHashCode;
-
-            /// <summary>
-            /// Determines whether the current <see cref="ElmTagStruct"/> is equal to another <see cref="ElmTagStruct"/>.
-            /// </summary>
-            /// <param name="otherTag">The other tag struct to compare with.</param>
-            /// <returns><c>true</c> if the two tag structs are equal; otherwise, <c>false</c>.</returns>
-            public bool Equals(ElmTagStruct otherTag)
-            {
-                if (otherTag.SlimHashCode != SlimHashCode)
-                    return false;
-
-                if (TagName != otherTag.TagName)
-                    return false;
-
-                if (Arguments.Count != otherTag.Arguments.Count)
-                    return false;
-
-                for (var i = 0; i < Arguments.Count; i++)
-                {
-                    if (!Arguments[i].Equals(otherTag.Arguments[i]))
-                        return false;
-                }
-
-                return true;
-            }
-
-            /// <summary>
-            /// Computes the hash code for an Elm tag given its name and arguments.
-            /// </summary>
-            /// <param name="tagName">The name of the tag.</param>
-            /// <param name="arguments">The arguments of the tag.</param>
-            /// <returns>The computed hash code.</returns>
-            public static int ComputeHashCode(
-                string tagName,
-                IReadOnlyList<ElmValue> arguments)
-            {
-                var hashCode = new HashCode();
-
-                hashCode.Add(tagName);
-
-                for (var i = 0; i < arguments.Count; i++)
-                {
-                    hashCode.Add(arguments[i]);
-                }
-
-                return hashCode.ToHashCode();
-            }
-
-            public override string ToString() =>
-                GetType().Name + " : " +
-                ElmTagAsExpression(TagName, Arguments, DefaultPineBlobRenderer).expressionString;
-        }
 
         /// <inheritdoc/>
         public override string ToString() =>

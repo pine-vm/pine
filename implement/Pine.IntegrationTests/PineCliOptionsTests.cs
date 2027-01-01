@@ -265,6 +265,53 @@ public class PineCliOptionsTests
         result.StandardError.Should().BeEmpty();
     }
 
+    [Fact]
+    public void Interactive_submissions_share_the_syntax_session_and_exit_at_end_of_input()
+    {
+        var result =
+            RunPine(
+                "elm",
+                "interactive",
+                "--submit",
+                "-- initial binding\nx = 10",
+                "--submit",
+                "old n = x + n",
+                "--submit",
+                "x = 20",
+                "--submit",
+                "[ old 1, x ]",
+                "--submit",
+                "List.sum [ 1, 2, 3 ]");
+
+        result.ExitCode.Should().Be(0);
+        result.StandardOutput.Should().Contain("[ 11, 20 ]").And.NotContain("Failed to evaluate");
+        result.StandardOutput.TrimEnd().Should().EndWith("6");
+    }
+
+    [Theory]
+    [InlineData("interactive", "--submit", "42", "--save-to-file")]
+    [InlineData("interactive", "--submit", "42", "--elm-engine")]
+    [InlineData("interactive", "--context-app", ".", "--elm-compiler")]
+    [InlineData("compile-interactive-env", "--env-source", ".", "--override-compiler")]
+    public void Removed_options_are_not_consumed_as_submissions_or_paths(
+        string command, string option, string value, string removed)
+    {
+        var result = RunPine(command, option, value, removed, "unused");
+
+        result.ExitCode.Should().NotBe(0);
+        result.StandardError.Should().Contain(removed).And.NotContain("Unhandled exception");
+        result.StandardOutput.Should().NotContain("initial submission");
+    }
+
+    [Fact]
+    public void Compile_interactive_environment_no_longer_accepts_an_override_compiler()
+    {
+        var result = RunPine("compile-interactive-env", "--help");
+
+        result.ExitCode.Should().Be(0);
+        result.StandardOutput.Should().Contain("--env-source").And.NotContain("--override-compiler");
+    }
+
     [Theory]
     [InlineData("elm", "interactive")]
     [InlineData("interactive")]
@@ -278,8 +325,10 @@ public class PineCliOptionsTests
         result.StandardOutput.Should().Contain("--context-app");
         result.StandardOutput.Should().Contain("--init-steps");
         result.StandardOutput.Should().Contain("--submit");
-        result.StandardOutput.Should().Contain("--elm-engine");
-        result.StandardOutput.Should().Contain("--save-to-file");
+        result.StandardOutput.Should().Contain("--enable-inspection");
+        result.StandardOutput.Should().NotContain("--elm-engine");
+        result.StandardOutput.Should().NotContain("--elm-compiler");
+        result.StandardOutput.Should().NotContain("--save-to-file");
         result.StandardOutput.Should().Contain("test");
         result.StandardError.Should().BeEmpty();
 
@@ -685,6 +734,7 @@ public class PineCliOptionsTests
             new ProcessStartInfo(executablePath)
             {
                 UseShellExecute = false,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true
@@ -703,6 +753,7 @@ public class PineCliOptionsTests
 
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start Pine.");
 
+        process.StandardInput.Close();
         var standardOutput = process.StandardOutput.ReadToEnd();
         var standardError = process.StandardError.ReadToEnd();
 

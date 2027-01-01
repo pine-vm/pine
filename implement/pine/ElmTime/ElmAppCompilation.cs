@@ -64,7 +64,7 @@ namespace ElmTime
             IReadOnlyList<string> workingDirectoryRelative,
             ElmAppInterfaceConfig interfaceConfig)
         {
-            var elmCompilerCache = new ElmCompilerCache2024();
+            var elmCompilerCache = new ElmAppCache();
 
             return
                 AsCompletelyLoweredElmApp(
@@ -78,7 +78,7 @@ namespace ElmTime
             IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> sourceFiles,
             IReadOnlyList<string> workingDirectoryRelative,
             ElmAppInterfaceConfig interfaceConfig,
-            ElmCompilerCache2024 elmCompilerCache,
+            ElmAppCache elmCompilerCache,
             ElmMakeCompilationCache? elmMakeCompilationCache = null)
         {
             elmMakeCompilationCache ??= elmCompilerCache.ElmMake;
@@ -151,7 +151,7 @@ namespace ElmTime
             ElmAppInterfaceConfig interfaceConfig,
             IReadOnlyList<string> interfaceToHostRootModuleName,
             IImmutableStack<StackFrame> stack,
-            ElmCompilerCache2024 elmCompilerCache,
+            ElmAppCache elmCompilerCache,
             ElmMakeCompilationCache elmMakeCompilationCache)
         {
             if (10 < stack.Count())
@@ -346,7 +346,7 @@ namespace ElmTime
             IReadOnlyList<string> interfaceToHostRootModuleName,
             bool skipUnreferencedElmMake,
             IReadOnlyList<(CompilerSerialInterface.DependencyKey key, ReadOnlyMemory<byte> value)> dependencies,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             var totalStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -544,7 +544,7 @@ namespace ElmTime
 
         private static CompilationIterationResult ParseCompilationResult(
             PineValue response,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             return
                 ElmValueInterop.ParseElmResultValue(
@@ -565,7 +565,7 @@ namespace ElmTime
 
         private static IReadOnlyList<CompilerSerialInterface.LocatedCompilationError> ParseLocatedCompilationErrors(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             if (pineValue is not PineValue.ListValue list)
             {
@@ -592,7 +592,7 @@ namespace ElmTime
 
         private static CompilerSerialInterface.LocatedCompilationError ParseLocatedCompilationError(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             /*
 
@@ -655,7 +655,7 @@ namespace ElmTime
 
         public static CompilerSerialInterface.LocationInSourceFiles ParseLocationInSourceFiles(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             var asElmValueResult =
                 elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
@@ -728,7 +728,7 @@ namespace ElmTime
 
         private static CompilerSerialInterface.CompilationError ParseCompilationError(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             /*
 
@@ -821,7 +821,7 @@ namespace ElmTime
 
         private static CompilerSerialInterface.DependencyKey ParseDependencyKey(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             var asElmValueResult =
                 elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
@@ -1009,7 +1009,7 @@ namespace ElmTime
 
         private static CompilationIterationSuccess ParseCompilationSuccess(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             var parseTagResult = ElmValueEncoding.ParseAsTag(pineValue);
 
@@ -1135,7 +1135,7 @@ namespace ElmTime
 
         private static Result<string, CompilerSerialInterface.ElmMakeEntryPointKind> ParseElmMakeEntryPointKindResult(
             PineValue pineValue,
-            ElmCompilerCache2024 elmCompilerCache)
+            ElmAppCache elmCompilerCache)
         {
             var asElmValueResult =
                 elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
@@ -1245,7 +1245,7 @@ namespace ElmTime
         /// dependencies) parsed and canonicalized for evaluation with
         /// <see cref="Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter"/>. This replaces the previous
         /// approach of applying the compiled compiler environment from
-        /// <see cref="BundledElmEnvironments"/> via <see cref="ElmCompilerInElm2024"/>.
+        /// <see cref="BundledElmEnvironments"/> via <see cref="AppEnvironmentCompilation"/>.
         /// </summary>
         public static readonly Lazy<Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.Prepared>
             CompilerModulesPreparedForInterpreter =

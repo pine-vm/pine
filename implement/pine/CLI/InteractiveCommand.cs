@@ -1,4 +1,3 @@
-using ElmTime;
 using ElmTime.ElmInteractive;
 using Pine.Core;
 using Pine.Core.Addressing;
@@ -6,92 +5,16 @@ using Pine.Core.CLI;
 using Pine.Core.Elm.Syntax;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
-using Pine.Elm;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.CommandLine;
-using System.IO;
 using System.Linq;
-
-using ElmInteractiveImplementation = ElmTime.ElmInteractive.ElmInteractive;
 
 namespace Pine.CLI;
 
 public static class InteractiveCommand
 {
-    private static (Argument<string> siteArgument, Option<string?> passwordOption, Func<ParseResult, string?, string?> getPassword)
-        ProcessSiteArgumentAndPasswordOption(Command cmd, string? siteName = null)
-    {
-        siteName ??= "site";
-
-        var siteArgument = new Argument<string>("process-site");
-
-        var sitePasswordOption =
-            new Option<string?>(
-                name: "--" + siteName + "-password")
-            {
-                Description = "Password for " + siteName + "."
-            };
-
-        cmd.Add(siteArgument);
-        cmd.Add(sitePasswordOption);
-
-        Func<ParseResult, string?, string?> getPassword =
-            (parseResult, site) =>
-            site == null ? null : (parseResult.GetValue(sitePasswordOption) ?? UserSecrets.LoadPasswordForSite(site));
-
-        return (siteArgument, sitePasswordOption, getPassword);
-    }
-
-    private static (Option<string?> elmEngineOption, Func<ElmEngineType> parseElmEngineTypeFromOption)
-        CreateElmEngineOption(
-        string? defaultFromEnvironmentVariablePrefix,
-        Func<ElmEngineTypeCLI?, ElmEngineTypeCLI> defaultEngineConsideringEnvironmentVariable)
-    {
-        var defaultEngineFromEnvironmentVariable =
-            defaultFromEnvironmentVariablePrefix switch
-            {
-                { } variablePrefix => ElmEngineFromEnvironmentVariableWithPrefix(variablePrefix),
-                null => null
-            };
-
-        var defaultEngine = defaultEngineConsideringEnvironmentVariable(defaultEngineFromEnvironmentVariable);
-
-        var elmEngineOption =
-            new Option<string?>(
-                name:
-                "--elm-engine" + string.Join(", ", Enum.GetNames<ElmEngineTypeCLI>()) + "). Defaults to " +
-                defaultEngine);
-
-        ElmEngineType parseElmEngineTypeFromOption()
-        {
-            var cliName =
-                defaultEngine; // Simplified for now - would need to get actual option value
-
-            return
-                ParseElmEngineType(cliName);
-        }
-
-        return (elmEngineOption, parseElmEngineTypeFromOption);
-    }
-
-    private static (Option<string?> elmCompilerOption, Func<IConsole, FileTree> loadElmCompilerFromOption)
-        CreateElmCompilerOption()
-    {
-        var defaultCompiler = ElmCompilerInElm2024.CompilerSourceFilesDefault.Value;
-
-        var elmCompilerOption = new Option<string?>("--elm-compiler");
-
-        FileTree parseElmCompilerFromOption(IConsole console)
-        {
-            // Simplified - would need to handle option value
-            return defaultCompiler;
-        }
-
-        return (elmCompilerOption, parseElmCompilerFromOption);
-    }
-
     public static Command Create()
     {
         var command =
@@ -127,7 +50,7 @@ public static class InteractiveCommand
         var enableInspectionOption =
             new Option<bool>("--enable-inspection")
             {
-                Description = "Display additional information to inspect the implementation."
+                Description = "Display elapsed time for each submission."
             };
 
         var submitOption =
@@ -138,30 +61,11 @@ public static class InteractiveCommand
                 Arity = ArgumentArity.ZeroOrMore
             };
 
-        var saveToFileOption =
-            new Option<string?>("--save-to-file")
-            {
-                Description =
-                "Path to a file to save the session state to, after compiling context app and initial submissions."
-            };
-
-        var (elmCompilerOption, loadElmCompilerFromOption) = CreateElmCompilerOption(command);
-
-        var (elmEngineOption, parseElmEngineTypeFromOption) =
-            CreateElmEngineOption(
-                command,
-                defaultFromEnvironmentVariablePrefix: "interactive",
-                defaultEngineConsideringEnvironmentVariable:
-                fromEnv => fromEnv ?? IInteractiveSession.DefaultImplementation);
-
         command.Add(contextAppOption);
         command.Add(contextAppModuleNameFilterOption);
         command.Add(initStepsOption);
         command.Add(enableInspectionOption);
         command.Add(submitOption);
-        command.Add(saveToFileOption);
-        command.Add(elmCompilerOption);
-        command.Add(elmEngineOption);
 
         // Test subcommand
         var testCommand =
@@ -184,6 +88,8 @@ public static class InteractiveCommand
                 AllowMultipleArgumentsPerToken = true,
                 Arity = ArgumentArity.ZeroOrMore
             };
+
+        PineCliCommand.RejectUnrecognizedOptions(contextAppOption, submitOption, scenarioOption, scenariosOption);
 
         testCommand.Add(scenarioOption);
         testCommand.Add(scenariosOption);
@@ -284,9 +190,6 @@ public static class InteractiveCommand
                         keySelector: scenario => scenario.loadedScenario.name + "-" + scenario.hashBase16[..10],
                         elementSelector: scenario => scenario);
 
-                var compileElmProgramCodeFiles = loadElmCompilerFromOption(parseResult, console);
-                var elmEngineType = parseElmEngineTypeFromOption(parseResult);
-
                 var aggregateCompositionTree =
                     FileTree.SortedDirectory(
                         [
@@ -299,25 +202,10 @@ public static class InteractiveCommand
                         aggregateCompositionTree,
                         console);
 
-                IInteractiveSession newInteractiveSessionFromAppCode(FileTree? appCodeTree)
-                {
-                    return
-                        IInteractiveSession.Create(
-                            compilerSourceFiles: compileElmProgramCodeFiles,
-                            appCodeTree: appCodeTree,
-                            elmEngineType);
-                }
-
-                var interactiveConfig =
-                    new InteractiveSessionConfig(
-                        CompilerId:
-                        Convert.ToHexStringLower(PineValueHashTree.ComputeHashSorted(compileElmProgramCodeFiles).Span)[..8],
-                        newInteractiveSessionFromAppCode);
-
                 {
                     var warmupStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-                    using var session = interactiveConfig.SessionFromAppCode(null);
+                    using var session = IInteractiveSession.Create(null);
 
                     session.Submit("1 + 3");
 
@@ -329,11 +217,10 @@ public static class InteractiveCommand
                 var scenariosResults =
                     TestElmInteractive.TestElmInteractiveScenarios(
                         parsedScenarios,
-                        interactiveConfig,
                         console: console,
                         asyncLogDelegate: null);
 
-                return 0;
+                return scenariosResults.Values.All(r => r.Passed) ? 0 : 1;
             });
 
         command.Add(testCommand);
@@ -347,12 +234,8 @@ public static class InteractiveCommand
                 var initStepsPath = parseResult.GetValue(initStepsOption);
                 var enableInspection = parseResult.GetValue(enableInspectionOption);
                 var submitsFromOption = parseResult.GetValue(submitOption) ?? [];
-                var saveToFile = parseResult.GetValue(saveToFileOption);
 
                 var console = (IConsole)StaticConsole.Instance;
-
-                var compileElmProgramCodeFiles = loadElmCompilerFromOption(parseResult, console);
-                var elmEngineType = parseElmEngineTypeFromOption(parseResult);
 
                 console.WriteLine(
                     "---- Elm Interactive v" + PineCliCommand.AppVersionId + " ----");
@@ -451,51 +334,29 @@ public static class InteractiveCommand
                             })
                     };
 
-                using var interactiveSession =
-                    IInteractiveSession.Create(
-                        compilerSourceFiles: compileElmProgramCodeFiles,
-                        appCodeTree: contextAppCodeTree,
-                        engineType: elmEngineType);
+                using var interactiveSession = IInteractiveSession.Create(contextAppCodeTree);
 
-                string? processSubmission(string submission)
+                void ProcessSubmission(string submission)
                 {
-                    if (!(0 < submission?.Trim()?.Length))
-                        return null;
+                    if (string.IsNullOrWhiteSpace(submission))
+                        return;
 
-                    var evalStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var result = interactiveSession.Submit(submission);
 
-                    var evalResult = interactiveSession.Submit(submission);
+                    if (enableInspection)
+                    {
+                        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
 
-                    evalStopwatch.Stop();
+                        console.WriteLine(
+                            "Processing this submission took " +
+                            CommandLineInterface.FormatIntegerForDisplay((long)elapsed.TotalMilliseconds) + " ms.");
+                    }
 
-                    return
-                        evalResult
-                        .Unpack(
-                            fromErr:
-                            error =>
-                            {
-                                console.WriteLine("Failed to evaluate: " + error);
-                                return submission;
-                            },
-                            fromOk:
-                            evalOk =>
-                            {
-                                if (enableInspection)
-                                {
-                                    console.WriteLine(
-                                        "Processing this submission took " +
-                                        CommandLineInterface.FormatIntegerForDisplay(evalStopwatch.ElapsedMilliseconds) +
-                                        " ms.");
-
-                                    console.WriteLine(
-                                        "Inspection log has " + (evalOk.InspectionLog?.Count ?? 0) + " entries:\n" +
-                                        string.Join("\n", evalOk.InspectionLog.EmptyIfNull()));
-                                }
-
-                                console.WriteLine(evalOk.InteractiveResponse.DisplayText);
-
-                                return submission;
-                            });
+                    console.WriteLine(
+                        result.Unpack(
+                            fromErr: error => "Failed to evaluate: " + error,
+                            fromOk: response => response.DisplayText));
                 }
 
                 var promptPrefix = "> ";
@@ -515,158 +376,18 @@ public static class InteractiveCommand
                 {
                     console.WriteLine(promptPrefix + submission);
 
-                    processSubmission(submission);
+                    ProcessSubmission(submission);
                 }
 
-                if (saveToFile is not null)
-                {
-                    console.WriteLine("Got option to save session state to " + saveToFile + "...");
+                if (!Console.IsInputRedirected)
+                    ReadLine.HistoryEnabled = true;
 
-                    if (interactiveSession is not InteractiveSessionPine2024 pineSession)
-                    {
-                        console.WriteLine(
-                            "Cannot save session state for this engine type: " + interactiveSession.GetType().Name);
-                    }
-                    else
-                    {
-                        var sessionState = pineSession.CurrentEnvironmentValue();
+                while ((Console.IsInputRedirected ? Console.ReadLine() : ReadLine.Read(promptPrefix)) is { } line)
+                    ProcessSubmission(line);
 
-                        var (environmentJson, _) =
-                            ElmInteractiveImplementation.FromPineValueBuildingDictionary(
-                                sessionState,
-                                ElmInteractiveImplementation.CompilationCache.Empty);
-
-                        var environmentJsonString =
-                            System.Text.Json.JsonSerializer.Serialize(
-                                environmentJson.json,
-                                options: ElmInteractiveImplementation.compilerInterfaceJsonSerializerOptions);
-
-                        File.WriteAllText(saveToFile, environmentJsonString);
-
-                        console.WriteLine(
-                            "Saved session state to " + saveToFile + ", as JSON with total length of " +
-                            environmentJsonString.Length);
-                    }
-
-                    return 0;
-                }
-
-                ReadLine.HistoryEnabled = true;
-
-                while (true)
-                {
-                    var submission = ReadLine.Read(promptPrefix);
-
-                    processSubmission(submission);
-                }
+                return 0;
             });
 
         return command;
     }
-
-    private static (Option<string?> elmEngineOption, Func<ParseResult, ElmEngineType> parseElmEngineTypeFromOption)
-        CreateElmEngineOption(
-        Command cmd,
-        string? defaultFromEnvironmentVariablePrefix,
-        Func<ElmEngineTypeCLI?, ElmEngineTypeCLI> defaultEngineConsideringEnvironmentVariable)
-    {
-        var defaultEngineFromEnvironmentVariable =
-            defaultFromEnvironmentVariablePrefix switch
-            {
-                { } variablePrefix => ElmEngineFromEnvironmentVariableWithPrefix(variablePrefix),
-                null => null
-            };
-
-        var defaultEngine = defaultEngineConsideringEnvironmentVariable(defaultEngineFromEnvironmentVariable);
-
-        var elmEngineOption =
-            new Option<string?>("--elm-engine")
-            {
-                Description =
-                "Select the engine for running Elm programs (" + string.Join(", ", Enum.GetNames<ElmEngineTypeCLI>()) +
-                "). Defaults to " +
-                defaultEngine,
-                Arity = ArgumentArity.ZeroOrOne
-            };
-
-        ElmEngineType parseElmEngineTypeFromOption(ParseResult parseResult)
-        {
-            var cliName =
-                parseResult.GetValue(elmEngineOption) switch
-                {
-                    { } asString => Enum.Parse<ElmEngineTypeCLI>(asString, ignoreCase: true),
-                    null => defaultEngine,
-                };
-
-            return
-                ParseElmEngineType(cliName);
-        }
-
-        return (elmEngineOption, parseElmEngineTypeFromOption);
-    }
-
-    private static (Option<string?> elmCompilerOption, Func<ParseResult, IConsole, FileTree> loadElmCompilerFromOption)
-        CreateElmCompilerOption(Command cmd)
-    {
-        var defaultCompiler = ElmCompilerInElm2024.CompilerSourceFilesDefault.Value;
-
-        var elmCompilerOption =
-            new Option<string?>("--elm-compiler")
-            {
-                Description =
-                "Select a program for compiling Elm programs. Defaults to the version integrated with Pine.",
-                Arity = ArgumentArity.ZeroOrOne
-            };
-
-        FileTree parseElmCompilerFromOption(ParseResult parseResult, IConsole console)
-        {
-            if (parseResult.GetValue(elmCompilerOption) is { } compilerAsString)
-            {
-                console.WriteLine("Loading Elm compiler from " + compilerAsString);
-
-                return
-                    LoadComposition.LoadFromPathResolvingNetworkDependencies(compilerAsString)
-                    .LogToActions(console.WriteLine)
-                    .Extract(
-                        error => throw new Exception("Failed to load from path '" + compilerAsString + "': " + error))
-                    .tree;
-            }
-
-            return ElmCompilerInElm2024.CompilerSourceFilesDefault.Value;
-        }
-
-        return (elmCompilerOption, parseElmCompilerFromOption);
-    }
-
-    public static ElmEngineTypeCLI? ElmEngineFromEnvironmentVariableWithPrefix(string? environmentVariablePrefix)
-    {
-        var environmentVariable =
-            environmentVariablePrefix?.TrimEnd('_') +
-            (environmentVariablePrefix is null ? "" : "_") +
-            "elm_engine";
-
-        if (Environment.GetEnvironmentVariable(environmentVariable) is not { } asString)
-            return null;
-
-        if (Enum.TryParse<ElmEngineTypeCLI>(asString, ignoreCase: true, out var cliName))
-            return cliName;
-
-        return null;
-    }
-
-    public static ElmEngineType ParseElmEngineType(
-        ElmEngineTypeCLI elmEngineTypeCLI) =>
-        elmEngineTypeCLI switch
-        {
-            ElmEngineTypeCLI.Pine =>
-            new ElmEngineType.Pine(
-                Caching: true),
-
-            ElmEngineTypeCLI.Pine_without_cache =>
-            new ElmEngineType.Pine(
-                Caching: false),
-
-            _ =>
-            throw new NotImplementedException($"Unexpected engine type value: {elmEngineTypeCLI}"),
-        };
 }

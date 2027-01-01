@@ -7,7 +7,6 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.IO.Compression;
-using System.Linq;
 
 namespace Pine.Core.Elm;
 
@@ -37,26 +36,6 @@ public partial class BundledElmEnvironments
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Returns the most complex (by node count) bundled compiled Elm environment among the embedded declarations
-    /// whose keys start with the compiled environment prefix.
-    /// </summary>
-    /// <returns>
-    /// A compiled environment value or <c>null</c> if none are bundled.
-    /// </returns>
-    public static PineValue? BundledElmCompilerCompiledEnvValue()
-    {
-        if (ReusedInstances.Instance?.BundledDeclarations?.EmbeddedDeclarations is not { } compiledEnvDict)
-            return null;
-
-        return
-            compiledEnvDict
-            .Where(kv => kv.Key.StartsWith(CompiledEnvDictionaryKeyPrefix))
-            .Select(kv => kv.Value)
-            .OrderByDescending(compiledEnv => compiledEnv is PineValue.ListValue listValue ? listValue.NodesCount : 0)
-            .FirstOrDefault();
     }
 
     /// <summary>

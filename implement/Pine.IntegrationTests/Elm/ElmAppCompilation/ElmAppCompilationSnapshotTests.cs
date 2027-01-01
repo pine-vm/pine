@@ -243,9 +243,9 @@ public class ElmAppCompilationSnapshotTests
     [Fact]
     public void ElmMake_dependencies_use_the_compiler_session_cache_across_edits()
     {
-        var session = new ElmCompilerCache2024();
+        var session = new ElmAppCache();
         var shared = session.ElmMake;
-        shared.Should().NotBeSameAs(new ElmCompilerCache2024().ElmMake);
+        shared.Should().NotBeSameAs(new ElmAppCache().ElmMake);
 
         // Both inputs must miss the persistent output cache, even on a local rerun.
         var unique = Guid.NewGuid().ToString("N");
@@ -284,7 +284,7 @@ public class ElmAppCompilationSnapshotTests
         string frontendSource,
         string? demandTestAccess = null,
         string variant = "debug",
-        ElmCompilerCache2024? compilerCache = null)
+        ElmAppCache? compilerCache = null)
     {
         var access = demandTestAccess ?? "FrontendAssets.elm_make____Frontend_elm.javascript.utf8";
 
@@ -355,7 +355,7 @@ public class ElmAppCompilationSnapshotTests
                 new ElmAppInterfaceConfig(
                     ["apps", "teacher", "src", "Build.elm"],
                     SkipUnreferencedElmMake: demandTestAccess is not null),
-                compilerCache ?? new ElmCompilerCache2024());
+                compilerCache ?? new ElmAppCache());
     }
 
     /*

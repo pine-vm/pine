@@ -140,7 +140,7 @@ public class ElmTimeJsonAdapter
 
             compiledApp = evaluatedRoots.Extract(error => throw new System.Exception(error));
 
-            ElmCompilerCache2024 elmEncodingCache = new();
+            ElmAppCache elmEncodingCache = new();
 
             var parseEnvResult =
                 ElmInteractiveEnvironment.ParseInteractiveEnvironment(compiledApp);
@@ -484,7 +484,7 @@ public class ElmTimeJsonAdapter
             ParseExposedFunctionDictEntryValue(
             PineValue dictItemValue,
             PineVMParseCache parseCache,
-            ElmCompilerCache2024 elmEncodingCache)
+            ElmAppCache elmEncodingCache)
         {
             if (dictItemValue is not PineValue.ListValue dictItem)
             {
@@ -611,7 +611,7 @@ public class ElmTimeJsonAdapter
 
         public static Result<string, ExposedFunctionDescription> ParseExposedFunctionDescription(
             PineValue exposedFunctionDescriptionValue,
-            ElmCompilerCache2024 elmEncodingCache)
+            ElmAppCache elmEncodingCache)
         {
             var asElmValueResult =
                 elmEncodingCache.PineValueDecodedAsElmValue(exposedFunctionDescriptionValue);

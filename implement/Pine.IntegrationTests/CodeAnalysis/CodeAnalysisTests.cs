@@ -1,12 +1,9 @@
 using AwesomeAssertions;
 using Pine.Core.CodeAnalysis;
-using Pine.Core.Elm;
 using Pine.Core.Encodings;
 using Pine.Core.Functional;
 using Pine.Core.PineLanguage;
 using Pine.Core.Testing;
-using System.Collections.Frozen;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -1289,145 +1286,6 @@ public class CodeAnalysisTests
                         param_3
             """"
             .Trim());
-    }
-
-    private static readonly IReadOnlyDictionary<DeclQualifiedName, bool> s_bundledDeclarationsSupportStatus =
-        /*
-         * Supported status for a subset of declarations in the bundled Elm compiler/LS.
-         * True means the declaration is currently supported by static program parsing.
-         * */
-        new Dictionary<DeclQualifiedName, bool>
-        {
-            { DeclQualifiedName.Create(["Basics"], "eq"), true },
-
-            // { DeclQualifiedName.Create(["Basics"], "neq"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "add"), true },
-            { DeclQualifiedName.Create(["Basics"], "sub"), true },
-            { DeclQualifiedName.Create(["Basics"], "mul"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "idiv"), true },
-
-            // { DeclQualifiedName.Create(["Basics"], "pow"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "and"), true },
-            { DeclQualifiedName.Create(["Basics"], "or"), true },
-            { DeclQualifiedName.Create(["Basics"], "append"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "lt"), true },
-            { DeclQualifiedName.Create(["Basics"], "gt"), true },
-            { DeclQualifiedName.Create(["Basics"], "le"), true },
-            { DeclQualifiedName.Create(["Basics"], "ge"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "min"), true },
-            { DeclQualifiedName.Create(["Basics"], "max"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "apR"), false },
-            { DeclQualifiedName.Create(["Basics"], "apL"), false },
-
-            { DeclQualifiedName.Create(["Basics"], "composeL"), false },
-            { DeclQualifiedName.Create(["Basics"], "composeR"), false },
-
-            /*
-             * 
-            { DeclQualifiedName.Create(["Basics"], "identity"), true },
-            { DeclQualifiedName.Create(["Basics"], "always"), true },
-            { DeclQualifiedName.Create(["Basics"], "not"), true },
-            */
-
-            { DeclQualifiedName.Create(["Basics"], "compare"), true },
-
-            { DeclQualifiedName.Create(["Basics"], "modBy"), true },
-            { DeclQualifiedName.Create(["Basics"], "remainderBy"), true },
-
-            // { DeclQualifiedName.Create(["Basics"], "negate"), true },
-
-
-            { DeclQualifiedName.Create(["String"], "toInt"), true },
-
-            { DeclQualifiedName.Create(["String"], "trim"), true },
-            { DeclQualifiedName.Create(["String"], "trimLeft"), true },
-            { DeclQualifiedName.Create(["String"], "trimRight"), true },
-
-            { DeclQualifiedName.Create(["String"], "startsWith"), true },
-            { DeclQualifiedName.Create(["String"], "endsWith"), true },
-
-            { DeclQualifiedName.Create(["String"], "toLower"), false }, // Using higher-order function 'map' internally
-            { DeclQualifiedName.Create(["String"], "toUpper"), false },
-
-            // { DeclQualifiedName.Create(["String"], "indexes"), true },
-
-            { DeclQualifiedName.Create(["Dict"], "insert"), true },
-            { DeclQualifiedName.Create(["Dict"], "remove"), true },
-
-            { DeclQualifiedName.Create(["Bitwise"], "and"), true },
-            { DeclQualifiedName.Create(["Bitwise"], "or"), true },
-            { DeclQualifiedName.Create(["Bitwise"], "xor"), true },
-
-            { DeclQualifiedName.Create(["Bitwise"], "complement"), true },
-
-            { DeclQualifiedName.Create(["Bitwise"], "shiftLeftBy"), true },
-            { DeclQualifiedName.Create(["Bitwise"], "shiftRightBy"), true },
-            { DeclQualifiedName.Create(["Bitwise"], "shiftRightZfBy"), true },
-
-            { DeclQualifiedName.Create(["Json","Decode"], "parseJsonStringToValue"), true },
-
-            { DeclQualifiedName.Create(["Pine2024"], "blobBytesFromChar"), true },
-            { DeclQualifiedName.Create(["Pine2024"], "intFromValue"), true },
-            { DeclQualifiedName.Create(["Pine2024"], "valueFromInt"), true },
-        }
-        .ToFrozenDictionary();
-
-    [Fact(Skip = "TODO: Reimplement after switch to new Elm compiler")]
-    public void Parse_bundled_modules()
-    {
-        var compiledEnv =
-            BundledElmEnvironments.BundledElmCompilerCompiledEnvValue()
-            ??
-            throw new System.Exception("Failed to load Elm compiler from bundle.");
-
-        var parseCache = new PineVMParseCache();
-
-        var parsedEnv =
-            ElmInteractiveEnvironment.ParseInteractiveEnvironment(compiledEnv)
-            .Extract(err => throw new System.Exception("Failed parsing interactive environment: " + err));
-
-        var (staticProgram, _, declsFailed) =
-            Core.CodeAnalysis.CodeAnalysis.ParseAsStaticMonomorphicProgram(
-                parsedEnv,
-                includeDeclaration:
-                declName =>
-                {
-                    return s_bundledDeclarationsSupportStatus.ContainsKey(declName);
-                },
-                parseCache)
-            .Extract(err => throw new System.Exception("Failed parsing as static program: " + err));
-
-        staticProgram.Should().NotBeNull();
-
-        foreach (var trackedDecl in s_bundledDeclarationsSupportStatus)
-        {
-            if (trackedDecl.Value)
-            {
-                if (declsFailed.ContainsKey(trackedDecl.Key))
-                {
-                    throw new System.Exception(
-                        $"Declaration {trackedDecl.Key.FullName} was expected to be supported, but parsing failed: {declsFailed[trackedDecl.Key]}");
-                }
-
-                staticProgram.NamedFunctions.Should().ContainKey(trackedDecl.Key);
-            }
-            else
-            {
-                /*
-                 * For the declarations mentioned in the tracked set, ensure we
-                 * switch the 'supported' to true as soon as parsing does not fail anymore
-                 * for that declaration.
-                 * */
-
-                declsFailed.Should().ContainKey(trackedDecl.Key);
-            }
-        }
     }
 
     [Fact]

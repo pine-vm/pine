@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../pine/Elm/learn-elm/src/ElmInteractiveKernelModules.elm" LogicalName="ElmInteractiveKernelModules.elm" />
     <EmbeddedResource Include="TestData/StackInstructionTraces/*.txt" />
   </ItemGroup>
 

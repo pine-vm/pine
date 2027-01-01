@@ -472,15 +472,16 @@ public partial class KernelJsonFunctionTests
     [InlineData("Decode",
         "string bool int float nullable list array dict keyValuePairs oneOrMore field at index maybe oneOf decodeString decodeValue errorToString map map2 map3 map4 map5 map6 map7 map8 lazy value null succeed fail andThen",
         "Decoder Value Error")]
-    public void Json_API_bundled_and_interactive_modules_cover_elm_json_1_1_4(
+    public void Json_API_bundled_and_silent_teacher_modules_cover_elm_json_1_1_4(
         string module, string functions, string types)
     {
         var source = LoadSource(BundledFiles.ElmKernelModulesDefault.Value, ["Json", module + ".elm"]);
 
-        var interactiveSource =
-            LoadSource(
-                BundledFiles.CompilerSourceContainerFilesDefault.Value,
-                ["src", "ElmInteractiveKernelModules.elm"]);
+        using var sourceStream =
+            typeof(KernelJsonFunctionTests).Assembly.GetManifestResourceStream("ElmInteractiveKernelModules.elm")!;
+
+        using var reader = new System.IO.StreamReader(sourceStream);
+        var interactiveSource = reader.ReadToEnd();
 
         var interactiveFile =
             ElmSyntaxParser.ParseModuleText(interactiveSource)
@@ -503,7 +504,7 @@ public partial class KernelJsonFunctionTests
                     "module Json." + module + " exposing",
                     StringComparison.Ordinal)).Value;
 
-        copy.Trim().Should().Be(source.Trim(), "interactive JSON copies must not drift");
+        copy.Trim().Should().Be(source.Trim(), "Silent Teacher JSON copies must not drift");
 
         var parsed =
             ElmSyntaxParser.ParseModuleText(source)

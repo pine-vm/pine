@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pine.Core.Elm;
+using Pine.Core.Encodings;
 using Pine.Core.Optimization;
 using Pine.Core.PineLanguage;
 using System;
@@ -12,9 +13,22 @@ namespace Pine.Core.Tests.Optimization;
 public class ReusedInstancesTests
 {
     [Fact]
-    public void Ensure_reference_equality_between_mappings_between_reused_instances()
+    public void Expression_encodings_and_decodings_share_the_reused_expressions_and_pine_lists()
     {
         ReusedInstances.Instance.AssertReferenceEquality();
+    }
+
+    [Fact]
+    public void Pine_factories_return_the_canonical_blob_and_list_instances()
+    {
+        var lists = ReusedInstances.Instance.ListValues!;
+        lists.Count.Should().BeGreaterThan(0);
+
+        foreach (var list in lists.Values)
+            PineValue.List(list.Items).Should().BeSameAs(list);
+
+        foreach (var blob in PineValue.ReusedBlobInstances)
+            PineValue.Blob(blob.Bytes).Should().BeSameAs(blob);
     }
 
     [Fact]
@@ -41,6 +55,25 @@ public class ReusedInstancesTests
 
         actual.ValuesExpectedInCompilerLists.SetEquals(expected.ValuesExpectedInCompilerLists).Should().BeTrue();
         actual.ValuesExpectedInCompilerBlobs.SetEquals(expected.ValuesExpectedInCompilerBlobs).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Reuse_seeds_keep_Pine_values_without_the_legacy_Elm_compiler_wrappers()
+    {
+        var raw = PineValue.List([StringEncoding.ValueFromString("row"), IntegerEncoding.EncodeSignedInteger(42)]);
+
+        var wrapper =
+            (PineValue.ListValue)ElmValueEncoding.TagAsPineValue(
+                "BlobValue",
+                [PineValue.List([IntegerEncoding.EncodeSignedInteger(4), IntegerEncoding.EncodeSignedInteger(42)])]);
+
+        var fresh = ReusedInstances.BuildPineListValueReusedInstances([], additionalRoots: [raw]);
+
+        fresh.PineValueLists.ContainsKey(new PineValue.ListValue.ListValueStruct(raw)).Should().BeTrue();
+        fresh.PineValueLists.ContainsKey(new PineValue.ListValue.ListValueStruct(wrapper)).Should().BeFalse();
+
+        ReusedInstances.Instance.ListValues!.ContainsKey(new PineValue.ListValue.ListValueStruct(wrapper))
+            .Should().BeFalse();
     }
 
     [Theory]

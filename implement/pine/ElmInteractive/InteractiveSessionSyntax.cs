@@ -69,9 +69,7 @@ public sealed class InteractiveSessionSyntax : IInteractiveSession
                     {
                         _environment = nextEnvironment;
 
-                        return
-                            new IInteractiveSession.SubmissionResponse(
-                                new ElmInteractive.EvaluatedStruct("Declared " + declaration.Name.DeclName));
+                        return new IInteractiveSession.SubmissionResponse("Declared " + declaration.Name.DeclName);
                     }
 
                     evaluated = nextEnvironment.Invoke(declaration.Name, [], _evaluationConfig);
@@ -87,7 +85,7 @@ public sealed class InteractiveSessionSyntax : IInteractiveSession
 
             var value = evaluated.Extract(error => throw new InvalidOperationException(error.ToString()));
             var rendered = ElmSyntaxInterpreter.RenderAsElmExpression(value).expressionString;
-            var response = new IInteractiveSession.SubmissionResponse(new ElmInteractive.EvaluatedStruct(rendered));
+            var response = new IInteractiveSession.SubmissionResponse(rendered);
 
             _environment = nextEnvironment;
             return response;

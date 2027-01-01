@@ -889,7 +889,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, WebServiceEventResponse> ParseWebServiceConfigInit(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         return ParseWebServiceEventResponse(pineValue, elmCompilerCache, parseCache);
@@ -897,7 +897,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, WebServiceEventResponse> ParseWebServiceEventResponse(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         if (pineValue is not PineValue.ListValue listValue)
@@ -954,7 +954,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, Command> ParseCommand(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         var asTagResult = ElmValueEncoding.ParseAsTag(pineValue);
@@ -1213,7 +1213,7 @@ type alias LoadDependencyStruct =
     public static Result<string, CreateVolatileProcessNativeCommandStruct>
         ParseCreateVolatileProcessNativeCommandStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         var parseRecordResult =
@@ -1293,7 +1293,7 @@ type alias LoadDependencyStruct =
     public static Result<string, CreateVolatileProcessNativeRequestStruct>
         ParseCreateVolatileProcessNativeRequestStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache)
+        ElmAppCache elmCompilerCache)
     {
         var asElmValueResult =
             elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
@@ -1461,7 +1461,7 @@ type alias LoadDependencyStruct =
     public static Result<string, ProcessEnvironmentVariableStruct>
         ParseProcessEnvironmentVariableStruct(
         ElmValue elmValue,
-        ElmCompilerCache2024 elmCompilerCache)
+        ElmAppCache elmCompilerCache)
     {
         if (elmValue is not ElmValue.ElmRecord elmRecordValue)
         {
@@ -1505,7 +1505,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, RespondToHttpRequestStruct> ParseRespondToHttpRequestStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache)
+        ElmAppCache elmCompilerCache)
     {
         var asElmValueResult =
             elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
@@ -1685,7 +1685,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, CreateVolatileProcessStruct> ParseCreateVolatileProcessStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         var asRecordResult = ElmValueEncoding.ParsePineValueAsRecordTagged_2025(pineValue);
@@ -1763,7 +1763,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, RequestToVolatileProcessStruct> ParseRequestToVolatileProcessStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         var asRecordResult = ElmValueEncoding.ParsePineValueAsRecordTagged_2025(pineValue);
@@ -1870,7 +1870,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, WriteToVolatileProcessNativeStdInStruct> ParseWriteToVolatileProcessNativeStdInStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         var asRecordResult = ElmValueEncoding.ParsePineValueAsRecordTagged_2025(pineValue);
@@ -1978,7 +1978,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, ReadAllFromVolatileProcessNativeStruct> ParseReadAllFromVolatileProcessNativeStruct(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache,
+        ElmAppCache elmCompilerCache,
         PineVMParseCache parseCache)
     {
         var asRecordResult = ElmValueEncoding.ParsePineValueAsRecordTagged_2025(pineValue);
@@ -2057,7 +2057,7 @@ type alias LoadDependencyStruct =
     public static Result<string, Result<RequestToVolatileProcessError, RequestToVolatileProcessComplete>>
         ParseRequestToVolatileProcessResult(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache)
+        ElmAppCache elmCompilerCache)
     {
         return
             ElmValueInterop.ParseElmResultValue(
@@ -2114,7 +2114,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, RequestToVolatileProcessError> ParseRequestToVolatileProcessError(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache)
+        ElmAppCache elmCompilerCache)
     {
         var asElmValueResult = elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
 
@@ -2146,7 +2146,7 @@ type alias LoadDependencyStruct =
 
     public static Result<string, RequestToVolatileProcessComplete> ParseRequestToVolatileProcessComplete(
         PineValue pineValue,
-        ElmCompilerCache2024 elmCompilerCache)
+        ElmAppCache elmCompilerCache)
     {
         var asElmValueResult = elmCompilerCache.PineValueDecodedAsElmValue(pineValue);
 
@@ -2260,7 +2260,7 @@ type alias LoadDependencyStruct =
                 (int)durationInMilliseconds);
     }
 
-    private static readonly ElmCompilerCache2024 s_elmCompilerCache = new();
+    private static readonly ElmAppCache s_elmCompilerCache = new();
 
     private static readonly PineVMParseCache s_parseCache = new();
 
@@ -2318,10 +2318,6 @@ type alias LoadDependencyStruct =
                 loweredTreeCleaned,
                 ["src", "Backend", "InterfaceToHost_Root.elm"],
                 additionalRootFilePaths: [entryFileName]);
-
-        var pineVMAndCache =
-            ElmTime.ElmInteractive.InteractiveSessionPine2024.BuildPineVM(
-                caching: true);
 
         var hostRoots =
             new List<DeclQualifiedName>
@@ -2387,12 +2383,7 @@ type alias LoadDependencyStruct =
         }
 
         var compiled =
-            ElmTime.ElmInteractive.InteractiveSessionPine2024.CompileInteractiveEnvironment(
-                appCodeTree: compilationUnitsPrepared.files,
-                overrideSkipLowering: true,
-                entryPointsFilePaths: [["src", "Backend", "InterfaceToHost_Root.elm"], entryFileName],
-                skipFilteringForSourceDirs: false,
-                rootDeclarations: hostRoots)
+            AppEnvironmentCompilation.Compile(compilationUnitsPrepared.files, hostRoots)
             .Extract(err => throw new Exception("Failed to compile interactive environment: " + err));
 
         if (jsonExportNames.Count is 0)
