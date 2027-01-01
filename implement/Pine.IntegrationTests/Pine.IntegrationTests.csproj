@@ -28,7 +28,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="SharpCompress" Version="0.50.12" />
+    <PackageReference Include="SharpCompress" Version="0.51.0" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
     <PackageReference Include="StreamJsonRpc" Version="2.26.154" />
     <PackageReference Include="xunit.v3.core" Version="4.0.4" />
