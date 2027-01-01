@@ -144,24 +144,17 @@ public class WebServiceOutgoingHttpTests
         var source = PaddleExampleSource(GetUpstreamAddress(upstream), keyName);
         var path = StartupAdminInterface.PathApiEventLog;
         var eventsPath = path + "/events";
-        string publicAddress;
-
-        using (var listener = new TcpListener(IPAddress.Loopback, 0))
-        {
-            listener.Start();
-            publicAddress = "http://" + listener.LocalEndpoint;
-        }
 
         using var setup =
             WebHostAdminInterfaceTestSetup.Setup(
                 webAppBuilderMap: null,
                 fileStore: new FileStoreFromConcurrentDictionary(),
                 deployAppAndInitElmState: FileTreeEncoding.Encode(source),
-                adminWebHostUrlOverride: "http://127.0.0.1:0",
-                publicWebHostUrlOverride: publicAddress);
+                adminWebHostUrlOverride: WebHostAdminInterfaceTestSetup.DynamicLoopbackUrl,
+                publicWebHostUrlOverride: WebHostAdminInterfaceTestSetup.DynamicLoopbackUrl);
 
         await using var host = setup.StartWebHost();
-        using var admin = new HttpClient { BaseAddress = new Uri(GetUpstreamAddress(host)) };
+        using var admin = setup.BuildAdminInterfaceHttpClient();
         using var publicClient = setup.BuildPublicAppHttpClient();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 

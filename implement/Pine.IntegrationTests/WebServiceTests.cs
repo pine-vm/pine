@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using ElmTime.Platform.WebService;
+using ElmTime.Platform.WebService.ProcessStoreSupportingMigrations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -18,6 +19,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 using static MoreLinq.Extensions.BatchExtension;
@@ -25,6 +28,12 @@ using static MoreLinq.Extensions.SkipLastWhileExtension;
 
 namespace Pine.IntegrationTests;
 
+[CollectionDefinition(nameof(WebServiceTests), DisableParallelization = true)]
+public sealed class WebServiceTestCollection
+{
+}
+
+[Collection(nameof(WebServiceTests))]
 public class WebServiceTests
 {
     [Fact(Skip = "Skip temporary while performance optimizations are WIP")]
@@ -688,94 +697,100 @@ public class WebServiceTests
     }
 
     [Fact]
-    public async System.Threading.Tasks.Task Web_host_sends_HTTP_response_only_after_write_to_history()
+    public async Task Web_host_sends_HTTP_response_only_after_write_to_history()
     {
         using var testSetup =
             WebHostAdminInterfaceTestSetup.Setup(
-                deployAppAndInitElmState: ElmWebServiceAppTests.CounterWebApp);
+                webAppBuilderMap: null,
+                deployAppAndInitElmState: ElmWebServiceAppTests.CounterWebApp,
+                adminWebHostUrlOverride: WebHostAdminInterfaceTestSetup.DynamicLoopbackUrl,
+                publicWebHostUrlOverride: WebHostAdminInterfaceTestSetup.DynamicLoopbackUrl);
 
-        async System.Threading.Tasks.Task<HttpResponseMessage> postStringContentToPublicAppAsync(
-            string postContent)
-        {
-            using var publicAppClient = testSetup.BuildPublicAppHttpClient();
+        await using var server = testSetup.StartWebHost();
+        using var client = testSetup.BuildPublicAppHttpClient();
 
-            return
-                await
-                publicAppClient.PostAsync(
-                    "",
-                    new StringContent(postContent, System.Text.Encoding.UTF8));
-        }
+        // Observe request failures directly instead of waiting for a file-store callback.
+        using var response = await client.PostAsync("", new StringContent("""{"addition":123}"""));
+        var body = await response.Content.ReadAsStringAsync();
 
-        var writeStarted =
-            new System.Threading.Tasks.TaskCompletionSource(
-                System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "the counter returned {0}", body);
+        body.Should().Be("123");
 
-        using var allowWrite = new System.Threading.ManualResetEventSlim();
-        Action? runBeforeMutateInFileStore = null;
+        var latestRecord =
+            testSetup.BuildProcessStoreReaderInFileDirectory()
+            .EnumerateSerializedCompositionLogRecordsReverse().First();
 
-        using var server =
-            testSetup.StartWebHost(
-                processStoreFileStoreMap:
-                originalFileStore =>
+        var record = System.Text.Json.JsonSerializer.Deserialize<CompositionLogRecordInFile>(latestRecord);
+
+        record!.compositionEvent.ApplyFunctionOnLiteralAndState.Should().NotBeNull(
+            "the counter update should be in the history when the response arrives");
+    }
+
+    [Fact]
+    public async Task HTTP_response_waits_for_history_write_started_by_timer()
+    {
+        var config =
+            WebServiceInterface.ConfigFromSourceFilesAndEntryFileName(
+                FileTree.FromSetOfFilesWithStringPath(TestSetup.CounterElmWebApp),
+                ["src", "Backend", "Main.elm"]);
+
+        var writeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var allowWrite = new ManualResetEventSlim();
+
+        var writer =
+            new DelegatingProgressWriter(
+                DelegateFunctionApplications:
+                reports =>
                 {
-                    return
-                        new FileStoreFromDelegates(
-                            setFileContent:
-                            new Action<IImmutableList<string>, ReadOnlyMemory<byte>>(
-                                (path, fileContent) =>
-                                {
-                                    runBeforeMutateInFileStore?.Invoke();
-                                    originalFileStore.SetFileContent(path, fileContent);
-                                }),
-                            appendFileContent:
-                            new Action<IImmutableList<string>, ReadOnlyMemory<byte>>(
-                                (path, fileContent) =>
-                                {
-                                    runBeforeMutateInFileStore?.Invoke();
-                                    originalFileStore.AppendFileContent(path, fileContent);
-                                }),
-                            deleteFile:
-                            new Action<IImmutableList<string>>(
-                                path =>
-                                {
-                                    runBeforeMutateInFileStore?.Invoke();
-                                    originalFileStore.DeleteFile(path);
-                                }),
-                            getFileContent: originalFileStore.GetFileContent,
-                            listFilesInDirectory: originalFileStore.ListFilesInDirectory);
-                });
+                    if (reports.Count is 0)
+                        return;
 
-        // Hold the actual write. Polling a timer on the storage thread can
-        // starve the continuation that releases it under parallel test load.
-        runBeforeMutateInFileStore =
-            () =>
-            {
-                writeStarted.TrySetResult();
+                    writeStarted.TrySetResult();
 
-                if (!allowWrite.Wait(TimeSpan.FromSeconds(60)))
-                    throw new TimeoutException("Timed out waiting to release the history write.");
-            };
+                    if (!allowWrite.Wait(TimeSpan.FromSeconds(60)))
+                        throw new TimeoutException("Timed out waiting to release the timer's history write.");
+                },
+                DelegateStoreReduction: _ => { });
 
-        /*
-         * We need to cause an event that actually changes the state of the Elm app,
-         * because events that do not change the state can be filtered as an optimization.
-         * */
-        var httpPostTask =
-            postStringContentToPublicAppAsync(
-                System.Text.Json.JsonSerializer.Serialize(new { addition = 123 }));
+        await using var service =
+            ProcessLiveRepresentation.Create(
+                config,
+                lastAppState: null,
+                writer,
+                () => DateTimeOffset.UtcNow,
+                artifactSourceCompositions: []);
+
+        var request =
+            new WebServiceInterface.HttpRequestEventStruct(
+                "counter-update",
+                PosixTimeMilli: 0,
+                new WebServiceInterface.HttpRequestContext(ClientAddress: null),
+                new WebServiceInterface.HttpRequestProperties(
+                    "POST",
+                    "http://localhost/",
+                    """{"addition":123}"""u8.ToArray(),
+                    []));
+
+        Task<WebServiceInterface.HttpResponse> completion;
 
         try
         {
+            // Let the timer dequeue this update before the HTTP handler tries to drain
+            // the same queue. An empty queue does not mean the write has finished.
+            var response = await service.ApplyHttpRequestAsync(request).WaitAsync(TimeSpan.FromSeconds(30));
+            response.StatusCode.Should().Be(200);
+
             await writeStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            httpPostTask.IsCompleted.Should().BeFalse("the history write is still blocked");
+
+            completion = service.CompleteHttpRequestAsync(response);
+            completion.IsCompleted.Should().BeFalse("the timer is still writing the update");
         }
         finally
         {
             allowWrite.Set();
         }
 
-        using var response = await httpPostTask.WaitAsync(TimeSpan.FromSeconds(5));
-        response.EnsureSuccessStatusCode();
+        await completion.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     [Fact(Skip = "Skip temporary while performance optimizations are WIP")]
@@ -1978,30 +1993,6 @@ public class WebServiceTests
 
             httpResponseContent.Should().NotBe("5", "response content");
         }
-    }
-
-    private class FileStoreFromDelegates(
-        Action<IImmutableList<string>, ReadOnlyMemory<byte>> setFileContent,
-        Action<IImmutableList<string>, ReadOnlyMemory<byte>> appendFileContent,
-        Action<IImmutableList<string>> deleteFile,
-        Func<IImmutableList<string>, ReadOnlyMemory<byte>?> getFileContent,
-        Func<IImmutableList<string>, IEnumerable<IImmutableList<string>>> listFilesInDirectory)
-        : IFileStore
-    {
-        public void AppendFileContent(IImmutableList<string> path, ReadOnlyMemory<byte> fileContent) =>
-            appendFileContent(path, fileContent);
-
-        public void DeleteFile(IImmutableList<string> path) =>
-            deleteFile(path);
-
-        public ReadOnlyMemory<byte>? GetFileContent(IImmutableList<string> path) =>
-            getFileContent(path);
-
-        public IEnumerable<IImmutableList<string>> ListFilesInDirectory(IImmutableList<string> directoryPath) =>
-            listFilesInDirectory(directoryPath);
-
-        public void SetFileContent(IImmutableList<string> path, ReadOnlyMemory<byte> fileContent) =>
-            setFileContent(path, fileContent);
     }
 
     private record Web_host_propagates_HTTP_headers_Response_Entry(

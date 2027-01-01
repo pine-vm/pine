@@ -83,6 +83,10 @@ public class StartupAdminInterface : IDisposable
 
     private PublicHostProcess? publicAppHost;
 
+    internal IEnumerable<string>? PublicAppUrls => (publicAppHost?.WebHost as WebApplication)?.Urls;
+
+    internal Exception? InitialPublicAppStartupException { get; private set; }
+
     private CancellationTokenSource? publicAppCancellation;
 
     private bool disposed;
@@ -329,6 +333,7 @@ public class StartupAdminInterface : IDisposable
         }
         catch (Exception e)
         {
+            InitialPublicAppStartupException = e;
             logger.LogError(e, "Failed to start the public app.");
         }
 

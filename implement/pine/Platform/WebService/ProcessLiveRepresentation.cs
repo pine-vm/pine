@@ -8,6 +8,8 @@ using Pine.IntermediateVM;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ElmTime.Platform.WebService;
 
@@ -43,7 +45,7 @@ record DelegatingProgressWriter(
 
 public sealed class ProcessLiveRepresentation : IAsyncDisposable
 {
-    private readonly System.Threading.Lock _processLock = new();
+    private readonly Lock _processLock = new();
 
     private readonly Func<DateTimeOffset> _getDateTimeOffset;
 
@@ -55,9 +57,11 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
     private readonly IProgressWriter _progressWriter;
 
-    private readonly System.Threading.Lock _persistenceLock = new();
+    private readonly SemaphoreSlim _persistenceLock = new(1, 1);
 
-    private readonly System.Threading.Timer _notifyTimeHasArrivedTimer;
+    private readonly PeriodicTimer _timer;
+
+    private readonly Task _timerLoop;
 
     public WebServiceEventLog EventLog { get; }
 
@@ -89,7 +93,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         IProgressWriter progressWriter,
         Func<DateTimeOffset> getDateTimeOffset,
         IEnumerable<PineValue> artifactSourceCompositions,
-        System.Threading.CancellationToken cancellationToken = default,
+        CancellationToken cancellationToken = default,
         int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit)
     {
         return
@@ -109,7 +113,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         IProgressWriter progressWriter,
         Func<DateTimeOffset> getDateTimeOffset,
         IEnumerable<PineValue> artifactSourceCompositions,
-        System.Threading.CancellationToken cancellationToken,
+        CancellationToken cancellationToken,
         int eventLogCountLimit)
     {
         _getDateTimeOffset = getDateTimeOffset;
@@ -124,34 +128,45 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
         _commandHost = new WebServiceCommandHost([.. artifactSourceCompositions]);
 
-        _notifyTimeHasArrivedTimer =
-            new System.Threading.Timer(
-                callback:
-                _ =>
-                {
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        _notifyTimeHasArrivedTimer?.Dispose();
-                        return;
-                    }
-
-                    ProcessElmAppCmdsAsync().Wait();
-
-                    ProcessEventTimeHasArrived(getDateTimeOffset());
-                },
-                state: null,
-                dueTime: TimeSpan.Zero,
-                period: TimeSpan.FromMilliseconds(100));
-
         ProcessEventTimeHasArrived(getDateTimeOffset());
+
+        _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        _timerLoop = Task.Run(() => RunTimerAsync(cancellationToken));
     }
 
-    public async System.Threading.Tasks.Task<WebServiceInterface.HttpResponse> ProcessHttpRequestAsync(
+    private async Task RunTimerAsync(CancellationToken cancellationToken)
+    {
+        // Coalesce ticks while a write is in progress instead of queuing more writers.
+        using (_timer)
+        {
+            do
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                await ProcessElmAppCmdsAsync();
+
+                ProcessEventTimeHasArrived(_getDateTimeOffset());
+            }
+            while (await _timer.WaitForNextTickAsync());
+        }
+    }
+
+    public async Task<WebServiceInterface.HttpResponse> ProcessHttpRequestAsync(
         WebServiceInterface.HttpRequestEventStruct requestEvent)
     {
-        var response =
-            await _mutatingWebServiceApp.HttpRequestSendAsync(requestEvent);
+        var response = await ApplyHttpRequestAsync(requestEvent);
 
+        return await CompleteHttpRequestAsync(response);
+    }
+
+    internal Task<WebServiceInterface.HttpResponse> ApplyHttpRequestAsync(
+        WebServiceInterface.HttpRequestEventStruct requestEvent) =>
+        _mutatingWebServiceApp.HttpRequestSendAsync(requestEvent);
+
+    internal async Task<WebServiceInterface.HttpResponse> CompleteHttpRequestAsync(
+        WebServiceInterface.HttpResponse response)
+    {
         await ProcessElmAppCmdsAsync();
 
         return response;
@@ -163,21 +178,22 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
             posixTimeMilli: currentTime.ToUnixTimeMilliseconds());
     }
 
-    private async System.Threading.Tasks.Task ProcessElmAppCmdsAsync()
-    {
-        EnsurePersisted();
-
-        await _commandHost.ExchangeAsync(_mutatingWebServiceApp);
-    }
-
-    private void EnsurePersisted()
+    private async Task ProcessElmAppCmdsAsync()
     {
         // The timer and HTTP handlers both drain this queue. A handler must wait for
         // any earlier batch to finish writing even if it finds the queue empty.
-        lock (_persistenceLock)
+        await _persistenceLock.WaitAsync();
+
+        try
         {
             _progressWriter.FunctionApplications(_mutatingWebServiceApp.DequeueApplyFunctionReports());
         }
+        finally
+        {
+            _persistenceLock.Release();
+        }
+
+        await _commandHost.ExchangeAsync(_mutatingWebServiceApp);
     }
 
     private record struct StoreAppStateResetAndReductionReport(
@@ -185,7 +201,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         PineValue ElmAppState,
         CompositionLogRecordInFile.CompositionEvent CompositionLogEvent,
         string RecordHashBase16,
-        System.Threading.Tasks.Task TaskStoringReduction);
+        Task TaskStoringReduction);
 
     public int ResetAppStateIgnoringTypeChecking(
         PineValue appState,
@@ -239,10 +255,17 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
         return Result<string, string>.ok(jsonString);
     }
 
-    public async System.Threading.Tasks.ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        await _notifyTimeHasArrivedTimer.DisposeAsync();
+        _timer.Dispose();
 
-        await _commandHost.DisposeAsync();
+        try
+        {
+            await _timerLoop;
+        }
+        finally
+        {
+            await _commandHost.DisposeAsync();
+        }
     }
 }

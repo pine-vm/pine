@@ -7,6 +7,7 @@ using Pine.Core.IO;
 using Pine.Core.PineLanguage;
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
@@ -15,6 +16,8 @@ namespace Pine.IntegrationTests;
 
 public class WebHostAdminInterfaceTestSetup : IDisposable
 {
+    public const string DynamicLoopbackUrl = "http://127.0.0.1:0";
+
     private static int s_instanceCounter = 0;
 
     private readonly int _instanceId = Interlocked.Increment(ref s_instanceCounter);
@@ -30,11 +33,15 @@ public class WebHostAdminInterfaceTestSetup : IDisposable
 
     private readonly string? _adminWebHostUrlOverride;
 
+    private string? _boundPublicUrl;
+
+    private string? _boundAdminUrl;
+
     public string PublicWebHostUrl =>
-        _publicWebHostUrlOverride ?? PublicWebHostUrlDefault;
+        _boundPublicUrl ?? _publicWebHostUrlOverride ?? PublicWebHostUrlDefault;
 
     public string AdminWebHostUrl =>
-        _adminWebHostUrlOverride ?? AdminWebHostUrlDefault;
+        _boundAdminUrl ?? _adminWebHostUrlOverride ?? AdminWebHostUrlDefault;
 
     private readonly string _testDirectory;
 
@@ -60,9 +67,11 @@ public class WebHostAdminInterfaceTestSetup : IDisposable
     {
         var builder = WebApplication.CreateBuilder();
 
-        builder.WebHost.UseUrls(AdminWebHostUrl);
+        builder.WebHost.UseUrls(_adminWebHostUrlOverride ?? AdminWebHostUrlDefault);
 
-        builder.Configuration[Configuration.PublicWebHostUrlsSettingKey] = PublicWebHostUrl;
+        builder.Configuration[Configuration.PublicWebHostUrlsSettingKey] =
+            _publicWebHostUrlOverride ?? PublicWebHostUrlDefault;
+
         builder.Configuration[Configuration.AdminPasswordSettingKey] = _adminPassword;
 
         var effectiveFileStore = processStoreFileStoreMap?.Invoke(_fileStore) ?? _fileStore;
@@ -78,16 +87,37 @@ public class WebHostAdminInterfaceTestSetup : IDisposable
 
         var startup = app.Services.GetRequiredService<StartupAdminInterface>();
 
-        startup.Configure(
-            app,
-            app.Environment,
-            app.Lifetime,
-            app.Services.GetRequiredService<Func<DateTimeOffset>>(),
-            app.Services.GetRequiredService<FileStoreForProcessStore>());
+        try
+        {
+            startup.Configure(
+                app,
+                app.Environment,
+                app.Lifetime,
+                app.Services.GetRequiredService<Func<DateTimeOffset>>(),
+                app.Services.GetRequiredService<FileStoreForProcessStore>());
 
-        app.StartAsync().Wait();
+            // Let Kestrel choose and bind the ports in one step, even across test processes.
+            if (_publicWebHostUrlOverride is DynamicLoopbackUrl)
+            {
+                _boundPublicUrl =
+                    startup.PublicAppUrls?.Single() ??
+                    throw new InvalidOperationException(
+                        "The public app failed to start.",
+                        startup.InitialPublicAppStartupException);
+            }
 
-        return app;
+            app.StartAsync().GetAwaiter().GetResult();
+
+            if (_adminWebHostUrlOverride is DynamicLoopbackUrl)
+                _boundAdminUrl = app.Urls.Single();
+
+            return app;
+        }
+        catch
+        {
+            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            throw;
+        }
     }
 
     public static WebHostAdminInterfaceTestSetup Setup(
