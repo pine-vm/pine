@@ -417,6 +417,9 @@ updateForRequestToVolatileProcessResult taskId requestToVolatileProcessResult st
                                     , Just pendingTask.volatileProcessId
                                     )
 
+                                Err (Platform.WebService.RequestToVolatileProcessOtherError message) ->
+                                    ( httpResponseInternalServerError message, Nothing )
+
                                 Ok requestToVolatileProcessComplete ->
                                     case requestToVolatileProcessComplete.exceptionToString of
                                         Just exceptionToString ->

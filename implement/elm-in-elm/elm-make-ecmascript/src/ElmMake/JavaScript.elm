@@ -446,7 +446,7 @@ applyOrdered pipelineInputFirst scope tail function arguments state =
                 ( Just target, Identifier qualifier name ) ->
                     if
                         name == target.name
-                            && (List.isEmpty qualifier || qualifier == String.split "." scope.module_.name)
+                            && (List.isEmpty qualifier || resolved == Just ( scope.module_.package, scope.module_.name, name ))
                             && List.length arguments == List.length target.parameters
                     then
                         Just target

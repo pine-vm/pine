@@ -27,6 +27,7 @@ type alias ElmMakeRequestStructure =
     , workingDirectoryPath : List String
     , entryPointFilePathFromWorkingDirectory : List String
     , makeOptionDebug : Bool
+    , makeOptionOptimize : Bool
     , outputType : ElmMakeOutputType
     }
 

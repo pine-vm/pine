@@ -40,6 +40,7 @@ import FontAwesome.Solid
 import FontAwesome.Styles
 import Frontend.BrowserApplicationInitWithTime as BrowserApplicationInitWithTime
 import Frontend.ContainerHtml
+import Frontend.ElmMakeRequest
 import Frontend.FileEditor as FileEditor exposing (FileContentType(..))
 import Frontend.MonacoEditor
 import Frontend.Visuals as Visuals
@@ -122,7 +123,7 @@ type alias WorkspaceActiveStruct =
     , syntaxInspection : Maybe SyntaxInspectionState
     , elmFormat : Maybe ElmFormatState
     , viewEnlargedPane : Maybe WorkspacePane
-    , enableInspectionOnCompile : Bool
+    , buildMode : BuildMode
     }
 
 
@@ -130,6 +131,12 @@ type alias EditingViewStruct =
     { fileLocation : ( List String, String )
     , openPosition : Frontend.MonacoEditor.MonacoPosition
     }
+
+
+type BuildMode
+    = Development
+    | Inspection
+    | Optimize
 
 
 type ElmFormatState
@@ -183,6 +190,7 @@ type alias LoweringCompleteStruct =
 type LoweringError
     = LoweringError (List CompileElmApp.LocatedCompilationError)
     | DependencyLoweringError (Http.Detailed.Error String)
+    | DependencyCompilationFailed
 
 
 type alias SyntaxInspectionState =
@@ -238,7 +246,7 @@ type WorkspaceEventStructure
     | BackendElmFormatResponseEvent { fileLocation : ( List String, String ), result : Result (Http.Detailed.Error String) FrontendBackendInterface.FormatElmModuleTextResponseStructure }
     | BackendElmMakeResponseEvent ElmMakeRequestStructure (Result (Http.Detailed.Error String) ElmMakeResponseStructure)
     | UserInputSetEnlargedPane (Maybe WorkspacePane)
-    | UserInputSetInspectionOnCompile Bool
+    | UserInputSetBuildMode BuildMode
     | ResponseFromLanguageServiceEvent Json.Encode.Value
 
 
@@ -897,6 +905,9 @@ updateWorkspaceAfterEvent stateBeforeApplyEvent stateAfterEvent =
                                                             Err (DependencyLoweringError _) ->
                                                                 []
 
+                                                            Err DependencyCompilationFailed ->
+                                                                []
+
                                                             Err (LoweringError loweringErrors) ->
                                                                 loweringErrors
                                                                     |> editorDocumentMarkersFromFailedLowering
@@ -1163,31 +1174,30 @@ updateWorkspaceWithoutCmdToUpdateEditor updateConfig event stateBefore =
                         stateBefore
 
                       else
-                        case formatResponseEvent.result |> Result.toMaybe |> Maybe.andThen .formattedText of
-                            Nothing ->
-                                stateBefore
+                        let
+                            formatResult =
+                                Result.map parseElmFormatResponse formatResponseEvent.result
 
-                            Just formattedText ->
+                            completed =
+                                { stateBefore | elmFormat = Just (ElmFormatResult formatStart formatResult) }
+                        in
+                        case formatResult of
+                            Ok (Ok formattedText) ->
                                 let
-                                    formatResult =
-                                        formatResponseEvent.result
-                                            |> Result.map parseElmFormatResponse
-
                                     ( directoryPath, fileName ) =
                                         formatResponseEvent.fileLocation
-
-                                    filePath =
-                                        directoryPath ++ [ fileName ]
                                 in
-                                { stateBefore
+                                { completed
                                     | fileTree =
                                         stateBefore.fileTree
                                             |> FileTreeInWorkspace.setBlobAtPathInSortedFileTreeFromBytes
-                                                ( filePath
+                                                ( directoryPath ++ [ fileName ]
                                                 , fileContentFromString formattedText
                                                 )
-                                    , elmFormat = Just (ElmFormatResult formatStart formatResult)
                                 }
+
+                            _ ->
+                                completed
                     , Cmd.none
                     )
 
@@ -1217,16 +1227,8 @@ updateWorkspaceWithoutCmdToUpdateEditor updateConfig event stateBefore =
         UserInputSetEnlargedPane enlargedPane ->
             ( { stateBefore | viewEnlargedPane = enlargedPane }, Cmd.none )
 
-        UserInputSetInspectionOnCompile enableInspection ->
-            let
-                state =
-                    { stateBefore | enableInspectionOnCompile = enableInspection }
-            in
-            if state == stateBefore then
-                ( stateBefore, Cmd.none )
-
-            else
-                updateWorkspaceWithoutCmdToUpdateEditor updateConfig UserInputCompile state
+        UserInputSetBuildMode mode ->
+            updateWorkspaceWithoutCmdToUpdateEditor updateConfig UserInputCompile { stateBefore | buildMode = mode }
 
         ResponseFromLanguageServiceEvent responseJson ->
             case
@@ -1347,17 +1349,30 @@ updateCompilationForElmMakeRequestResponse elmMakeRequest httpResponse compilati
                         )
 
                     Ok elmMakeOk ->
-                        let
-                            compilation =
-                                continueLoweringWithResolvedDependency
-                                    ( loweringContinue.forDependencyElmMakeRequest
-                                    , elmMakeOk.response
-                                    )
-                                    compilationBefore
-                        in
-                        ( compilation
-                        , Just (requestToBackendCmdFromCompilationInProgress compilation)
-                        )
+                        case elmMakeOk.response.outputFileContentBase64 |> Maybe.andThen Base64.toBytes of
+                            Nothing ->
+                                -- Retrying lowering without a new dependency would repeat the same request.
+                                ( { compilationBefore
+                                    | loweringLastIteration =
+                                        LoweringComplete
+                                            { loweringResult = Err DependencyCompilationFailed
+                                            , elmMakeRequest = elmMakeRequest
+                                            , elmMakeResult = Just elmMakeResult
+                                            }
+                                  }
+                                , Nothing
+                                )
+
+                            Just output ->
+                                let
+                                    compilation =
+                                        continueLoweringWithResolvedDependency
+                                            ( CompileElmApp.ElmMakeDependency loweringContinue.forDependencyElmMakeRequest, output )
+                                            compilationBefore
+                                in
+                                ( compilation
+                                , Just (requestToBackendCmdFromCompilationInProgress compilation)
+                                )
 
             else
                 ( compilationBefore, Nothing )
@@ -1911,10 +1926,11 @@ prepareCompileForFileOpenedInEditor workspace =
                         |> Maybe.withDefault []
 
                 requestFromUserIdentity =
-                    { files = mapFilesToRequestToBackendStructure .asBase64 filesBeforeLowering
+                    { files = List.map (\( path, file ) -> { path = path, contentBase64 = file.asBase64 }) filesBeforeLowering
                     , workingDirectoryPath = workingDirectoryPath
                     , entryPointFilePathFromWorkingDirectory = entryPointFilePath |> List.drop (List.length workingDirectoryPath)
-                    , makeOptionDebug = workspace.enableInspectionOnCompile
+                    , makeOptionDebug = workspace.buildMode == Inspection
+                    , makeOptionOptimize = workspace.buildMode == Optimize
                     , outputType = FrontendBackendInterface.ElmMakeOutputTypeHtml
                     }
 
@@ -1958,21 +1974,13 @@ prepareCompileForFileOpenedInEditor workspace =
 
 
 continueLoweringWithResolvedDependency :
-    ( CompileElmApp.ElmMakeRequestStructure, ElmMakeResponseStructure )
+    ( CompileElmApp.DependencyKey, Bytes.Bytes )
     -> CompilationState
     -> CompilationState
-continueLoweringWithResolvedDependency ( elmMakeDependency, lastIterationResponse ) compilationInProgress =
+continueLoweringWithResolvedDependency dependency compilationInProgress =
     let
-        newDependencies =
-            case lastIterationResponse.outputFileContentBase64 |> Maybe.andThen Base64.toBytes of
-                Nothing ->
-                    []
-
-                Just outputFileContent ->
-                    [ ( CompileElmApp.ElmMakeDependency elmMakeDependency, outputFileContent ) ]
-
         dependenciesFromCompletedIterations =
-            compilationInProgress.dependenciesFromCompletedIterations ++ newDependencies
+            compilationInProgress.dependenciesFromCompletedIterations ++ [ dependency ]
 
         loweringIterationComplete =
             compilationInProgress.origin
@@ -1989,11 +1997,6 @@ continueLowering :
     -> CompilationOrigin
     -> LoweringIterationComplete
 continueLowering dependenciesFromCompletedIterations compilationOrigin =
-    let
-        base64FromBytes : Bytes.Bytes -> String
-        base64FromBytes =
-            Base64.fromBytes >> Maybe.withDefault "Error encoding in base64"
-    in
     case
         compilationOrigin.loweredElmAppFromDependencies dependenciesFromCompletedIterations
     of
@@ -2015,26 +2018,11 @@ continueLowering dependenciesFromCompletedIterations compilationOrigin =
             in
             case List.head errorsMissingDependencyElmMake of
                 Just missingDependencyElmMake ->
-                    let
-                        outputType : FrontendBackendInterface.ElmMakeOutputType
-                        outputType =
-                            case missingDependencyElmMake.outputType of
-                                CompileElmApp.ElmMakeOutputTypeHtml ->
-                                    FrontendBackendInterface.ElmMakeOutputTypeHtml
-
-                                CompileElmApp.ElmMakeOutputTypeJs ->
-                                    FrontendBackendInterface.ElmMakeOutputTypeJs
-                    in
                     LoweringContinue
                         { elmMakeRequest =
-                            { files =
-                                missingDependencyElmMake.files
-                                    |> mapFilesToRequestToBackendStructure base64FromBytes
-                            , workingDirectoryPath = []
-                            , entryPointFilePathFromWorkingDirectory = missingDependencyElmMake.entryPointFilePath
-                            , makeOptionDebug = missingDependencyElmMake.enableDebug
-                            , outputType = outputType
-                            }
+                            Frontend.ElmMakeRequest.fromDependency
+                                compilationOrigin.requestFromUser.workingDirectoryPath
+                                missingDependencyElmMake
                         , forDependencyElmMakeRequest = missingDependencyElmMake
                         }
 
@@ -2056,14 +2044,9 @@ continueLowering dependenciesFromCompletedIterations compilationOrigin =
             in
             LoweringComplete
                 { loweringResult = Ok ()
-                , elmMakeRequest = { requestFromUser | files = mapFilesToRequestToBackendStructure base64FromBytes files }
+                , elmMakeRequest = { requestFromUser | files = Frontend.ElmMakeRequest.encodeFiles files }
                 , elmMakeResult = Nothing
                 }
-
-
-mapFilesToRequestToBackendStructure : (b -> a) -> List ( c, b ) -> List { path : c, contentBase64 : a }
-mapFilesToRequestToBackendStructure mapContent =
-    List.map (\( path, content ) -> { path = path, contentBase64 = mapContent content })
 
 
 requestToApiCmd :
@@ -2384,7 +2367,7 @@ view state =
                                                                         |> Just
 
                                                                 Ok (Err errorResponse) ->
-                                                                    [ "elm-format reported an error:"
+                                                                    [ "The Elm formatter reported an error."
                                                                     , errorResponse.processOutput.standardError
                                                                     , errorResponse.processOutput.standardOutput
                                                                     ]
@@ -3349,12 +3332,16 @@ viewOutputPaneContent state =
                                 [ Element.text
                                     ("Compiling module '"
                                         ++ String.join "/" elmMakeRequestEntryPointFilePathAbs
-                                        ++ "' with inspection "
-                                        ++ (if compilation.origin.requestFromUser.makeOptionDebug then
-                                                "enabled"
+                                        ++ "'"
+                                        ++ (case state.buildMode of
+                                                Inspection ->
+                                                    " with inspection"
 
-                                            else
-                                                "disabled"
+                                                Optimize ->
+                                                    " with optimization"
+
+                                                Development ->
+                                                    ""
                                            )
                                         ++ " ..."
                                     )
@@ -3429,29 +3416,27 @@ viewOutputPaneContentFromCompilationComplete workspace compilation loweringCompl
                     else
                         Just "File contents changed since compiling"
 
-        offerToggleInspection =
-            case loweringComplete.loweringResult of
-                Err _ ->
-                    False
+        modeButton mode label =
+            buttonElement
+                { label =
+                    Element.text
+                        (if workspace.buildMode == mode then
+                            "Disable " ++ label
 
-                Ok _ ->
-                    case elmMakeResult of
-                        Err _ ->
-                            False
+                         else
+                            "Enable " ++ label
+                        )
+                , onPress =
+                    Just
+                        (UserInputSetBuildMode
+                            (if workspace.buildMode == mode then
+                                Development
 
-                        Ok elmMakeOk ->
-                            elmMakeOk.compiledHtmlDocument /= Nothing
-
-        ( ( toggleInspectionLabelIcon, toggleInspectionLabelText ), toggleInspectionEvent ) =
-            if elmMakeRequest.makeOptionDebug then
-                ( ( Nothing, "Disable Inspection" )
-                , UserInputSetInspectionOnCompile False
-                )
-
-            else
-                ( ( Just FontAwesome.Solid.magnifyingGlass, "Enable Inspection" )
-                , UserInputSetInspectionOnCompile True
-                )
+                             else
+                                mode
+                            )
+                        )
+                }
 
         warnAboutOutdatedOrOfferModifyCompilationElement =
             case warnAboutOutdatedCompilationText of
@@ -3473,25 +3458,10 @@ viewOutputPaneContentFromCompilationComplete workspace compilation loweringCompl
                             ]
 
                 Nothing ->
-                    if offerToggleInspection then
-                        buttonElement
-                            { label =
-                                Element.row
-                                    [ Element.spacing defaultFontSize ]
-                                    [ toggleInspectionLabelIcon
-                                        |> Maybe.map
-                                            (FontAwesome.view
-                                                >> Element.html
-                                                >> Element.el []
-                                            )
-                                        |> Maybe.withDefault Element.none
-                                    , Element.text toggleInspectionLabelText
-                                    ]
-                            , onPress = Just toggleInspectionEvent
-                            }
-
-                    else
-                        Element.none
+                    Element.wrappedRow [ Element.spacing defaultFontSize ]
+                        [ modeButton Inspection "Inspection"
+                        , modeButton Optimize "Optimization"
+                        ]
 
         outputElementFromPlainText outputText =
             [ outputText
@@ -3640,6 +3610,9 @@ viewOutputPaneContentFromCompilationComplete workspace compilation loweringCompl
 
                                 DependencyLoweringError elmMakeError ->
                                     elmMakeErrorElement elmMakeError
+
+                                DependencyCompilationFailed ->
+                                    elmMakeResultElement
                     in
                     loweringErrorElement
                         |> elementWithScrollbarY
@@ -4354,7 +4327,7 @@ initWorkspaceFromFileTreeAndFileSelection { fileTree, fileLocationOpenInEditor }
     , syntaxInspection = Nothing
     , elmFormat = Nothing
     , viewEnlargedPane = Nothing
-    , enableInspectionOnCompile = False
+    , buildMode = Development
     }
 
 

@@ -6,20 +6,24 @@
 #r "System.Net.Primitives"
 #r "System.Private.Uri"
 #r "System.Linq"
-#r "System.Runtime.InteropServices.RuntimeInformation"
 #r "System.Text.Json"
 
 #r "Pine.Core"
 #r "pine"
 
-using Pine.Core;
-using Pine.Core.Addressing;
-using Pine.Core.CommonEncodings;
 using Pine;
+using Pine.Core.Addressing;
+using Pine.Core.Elm.Syntax;
+using Pine.Core.Encodings;
+using Pine.Core.Files;
+using Pine.Core.Functional;
+using Pine.Elm019;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 
 
 int loadCompositionLimitFileCount = 130;
@@ -60,6 +64,8 @@ public class ElmMakeRequestStructure
     public IReadOnlyList<string> workingDirectoryPath { set; get; }
 
     public bool makeOptionDebug { set; get; }
+
+    public bool makeOptionOptimize { set; get; }
 
     public ElmMakeOutputType outputType { set; get; }
 }
@@ -114,11 +120,11 @@ public class LoadCompositionResponseStructure
 
 string GetSerialResponseFromSerialRequest(string serializedRequest)
 {
-    var request = System.Text.Json.JsonSerializer.Deserialize<RequestStructure>(serializedRequest);
+    var request = JsonSerializer.Deserialize<RequestStructure>(serializedRequest);
 
     var response = GetResponseFromRequest(request);
 
-    return System.Text.Json.JsonSerializer.Serialize(response);
+    return JsonSerializer.Serialize(response);
 }
 
 ResponseStructure GetResponseFromRequest(RequestStructure request)
@@ -141,7 +147,7 @@ ResponseStructure GetResponseFromRequest(RequestStructure request)
     {
         return new ResponseStructure
         {
-            FormatElmModuleTextResponse = ImmutableList.Create(ElmFormat.FormatElmModuleText(formatElmModuleTextRequest))
+            FormatElmModuleTextResponse = ImmutableList.Create(FormatElmModuleText(formatElmModuleTextRequest))
         };
     }
 
@@ -264,207 +270,190 @@ ResponseStructure GetResponseFromRequest(RequestStructure request)
     };
 }
 
-ElmMakeResponseStructure ElmMake(ElmMakeRequestStructure elmMakeRequest)
+// Keep the existing editor wire format. Both output channels describe the same compilation.
+ProcessOutput Output(string error = "") =>
+    new ProcessOutput { standardOutput = "", standardError = error, exitCode = error.Length == 0 ? 0 : 1 };
+
+ElmMakeResponseStructure ElmMake(ElmMakeRequestStructure request)
 {
-    var elmCodeFiles =
-        elmMakeRequest.files
-        .ToImmutableDictionary(
-            file => file.path,
-            file => (ReadOnlyMemory<byte>)Convert.FromBase64String(file.contentBase64));
+    if (request.makeOptionDebug && request.makeOptionOptimize)
+        return MakeFailure("Elm make cannot combine --debug and --optimize.");
 
-    var environmentFiles = elmCodeFiles;
+    if (request.files == null || request.entryPointFilePathFromWorkingDirectory is not { Count: > 0 } ||
+        request.files.Any(file => file?.path is not { Count: > 0 } || file.contentBase64 == null))
+        return MakeFailure("Expected Elm project files and an entry point.");
 
-    var entryPointFilePathFromWorkingDirectory =
-        MakePlatformSpecificPath(elmMakeRequest.entryPointFilePathFromWorkingDirectory);
+    var javascript = request.outputType?.ElmMakeOutputTypeJs != null;
+    var html = request.outputType?.ElmMakeOutputTypeHtml != null;
+    if (javascript == html)
+        return MakeFailure("Expected one Elm make output type.");
 
-    var elmMakeOutputFileName = "elm-make-output." + (elmMakeRequest.outputType.ElmMakeOutputTypeJs != null ? "js" : "html");
+    var flavor =
+        request.makeOptionDebug ? ElmMakeFlavor.Debug :
+        request.makeOptionOptimize ? ElmMakeFlavor.Optimize :
+        ElmMakeFlavor.Development;
 
-    var commandLineCommonArguments = "make " + entryPointFilePathFromWorkingDirectory + " " + (elmMakeRequest.makeOptionDebug ? "--debug" : "");
+    var outputType =
+        javascript ? Pine.Elm019.ElmMakeOutputType.JavaScript : Pine.Elm019.ElmMakeOutputType.Html;
 
-    var commandLineArguments = commandLineCommonArguments + " --output=" + elmMakeOutputFileName;
-    var reportJsonCommandLineArguments = commandLineCommonArguments + " --report=json";
-
-    (Pine.ExecutableFile.ProcessOutput processOutput, IReadOnlyCollection<(IReadOnlyList<string> path, ReadOnlyMemory<byte> content)> resultingFiles) commandResultsFromArguments(string arguments)
+    FileTree files;
+    try
     {
-        return
-            Pine.ExecutableFile.ExecuteFileWithArguments(
-                environmentFiles,
-                GetElmExecutableFile,
-                arguments,
-                new Dictionary<string, string>()
-                {
-                //  Avoid elm make failing on `getAppUserDataDirectory`.
-                /* Also, work around problems with elm make like this:
-                -- HTTP PROBLEM ----------------------------------------------------------------
-
-                The following HTTP request failed:
-                    <https://github.com/elm/core/zipball/1.0.0/>
-
-                Here is the error message I was able to extract:
-
-                HttpExceptionRequest Request { host = "github.com" port = 443 secure = True
-                requestHeaders = [("User-Agent","elm/0.19.0"),("Accept-Encoding","gzip")]
-                path = "/elm/core/zipball/1.0.0/" queryString = "" method = "GET" proxy =
-                Nothing rawBody = False redirectCount = 10 responseTimeout =
-                ResponseTimeoutDefault requestVersion = HTTP/1.1 } (StatusCodeException
-                (Response {responseStatus = Status {statusCode = 429, statusMessage = "Too
-                Many Requests"}, responseVersion = HTTP/1.1, responseHeaders =
-                [("Server","GitHub.com"),("Date","Sun, 18 Nov 2018 16:53:18
-                GMT"),("Content-Type","text/html"),("Transfer-Encoding","chunked"),("Status","429
-                Too Many
-                Requests"),("Retry-After","120")
-
-                To avoid elm make failing with this error, break isolation here and reuse elm home directory.
-                An alternative would be retrying when this error is parsed from `commandResults.processOutput.StandardError`.
-                */
-                {"ELM_HOME", GetElmHomeDirectory()},
-                },
-                workingDirectoryRelative: elmMakeRequest.workingDirectoryPath.ToImmutableList());
+        files = FileTree.FromSetOfFilesWithStringPath(
+            request.files.Select(file => (file.path, (ReadOnlyMemory<byte>)Convert.FromBase64String(file.contentBase64))));
+    }
+    catch (FormatException error)
+    {
+        return MakeFailure("Invalid base64 in Elm make input: " + error.Message);
     }
 
-    var commandResults = commandResultsFromArguments(commandLineArguments);
+    var result = ElmMakeCompiler.CompileWithPackagesAsync(
+        files,
+        request.entryPointFilePathFromWorkingDirectory,
+        outputType,
+        flavor,
+        workingDirectoryRelative: request.workingDirectoryPath ?? Array.Empty<string>())
+        .GetAwaiter().GetResult();
 
-    var newFiles =
-        commandResults.resultingFiles
-        .Where(file => !elmCodeFiles.ContainsKey(file.path))
-        .Select(file => new FileWithPath
+    return result.Unpack(
+        fromErr: error => CompilerFailure(error, files),
+        fromOk: text => new ElmMakeResponseStructure
         {
-            path = file.path,
-            contentBase64 = Convert.ToBase64String(file.content.ToArray()),
-        })
-        .ToImmutableList();
-
-    var outputFile =
-        newFiles
-        .Where(file => file.path.LastOrDefault() == elmMakeOutputFileName)
-        .FirstOrDefault();
-
-    var outputFileContentBase64 = outputFile?.contentBase64;
-
-    var processOutput = new ProcessOutput
-    {
-        standardOutput = commandResults.processOutput.StandardOutput,
-        standardError = commandResults.processOutput.StandardError,
-        exitCode = commandResults.processOutput.ExitCode,
-    };
-
-    var reportJsonCommandResults = commandResultsFromArguments(reportJsonCommandLineArguments);
-
-    var reportJsonProcessOutput = new ProcessOutput
-    {
-        standardOutput = reportJsonCommandResults.processOutput.StandardOutput,
-        standardError = reportJsonCommandResults.processOutput.StandardError,
-        exitCode = reportJsonCommandResults.processOutput.ExitCode,
-    };
-
-    var responseStructure = new ElmMakeResponseStructure
-    {
-        processOutput = processOutput,
-        outputFileContentBase64 = Maybe.NothingFromNull(outputFileContentBase64),
-        reportJsonProcessOutput = reportJsonProcessOutput,
-    };
-
-    return responseStructure;
+            outputFileContentBase64 = Maybe<string>.just(Convert.ToBase64String(Encoding.UTF8.GetBytes(text))),
+            processOutput = Output(),
+            reportJsonProcessOutput = Output()
+        });
 }
 
-string MakePlatformSpecificPath(IReadOnlyList<string> path) =>
-    string.Join(System.IO.Path.DirectorySeparatorChar.ToString(), path);
-
-static public byte[] GetElmExecutableFile =>
-    BytesConversions.DecompressGzip(GetElmExecutableFileCompressedGzip).ToArray();
-
-static public byte[] GetElmExecutableFileCompressedGzip =>
-    Pine.BlobLibrary.GetBlobWithSHA256(Convert.FromHexString(
-        System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Linux)
-        ?
-        /*
-        Loaded 2019-10-29 from
-        https://github.com/elm/compiler/releases/download/0.19.1/binary-for-linux-64-bit.gz
-        */
-        "e44af52bb27f725a973478e589d990a6428e115fe1bb14f03833134d6c0f155c"
-        :
-        /*
-        Loaded 2019-10-29 from
-        https://github.com/elm/compiler/releases/download/0.19.1/binary-for-windows-64-bit.gz
-        */
-        "d1bf666298cbe3c5447b9ca0ea608552d750e5d232f9845c2af11907b654903b"))
-    ?.ToArray();
-
-static public string overrideElmMakeHomeDirectory = null;
-
-static string elmHomeDirectory;
-
-static public string GetElmHomeDirectory()
-{
-    elmHomeDirectory =
-        overrideElmMakeHomeDirectory ??
-        elmHomeDirectory ??
-        System.IO.Path.Combine(Pine.Core.IO.Filesystem.CreateRandomDirectoryInTempDirectory(), "elm-home");
-
-    System.IO.Directory.CreateDirectory(elmHomeDirectory);
-    return elmHomeDirectory;
-}
-
-static public class ElmFormat
-{
-    static public FormatElmModuleTextResponseStructure FormatElmModuleText(string originalModuleText)
+// The editor decodes the classic Elm report schema, including one-based source regions.
+ElmMakeResponseStructure MakeFailure(string message, object report = null) =>
+    new ElmMakeResponseStructure
     {
-        var elmModuleFileName = "ElmModuleToFormat.elm";
+        outputFileContentBase64 = Maybe<string>.nothing(),
+        processOutput = Output(message),
+        reportJsonProcessOutput = Output(JsonSerializer.Serialize(
+            report ?? new { type = "error", path = (string)null, title = "Elm make", message = new[] { message } },
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }))
+    };
 
-        var elmModuleFilePath = ImmutableList.Create(elmModuleFileName);
+ElmMakeResponseStructure CompilerFailure(ElmMakeError error, FileTree files)
+{
+    var problems = new List<(ElmMakeLocation location, string title, string message)>();
 
-        var elmFormatResult =
-            Pine.ExecutableFile.ExecuteFileWithArguments(
-                ImmutableDictionary.Create<IReadOnlyList<string>, ReadOnlyMemory<byte>>()
-                .SetItem(elmModuleFilePath, System.Text.Encoding.UTF8.GetBytes(originalModuleText)),
-                GetElmFormatExecutableFile,
-                " " + elmModuleFileName + " --yes",
-                environmentStrings: null);
-
-        var resultingFiles =
-            elmFormatResult.resultingFiles
-            .Where(file => file.path.SequenceEqual(elmModuleFilePath))
-            .ToImmutableList();
-
-        var formattedText =
-            resultingFiles.Any() ?
-            System.Text.Encoding.UTF8.GetString(resultingFiles.First().content.Span)
-            :
-            null;
-
-        var processOutput = new ProcessOutput
-        {
-            standardOutput = elmFormatResult.processOutput.StandardOutput,
-            standardError = elmFormatResult.processOutput.StandardError,
-            exitCode = elmFormatResult.processOutput.ExitCode,
-        };
-
-        return new FormatElmModuleTextResponseStructure
-        {
-            processOutput = processOutput,
-            formattedText = Maybe.NothingFromNull(formattedText),
-        };
+    switch (error)
+    {
+        case ElmMakeError.Diagnostics diagnostics:
+            foreach (var problem in diagnostics.Problems)
+            {
+                var kind = problem.Kind;
+                var message = kind.Code.ToString() +
+                    (kind.Names.IsEmpty ? "" : ": " + string.Join(", ", kind.Names)) +
+                    (kind.ExpectedArity is int expected ? $" (expected {expected}, got {kind.ActualArity})" : "") +
+                    (kind.Details == null ? "" : "\n" + kind.Details);
+                problems.Add((problem.Location, kind.Code.ToString(), message));
+            }
+            break;
+        case ElmMakeError.Unsupported unsupported:
+            var feature = unsupported.Problem;
+            problems.Add((feature.Location, "Unsupported feature",
+                "Unsupported feature: " + feature.Feature +
+                (feature.Name == null ? "" : " " + feature.Name) +
+                (feature.Arity == null ? "" : " (arity " + feature.Arity + ")")));
+            break;
+        case ElmMakeError.Internal failure:
+            return MakeFailure(failure.Problem.Kind + ": " + failure.Problem.Context);
+        default:
+            throw new NotImplementedException(nameof(CompilerFailure) + " does not handle " + error.GetType().Name);
     }
 
-    static public byte[] GetElmFormatExecutableFile =>
-        Pine.BlobLibrary.LoadFileForCurrentOs(ElmFormatExecutableFileByOs)
-        ?.content.ToArray();
+    var messages = new List<string>();
+    var entries = new List<(string path, ElmMakeFile file, object problem)>();
 
-    static public IReadOnlyDictionary<System.Runtime.InteropServices.OSPlatform, (string hash, string remoteSource)> ElmFormatExecutableFileByOs =
-        ImmutableDictionary<System.Runtime.InteropServices.OSPlatform, (string hash, string remoteSource)>.Empty
-        .Add(
-            System.Runtime.InteropServices.OSPlatform.Linux,
-            ("9acdd1006b9e4720f48cdbbb12f16262625c2a56145d56239f9c7b9a50ed0db4",
-            @"https://github.com/avh4/elm-format/releases/download/0.8.7/elm-format-0.8.7-linux-x64.tgz"))
-        .Add(
-            System.Runtime.InteropServices.OSPlatform.Windows,
-            ("57b8f899f16e879338a6f0d898a13e28c440ab3947b173197de82048e3b520d6",
-            @"https://github.com/avh4/elm-format/releases/download/0.8.7/elm-format-0.8.7-win-x64.zip"))
-        .Add(
-            System.Runtime.InteropServices.OSPlatform.OSX,
-            ("364469d9b64866e0595c9c2837eb330eeb1c58269d31567085fa24886b5a46d7",
-            @"https://github.com/avh4/elm-format/releases/download/0.8.7/elm-format-0.8.7-mac-x64.tgz"));
+    foreach (var (location, title, message) in problems)
+    {
+        var file = location switch
+        {
+            ElmMakeLocation.Source source => source.FileId,
+            ElmMakeLocation.File wholeFile => wholeFile.FileId,
+            ElmMakeLocation.Project => null,
+            _ => throw new NotImplementedException(nameof(CompilerFailure) + " does not handle " + location.GetType().Name)
+        };
 
+        if (file == null)
+        {
+            messages.Add(message);
+            continue;
+        }
+
+        var path = file switch
+        {
+            ElmMakeFile.Application app => string.Join("/", app.Path),
+            ElmMakeFile.Package package => "package:" + package.Identity + "/" + string.Join("/", package.Path),
+            _ => throw new NotImplementedException(nameof(CompilerFailure) + " does not handle " + file.GetType().Name)
+        };
+
+        if (location is not ElmMakeLocation.Source located)
+        {
+            messages.Add(path + ": " + message);
+            continue;
+        }
+
+        var start = located.Region.Start;
+        messages.Add($"{path}:{start.Line}:{start.Column}: {message}");
+        var problem = new { title, region = located.Region, message = new[] { message } };
+        entries.Add((path, file, problem));
+    }
+
+    string ModuleName(ElmMakeFile file, string path)
+    {
+        if (file is ElmMakeFile.Application application &&
+            files.GetNodeAtPath(application.Path) is FileTree.FileNode module)
+        {
+            var moduleName = ElmModule.ParseModuleName(Encoding.UTF8.GetString(module.Bytes.Span)).IsOkOrNull();
+            if (moduleName != null)
+                return string.Join(".", moduleName);
+        }
+
+        return path;
+    }
+
+    var text = string.Join("\n", messages);
+    if (entries.Count != problems.Count)
+        return MakeFailure(text);
+
+    var errors = entries.GroupBy(entry => entry.path).Select(group => new
+    {
+        path = group.Key,
+        name = ModuleName(group.First().file, group.Key),
+        problems = group.Select(entry => entry.problem)
+    });
+
+    return MakeFailure(text, new { type = "compile-errors", errors });
+}
+
+FormatElmModuleTextResponseStructure FormatElmModuleText(string text)
+{
+    var result = ElmFormat.FormatModuleTextReportingSyntaxErrors(text);
+
+    FormatElmModuleTextResponseStructure Failure(string message) =>
+        new FormatElmModuleTextResponseStructure
+        {
+            formattedText = Maybe<string>.nothing(),
+            processOutput = Output(message)
+        };
+
+    string Describe(Pine.Core.Elm.Syntax.Concrete.ParseError error) =>
+        ElmSyntaxErrorRenderer.RenderPlainText(text, error, includeSource: true);
+
+    return result.Unpack(
+        fromErr: error => Failure(Describe(error)),
+        fromOk: formatted => formatted.ParseErrors.Count > 0
+            ? Failure(string.Join("\n", formatted.ParseErrors.Select(Describe)))
+            : new FormatElmModuleTextResponseStructure
+            {
+                formattedText = Maybe<string>.just(formatted.FormattedText),
+                processOutput = Output()
+            });
 }
 
 string InterfaceToHost_Request(string request)

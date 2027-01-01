@@ -33,7 +33,9 @@ For frontend web apps, Elm Editor offers these features in addition:
 
 Elm Editor is an open-source project organized for easy customization and deployment of custom instances.
 
-Most of the action happens in the front-end. The primary role of the back-end is integrating tools like the Elm and elm-format executable files and interfacing with Git hosting services like GitHub and GitLab.
+The backend compiles Elm to HTML or JavaScript and formats Elm modules in-process using Pine. It also loads projects from GitHub and GitLab.
+
+The editor starts in development mode. Enable inspection to use the debugger, or enable optimization for a production build. Selecting one disables the other. Nested builds use the flags declared in `CompilationInterface.ElmMake`.
 
 The front-end is mainly written in Elm and integrates the [Monaco Editor](https://microsoft.github.io/monaco-editor/) from the VS Code project. The Elm app implements ports with the javascript-based Monaco Editor. The Elm side also implements language services that power editor features that require understanding the syntax and semantics of the Elm programming language.
 

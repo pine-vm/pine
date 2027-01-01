@@ -529,6 +529,26 @@ tests =
                 moduleScope "module Main exposing (..)\nvalue = value"
                     |> Result.andThen (\context -> CyclicDeclarations.allocate developmentMode context.environment nodes)
                     |> Expect.equal (Err (Errors.unsupported Location.Project RecursiveValueInitialization))
+        , test "mutually recursive values may refer to each other through a delayed callback" <|
+            \_ ->
+                let
+                    helper =
+                        ( "author/project", "Main", "helper" )
+
+                    value =
+                        ( "author/project", "Main", "value" )
+
+                    nodes =
+                        Dict.fromList
+                            [ ( helper, { text = "", dependencies = [ value ], isKernel = False, eager = True } )
+                            , ( value, { text = "", dependencies = [ helper ], isKernel = False, eager = True } )
+                            ]
+                in
+                moduleScope "module Main exposing (..)\nvalue = helper\nhelper = delay (\\_ -> value)\ndelay callback = 42"
+                    |> Result.andThen (\context -> CyclicDeclarations.allocate developmentMode context.environment nodes)
+                    |> Result.andThen (\prepared -> Graph.emit prepared value)
+                    |> Result.map (Tuple.second >> String.contains "return $author$project$Main$cyclic$value();")
+                    |> Expect.equal (Ok True)
         , test "pure recursive value components remain rejected before JavaScript initialization" <|
             \_ ->
                 let

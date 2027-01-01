@@ -54,57 +54,53 @@ allocate mode environment nodes =
                     values =
                         List.filter (\global -> Dict.get global current |> Maybe.map .eager |> Maybe.withDefault False) ordered |> Set.fromList
                 in
-                if List.length members > 1 && Set.size values == List.length members then
-                    Err (Errors.unsupported Location.Project RecursiveValueInitialization)
+                compilationOrder environment ordered
+                    |> Result.andThen
+                        (\order ->
+                            foldResult (compileMember mode environment values) { next = 0, declarations = Dict.empty } order
+                                |> Result.map (Tuple.pair order)
+                        )
+                    |> Result.map
+                        (\( order, compiled ) ->
+                            let
+                                functions =
+                                    List.filter (\global -> not (Set.member global values)) ordered
 
-                else
-                    compilationOrder environment ordered
-                        |> Result.andThen
-                            (\order ->
-                                foldResult (compileMember mode environment values) { next = 0, declarations = Dict.empty } order
-                                    |> Result.map (Tuple.pair order)
-                            )
-                        |> Result.map
-                            (\( order, compiled ) ->
-                                let
-                                    functions =
-                                        List.filter (\global -> not (Set.member global values)) ordered
+                                valueOrder =
+                                    List.reverse (Set.toList values)
 
-                                    valueOrder =
-                                        List.reverse (Set.toList values)
+                                text =
+                                    String.concat (List.filterMap (\global -> Dict.get global compiled.declarations) (functions ++ valueOrder))
+                                        ++ (if Set.isEmpty values then
+                                                ""
 
-                                    text =
-                                        String.concat (List.filterMap (\global -> Dict.get global compiled.declarations) (functions ++ valueOrder))
-                                            ++ (if Set.isEmpty values then
-                                                    ""
+                                            else
+                                                initialization (List.reverse order) valueOrder
+                                           )
 
-                                                else
-                                                    initialization (List.reverse order) valueOrder
-                                               )
+                                representative =
+                                    List.head ordered
+                            in
+                            List.foldl
+                                (\global ->
+                                    Dict.update global
+                                        (Maybe.map
+                                            (\node ->
+                                                { node
+                                                    | text =
+                                                        if Just global == representative then
+                                                            text
 
-                                    representative =
-                                        List.head ordered
-                                in
-                                List.foldl
-                                    (\global ->
-                                        Dict.update global
-                                            (Maybe.map
-                                                (\node ->
-                                                    { node
-                                                        | text =
-                                                            if Just global == representative then
-                                                                text
-
-                                                            else
-                                                                ""
-                                                        , eager = False
-                                                    }
-                                                )
+                                                        else
+                                                            ""
+                                                    , eager = False
+                                                }
                                             )
-                                    )
-                                    current
-                                    members
-                            )
+                                        )
+                                )
+                                current
+                                members
+                        )
     in
     foldResult visit nodes (StronglyConnected.dependencyOrder graph)
 
@@ -131,7 +127,7 @@ compilationOrder environment members =
                     )
                 |> Result.andThen
                     (\found ->
-                        if members == [ global ] && List.member global found then
+                        if List.member global found then
                             Err (Errors.unsupported Location.Project RecursiveValueInitialization)
 
                         else
@@ -139,7 +135,17 @@ compilationOrder environment members =
                     )
     in
     traverse dependencies members
-        |> Result.map (Dict.fromList >> StronglyConnected.dependencyOrder >> List.concat)
+        |> Result.map (Dict.fromList >> StronglyConnected.dependencyOrder)
+        |> Result.andThen
+            (\components ->
+                -- Mutually recursive parsers can refer to each other through lambdas.
+                -- Only a cycle remaining among eager references blocks initialization.
+                if List.any (\component -> List.length component > 1) components then
+                    Err (Errors.unsupported Location.Project RecursiveValueInitialization)
+
+                else
+                    Ok (List.concat components)
+            )
 
 
 memberDefinition : Environment -> Global -> Result MakeError ( Module, Definition )

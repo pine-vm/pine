@@ -528,6 +528,10 @@ resolve scope qualifier name =
         let
             moduleName =
                 String.join "." qualifier
+
+            -- An explicit import alias can have the same name as the importing module.
+            matchingImports =
+                List.filter (\import_ -> importedName import_ == moduleName) explicitImports
         in
         if String.startsWith "Elm.Kernel." moduleName then
             if String.startsWith "elm/" importer.package || String.startsWith "elm-explorations/" importer.package then
@@ -536,7 +540,7 @@ resolve scope qualifier name =
             else
                 Err (Errors.naming importer RestrictedKernelImport)
 
-        else if moduleName == importer.name then
+        else if moduleName == importer.name && List.isEmpty matchingImports then
             if definition importer name /= Nothing then
                 Ok own
 
@@ -544,7 +548,7 @@ resolve scope qualifier name =
                 Err (Errors.naming importer (UnknownValue qualifier name))
 
         else
-            case List.filter (\import_ -> importedName import_ == moduleName) explicitImports of
+            case matchingImports of
                 [ import_ ] ->
                     fromImport import_
 
