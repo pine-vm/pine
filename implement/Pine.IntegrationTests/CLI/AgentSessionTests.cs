@@ -549,7 +549,9 @@ public class AgentSessionTests
             var paused = false;
             var backgroundProcess = false;
             FileTree? uploaded = null;
-            byte[]? uploadedBundle = null;
+            string? uploadedHead = null;
+            string? patched = null;
+            var newParentUid = -1;
             var gitCommands = 0;
             var turns = 0;
             var firstModelCall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -601,7 +603,7 @@ public class AgentSessionTests
                         return Call("exec", """{"argv":["dotnet-trace","collect"]}""");
                     }
 
-                    if (turns == 4)
+                    if (turns == 5)
                     {
                         items[^1].GetProperty("content")[0].GetProperty("text").GetString().Should().Be(
                             "Read the follow-up attachment");
@@ -625,7 +627,19 @@ public class AgentSessionTests
                         return Call("export_artifact", """{"path":"sample.nettrace"}""");
                     }
 
-                    if (turns == 5)
+                    if (turns == 3)
+                    {
+                        const string diff =
+                            "--- a/document.txt\n+++ b/document.txt\n@@ -1 +1 @@\n-old\n+new\n" +
+                            "--- /dev/null\n+++ b/created/file.txt\n@@ -0,0 +1 @@\n+content\n";
+
+                        return Call("apply_patch", JsonSerializer.Serialize(new { diff }));
+                    }
+
+                    if (turns == 4)
+                        result.GetProperty("exitCode").GetInt32().Should().Be(0);
+
+                    if (turns == 6)
                         result.GetProperty("content").GetString().Should().Be("follow-up text");
 
                     return
@@ -746,20 +760,41 @@ public class AgentSessionTests
                 "/v1.44/containers/container/archive",
                 async (HttpContext context) =>
                 {
-                    // The uploaded archive is relative to the destination directory.
+                    context.Request.Query["path"].ToString().Should().Be("/workspace");
                     await using var reader = new TarReader(context.Request.Body, leaveOpen: true);
-                    var entry = await reader.GetNextEntryAsync(cancellationToken: token);
-                    using var buffer = new MemoryStream();
-                    await entry!.DataStream!.CopyToAsync(buffer, token);
 
-                    if (context.Request.Query["path"] == "/tmp")
-                        uploadedBundle = buffer.ToArray();
+                    while (await reader.GetNextEntryAsync(cancellationToken: token) is { } entry)
+                    {
+                        if (entry.Name == ".git/HEAD")
+                        {
+                            using var text = new StreamReader(entry.DataStream!);
+                            uploadedHead = (await text.ReadToEndAsync(token)).Trim();
+                        }
+                        else if (entry.Name == "document.txt")
+                        {
+                            using var text = new StreamReader(entry.DataStream!);
+                            patched = await text.ReadToEndAsync(token);
+                            entry.Mode.HasFlag(UnixFileMode.UserExecute).Should().BeTrue();
+                            entry.Uid.Should().Be(1000);
+                        }
+                        else if (entry.Name == "created" && entry.EntryType == TarEntryType.Directory)
+                            newParentUid = entry.Uid;
 
-                    else
-                        uploaded = FileTree.SortedDirectory([(entry.Name, FileTree.File(buffer.ToArray()))]);
+                        else if (entry.Name == "input.txt")
+                        {
+                            using var buffer = new MemoryStream();
+                            await entry.DataStream!.CopyToAsync(buffer, token);
+                            uploaded = FileTree.SortedDirectory([(entry.Name, FileTree.File(buffer.ToArray()))]);
+                        }
+                    }
 
                     return Results.Ok();
                 });
+
+            remote.MapMethods(
+                "/v1.44/containers/container/archive",
+                ["HEAD"],
+                () => Results.NotFound());
 
             remote.MapGet(
                 "/v1.44/containers/container/archive",
@@ -780,6 +815,24 @@ public class AgentSessionTests
                             new PaxTarEntry(TarEntryType.RegularFile, "workspace/input.txt")
                             {
                                 DataStream = data
+                            },
+                            token);
+                    }
+                    else if (path == "/workspace/created/file.txt")
+                    {
+                        context.Response.StatusCode = 404;
+                        return;
+                    }
+                    else if (path == "/workspace/document.txt")
+                    {
+                        using var data = new MemoryStream("old\n"u8.ToArray());
+                        await using var writer = new TarWriter(tar, leaveOpen: true);
+
+                        await writer.WriteEntryAsync(
+                            new PaxTarEntry(TarEntryType.RegularFile, "document.txt")
+                            {
+                                DataStream = data,
+                                Mode = UnixFileMode.UserRead | UnixFileMode.UserExecute
                             },
                             token);
                     }
@@ -940,8 +993,19 @@ public class AgentSessionTests
             snapshot.Should().Be(
                 Convert.ToHexStringLower(PineValueHashTree.ComputeHash(FileTreeEncoding.Encode(initial)).Span));
 
-            var bundle = "# v2 git bundle\nfixture pack bytes"u8.ToArray();
-            var gitBundle = withGit ? await UploadAsync("git-bundles", "application/octet-stream", bundle) : null;
+            string? gitBundle = null;
+
+            if (withGit)
+            {
+                var bundle = Path.Combine(root, "source.bundle");
+                await GitAsync(selected.FullName, token, "bundle", "create", bundle, "HEAD");
+
+                gitBundle =
+                    await UploadAsync(
+                        "git-bundles",
+                        "application/octet-stream",
+                        await File.ReadAllBytesAsync(bundle, token));
+            }
 
             using (var invalid = new ByteArrayContent("not a git bundle"u8.ToArray()))
             {
@@ -1177,15 +1241,11 @@ public class AgentSessionTests
             deleted.Should().BeTrue();
             stopped.Should().BeTrue();
             uploaded.Should().Be(initial);
-            gitCommands.Should().Be(withGit ? 3 : 0);
-
-            if (withGit)
-                uploadedBundle.Should().Equal(bundle);
-
-            else
-                uploadedBundle.Should().BeNull();
-
-            turns.Should().Be(withGit ? 5 : 3);
+            gitCommands.Should().Be(0);
+            uploadedHead.Should().Be(secondCommit);
+            patched.Should().Be("new\n");
+            newParentUid.Should().Be(1000);
+            turns.Should().Be(withGit ? 6 : 4);
 
             if (withGit)
             {
@@ -1272,6 +1332,160 @@ public class AgentSessionTests
     }
 
     private static string? EventType(JsonElement item) => item.GetProperty("type").GetString();
+
+    [Fact]
+    public void Agent_patch_preserves_text_endings_and_handles_additions_deletions_and_multiple_hunks()
+    {
+        const string diff =
+            """
+            diff --git a/src/main.txt b/src/main.txt
+            index 1111111..2222222 100644
+            --- a/src/main.txt
+            +++ b/src/main.txt
+            @@ -1,2 +1,3 @@
+             keep
+            -was
+            +now
+            +extra
+            @@ -4 +5 @@
+            -old
+            \ No newline at end of file
+            +new
+            \ No newline at end of file
+            --- /dev/null
+            +++ b/dir/new file
+            @@ -0,0 +1 @@
+            +created
+            --- a/remove
+            +++ /dev/null
+            @@ -1 +0,0 @@
+            -deleted
+            """;
+
+        var token = TestContext.Current.CancellationToken;
+        var edits = AgentPatch.Parse(diff);
+        edits.Select(edit => edit.Path).Should().Equal("src/main.txt", "dir/new file", "remove");
+
+        edits[0].Apply("keep\nwas\nuntouched\r\nold"u8.ToArray(), token).Should().Equal(
+            "keep\nnow\nextra\nuntouched\r\nnew"u8.ToArray());
+
+        edits[1].Apply(null, token).Should().Equal("created\n"u8.ToArray());
+        edits[2].Apply("deleted\n"u8.ToArray(), token).Should().BeNull();
+
+        var mismatch = () => edits[0].Apply("stale\n"u8.ToArray(), token);
+        mismatch.Should().Throw<InvalidDataException>();
+        var collision = () => edits[1].Apply([], token);
+        collision.Should().Throw<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData("../escape")]
+    [InlineData(".git/HEAD")]
+    [InlineData("dir/.GiT/index")]
+    [InlineData("/outside")]
+    [InlineData("a\\b")]
+    public void Agent_patch_rejects_paths_outside_the_workspace_or_in_Git_metadata(string path)
+    {
+        var parse = () => AgentPatch.Parse($"--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+unwanted\n");
+        parse.Should().Throw<Exception>().Where(error => error is ArgumentException || error is InvalidDataException);
+    }
+
+    [Theory]
+    [InlineData("-{0} prerequisite\n{0} HEAD")]
+    [InlineData("@filter=blob:none\n{0} HEAD")]
+    [InlineData("@object-format=sha256\n{0} HEAD")]
+    [InlineData("{0} refs/heads/main")]
+    [InlineData("{0} HEAD\n{0} HEAD")]
+    public async Task Agent_bundle_rejects_unsupported_or_ambiguous_headers_before_checkout(string references)
+    {
+        var lines = references.Replace("{0}", new string('a', 40));
+        using var bundle = new MemoryStream(Encoding.ASCII.GetBytes($"# v3 git bundle\n{lines}\n\n"));
+        using var output = new MemoryStream();
+        var checkout = () => AgentGitBundle.WriteCheckoutAsync(output, bundle, TestContext.Current.CancellationToken);
+        await checkout.Should().ThrowAsync<InvalidDataException>();
+        output.Length.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("2", "sha1")]
+    [InlineData("3", "sha1")]
+    [InlineData("3", "sha256")]
+    public async Task Agent_bundle_checkout_preserves_history_index_and_executable_files(string version, string format)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var root = Filesystem.CreateRandomDirectoryInTempDirectory();
+
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            var destination = Directory.CreateDirectory(Path.Combine(root, "checkout")).FullName;
+            await GitAsync(source, token, "init", "--object-format=" + format);
+            var path = Path.Combine(source, "script.sh");
+            var contents = new string('a', 12000);
+            await File.WriteAllTextAsync(path, contents, token);
+            await GitAsync(source, token, "add", "script.sh");
+            await GitAsync(source, token, "commit", "-m", "parent");
+            var parent = await GitAsync(source, token, "rev-parse", "HEAD");
+            await File.AppendAllTextAsync(path, " edit", token);
+            await GitAsync(source, token, "add", "--chmod=+x", "script.sh");
+            await GitAsync(source, token, "commit", "-m", "tip");
+            var head = await GitAsync(source, token, "rev-parse", "HEAD");
+            var workspace = new AgentLocalWorkspaces([source]);
+            var commits = await workspace.CommitsAsync(0, null, head, 10, token);
+            commits.Select(item => item.Id).Should().Equal(head, parent);
+            var snapshot = await workspace.ReadCommitAsync(new(0, "", parent), token);
+
+            Encoding.UTF8.GetString(((FileTree.FileNode)snapshot.GetNodeAtPath(["script.sh"])!).Bytes.Span)
+                .Should().Be(contents);
+
+            // A second advertised ref must not leak history outside the requested HEAD.
+            var unrelated = await GitAsync(source, token, "commit-tree", "HEAD^{tree}", "-m", "unrelated");
+            await GitAsync(source, token, "update-ref", "refs/heads/other", unrelated);
+            var bundle = Path.Combine(root, "source.bundle");
+
+            await GitAsync(
+                source,
+                token,
+                "bundle",
+                "create",
+                "--version=" + version,
+                bundle,
+                "HEAD",
+                "refs/heads/other");
+
+            using var archive = new MemoryStream();
+            await using var input = File.OpenRead(bundle);
+            await AgentGitBundle.WriteCheckoutAsync(archive, input, token);
+            archive.Position = 0;
+            await TarFile.ExtractToDirectoryAsync(archive, destination, overwriteFiles: false, token);
+
+            File.Exists(Path.Combine(destination, ".git", "objects", unrelated[..2], unrelated[2..])).Should().BeFalse();
+            (await GitAsync(destination, token, "rev-parse", "HEAD")).Should().Be(head);
+            (await GitAsync(destination, token, "rev-parse", "HEAD^")).Should().Be(parent);
+            (await GitAsync(destination, token, "show", "HEAD^:script.sh")).Should().Be(contents);
+            (await GitAsync(destination, token, "ls-files", "-s")).Should().StartWith("100755 ");
+            (await GitAsync(destination, token, "remote")).Should().BeEmpty();
+            // The archive targets Linux. Windows cannot represent Unix execute bits on disk.
+            var fileMode = OperatingSystem.IsWindows() ? "core.filemode=false" : "core.filemode=true";
+            (await GitAsync(destination, token, "-c", fileMode, "status", "--porcelain")).Should().BeEmpty();
+
+            (await File.ReadAllTextAsync(Path.Combine(destination, "script.sh"), token)).Should().Be(
+                contents + " edit");
+
+            await GitAsync(destination, token, "fsck", "--full");
+
+            var corrupt = await File.ReadAllBytesAsync(bundle, token);
+            corrupt[^1] ^= 1;
+
+            using var brokenBundle = new MemoryStream(corrupt);
+            var checkout = () => AgentGitBundle.WriteCheckoutAsync(Stream.Null, brokenBundle, token);
+            await checkout.Should().ThrowAsync<InvalidDataException>();
+        }
+        finally
+        {
+            Filesystem.DeleteLocalDirectoryRecursive(root);
+        }
+    }
 
     private static Task<string> GitAsync(string directory, CancellationToken token, params string[] arguments) =>
         GitAsync(directory, token, null, arguments);

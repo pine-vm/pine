@@ -59,8 +59,18 @@ internal static class AgentGitWorkspaces
         if (limit is < 1 or > CommitLimit)
             throw new ArgumentOutOfRangeException(nameof(limit), $"Request between 1 and {CommitLimit} commits.");
 
-        using var repo = Open(directory);
-        var start = from is null ? repo.ResolveHead() : CommitId(from);
+        RequireWorktree(directory);
+
+        using var repo =
+            LocalGitRepository.Open(
+                directory.FullName,
+                new LocalRepositoryOptions
+                {
+                    MaximumMaterializedObjectSize = WorkspaceArchive.SnapshotLimit
+                },
+                token);
+
+        var start = from is null ? repo.ResolveHead() : GitObjectId.Parse(repo.ObjectFormat, from).Hex;
 
         if (start is null)
             return [];
@@ -87,7 +97,9 @@ internal static class AgentGitWorkspaces
         {
             token.ThrowIfCancellationRequested();
             var item = await repo.GetObjectAsync(id, token);
-            return item?.Type is PackFile.ObjectType.Commit ? GitObjects.ParseCommit(item.Data) : null;
+
+            return
+                item?.Type is PackFile.ObjectType.Commit ? GitObjects.ParseCommit(item.Data, repo.ObjectFormat) : null;
         }
 
         async Task AddParentsAsync(GitObjects.CommitObject commit)
@@ -108,67 +120,25 @@ internal static class AgentGitWorkspaces
 
     public static async Task<FileTree> ReadAsync(DirectoryInfo directory, string sha, CancellationToken token)
     {
-        var id = CommitId(sha);
-        using var repo = Open(directory);
-        var item = await repo.GetObjectAsync(id, token);
+        RequireWorktree(directory);
 
-        if (item?.Type is not PackFile.ObjectType.Commit)
-            throw new ArgumentException("Git commit not found in the selected repository.");
+        var files =
+            await GitCommitTree.ReadLocalAsync(
+                directory.FullName,
+                sha,
+                name => WorkspaceArchive.IsGitMetadata(WorkspaceArchive.SafeRelativePath(name)),
+                item => item.Entry.Mode is "100644" or "100755",
+                WorkspaceArchive.SnapshotLimit,
+                token,
+                maximumDepth: WorkspaceArchive.SnapshotDepthLimit - 1);
 
-        long length = 0;
-        return await ReadTreeAsync(GitObjects.ParseCommit(item.Data).TreeHash, 0);
-
-        async Task<FileTree> ReadTreeAsync(string hash, int depth)
-        {
-            token.ThrowIfCancellationRequested();
-
-            if (depth >= WorkspaceArchive.SnapshotDepthLimit)
-                throw new InvalidDataException("Git tree exceeds the snapshot nesting limit.");
-
-            var tree = await repo.GetRequiredObjectAsync(hash, token);
-
-            if (tree.Type is not PackFile.ObjectType.Tree)
-                throw new InvalidDataException("Expected a Git tree object.");
-
-            var entries = new List<(string name, FileTree component)>();
-
-            foreach (var entry in GitObjects.ParseTree(tree.Data).Entries)
-            {
-                token.ThrowIfCancellationRequested();
-
-                if (entry.Mode is "120000" or "160000" || WorkspaceArchive.IsGitMetadata(entry.Name))
-                    continue;
-
-                WorkspaceArchive.SafeRelativePath(entry.Name);
-
-                if (entry.Name.Contains('/'))
-                    throw new InvalidDataException("Invalid Git tree entry name.");
-
-                if (entry.Mode is "40000" or "040000")
-                    entries.Add((entry.Name, await ReadTreeAsync(entry.HashBase16, depth + 1)));
-
-                else
-                {
-                    var blob = await repo.GetRequiredObjectAsync(entry.HashBase16, token);
-
-                    if (blob.Type is not PackFile.ObjectType.Blob)
-                        throw new InvalidDataException("Expected a Git blob object.");
-
-                    WorkspaceArchive.CheckSize(ref length, blob.Data.Length);
-                    entries.Add((entry.Name, FileTree.File(blob.Data)));
-                }
-            }
-
-            return FileTree.NonSortedDirectory(entries);
-        }
+        return FileTree.FromSetOfFilesWithStringPath(files);
     }
 
-    private static LocalGitRepository Open(DirectoryInfo directory)
+    private static void RequireWorktree(DirectoryInfo directory)
     {
         if (!HasGitEntry(directory) || GitWorkingTree.Discover(directory.FullName) is null)
             throw new ArgumentException("The selected directory is not a Git worktree.");
-
-        return LocalGitRepository.Open(directory.FullName);
     }
 
     private static bool HasGitEntry(DirectoryInfo directory)
@@ -176,11 +146,4 @@ internal static class AgentGitWorkspaces
         var path = Path.Combine(directory.FullName, ".git");
         return Path.Exists(path) && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
     }
-
-    private static string CommitId(string? id) =>
-        id is { Length: 40 } && !id.AsSpan().ContainsAnyExcept("0123456789abcdefABCDEF")
-        ?
-        id.ToLowerInvariant()
-        :
-        throw new ArgumentException("Supply a full 40-character Git commit SHA.");
 }

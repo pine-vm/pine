@@ -1,5 +1,7 @@
 using AwesomeAssertions;
 using Nerdbank.Streams;
+using Pine.Core.Elm.LanguageServer;
+using Pine.Core.Files;
 using Pine.Core.IO;
 using Pine.Core.LanguageServerProtocol;
 using Pine.Core.Tests.Elm.LanguageServer;
@@ -295,6 +297,183 @@ public class LanguageServerTestingRpcTests
             .Which.Result!.State.Should().Be("skipped");
     }
 
+    [Theory]
+    [InlineData("sha1")]
+    [InlineData("sha256")]
+    public async Task Git_snapshots_read_packed_history_in_linked_worktrees_and_ignore_replacements(string format)
+    {
+        var root = Filesystem.CreateRandomDirectoryInTempDirectory();
+
+        try
+        {
+            var source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+            var linked = Path.Combine(root, "linked #");
+            await Git(source, "init", "--object-format=" + format);
+            var file = Path.Combine(source, "Tést.ELM");
+            var bytes = System.Text.Encoding.UTF8.GetBytes(new string('x', 24000) + "\r\n");
+            await File.WriteAllBytesAsync(file, bytes);
+            Directory.CreateDirectory(Path.Combine(source, "node_modules"));
+            await File.WriteAllTextAsync(Path.Combine(source, "node_modules", "Bad.elm"), "ignored");
+            await File.WriteAllTextAsync(Path.Combine(source, "other.txt"), "irrelevant");
+            await Git(source, "add", "--chmod=+x", "Tést.ELM");
+            await Commit(source, "original");
+            var first = (await Git(source, "rev-parse", "HEAD")).Trim();
+            await File.AppendAllTextAsync(file, "change");
+            await Commit(source, "updated");
+            await Git(source, "repack", "-adf");
+            await Git(source, "worktree", "add", "--detach", linked, "HEAD");
+            await Git(source, "replace", first, "HEAD");
+            var uri = new Uri(Path.Combine(linked, "deleted", "project")).AbsoluteUri;
+            var reader = new GitElmTestCommitSource();
+            var snapshot = await reader.LoadCommitAsync(uri, first, TestContext.Current.CancellationToken);
+
+            snapshot.RootUri.Should().Be(new Uri(linked + Path.DirectorySeparatorChar).AbsoluteUri);
+            var selected = snapshot.Files.EnumerateFilesTransitive().Should().ContainSingle().Which;
+            selected.path.Should().Equal("Tést.ELM");
+            selected.fileContent.ToArray().Should().Equal(bytes);
+
+            var cancelled = () => reader.LoadCommitAsync(uri, first, new CancellationToken(true));
+            await cancelled.Should().ThrowAsync<OperationCanceledException>();
+
+            var files =
+                LoadFromGitHubOrGitLab.GetRepositoryFilesPartialForCommitViaEnvironmentGitCheckout(
+                    new Uri(linked).AbsoluteUri,
+                    first);
+
+            var archive = ZipArchive.FileEntriesFromZipArchive(ZipArchive.ZipArchiveFromFiles(files)).ToArray();
+            archive.Select(f => f.name).Should().BeEquivalentTo("Tést.ELM", "other.txt", "node_modules/Bad.elm");
+            archive.Single(f => f.name == "Tést.ELM").content.ToArray().Should().Equal(bytes);
+        }
+        finally
+        {
+            Filesystem.DeleteLocalDirectoryRecursive(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("sha1")]
+    [InlineData("sha256")]
+    public async Task Git_snapshots_only_require_selected_objects(string format)
+    {
+        var root = Filesystem.CreateRandomDirectoryInTempDirectory();
+
+        try
+        {
+            await Git(root, "init", "--object-format=" + format);
+            await File.WriteAllTextAsync(Path.Combine(root, "elm.json"), "{}");
+            await File.WriteAllTextAsync(Path.Combine(root, "unrelated.bin"), "unrelated");
+            Directory.CreateDirectory(Path.Combine(root, "elm-stuff"));
+            await File.WriteAllTextAsync(Path.Combine(root, "elm-stuff", "Ignored.elm"), "ignored");
+            await Git(root, "add", "--force", ".");
+            await Commit(root, "fixture");
+
+            var commit = (await Git(root, "rev-parse", "HEAD")).Trim();
+            var manifest = await ObjectPath("elm.json");
+            var ignored = await ObjectPath("elm-stuff");
+            var other = await ObjectPath("unrelated.bin");
+            File.Move(ignored, Path.Combine(root, "hidden-tree"));
+            File.Move(other, Path.Combine(root, "hidden-blob"));
+
+            var read =
+                () => new GitElmTestCommitSource().LoadCommitAsync(
+                    new Uri(root).AbsoluteUri,
+                    commit,
+                    TestContext.Current.CancellationToken);
+
+            var snapshot = await read();
+            snapshot.Files.EnumerateFilesTransitive().Should().ContainSingle().Which.path.Should().Equal("elm.json");
+
+            File.Move(manifest, Path.Combine(root, "hidden-manifest"));
+
+            (await read.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be(
+                "commitUnavailable");
+
+            async Task<string> ObjectPath(string name)
+            {
+                var id = (await Git(root, "rev-parse", "HEAD:" + name)).Trim();
+                return Path.Combine(root, ".git", "objects", id[..2], id[2..]);
+            }
+        }
+        finally
+        {
+            Filesystem.DeleteLocalDirectoryRecursive(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("120000")]
+    [InlineData("160000")]
+    public async Task Git_snapshots_reject_non_regular_Elm_inputs(string mode)
+    {
+        var root = Filesystem.CreateRandomDirectoryInTempDirectory();
+
+        try
+        {
+            await Git(root, "init", "--object-format=sha1");
+            await File.WriteAllTextAsync(Path.Combine(root, "target"), "not an Elm input");
+            await Commit(root, "base");
+            var id = (await Git(root, "rev-parse", mode == "120000" ? "HEAD:target" : "HEAD")).Trim();
+            await Git(root, "update-index", "--add", "--cacheinfo", mode + "," + id + ",Unsafe.elm");
+            var tree = (await Git(root, "write-tree")).Trim();
+
+            var commit =
+                (await Git(
+                    root,
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.com",
+                    "commit-tree",
+                    tree,
+                    "-m",
+                    "unsafe")).Trim();
+
+            var read =
+                () => new GitElmTestCommitSource().LoadCommitAsync(
+                    new Uri(root).AbsoluteUri,
+                    commit,
+                    TestContext.Current.CancellationToken);
+
+            (await read.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be("invalidSource");
+        }
+        finally
+        {
+            Filesystem.DeleteLocalDirectoryRecursive(root);
+        }
+    }
+
+    [Fact]
+    public async Task Git_snapshots_charge_repeated_blobs_to_the_aggregate_limit()
+    {
+        var root = Filesystem.CreateRandomDirectoryInTempDirectory();
+
+        try
+        {
+            await Git(root, "init", "--object-format=sha1");
+
+            foreach (var name in new[] { "A.elm", "B.elm" })
+            {
+                using var file = File.Create(Path.Combine(root, name));
+                file.SetLength(LanguageServerTestingService.MaximumSnapshotBytes / 2 + 1);
+            }
+
+            await Commit(root, "large");
+            var commit = (await Git(root, "rev-parse", "HEAD")).Trim();
+
+            var read =
+                () => new GitElmTestCommitSource().LoadCommitAsync(
+                    new Uri(root).AbsoluteUri,
+                    commit,
+                    TestContext.Current.CancellationToken);
+
+            (await read.Should().ThrowAsync<PineTestingProtocolException>()).Which.Code.Should().Be("snapshotTooLarge");
+        }
+        finally
+        {
+            Filesystem.DeleteLocalDirectoryRecursive(root);
+        }
+    }
+
     private static Task<string> Commit(string directory, string message) =>
         Git(
             directory,
@@ -319,6 +498,10 @@ public class LanguageServerTestingRpcTests
                 RedirectStandardError = true,
                 UseShellExecute = false
             };
+
+        // Keep the fixture's committed CRLF bytes independent of the host's Git defaults.
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("core.autocrlf=false");
 
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);

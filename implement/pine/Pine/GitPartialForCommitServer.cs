@@ -1,3 +1,4 @@
+using GitCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Pine.Core.Files;
@@ -21,7 +22,17 @@ public class GitPartialForCommitServer
 
     public static string ZipArchivePathFromCommit(string commit) => ZipArchivePathPrefix + commit;
 
+    // Older server caches could contain a clone's .git directory instead of the committed files.
+    internal static string CacheDirectory(string root) =>
+        Path.Combine(root, ZipArchivePathPrefix.TrimStart('/'), "committed-files-v1");
+
     public static Task Run(
+        IReadOnlyList<string> urls,
+        IReadOnlyList<string> gitCloneUrlPrefixes,
+        string fileCacheDirectory) =>
+        BuildApp(urls, gitCloneUrlPrefixes, fileCacheDirectory).RunAsync();
+
+    internal static WebApplication BuildApp(
         IReadOnlyList<string> urls,
         IReadOnlyList<string> gitCloneUrlPrefixes,
         string fileCacheDirectory)
@@ -34,7 +45,7 @@ public class GitPartialForCommitServer
 
         var fileCache =
             new CacheByFileName(
-                new FileStoreFromSystemIOFile(Path.Combine(fileCacheDirectory, ZipArchivePathPrefix.TrimStart('/'))));
+                new FileStoreFromSystemIOFile(CacheDirectory(fileCacheDirectory)));
 
         /*
          * https://docs.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-6.0
@@ -42,11 +53,18 @@ public class GitPartialForCommitServer
 
         app.MapGet(
             ZipArchivePathPrefix + "{commitId}",
-            (string commitId, HttpRequest httpRequest) =>
+            async (string commitId, HttpRequest httpRequest) =>
             {
+                if (!GitObjectId.TryParse(GitObjectFormat.Sha1, commitId, out var id) &&
+                    !GitObjectId.TryParse(GitObjectFormat.Sha256, commitId, out id))
+                {
+                    return Results.BadRequest("Expected a full hexadecimal Git commit ID.");
+                }
+
+                commitId = id.Hex;
                 using var bodyReader = new StreamReader(httpRequest.Body);
 
-                var bodyString = bodyReader.ReadToEndAsync().Result;
+                var bodyString = await bodyReader.ReadToEndAsync(httpRequest.HttpContext.RequestAborted);
 
                 var cloneUrls = bodyString.Split(['\n', '\r'], System.StringSplitOptions.RemoveEmptyEntries);
 
@@ -74,17 +92,19 @@ public class GitPartialForCommitServer
                             string.Join(", ", gitCloneUrlPrefixes));
                 }
 
-                System.ReadOnlyMemory<byte> loadWithFreshClone()
+                System.ReadOnlyMemory<byte> LoadCommittedFiles()
                 {
                     var files =
-                        LoadFromGitHubOrGitLab.GetRepositoryFilesPartialForCommitViaEnvironmentGitCheckout(
+                        LoadFromGitHubOrGitLab.GetRepositoryFilesPartialForCommitViaGitCore(
                             cloneUrl: supportedCloneUrls[0],
-                            commit: commitId);
+                            commit: commitId,
+                            token: httpRequest.HttpContext.RequestAborted).Extract(
+                            error => throw new IOException(error));
 
                     var zipArchive = ZipArchive.ZipArchiveFromFiles(files);
 
                     System.Console.WriteLine(
-                        "Cloned for commit " + commitId + ": Got " + files.Count + " files. Size of zip archive: " +
+                        "Loaded commit " + commitId + ": Got " + files.Count + " files. Size of zip archive: " +
                         zipArchive.Length +
                         " bytes.");
 
@@ -93,11 +113,11 @@ public class GitPartialForCommitServer
 
                 return
                     Results.Bytes(
-                        contents: fileCache.GetOrUpdate(commitId, loadWithFreshClone),
+                        contents: fileCache.GetOrUpdate(commitId, LoadCommittedFiles),
                         contentType: "application/zip",
                         fileDownloadName: "git-partial-for-commit-" + commitId + ".zip");
             });
 
-        return app.RunAsync();
+        return app;
     }
 }

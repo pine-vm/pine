@@ -71,9 +71,7 @@ internal sealed class SshDockerAgentTransport(PineObjectStore objects) : IAgentT
                 if ! {{Docker}} image inspect {{Image}} >/dev/null 2>&1; then
                     {{Docker}} build -t {{Image}} - <<'PINE_DOCKERFILE'
                 FROM mcr.microsoft.com/dotnet/sdk:10.0
-                RUN apt-get update && apt-get install -y --no-install-recommends git \
-                    && rm -rf /var/lib/apt/lists/* \
-                    && dotnet tool install dotnet-trace --tool-path /opt/tools \
+                RUN dotnet tool install dotnet-trace --tool-path /opt/tools \
                     && dotnet new console --name Smoke --output /opt/smoke \
                     && dotnet build /opt/smoke/Smoke.csproj -c Release \
                     && useradd --create-home --uid 10001 pine
@@ -351,6 +349,9 @@ internal sealed class SshDockerAgentTransport(PineObjectStore objects) : IAgentT
 
         public Task<AgentExecResult> ExecAsync(string[] arguments, CancellationToken token) =>
             environment.ExecAsync(arguments, token);
+
+        public Task<AgentExecResult> ApplyPatchAsync(string diff, CancellationToken token) =>
+            environment.ApplyPatchAsync(diff, token);
 
         public Task<PineObjectStore.StoredObject> ReadFileAsync(string path, bool artifact, CancellationToken token) =>
             environment.ReadFileAsync(path, artifact, token);

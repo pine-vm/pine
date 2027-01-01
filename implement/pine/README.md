@@ -142,7 +142,7 @@ command line:
   a root and a discovered repository. The picker starts at the current
   branch's HEAD, shows ten commits initially with short SHAs and subjects,
   and orders the remaining entries by commit time. Load more on demand or
-  enter a full commit SHA. Pine reads Git objects directly, so untracked
+  enter a full SHA-1 or SHA-256 commit ID. Pine reads Git objects directly, so untracked
   files, local edits, and locked working files do not affect the snapshot.
   Symlinks and submodules are skipped; the snapshot does not contain Git
   history or executable mode bits.
@@ -157,9 +157,24 @@ command line:
   links, and does not preserve executable mode bits.
 - `POST /api/workspaces/git-bundles` accepts a trusted Git bundle
   (`application/octet-stream`) created with `git bundle create path/to/source.bundle HEAD`.
-  The worker checks out that commit without a remote, then overlays any snapshot.
+  Pine reads self-contained SHA-1 (v2 or v3) and SHA-256 (v3) bundles in process.
+  The controller sends the worker a detached checkout with the history
+  reachable from HEAD, a matching index and no remote. It then overlays any
+  snapshot. Files contain raw committed bytes without Git filters or automatic
+  line-ending conversion. Pine leaves submodules uninitialized.
+  The bundle, decoded object data and checkout each have a 512 MiB limit.
+  Pine accepts up to one million objects and one million tree entries, with a
+  1 MiB header limit. Incremental bundles require a base repository and are
+  unsupported for an empty worker.
 - Pass the returned hashes as `snapshotHash` and/or `gitBundleHash` to
   `POST /api/sessions`. Omit both to start with an empty workspace.
+
+Pine can initialize and patch a workspace without a Git executable on the
+controller or worker. The agent's `apply_patch` tool accepts UTF-8 unified
+diffs with exact line positions for regular files. Use `a/` and `b/` path
+prefixes and `/dev/null` for additions and deletions. It checks all hunks
+before writing. Git binary patches, rename-only diffs and edits through
+symbolic links are unsupported.
 
 Attachments are independent of session creation. Send bytes to
 `POST /api/attachments` with their `Content-Type`, and optionally pass

@@ -40,7 +40,7 @@ public partial class PineCliCommand
         LoadFromGitHubOrGitLab.RepositoryFilesPartialForCommitCacheDefault =
             new CacheByFileName(
                 new FileStoreFromSystemIOFile(
-                    Path.Combine(Filesystem.PineDataCacheDirectory, "git", "partial-for-commit", "zip")));
+                    GitPartialForCommitServer.CacheDirectory(Filesystem.PineDataCacheDirectory)));
 
         var rootCommand =
             new RootCommand(

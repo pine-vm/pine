@@ -30,6 +30,8 @@ internal interface IAgentEnvironment : IAsyncDisposable
 
     Task<AgentExecResult> ExecAsync(string[] arguments, CancellationToken token);
 
+    Task<AgentExecResult> ApplyPatchAsync(string diff, CancellationToken token);
+
     Task<PineObjectStore.StoredObject> ReadFileAsync(string path, bool artifact, CancellationToken token);
 
     Task WriteFileAsync(string path, ReadOnlyMemory<byte> data, CancellationToken token);

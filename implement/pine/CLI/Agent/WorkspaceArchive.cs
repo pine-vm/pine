@@ -11,7 +11,7 @@ namespace Pine.CLI.Agent;
 
 internal static class WorkspaceArchive
 {
-    private const long SnapshotLimit = 512L * 1024 * 1024;
+    internal const long SnapshotLimit = 512L * 1024 * 1024;
 
     internal const int SnapshotDepthLimit = 128;
 

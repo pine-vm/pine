@@ -866,7 +866,10 @@ internal sealed class AgentSessions(
                     "read" => await ReadAsync(Text("path"), artifact: false),
                     "read_attachment" => await ReadAttachmentAsync(Text("id")),
                     "write" => await WriteAsync(Text("path"), Text("content")),
-                    "apply_patch" => await ApplyAsync(Text("diff")),
+
+                    "apply_patch" =>
+                    await CommandResultAsync(await environment.ApplyPatchAsync(Text("diff"), token), token),
+
                     "export_artifact" => await ReadAsync(Text("path"), artifact: true),
 
                     _ =>
@@ -917,9 +920,11 @@ internal sealed class AgentSessions(
                     };
             }
 
-            async Task<object> ExecAsync(string[] argv, CancellationToken ct)
+            async Task<object> ExecAsync(string[] argv, CancellationToken ct) =>
+                await CommandResultAsync(await environment.ExecAsync(argv, ct), ct);
+
+            async Task<object> CommandResultAsync(AgentExecResult command, CancellationToken ct)
             {
-                var command = await environment.ExecAsync(argv, ct);
                 RecordArtifact(journal, "stdout", command.Stdout, turn, call, attempt);
                 RecordArtifact(journal, "stderr", command.Stderr, turn, call, attempt);
 
@@ -949,31 +954,6 @@ internal sealed class AgentSessions(
             {
                 await environment.WriteFileAsync(path, Encoding.UTF8.GetBytes(content), token);
                 return new { Path = path, Written = true };
-            }
-
-            async Task<object> ApplyAsync(string diff)
-            {
-                var temporary = ".pine-patch-" + attempt.ToString("N");
-                await environment.WriteFileAsync(temporary, Encoding.UTF8.GetBytes(diff), token);
-
-                try
-                {
-                    return await ExecAsync(["git", "apply", "--", temporary], token);
-                }
-                finally
-                {
-                    var cleanup = await environment.ExecAsync(["rm", "-f", "--", temporary], token);
-
-                    if (cleanup.ExitCode is not 0 || cleanup.CaptureError is not null)
-                    {
-                        journal.Add(
-                            "tool.cleanup_failed",
-                            new { Path = temporary, cleanup.ExitCode, cleanup.CaptureError },
-                            turn,
-                            call,
-                            attempt);
-                    }
-                }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

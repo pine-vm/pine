@@ -21,8 +21,6 @@ FROM binaries AS build-default-config
 
 RUN apt update
 RUN apt install -y curl
-# Support partial clone of git repositories: Install git as fallback implementation for cloning.
-RUN apt install -y git
 
 COPY ./example-apps/docker-image-default-app /docker-image-default-app/
 

@@ -103,11 +103,12 @@ Filesystem enumeration is not an atomic filesystem transaction. File-change
 notifications trigger rediscovery after external changes. Once captured, subsequent
 discovery and execution read immutable bytes, not the live filesystem.
 
-The CLI host's Git adapter reads exact local objects without checkout, hooks,
-network fetches, branch changes or working-tree mutation. It captures Elm files
-and manifests from the repository root and rejects relevant symbolic links instead
-of following mutable external files. Locating commits or browsing history is not
-part of this protocol.
+The CLI host reads exact local SHA-1 and SHA-256 objects in process with
+GitCore. It requires no Git executable and performs no
+checkout, hooks, network fetches, branch changes or working-tree mutation.
+It captures Elm files and manifests from the repository root and rejects
+symbolic links and submodules at those paths. Locating commits or browsing
+history is outside this protocol.
 
 ### Dependency and inventory identity
 

@@ -30,6 +30,62 @@ public sealed class GitSourceLoadingTests : IDisposable
         """{"type":"application","source-directories":["src"],"elm-version":"0.19.1","dependencies":{"direct":{"elm/core":"1.0.5"},"indirect":{}},"test-dependencies":{"direct":{},"indirect":{}}}""";
 
     [Fact]
+    public async Task Git_cache_server_reads_committed_files_and_reuses_only_the_new_archive_format()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var fixture = new GitRepositoryFixture(Tree(("src/A.elm", "committed\r\n"), ("other.txt", "text")));
+        var root = Directory.CreateDirectory(Path.Combine(_directory, "repo #1")).FullName;
+        var git = Directory.CreateDirectory(Path.Combine(root, ".git")).FullName;
+        Directory.CreateDirectory(Path.Combine(git, "refs"));
+        await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), fixture.Commit + "\n", token);
+
+        foreach (var item in fixture.AllObjects)
+        {
+            var id = item.Id.Hex;
+            var folder = Directory.CreateDirectory(Path.Combine(git, "objects", id[..2]));
+            await using var file = File.Create(Path.Combine(folder.FullName, id[2..]));
+            await using var compressed = new ZLibStream(file, CompressionLevel.Fastest);
+            var header = FormattableString.Invariant($"{item.Type.ToString().ToLowerInvariant()} {item.Size}\0");
+            await compressed.WriteAsync(Encoding.ASCII.GetBytes(header), token);
+            await compressed.WriteAsync(item.Data, token);
+        }
+
+        var oldCache = Directory.CreateDirectory(Path.Combine(_directory, "git", "partial-for-commit", "zip"));
+        await File.WriteAllTextAsync(Path.Combine(oldCache.FullName, fixture.Commit), "obsolete", token);
+        var uri = new Uri(root).AbsoluteUri;
+        await using var app = GitPartialForCommitServer.BuildApp(["http://127.0.0.1:0"], [uri], _directory);
+        await app.StartAsync(token);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        using var invalid = await RequestAsync("HEAD");
+        invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var first = await RequestAsync(fixture.Commit.ToUpperInvariant());
+        first.EnsureSuccessStatusCode();
+        var bytes = await first.Content.ReadAsByteArrayAsync(token);
+        var files = Pine.Core.Files.ZipArchive.FileEntriesFromZipArchive(bytes).ToArray();
+        files.Select(file => file.name).Should().BeEquivalentTo("src/A.elm", "other.txt");
+
+        Encoding.UTF8.GetString(files.Single(file => file.name == "src/A.elm").content.Span).Should().Be(
+            "committed\r\n");
+
+        Directory.Delete(root, recursive: true);
+        using var cached = await RequestAsync(fixture.Commit);
+        cached.EnsureSuccessStatusCode();
+        (await cached.Content.ReadAsByteArrayAsync(token)).Should().Equal(bytes);
+
+        async Task<HttpResponseMessage> RequestAsync(string id)
+        {
+            using var request =
+                new HttpRequestMessage(HttpMethod.Get, GitPartialForCommitServer.ZipArchivePathFromCommit(id))
+                {
+                    Content = new StringContent(uri)
+                };
+
+            return await client.SendAsync(request, token);
+        }
+    }
+
+    [Fact]
     public void Git_cached_contents_are_used_without_fetching_blobs_for_provenance()
     {
         var tree = Tree(("src/A.elm", "module A exposing (..)\nvalue = 1\n"), ("unrelated.txt", "unrelated"));

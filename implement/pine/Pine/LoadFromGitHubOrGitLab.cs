@@ -1,13 +1,13 @@
 using GitCore;
 using Pine.Core.Files;
 using Pine.Core.Functional;
-using Pine.Core.IO;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 
 namespace Pine;
 
@@ -193,7 +193,7 @@ public static class LoadFromGitHubOrGitLab
     private static bool IsGitLoadError(Exception error) =>
         error is
         ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
-        HttpRequestException or OperationCanceledException or IGitContextException;
+        HttpRequestException or OperationCanceledException or IGitContextException or NotSupportedException;
 
     private static Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>> GetRepositoryFilesPartialForCommitDefault(
         GetRepositoryFilesPartialForCommitRequest request)
@@ -225,16 +225,41 @@ public static class LoadFromGitHubOrGitLab
 
     public static Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>> GetRepositoryFilesPartialForCommitViaGitCore(
         string cloneUrl,
-        string commit)
+        string commit) =>
+        GetRepositoryFilesPartialForCommitViaGitCore(cloneUrl, commit, CancellationToken.None);
+
+    internal static Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>> GetRepositoryFilesPartialForCommitViaGitCore(
+        string cloneUrl,
+        string commit,
+        CancellationToken token)
     {
         try
         {
+            if (!Uri.TryCreate(cloneUrl, UriKind.Absolute, out var uri) || uri.IsFile)
+            {
+                var files =
+                    GitCommitTree.ReadLocalAsync(
+                        Path.IsPathFullyQualified(cloneUrl) ? cloneUrl : uri?.LocalPath ?? cloneUrl,
+                        commit,
+                        name => name.Equals(".git", StringComparison.OrdinalIgnoreCase),
+                        item => item.Entry.IsBlob,
+                        long.MaxValue,
+                        token).GetAwaiter().GetResult();
+
+                return
+                    Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>>.ok(
+                        FileTreeExtensions.ToFlatDictionaryWithPathComparer(files));
+            }
+
             return
                 Result<string, IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>>>.ok(
-                    GitRemoteRepository.Open(cloneUrl, commit).ReadPath([]).ToFlatDictionaryWithPathComparer());
+                    GitRemoteRepository.Open(cloneUrl, commit, token)
+                    .ReadPath([], token).ToFlatDictionaryWithPathComparer());
         }
         catch (Exception e) when (IsGitLoadError(e))
         {
+            token.ThrowIfCancellationRequested();
+
             return
                 "Failed to load from '" + cloneUrl + "' at commit " + commit + ": " + e.Message;
         }
@@ -319,74 +344,11 @@ public static class LoadFromGitHubOrGitLab
 
     public static bool RefLooksLikeCommit(string reference) => GitBranchResolutionCache.IsCommit(reference);
 
+    /// <summary>Compatibility entry point. Reads the committed files with GitCore without a checkout.</summary>
     public static IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> GetRepositoryFilesPartialForCommitViaEnvironmentGitCheckout(
         string cloneUrl,
-        string commit)
-    {
-        /*
-         * We could further reduce the size of return values by supporting checkout of only a subdirectory.
-         * But, by default, the pack files we get from servers might then contain excess blob contents.
-         * */
-
-        var tempWorkingDirectory = Filesystem.CreateRandomDirectoryInTempDirectory();
-
-        try
-        {
-            {
-                var startInfo =
-                    new System.Diagnostics.ProcessStartInfo("git", "clone  --filter=blob:none  " + cloneUrl + "  .")
-                    {
-                        WorkingDirectory = tempWorkingDirectory,
-                    };
-
-                var process = System.Diagnostics.Process.Start(startInfo: startInfo)!;
-
-                process.WaitForExit();
-
-                if (process.ExitCode is not 0)
-                    throw new Exception("Failed git clone with exit code " + process.ExitCode);
-            }
-
-            /*
-             * 2021-12-05
-             * Avoid runtime exception in LibGit2Sharp:
-             * LibGit2Sharp.NotFoundException: 'object not found - no match for id (4a4187d9b86dde380542195187c91f391a518890)'
-             *
-
-            using var gitRepository = new Repository(tempWorkingDirectory);
-
-            gitRepository.CheckoutPaths(commit, ImmutableList.Create(tempWorkingDirectory.TrimEnd('/') + "/"));
-            */
-
-            {
-                var startInfo =
-                    new System.Diagnostics.ProcessStartInfo("git", "checkout " + commit)
-                    {
-                        WorkingDirectory = tempWorkingDirectory,
-                    };
-
-                var process = System.Diagnostics.Process.Start(startInfo: startInfo)!;
-
-                process.WaitForExit();
-
-                if (process.ExitCode != 0)
-                    throw new Exception("Failed git checkout with exit code " + process.ExitCode);
-            }
-
-            return
-                FileTreeExtensions.ToFlatDictionaryWithPathComparer(
-                    Filesystem.GetAllFilesFromDirectory(tempWorkingDirectory)
-                    .Where(predicate: c => c.path?[0] is ".git"));
-        }
-        catch (Exception e)
-        {
-            throw new Exception("Failed to clone from '" + cloneUrl + "'", e);
-        }
-        finally
-        {
-            DeleteLocalDirectoryRecursive(tempWorkingDirectory);
-        }
-    }
+        string commit) =>
+        GetRepositoryFilesPartialForCommitViaGitCore(cloneUrl, commit).Extract(error => throw new IOException(error));
 
     public record LoadFromUrlSuccess(
         FileTree tree,
@@ -413,7 +375,4 @@ public static class LoadFromGitHubOrGitLab
     public record GitParticipantSignature(
         string name,
         string email);
-
-    private static void DeleteLocalDirectoryRecursive(string directoryPath) =>
-        Filesystem.DeleteLocalDirectoryRecursive(directoryPath);
 }

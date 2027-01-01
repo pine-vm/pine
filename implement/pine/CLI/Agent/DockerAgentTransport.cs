@@ -11,6 +11,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -87,26 +89,9 @@ internal sealed class DockerAgentTransport(HttpClient http, PineObjectStore obje
                 await using var bundle = objects.OpenRead(bundleHash);
 
                 await container.PutAsync(
-                    "/tmp",
-                    (target, ct) => WorkspaceArchive.WriteFileAsync(target, "pine-source.bundle", bundle, ct),
-                    token);
-
-                await container.RequireAsync(["git", "init", "-q"], token, "/workspace", user: "0");
-
-                await container.RequireAsync(
-                    [
-                    "git",
-                    "fetch",
-                    "--no-tags",
-                    "/tmp/pine-source.bundle",
-                    "HEAD"
-                    ],
-                    token,
                     "/workspace",
-                    user: "0");
-
-                await container.RequireAsync(["git", "checkout", "--detach", "FETCH_HEAD"], token, "/workspace", user: "0");
-                await container.RequireAsync(["rm", "/tmp/pine-source.bundle"], token, "/", user: "0");
+                    (target, ct) => AgentGitBundle.WriteCheckoutAsync(target, bundle, ct),
+                    token);
             }
 
             if (seed.SnapshotHash is { } snapshot)
@@ -183,6 +168,8 @@ internal sealed class DockerAgentTransport(HttpClient http, PineObjectStore obje
 
         private bool _stopped, _removed;
 
+        private int _uid, _gid;
+
         public async Task RecordSupervisorAsync(CancellationToken token) =>
             _supervisorPids.UnionWith(ProcessIds(await ListProcessesAsync(token)));
 
@@ -193,7 +180,7 @@ internal sealed class DockerAgentTransport(HttpClient http, PineObjectStore obje
             var user = (await ReadTextAsync(uid.Stdout.Hash, token)).Trim();
             var group = (await ReadTextAsync(gid.Stdout.Hash, token)).Trim();
 
-            if (!uint.TryParse(user, out _) || !uint.TryParse(group, out _))
+            if (!int.TryParse(user, out _uid) || !int.TryParse(group, out _gid) || _uid < 0 || _gid < 0)
                 throw new InvalidDataException("Docker image user did not report a numeric UID and GID.");
 
             await RequireAsync(["chown", "-R", user + ":" + group, "/workspace", "/artifacts"], token, "/", user: "0");
@@ -390,6 +377,179 @@ internal sealed class DockerAgentTransport(HttpClient http, PineObjectStore obje
                     ArchivePath(directory) + "&noOverwriteDirNonDir=true",
                     new TarContent(writer),
                     token);
+        }
+
+        public async Task<AgentExecResult> ApplyPatchAsync(string diff, CancellationToken token)
+        {
+            await _workspace.WaitAsync(token);
+
+            try
+            {
+                var updates = new List<(string Path, UnixFileMode Mode, byte[] Data)>();
+                var deletes = new List<string>();
+                var patches = AgentPatch.Parse(diff);
+                var parents = await ValidateParentsAsync(patches, token);
+                long total = 0;
+                long totalOutput = 0;
+
+                // Validate all paths and all hunks before changing any file.
+                foreach (var patch in patches)
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    using var response =
+                        await owner.SendAsync(
+                            HttpMethod.Get,
+                            ArchivePath("/workspace/" + patch.Path),
+                            null,
+                            token,
+                            missingOk: true);
+
+                    byte[]? input = null;
+
+                    var mode =
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead |
+                        UnixFileMode.OtherRead;
+
+                    if (response.StatusCode != HttpStatusCode.NotFound)
+                    {
+                        await using var stream = await response.Content.ReadAsStreamAsync(token);
+                        await using var reader = new TarReader(stream);
+                        var entry = await reader.GetNextEntryAsync(cancellationToken: token);
+
+                        if (entry is null || !WorkspaceArchive.IsRegular(entry))
+                            throw new InvalidDataException("Patch requires a regular file: " + patch.Path);
+
+                        WorkspaceArchive.CheckSize(ref total, entry.Length);
+                        input = new byte[entry.Length];
+                        await (entry.DataStream ?? Stream.Null).ReadExactlyAsync(input, token);
+                        mode = entry.Mode & (UnixFileMode)0x1ff;
+                    }
+
+                    if (patch.Apply(input, token) is { } output)
+                    {
+                        const UnixFileMode execute =
+                            UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
+                        if (patch.Executable is { } executable)
+                            mode = executable ? mode | execute : mode & ~execute;
+
+                        WorkspaceArchive.CheckSize(ref totalOutput, output.Length);
+                        updates.Add((patch.Path, mode, output));
+                    }
+                    else
+                        deletes.Add(patch.Path);
+                }
+
+                if (updates.Count > 0)
+                    await PutAsync("/workspace", WriteChangesAsync, token);
+
+                if (deletes.Count > 0)
+                    return await ExecuteAsync(["rm", "--", .. deletes], "/workspace", null, token);
+
+                return await ResultAsync(0, "");
+
+                async Task WriteChangesAsync(Stream target, CancellationToken ct)
+                {
+                    await using var writer = new TarWriter(target, TarEntryFormat.Pax, leaveOpen: true);
+
+                    // Docker creates implicit parents as root. Emit new directories
+                    // explicitly so the image user can subsequently edit their contents.
+                    foreach (var directory in parents)
+                    {
+                        await writer.WriteEntryAsync(
+                            new PaxTarEntry(TarEntryType.Directory, directory)
+                            {
+                                Uid = _uid,
+                                Gid = _gid
+                            },
+                            ct);
+                    }
+
+                    foreach (var (path, mode, data) in updates)
+                    {
+                        using var stream = new MemoryStream(data, writable: false);
+
+                        await writer.WriteEntryAsync(
+                            new PaxTarEntry(TarEntryType.RegularFile, path)
+                            {
+                                DataStream = stream,
+                                Mode = mode,
+                                Uid = _uid,
+                                Gid = _gid
+                            },
+                            ct);
+                    }
+                }
+            }
+            catch (Exception error) when (error is InvalidDataException or ArgumentException)
+            {
+                return await ResultAsync(1, error.Message + "\n");
+            }
+            finally
+            {
+                _workspace.Release();
+            }
+
+            async Task<AgentExecResult> ResultAsync(int status, string error)
+            {
+                using var stderr = new MemoryStream(Encoding.UTF8.GetBytes(error));
+
+                return
+                    new(
+                        status,
+                        await owner.Objects.StoreAsync(Stream.Null, token),
+                        await owner.Objects.StoreAsync(stderr, token),
+                        null);
+            }
+        }
+
+        private async Task<List<string>> ValidateParentsAsync(
+            IReadOnlyList<AgentPatch> patches,
+            CancellationToken token)
+        {
+            var files = patches.Select(patch => patch.Path).ToHashSet(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var missing = new List<string>();
+
+            foreach (var patch in patches)
+            {
+                var path = patch.Path;
+
+                for (var i = path.IndexOf('/'); i >= 0; i = path.IndexOf('/', i + 1))
+                {
+                    var parent = path[..i];
+
+                    if (files.Contains(parent))
+                        throw new InvalidDataException("Patch path is both a file and directory: " + parent);
+
+                    if (!seen.Add(parent))
+                        continue;
+
+                    using var response =
+                        await owner.SendAsync(
+                            HttpMethod.Head,
+                            ArchivePath("/workspace/" + parent),
+                            null,
+                            token,
+                            missingOk: true);
+
+                    if (response.StatusCode == HttpStatusCode.NotFound)
+                    {
+                        missing.Add(parent);
+                        continue;
+                    }
+
+                    // Docker reports the lstat mode using Go's FileMode bits.
+                    var header = response.Headers.GetValues("X-Docker-Container-Path-Stat").Single();
+                    using var stat = JsonDocument.Parse(Convert.FromBase64String(header));
+
+                    if ((stat.RootElement.GetProperty("mode").GetUInt32() & (1u << 31)) == 0)
+                        throw new InvalidDataException("Patch parent must be a directory: " + parent);
+                }
+            }
+
+            return missing;
         }
 
         public async Task WriteFileAsync(string path, ReadOnlyMemory<byte> data, CancellationToken token)
