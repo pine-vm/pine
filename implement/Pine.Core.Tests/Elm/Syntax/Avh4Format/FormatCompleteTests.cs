@@ -203,6 +203,47 @@ public class FormatCompleteTests
     }
 
     [Fact]
+    public void Aligns_if_with_in_when_else_is_less_indented_than_if()
+    {
+        const string expected =
+            """
+            module Test exposing (..)
+
+
+            f x =
+                let
+                    empty =
+                        x == 0
+                in
+                if empty then
+                    Nothing
+
+                else
+                    Just x
+            """;
+
+        AssertModuleTextFormatsToExpected(expected.Replace("if empty", " if empty"), expected);
+    }
+
+    [Fact]
+    public void Preserves_trailing_line_comments_on_case_branches()
+    {
+        AssertModuleTextFormatsToItself(
+            """
+            module Test exposing (..)
+
+
+            digit c =
+                case c of
+                    '0' ->
+                        [ 0 ] -- Zero
+
+                    _ ->
+                        [] -- Not a digit
+            """);
+    }
+
+    [Fact]
     public void Adds_Linebreak_between_case_of_branch()
     {
         var input =
