@@ -13,6 +13,7 @@ using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.IO;
+using Pine.Platform.WebService.Https;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -81,9 +82,11 @@ public class StartupAdminInterface : IDisposable
 
     private readonly object avoidConcurrencyLock = new();
 
-    private PublicHostProcess? publicAppHost;
+    private volatile PublicHostProcess? publicAppHost;
 
-    internal IEnumerable<string>? PublicAppUrls => (publicAppHost?.WebHost as WebApplication)?.Urls;
+    private WebApplication? publicListener;
+
+    internal IEnumerable<string>? PublicAppUrls => publicListener?.Urls;
 
     internal Exception? InitialPublicAppStartupException { get; private set; }
 
@@ -131,6 +134,14 @@ public class StartupAdminInterface : IDisposable
             disposed = true;
             TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
             StopPublicApp();
+
+            if (publicListener != null)
+            {
+                using (publicListener)
+                    publicListener.StopAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+
+                publicListener = null;
+            }
         }
     }
 
@@ -149,21 +160,67 @@ public class StartupAdminInterface : IDisposable
 
             logger.LogInformation("Begin to stop the public app.");
 
-            try
-            {
-                using (host.WebHost)
-                    host.WebHost.StopAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-            }
-            finally
-            {
-                host.ProcessLiveRepresentation.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
+            host.Drain();
+            host.ProcessLiveRepresentation.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 
     public record PublicHostProcess(
         PersistentProcessLive ProcessLiveRepresentation,
-        IHost WebHost);
+        IHost WebHost)
+    {
+        private readonly object requests = new();
+
+        private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private int inFlight;
+
+        private bool stopping;
+
+        internal PublicAppState? State { get; init; }
+
+        internal async Task Dispatch(HttpContext context)
+        {
+            lock (requests)
+            {
+                if (stopping || State == null)
+                {
+                    context.Response.StatusCode = 503;
+                    return;
+                }
+
+                ++inFlight;
+            }
+
+            try
+            {
+                await State.HandleRequestAsync(context);
+            }
+            finally
+            {
+                lock (requests)
+                {
+                    if (--inFlight == 0 && stopping)
+                        drained.TrySetResult();
+                }
+            }
+        }
+
+        // Give outstanding requests the same shutdown allowance as the previous per-app host.
+        internal void Drain()
+        {
+            lock (requests)
+            {
+                stopping = true;
+
+                if (inFlight == 0)
+                    drained.TrySetResult();
+            }
+
+            State?.ApplicationStoppingCancellationTokenSource.Cancel();
+            drained.Task.Wait(TimeSpan.FromSeconds(10));
+        }
+    }
 
     public void Configure(
         IApplicationBuilder app,
@@ -195,6 +252,52 @@ public class StartupAdminInterface : IDisposable
                 processStoreFileStore,
                 skipWritingComponentSecondTime: true);
 
+        // HTTP-01 must be reachable even during a deployment or before the first app exists.
+        var https = app.ApplicationServices.GetService<HttpsManager>();
+
+        void EnsurePublicListener()
+        {
+            if (publicListener != null)
+                return;
+
+            var listener =
+                PublicAppState.BuildListener(
+                    WebApplication.CreateBuilder(),
+                    configuration.GetSettingPublicWebHostUrls(),
+                    getDateTimeOffset,
+                    https);
+
+            if (env.IsDevelopment())
+                listener.UseDeveloperExceptionPage();
+
+            listener.Run(
+                context =>
+                {
+                    if (publicAppHost is { } host)
+                        return host.Dispatch(context);
+
+                    context.Response.StatusCode = 503;
+                    return context.Response.WriteAsync("No application deployed.");
+                });
+
+            try
+            {
+                listener.StartAsync(appLifetime.ApplicationStopping).GetAwaiter().GetResult();
+                publicListener = listener;
+
+                if (https != null)
+                    HttpsListener.Started(listener, https);
+
+                logger.LogInformation("Started the public listener at '{urls}'.", string.Join(", ", listener.Urls));
+            }
+            catch (Exception e)
+            {
+                https?.Log.Write("listener.failed", $"Public listener failed to start ({e.GetType().Name}).");
+                listener.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                throw;
+            }
+        }
+
         void StartPublicApp()
         {
             lock (avoidConcurrencyLock)
@@ -203,6 +306,9 @@ public class StartupAdminInterface : IDisposable
                     return;
 
                 StopPublicApp();
+
+                if (https != null)
+                    EnsurePublicListener();
 
                 publicAppCancellation = new();
 
@@ -233,85 +339,18 @@ public class StartupAdminInterface : IDisposable
 
                         logger.LogInformation("Completed building the process live representation.");
 
-                        var cyclicReductionStoreLock = new object();
-                        var cyclicReductionStoreDistanceSeconds = (int)TimeSpan.FromMinutes(10).TotalSeconds;
-
-                        WebApplication buildWebApplication(
-                            ProcessAppConfig processAppConfig,
-                            IReadOnlyList<string> publicWebHostUrls)
+                        if (processLiveRepresentation?.LastAppConfig != null)
                         {
-                            var appConfigTree =
-                                FileTreeEncoding.Parse(processAppConfig.AppConfigComponent)
-                                .Extract(error => throw new Exception(error.ToString()));
+                            EnsurePublicListener();
 
-                            var appConfigFilesNamesAndContents =
-                                appConfigTree.EnumerateFilesTransitive();
-
-                            var webServiceConfigFile =
-                                appConfigFilesNamesAndContents
-                                .Where(
-                                    filePathAndContent =>
-                                    WebServiceConfigFilePathAlternatives.Any(
-                                        configFilePath => filePathAndContent.path.SequenceEqual(configFilePath)))
-                                .Select(filePathAndContent => filePathAndContent.fileContent)
-                                .Cast<ReadOnlyMemory<byte>?>()
-                                .FirstOrDefault();
-
-                            var serverAndElmAppConfig =
-                                new ServerAndElmAppConfig(
-                                    ProcessHttpRequestAsync: processLiveRepresentation.ProcessHttpRequestAsync,
-                                    InitOrMigrateCmds: restoreProcessOk.initOrMigrateCmds);
-
-                            var publicAppState =
+                            var state =
                                 new PublicAppState(
-                                    serverAndElmAppConfig: serverAndElmAppConfig,
-                                    getDateTimeOffset: getDateTimeOffset);
+                                    new ServerAndElmAppConfig(
+                                        ProcessHttpRequestAsync: processLiveRepresentation.ProcessHttpRequestAsync,
+                                        InitOrMigrateCmds: restoreProcessOk.initOrMigrateCmds),
+                                    getDateTimeOffset);
 
-                            var appBuilder = WebApplication.CreateBuilder();
-
-                            using var loggerFactory =
-                                LoggerFactory.Create(
-                                    logging =>
-                                    {
-                                        logging.AddConsole();
-                                        logging.AddDebug();
-                                    });
-
-                            var logger = loggerFactory.CreateLogger<PublicAppState>();
-
-                            var app =
-                                publicAppState.Build(
-                                    appBuilder,
-                                    logger,
-                                    publicWebHostUrls: publicWebHostUrls);
-
-                            if (env.IsDevelopment())
-                            {
-                                app.UseDeveloperExceptionPage();
-                            }
-
-                            return app;
-                        }
-
-                        if (processLiveRepresentation?.LastAppConfig is { } lastAppConfig)
-                        {
-                            var publicWebHostUrls = configuration.GetSettingPublicWebHostUrls();
-
-                            var webHost =
-                                buildWebApplication(
-                                    lastAppConfig,
-                                    publicWebHostUrls: publicWebHostUrls);
-
-                            webHost.StartAsync(appLifetime.ApplicationStopping).Wait();
-
-                            logger.LogInformation(
-                                "Started the public app at '{urls}'.",
-                                string.Join(", ", webHost.Urls));
-
-                            publicAppHost =
-                                new PublicHostProcess(
-                                    ProcessLiveRepresentation: processLiveRepresentation,
-                                    WebHost: webHost);
+                            publicAppHost = new(processLiveRepresentation, publicListener!) { State = state };
                         }
 
                         return 0;
@@ -433,6 +472,11 @@ public class StartupAdminInterface : IDisposable
             }
         }
 
+        var https = context.RequestServices.GetService<HttpsManager>();
+
+        if (https != null && await HttpsAdminApi.TryHandle(context, https))
+            return;
+
         if (context.Request.Path.StartsWithSegments(PathApiEventLog, out var logPath))
         {
             await WebServiceEventLogApi.HandleAsync(context, logPath, getPublicAppHost()?.ProcessLiveRepresentation.EventLog);
@@ -531,6 +575,9 @@ public class StartupAdminInterface : IDisposable
                             elmTimeVersionId: Pine.CLI.PineCliCommand.AppVersionId,
                             httpRoutes:
                             [
+                                new Gui.HttpRoute("/api/domains", ["GET"]),
+                                new Gui.HttpRoute("/api/https/configuration", ["GET", "PUT"]),
+                                new Gui.HttpRoute("/api/https/logs", ["GET"]),
                                 .. apiRoutes.Select(
                                     apiRoute => new Gui.HttpRoute(
                                         path: apiRoute.path,

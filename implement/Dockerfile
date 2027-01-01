@@ -33,6 +33,11 @@ WORKDIR /pine
 # docker  volume  create  docker-volume-name
 # docker  run  --mount 'source=docker-volume-name,destination=/pine-vm/process-store'  ....
 
+# Keep ACME accounts, private keys, retry state and logs across image updates.
+# docker run --mount 'source=pine-https,destination=/var/lib/pine/https' ...
+ENV PINE_HTTPS_STORE=/var/lib/pine/https
+EXPOSE 80 443
+
 ENTRYPOINT ["dotnet", "/pine/dotnet/pine.dll", "run-server", "--process-store=/pine-vm/process-store", "--process-store-readonly=/elm-time/process-store"]
 
 # ENV APPSETTING_adminPassword="password-for-admin-interface"

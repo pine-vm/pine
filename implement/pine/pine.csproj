@@ -45,6 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Certes" Version="4.1.0" />
     <PackageReference Include="GitCore" Version="0.2.9" />
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
     <PackageReference Include="OpenAI" Version="2.15.0" />

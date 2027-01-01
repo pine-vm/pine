@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pine.Elm.Platform;
+using Pine.Platform.WebService.Https;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -26,30 +26,7 @@ public class PublicAppState(
         ILogger logger,
         IReadOnlyList<string> publicWebHostUrls)
     {
-        appBuilder.Services.AddLogging(
-            logging =>
-            {
-                logging.AddConsole();
-                logging.AddDebug();
-            });
-
-        var webHostBuilder =
-            appBuilder.WebHost
-            .ConfigureKestrel(
-                kestrelOptions =>
-                {
-                })
-            .ConfigureServices(
-                services =>
-                {
-                    ConfigureServices(serverAndElmAppConfig, services, logger);
-                })
-            .UseUrls([.. publicWebHostUrls])
-            .WithSettingDateTimeOffsetDelegate(getDateTimeOffset);
-
-        var app = appBuilder.Build();
-
-        app.UseResponseCompression();
+        var app = BuildListener(appBuilder, publicWebHostUrls, getDateTimeOffset, null);
 
         app.Lifetime.ApplicationStopping.Register(
             () =>
@@ -63,18 +40,30 @@ public class PublicAppState(
         return app;
     }
 
-    private static void ConfigureServices(
-        ServerAndElmAppConfig serverAndElmAppConfig,
-        IServiceCollection services,
-        ILogger logger)
+    internal static WebApplication BuildListener(
+        WebApplicationBuilder builder,
+        IReadOnlyList<string> urls,
+        Func<DateTimeOffset> clock,
+        HttpsManager? https)
     {
-        services.AddResponseCompression(
-            options =>
-            {
-                options.EnableForHttps = true;
-            });
+        builder.WebHost.WithSettingDateTimeOffsetDelegate(clock);
 
-        Asp.ConfigureServices(services);
+        if (https == null)
+            builder.WebHost.UseUrls([.. urls]);
+
+        else
+            HttpsListener.Configure(builder, urls, https);
+
+        builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
+        Asp.ConfigureServices(builder.Services);
+
+        var app = builder.Build();
+
+        if (https != null)
+            app.Use((HttpContext context, RequestDelegate next) => HttpsListener.Handle(context, https, next));
+
+        app.UseResponseCompression();
+        return app;
     }
 
     /// <summary>

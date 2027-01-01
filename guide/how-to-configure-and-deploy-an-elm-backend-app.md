@@ -53,8 +53,6 @@ The first parent commit with same tree is https://github.com/pine-vm/pine/tree/e
 Loaded source composition 4077cdef4fcb34d3de192ed115fa35b88f3f852bc77ffa1c6b43d55fbd5156a8 from 'https://github.com/pine-vm/pine/tree/3a5c9d0052ab344984bafa5094d2debc3ad1ecb7/implement/example-apps/docker-image-default-app'.
 Starting web server with admin interface...
 info: ElmTime.Platform.WebService.StartupAdminInterface[0]
-      letsEncryptRenewalServiceCertificateCompleted: False
-info: ElmTime.Platform.WebService.StartupAdminInterface[0]
       Begin to build the process live representation.
 info: ElmTime.Platform.WebService.StartupAdminInterface[0]
       Begin to restore the process state.
@@ -64,10 +62,6 @@ info: ElmTime.Platform.WebService.StartupAdminInterface[0]
       Restored the process state in 0 seconds.
 info: ElmTime.Platform.WebService.StartupAdminInterface[0]
       Completed building the process live representation.
-info: ElmTime.Platform.WebService.PublicAppState[0]
-      disableLetsEncrypt: null
-info: ElmTime.Platform.WebService.PublicAppState[0]
-      I did not find 'letsEncryptOptions' in the configuration. I continue without Let's Encrypt.
 info: Microsoft.Hosting.Lifetime[14]
       Now listening on: http://[::]:5000
 info: Microsoft.Hosting.Lifetime[0]
@@ -226,14 +220,16 @@ Configuring the password using the environment variable makes it easier to reuse
 docker  run  -p 5000:80  -p 4000:4000  --env "APPSETTING_adminPassword=test"  ghcr.io/pine-vm/pine
 ```
 
+To serve your app over HTTPS, follow [HTTPS and SSL certificates for web services](https-and-ssl-certificates-for-web-services.md). The guide covers CLI and Docker setup, adding domains and IP addresses through the admin API, and automatic renewal.
+
 ## Manage the Process Store
 
 The process store contains not only the latest state of the app but also the event log.
-In the Docker image `pine-vm/pine`, the process store is located in the directory `/pine/process-store`.
+In the Docker image `pine-vm/pine`, the process store is located in the directory `/pine-vm/process-store`.
 You can copy this directory to backup the process store or copy it to another container.
 
 Alternatively, use a [docker volume](https://docs.docker.com/storage/volumes/) to map this directory to another location:
 ```powershell
-docker  run  --mount source=your-docker-volume-name,destination=/pine/process-store  -p 80:80  -p 4000:4000  ghcr.io/pine-vm/pine
+docker  run  --mount source=your-docker-volume-name,destination=/pine-vm/process-store  -p 80:80  -p 4000:4000  ghcr.io/pine-vm/pine
 ```
 

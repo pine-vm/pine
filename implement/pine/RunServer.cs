@@ -6,6 +6,7 @@ using Pine.Core.Addressing;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.IO;
+using Pine.Platform.WebService.Https;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -27,8 +28,11 @@ public class RunServer
         string? copyProcess,
         string? deployApp,
         int eventLogCountLimit = WebServiceEventLog.DefaultCountLimit,
-        bool useElm019 = false)
+        bool useElm019 = false,
+        HttpsStorage? httpsStorage = null)
     {
+        httpsStorage?.CheckPaths(processStorePath, processStoreReadonlyPath);
+
         if ((deletePreviousProcess || copyProcess is not null) && processStorePath is not null)
         {
             Console.WriteLine("Deleting the previous process state from '" + processStorePath + "'...");
@@ -153,6 +157,13 @@ public class RunServer
         if (adminPassword is not null)
         {
             builder.Configuration[Configuration.AdminPasswordSettingKey] = adminPassword;
+        }
+
+        if (httpsStorage != null)
+        {
+            builder.Services.AddSingleton(httpsStorage);
+            builder.Services.AddSingleton<HttpsManager>();
+            builder.Services.AddHostedService(provider => provider.GetRequiredService<HttpsManager>());
         }
 
         StartupAdminInterface.ConfigureServices(builder.Services, useElm019);

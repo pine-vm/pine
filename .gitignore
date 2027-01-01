@@ -9,3 +9,6 @@
 
 # Per-run test log files written by Pine.Core.Tests / Pine.IntegrationTests.
 **/artifacts/test-logs/
+
+# Local run-server HTTPS state and private keys
+pine-https/
