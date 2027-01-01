@@ -100,10 +100,349 @@ public partial class ElmSyntaxInterpreter
             return name;
         }
 
+        // A runner template has one argument, the vector of concrete values for this test.
+        // Only the shape of the application and the original prepared code enter the compiler.
+        private static readonly DeclQualifiedName s_frameOwner =
+            DeclQualifiedName.Create(["$PineSyntaxClosure"], "frame");
+        private static readonly Model.Expression s_frame =
+            new Model.Expression.ReferenceExpression(
+                new Model.Reference.Local(new Model.BindingId.Local(new Model.FunctionId.Source(s_frameOwner), 0)));
+
+        // Index each prepared body by the expressions supplying its free variables.
+        // These expressions contain function identities and slot indices, never test values.
+        private readonly Dictionary<object, Dictionary<Model.Expression, DeclQualifiedName>> m_templates =
+            new(ReferenceEqualityComparer.Instance);
+
+        private readonly Dictionary<object, (string[] Names, DeclQualifiedName Name)> m_genericTemplates =
+            new(ReferenceEqualityComparer.Instance);
+
+        private readonly HashSet<DeclQualifiedName> m_withFrame = [];
+
+        private readonly Dictionary<Model.Expression, DeclQualifiedName> m_rootTemplates = [];
+        private readonly HashSet<DeclQualifiedName> m_templateCode = [];
+        private readonly Dictionary<PineValue, DeclQualifiedName> m_constants = [];
+        private readonly List<PineValue?> m_frames = [];
+
+        // Prepared source literals are code constants. Intern them separately from
+        // m_values even if a captured runtime value happens to have the same identity.
+        private DeclQualifiedName CodeConstant(PineValue value)
+        {
+            if (m_constants.TryGetValue(value, out var existing))
+                return existing;
+
+            var name = Stub();
+            m_bodies.Add(name, new Model.Expression.Literal(value));
+            m_templateCode.Add(name);
+            m_constants.Add(value, name);
+            return name;
+        }
+
+        private static readonly DeclQualifiedName s_self =
+            DeclQualifiedName.Create(["$PineSyntaxClosure"], "self");
+
+        private static Model.Expression Invoke(Model.Expression function, List<Model.Expression> args) =>
+            args.Count == 0 ? function :
+            function is Model.Expression.Application partial
+                ? new Model.Expression.Application(partial.Function, new(partial.Arguments.Concat(args)))
+                : new Model.Expression.Application(function, new(args));
+
+        private enum CaptureKind
+        {
+            Data,
+            ContainsFunction,
+            InspectionLimit
+        }
+
+        // Lists can contain interpreter functions. Prove that every child is data before
+        // calling Evaluate. An already materialized subtree needs no further inspection.
+        // Bound both traversal work and stack depth, even for shared or cyclic structures.
+        private CaptureKind InspectData(
+            IReadOnlyList<PineValueInProcess> items,
+            ref int remaining,
+            int depth)
+        {
+            if (depth > 128 || items.Count > remaining)
+                return CaptureKind.InspectionLimit;
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (--remaining < 0)
+                    return CaptureKind.InspectionLimit;
+
+                if ((remaining & 1023) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                var item = items[index];
+
+                if (!item.IsConcreteDataValue)
+                    return CaptureKind.ContainsFunction;
+
+                if (item.EvaluatedOrNull is null &&
+                    item.UnevaluatedStructuralItemsOrNull() is { } nested)
+                {
+                    var kind = InspectData(nested, ref remaining, depth + 1);
+
+                    if (kind is not CaptureKind.Data)
+                        return kind;
+                }
+            }
+
+            return CaptureKind.Data;
+        }
+
+        private DeclQualifiedName? TryTemplate(
+            PineValueInProcess function,
+            IReadOnlyList<PineValueInProcess> arguments,
+            bool specialize)
+        {
+            var values = new List<PineValue>();
+            var path = new HashSet<PineValueInProcess>(ReferenceEqualityComparer.Instance);
+            var bound = new Dictionary<ElmClosureInProcess, Model.Expression>(ReferenceEqualityComparer.Instance);
+            var recursiveNames = new Dictionary<ElmClosureInProcess, DeclQualifiedName>(ReferenceEqualityComparer.Instance);
+
+            // A whole data tree contributes one projection, regardless of its length.
+            // Only an actual expansion (including each child of a mixed list) costs code.
+            var remainingCode = specialize ? 2048 : 256;
+            var remainingInspection = 65_536;
+
+            Model.Expression? Bind(PineValueInProcess value, int depth)
+            {
+                if (--remainingCode < 0 || depth > (specialize ? 64 : 32))
+                    return null;
+
+                if (specialize && value is ElmClosureInProcess known && bound.TryGetValue(known, out var prior))
+                    return prior;
+
+                if (!path.Add(value))
+                {
+                    // A mutual recursion edge. Reserve the actual name now, before its
+                    // declaration exists. The ordinary SCC compiler builds the function table.
+                    if (!specialize || value is not ElmClosureInProcess recursive ||
+                        recursive.ArgumentsAlreadyCollected.Count != 0)
+                        return null;
+
+                    if (!recursiveNames.TryGetValue(recursive, out var reserved))
+                        recursiveNames.Add(recursive, reserved = FreshName());
+
+                    return Invoke(Reference(reserved), [s_frame]);
+                }
+
+                try
+                {
+                    if (value.IsConcreteDataValue)
+                    {
+                        if (value.EvaluatedOrNull is null &&
+                            value.UnevaluatedStructuralItemsOrNull() is { } children)
+                        {
+                            var kind = InspectData(children, ref remainingInspection, depth: 0);
+
+                            if (kind is CaptureKind.InspectionLimit)
+                                return null;
+
+                            if (kind is CaptureKind.ContainsFunction)
+                            {
+                                if (children.Count > remainingCode)
+                                    return null;
+
+                                var items = new List<Model.Expression>(children.Count);
+
+                                foreach (var child in children)
+                                {
+                                    if (Bind(child, depth + 1) is not { } item)
+                                        return null;
+
+                                    items.Add(item);
+                                }
+
+                                return new Model.Expression.List(new(items));
+                            }
+                        }
+
+                        values.Add(value.Evaluate());
+                        return new Model.Expression.Project(s_frame, values.Count - 1);
+                    }
+
+                    if (specialize && value is ElmChoiceTagConstructorInProcess tag)
+                        return ApplyBound(
+                            new Model.Expression.ReferenceExpression(new Model.Reference.Constructor(
+                                DeclQualifiedName.Create(tag.TypeName.Namespaces, tag.TagName))),
+                            tag.Arguments, depth);
+
+                    if (value is not ElmClosureInProcess closure)
+                        return null;
+
+                    var target = DeclaredReference(closure) ?? BindImplementation(closure, depth);
+                    if (target is null ||
+                        ApplyBound(target, closure.ArgumentsAlreadyCollected, depth) is not { } result)
+                        return null;
+
+                    if (specialize)
+                        bound.Add(closure, result);
+
+                    return result;
+                }
+                finally
+                {
+                    path.Remove(value);
+                }
+            }
+
+            Model.Expression? ApplyBound(
+                Model.Expression target,
+                IReadOnlyList<PineValueInProcess> supplied,
+                int depth,
+                bool atRoot = false)
+            {
+                var args = new List<Model.Expression>(supplied.Count);
+
+                foreach (var arg in supplied)
+                {
+                    if (Bind(arg, atRoot && !specialize ? 0 : depth + 1) is not { } item)
+                        return null;
+
+                    args.Add(item);
+                }
+
+                if (!specialize && atRoot && args.Count > 0)
+                    return new Model.Expression.Application(target, new(args));
+
+                return Invoke(target, args);
+            }
+
+            Model.Expression? BindImplementation(ElmClosureInProcess closure, int depth)
+            {
+                var (patterns, body) = ClosureSyntax(closure);
+                var names = CaptureNames(closure, patterns, body);
+                var args = new List<Model.Expression>(names.Length);
+                var self = false;
+
+                foreach (var name in names)
+                {
+                    var child = closure.CapturedBindings[name];
+
+                    // A symbolic self edge gives instances of the same recursive
+                    // function a common key even when their environment values differ.
+                    if (specialize && ReferenceEquals(child, closure) && closure.ArgumentsAlreadyCollected.Count == 0)
+                    {
+                        self = true;
+                        args.Add(Invoke(Reference(s_self), [s_frame]));
+                    }
+                    else if (Bind(child, depth + 1) is { } capture)
+                        args.Add(capture);
+                    else
+                        return null;
+                }
+
+                object key = closure.Source is ElmClosureInProcess.SourceRef.Lambda lambda
+                    ? lambda.LambdaExpression
+                    : ((ElmClosureInProcess.SourceRef.Declared)closure.Source).Implementation;
+
+                if (!specialize)
+                {
+                    // Acyclic graphs can share a single body even when the target
+                    // function differs between two instances of the same lambda.
+                    if (names.Length + patterns.Count > 8)
+                        return null;
+
+                    if (!m_genericTemplates.TryGetValue(key, out var generic))
+                    {
+                        var id = FreshName();
+                        m_generated.Add(
+                            id,
+                            Function(
+                                id,
+                                [.. names.Select(name => new AST.Pattern.VarPattern(name)), .. patterns],
+                                RestoreExpression(body)));
+                        m_templateCode.Add(id);
+                        generic = (names, id);
+                        m_genericTemplates.Add(key, generic);
+                    }
+                    else if (!names.SequenceEqual(generic.Names))
+                        return null;
+
+                    return Invoke(Reference(generic.Name), args);
+                }
+
+                if (!m_templates.TryGetValue(key, out var shapes))
+                    m_templates.Add(key, shapes = []);
+
+                var shape = new Model.Expression.List(new(args));
+                var reserved = recursiveNames.TryGetValue(closure, out var implementation);
+
+                if (!reserved && shapes.TryGetValue(shape, out var previous))
+                {
+                    if (!m_captures[previous].Select(pair => pair.Name).SequenceEqual(names))
+                        return null;
+
+                    return m_withFrame.Contains(previous)
+                        ? Invoke(Reference(previous), [s_frame])
+                        : Reference(previous);
+                }
+
+                var needsFrame = reserved || Model.Compilation.References(shape).Any(r => r is Model.Reference.Local);
+                if (patterns.Count + (needsFrame ? 1 : 0) > 8)
+                    return null;
+
+                implementation ??= FreshName();
+                var parameters = names.Select(name => (AST.Pattern)new AST.Pattern.VarPattern(name)).ToList();
+
+                if (needsFrame)
+                {
+                    parameters.Add(new AST.Pattern.VarPattern("$frame"));
+                    m_withFrame.Add(implementation);
+                }
+
+                parameters.AddRange(patterns);
+                m_generated.Add(implementation, Function(implementation, parameters, RestoreExpression(body)));
+                m_templateCode.Add(implementation);
+
+                if (self)
+                {
+                    var replaceSelf = new SourceLoweringRebinding(id => id == s_self ? implementation : id);
+                    args = [.. args.Select(arg => replaceSelf.Apply(new(new([], arg), [])).Function.Body)];
+                }
+
+                m_captures.Add(implementation, [.. names.Zip(args)]);
+                if (!reserved)
+                    shapes.Add(shape, implementation);
+
+                return needsFrame ? Invoke(Reference(implementation), [s_frame]) : Reference(implementation);
+            }
+
+            if (Bind(function, 0) is not { } runner ||
+                ApplyBound(runner, arguments, 0, atRoot: true) is not { } root)
+                return null;
+
+            // Give the interned root's frame its actual binding identity.
+            if (!m_rootTemplates.TryGetValue(root, out var name))
+            {
+                name = Stub();
+                var rebind = new SourceLoweringRebinding(id => id == s_frameOwner ? name : id);
+                m_bodies.Add(name, rebind.Apply(new(new([], root), [])).Function.Body);
+                m_templateCode.Add(name);
+                m_rootTemplates.Add(root, name);
+            }
+
+            m_frames.Add(PineValue.List([.. values]));
+            return name;
+        }
+
         public DeclQualifiedName AddApplication(
             PineValueInProcess function,
             IReadOnlyList<PineValueInProcess> arguments)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Start with the more shareable form. Only specialize a runner when
+            // its graph cannot be represented by ordinary captured arguments.
+            var template =
+                TryTemplate(function, arguments, specialize: false) ??
+                TryTemplate(function, arguments, specialize: true);
+
+            if (template is not null)
+                return template;
+
+            m_frames.Add(null);
             var name = Stub();
 
             m_bodies.Add(
@@ -355,12 +694,17 @@ public partial class ElmSyntaxInterpreter
                     BindingNames = sourceProgram.BindingNames.AddRange(program.BindingNames)
                 };
 
+            var rootTemplates = m_rootTemplates.Values.ToHashSet();
+
             foreach (var (name, body) in m_bodies)
             {
                 var id = new Model.FunctionId.Source(name);
 
                 if (sourceReachable.Contains(name))
-                    functions.Add(id, new Model.Function(new([]), body));
+                    functions.Add(id, new Model.Function(
+                        rootTemplates.Contains(name)
+                        ? new([new Model.Pattern.VarPattern(new Model.BindingId.Local(id, 0))])
+                        : new([]), body));
             }
 
             foreach (var (name, captures) in m_captures)
@@ -369,19 +713,44 @@ public partial class ElmSyntaxInterpreter
 
                 if (!functions.TryGetValue(id, out var function))
                     continue;
-                // Substitute binding identities, not names, so nested shadowing remains lexical.
-                var replacements =
-                    captures.Select(
-                        (capture, index) =>
-                        (Binding: ((Model.Pattern.VarPattern)function.Parameters[index]).Binding, capture.Value))
-                    .ToDictionary(entry => entry.Binding, entry => entry.Value);
+                // Substitute after lowering, using the resolved bindings so an inner let
+                // or lambda with the same spelling cannot be replaced accidentally.
+                var replacements = new Dictionary<Model.BindingId, Model.Expression>();
+
+                Model.Expression BindFrame(Model.Expression expression)
+                {
+                    if (expression == s_frame)
+                        return new Model.Expression.ReferenceExpression(
+                            new Model.Reference.Local(
+                                ((Model.Pattern.VarPattern)function.Parameters[captures.Length]).Binding));
+
+                    return Model.ExpressionTransform.MapChildren(expression, BindFrame);
+                }
+
+                for (var index = 0; index < captures.Length; index++)
+                {
+                    var binding = ((Model.Pattern.VarPattern)function.Parameters[index]).Binding;
+                    var value = captures[index].Value;
+                    replacements.Add(binding, m_withFrame.Contains(name) ? BindFrame(value) : value);
+                }
 
                 Model.Expression Substitute(Model.Expression expression)
                 {
                     if (expression is Model.Expression.ReferenceExpression { Reference: Model.Reference.Local local } &&
                         replacements.TryGetValue(local.Binding, out var replacement))
-                    {
                         return replacement;
+
+                    if (expression is Model.Expression.Application
+                        {
+                            Function: Model.Expression.ReferenceExpression { Reference: Model.Reference.Local callee }
+                        } call && replacements.TryGetValue(callee.Binding, out var known) &&
+                        known is Model.Expression.Application partial)
+                    {
+                        return call with
+                        {
+                            Function = partial.Function,
+                            Arguments = new(partial.Arguments.Concat(call.Arguments.Select(Substitute)))
+                        };
                     }
 
                     return Model.ExpressionTransform.MapChildren(expression, Substitute);
@@ -426,8 +795,11 @@ public partial class ElmSyntaxInterpreter
                     compileScc:
                     input =>
                     {
-                        // Captured runtime values belong to this execution, not retained semantic storage.
-                        if (input.Members.Any(member => !sourceProgram.Functions.ContainsKey(member.Key)))
+                        // The template and any functions lifted from it only reference code.
+                        // Fallback groups can embed runtime values and must stay execution-local.
+                        if (input.Members.Any(
+                            member => !sourceProgram.Functions.ContainsKey(member.Key) &&
+                                !m_templateCode.Contains(member.Key.SourceDeclaration)))
                             return Model.Compilation.CompileScc(input);
 
                         if (unitCache.Emission.TryGetValue(input, out var cached))
@@ -446,7 +818,7 @@ public partial class ElmSyntaxInterpreter
             return
                 [
                 .. roots.Select(
-                    name =>
+                    (name, index) =>
                     {
                         var callable = compiled[new Model.FunctionId.Source(name)];
 
@@ -454,7 +826,9 @@ public partial class ElmSyntaxInterpreter
                             new PineEvaluation(
                                 parseCache.ParseExpression(callable.EncodedBody).Extract(
                                     error => throw new InvalidOperationException(error)),
-                                PineValue.List([PineValue.List([.. callable.EnvFunctions])]))
+                                m_frames[index] is { } frame
+                                ? PineValue.List([PineValue.List([.. callable.EnvFunctions]), frame])
+                                : PineValue.List([PineValue.List([.. callable.EnvFunctions])]))
                             {
                                 ReturnsDebugResult = callable.DebugMode is not Model.DebugResultMode.None
                             };
@@ -525,7 +899,7 @@ public partial class ElmSyntaxInterpreter
             :
             new Model.Expression.Application(function, new(arguments.Select(argument => Reference(Export(argument)))));
 
-        private Model.Expression CompileClosure(ElmClosureInProcess closure)
+        private Model.Expression? DeclaredReference(ElmClosureInProcess closure)
         {
             if (closure.Source is ElmClosureInProcess.SourceRef.Declared declared &&
                 (canonicalDeclarations.ContainsKey(declared.Name) ||
@@ -536,30 +910,31 @@ public partial class ElmSyntaxInterpreter
                     declared.Name != s_ignoredDebugLog &&
                     declared.Name.Namespaces.Count == 1 && declared.Name.Namespaces[0] is "Basics" or "Debug";
 
-                return
-                    Apply(
-                        native
-                        ?
-                        new Model.Expression.ReferenceExpression(new Model.Reference.Native(declared.Name))
-                        :
-                        Reference(declared.Name),
-                        closure.ArgumentsAlreadyCollected);
+                return native
+                    ? new Model.Expression.ReferenceExpression(new Model.Reference.Native(declared.Name))
+                    : Reference(declared.Name);
             }
 
-            var (arguments, expression) =
-                closure.Source switch
-                {
-                    ElmClosureInProcess.SourceRef.Declared source =>
-                    (source.Implementation.Arguments, source.Implementation.Expression),
+            return null;
+        }
 
-                    ElmClosureInProcess.SourceRef.Lambda source =>
-                    (source.LambdaExpression.Arguments, source.LambdaExpression.Expression),
+        private static (IReadOnlyList<AST.Pattern>, PreparedExpression) ClosureSyntax(ElmClosureInProcess closure) =>
+            closure.Source switch
+            {
+                ElmClosureInProcess.SourceRef.Declared source =>
+                (source.Implementation.Arguments, source.Implementation.Expression),
 
-                    _ =>
-                    throw new NotImplementedException(
-                        nameof(CompileClosure) + " does not handle source variant: " + closure.Source.GetType().Name)
-                };
+                ElmClosureInProcess.SourceRef.Lambda source =>
+                (source.LambdaExpression.Arguments, source.LambdaExpression.Expression),
 
+                _ =>
+                throw new NotImplementedException(
+                    nameof(ClosureSyntax) + " does not handle source variant: " + closure.Source.GetType().Name)
+            };
+
+        private static string[] CaptureNames(
+            ElmClosureInProcess closure, IReadOnlyList<AST.Pattern> arguments, PreparedExpression expression)
+        {
             var shadowed = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var argument in arguments)
@@ -568,8 +943,17 @@ public partial class ElmSyntaxInterpreter
             var free = new HashSet<string>(StringComparer.Ordinal);
             CollectFreeNames(expression, shadowed, free);
 
+            return [.. free.Where(closure.CapturedBindings.ContainsKey).Order(StringComparer.Ordinal)];
+        }
+
+        private Model.Expression CompileClosure(ElmClosureInProcess closure)
+        {
+            if (DeclaredReference(closure) is { } reference)
+                return Apply(reference, closure.ArgumentsAlreadyCollected);
+
+            var (arguments, expression) = ClosureSyntax(closure);
             var captures =
-                free.Where(closure.CapturedBindings.ContainsKey).Order(StringComparer.Ordinal)
+                CaptureNames(closure, arguments, expression)
                 .Select(name => (Name: name, Value: Reference(Export(closure.CapturedBindings[name])))).ToArray();
 
             var implementationName = FreshName();
@@ -588,7 +972,7 @@ public partial class ElmSyntaxInterpreter
         private AST.Expression RestoreExpression(PreparedExpression expression) =>
             expression switch
             {
-                PreparedExpression.ValueLiteral literal => new AST.Expression.Identifier(Export(literal.Value)),
+                PreparedExpression.ValueLiteral literal => new AST.Expression.Identifier(CodeConstant(literal.Value.Evaluate())),
                 PreparedExpression.Identifier identifier => new AST.Expression.Identifier(identifier.QualifiedName),
 
                 PreparedExpression.Negation negation =>
