@@ -477,8 +477,6 @@ monacoHtmlDocumentFromCdnUrl cdnUrlToMin =
             clearTimeout(handle);
             handle = setTimeout(() => forwardDidChangeContent(), 400);
             });
-
-            parent?.messageFromMonacoFrame?.({CompletedSetupEvent: []});
         });
 
 
@@ -686,6 +684,10 @@ monacoHtmlDocumentFromCdnUrl cdnUrlToMin =
                             return null;
                         }
                     });
+
+                    // Opening a document can dispose the initial model synchronously.
+                    // Wait until the editor and its actions are ready.
+                    parent?.messageFromMonacoFrame?.({CompletedSetupEvent: []});
                 }
             }
         );
