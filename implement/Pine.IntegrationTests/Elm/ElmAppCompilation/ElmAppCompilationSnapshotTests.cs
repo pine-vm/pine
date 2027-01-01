@@ -7,6 +7,7 @@ using Pine.Core.Files;
 using Pine.Core.Functional;
 using Pine.Core.IO;
 using Pine.Core.Testing;
+using Pine.Elm;
 using Pine.Elm019;
 using System;
 using System.Collections.Generic;
@@ -239,13 +240,50 @@ public class ElmAppCompilationSnapshotTests
         package[1][1].GetString().Should().Be("Parser.elm");
     }
 
+    [Fact]
+    public void ElmMake_dependencies_use_the_compiler_session_cache_across_edits()
+    {
+        var session = new ElmCompilerCache2024();
+        var shared = session.ElmMake;
+        shared.Should().NotBeSameAs(new ElmCompilerCache2024().ElmMake);
+
+        // Both inputs must miss the persistent output cache, even on a local rerun.
+        var unique = Guid.NewGuid().ToString("N");
+
+        foreach (var edit in new[] { "before", "after" })
+        {
+            var text = edit + unique;
+            var result =
+                LowerAppWithElmMakeDependency(
+                    frontendOutsideProject: false,
+                    $$"""
+                    module Frontend exposing (main)
+                    import Html
+                    main = Html.text "{{text}}"
+                    """,
+                    compilerCache: session);
+
+            var compiled =
+                result.Extract(
+                    errors => throw new Exception(ElmTime.ElmAppCompilation.CompileCompilationErrorsDisplayText(errors)));
+
+            var generated =
+                compiled.Result.CompiledFiles.Single(file => file.Key.Last() == "Generated_ElmMake.elm");
+
+            Encoding.UTF8.GetString(generated.Value.Span).Should().Contain(text);
+            session.ElmMake.Should().BeSameAs(shared);
+            shared.VmCaches.ExpressionCompilations.Count.Should().BeGreaterThan(0);
+        }
+    }
+
     private static Result<
         IReadOnlyList<ElmTime.ElmAppCompilation.LocatedCompilationError>,
         ElmTime.ElmAppCompilation.CompilationSuccess> LowerAppWithElmMakeDependency(
         bool frontendOutsideProject,
         string frontendSource,
         string? demandTestAccess = null,
-        string variant = "debug")
+        string variant = "debug",
+        ElmCompilerCache2024? compilerCache = null)
     {
         var access = demandTestAccess ?? "FrontendAssets.elm_make____Frontend_elm.javascript.utf8";
 
@@ -315,7 +353,8 @@ public class ElmAppCompilationSnapshotTests
                 workingDirectoryRelative: ["apps", "teacher"],
                 new ElmAppInterfaceConfig(
                     ["apps", "teacher", "src", "Build.elm"],
-                    SkipUnreferencedElmMake: demandTestAccess is not null));
+                    SkipUnreferencedElmMake: demandTestAccess is not null),
+                compilerCache ?? new ElmCompilerCache2024());
     }
 
     /*

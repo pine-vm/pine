@@ -8,6 +8,7 @@ using Pine.Core.Elm.Syntax.Interpreter;
 using Pine.Core.Elm.Testing;
 using Pine.Core.Files;
 using Pine.Core.IO;
+using Pine.Core.PineLanguage;
 using Pine.Core.Tests.Elm.LanguageServer;
 using System;
 using System.Collections.Concurrent;
@@ -62,6 +63,243 @@ public class ElmTestDiscoveryCacheTests
 
     private static void AssertSameInventory(ElmTestDiscoveryResult actual, ElmTestDiscoveryResult expected) =>
         JsonSerializer.Serialize(actual.Items).Should().Be(JsonSerializer.Serialize(expected.Items));
+
+    private static (PineEvaluation[] Results, long Count) RunTemplates(
+        string source, ElmTestDiscoveryCaches caches, params CompletedTestKind[] expected)
+    {
+        using var session = new ElmTestRunCacheSession(discoveryCaches: caches);
+        var discovery = Discover(source, caches);
+        using var invocation = session.BeginCompilationInvocation();
+        var entries = discovery.PrepareExecution(canonicalizationCache: session.DeclarationCanonicalization);
+        var items = discovery.Items.Where(item => entries.ContainsKey(item.Id)).ToArray();
+
+        items.Select(item => ElmTestRunner.ExecuteDiscoveredTest(item, entries[item.Id], session).Kind)
+            .Should().Equal(expected);
+
+        return ([.. items.Select(item => entries[item.Id].Evaluation)], caches.CanonicalDeclarations.Semantic.Emission.Count);
+    }
+
+    [Fact]
+    public void Large_captured_lists_share_the_same_runner_across_sizes_and_edits()
+    {
+        const string source =
+            """
+            make name xs =
+                Test.test name (\_ -> Expect.equal 5000 (List.length xs))
+            suite =
+                Test.describe "sizes"
+                    [ make "small" [ 1, 2 ], make "large" (List.range 1 5000) ]
+            """;
+
+        var caches = ElmTestDiscoveryCaches.CreateInMemory();
+        var (initial, count) = RunTemplates(source, caches, CompletedTestKind.Failed, CompletedTestKind.Passed);
+        var (edited, after) = RunTemplates(
+            source.Replace("range 1 5000", "range 2 5000", StringComparison.Ordinal),
+            caches, CompletedTestKind.Failed, CompletedTestKind.Failed);
+
+        initial[0].Expression.Should().BeSameAs(initial[1].Expression);
+        edited[1].Expression.Should().Be(initial[1].Expression);
+        edited[1].Environment.Should().NotBe(initial[1].Environment);
+        after.Should().Be(count);
+    }
+
+    [Fact]
+    public void Large_data_next_to_a_function_does_not_hide_the_function_or_freeze_its_captures()
+    {
+        const string source =
+            """
+            make name n =
+                let
+                    pair = ( List.range 1 5000, \x -> x + n )
+                    check ( data, apply ) = apply (List.length data)
+                in
+                Test.test name (\_ -> Expect.equal 5003 (check pair))
+            suite =
+                Test.describe "mixed" [ make "three" 3, make "four" 4 ]
+            """;
+
+        var (runners, _) = RunTemplates(
+            source, ElmTestDiscoveryCaches.CreateInMemory(), CompletedTestKind.Passed, CompletedTestKind.Failed);
+
+        runners[0].Expression.Should().BeSameAs(runners[1].Expression);
+        runners[0].Environment.Should().NotBe(runners[1].Environment);
+    }
+
+    [Fact]
+    public void A_large_list_of_functions_can_still_use_the_original_exporter()
+    {
+        const string source =
+            """
+            make n =
+                let
+                    fs = List.repeat 2100 (\x -> x + n)
+                in
+                Test.test "many" (\_ -> Expect.equal (Just 8) (Maybe.map (\f -> f 5) (List.head fs)))
+            suite = make 3
+            """;
+
+        var caches = ElmTestDiscoveryCaches.CreateInMemory();
+        var (first, _) = RunTemplates(source, caches, CompletedTestKind.Passed);
+        var (edited, _) = RunTemplates(
+            source.Replace("make 3", "make 4", StringComparison.Ordinal), caches, CompletedTestKind.Failed);
+
+        // The exporter has no frame argument. Its body is specific to this invocation.
+        ((PineValue.ListValue)first[0].Environment).Items.Length.Should().Be(1);
+        ((PineValue.ListValue)edited[0].Environment).Items.Length.Should().Be(1);
+    }
+
+    [Fact]
+    public void Captured_partial_calls_keep_argument_order_and_distinguish_targets()
+    {
+        const string source =
+            """
+            diff x y = x - y
+            add x y = x + y
+            make name op =
+                Test.test name (\_ -> Expect.equal 3 (op 2))
+            suite =
+                Test.describe "operators"
+                    [ make "minus" (diff 5), make "plus" (add 5), make "also minus" (diff 4) ]
+            """;
+
+        var (runners, _) = RunTemplates(
+            source, ElmTestDiscoveryCaches.CreateInMemory(),
+            CompletedTestKind.Passed, CompletedTestKind.Failed, CompletedTestKind.Failed);
+
+        runners[0].Expression.Should().BeSameAs(runners[2].Expression);
+        runners[0].Environment.Should().NotBe(runners[2].Environment);
+        runners[0].Expression.Should().NotBe(runners[1].Expression);
+        runners[0].Environment.Should().Be(runners[1].Environment);
+    }
+
+    [Fact]
+    public void Self_recursive_closures_share_code_and_read_fresh_capture_data()
+    {
+        const string source =
+            """
+            make n =
+                let
+                    go k =
+                        if k == 0 then n else go (k - 1)
+                in
+                Test.test (String.fromInt n) (\_ -> Expect.equal 4 (go 6))
+            suite = Test.describe "self" (List.map make [ 4, 9 ])
+            """;
+
+        var caches = ElmTestDiscoveryCaches.CreateInMemory();
+        var (first, count) = RunTemplates(source, caches, CompletedTestKind.Passed, CompletedTestKind.Failed);
+        var (edited, after) = RunTemplates(
+            source.Replace("[ 4, 9 ]", "[ 7, 4 ]", StringComparison.Ordinal),
+            caches, CompletedTestKind.Failed, CompletedTestKind.Passed);
+
+        first[0].Expression.Should().BeSameAs(first[1].Expression);
+        first[0].Environment.Should().NotBe(first[1].Environment);
+        edited[1].Expression.Should().Be(first[0].Expression);
+        edited[1].Environment.Should().Be(first[0].Environment);
+        after.Should().Be(count);
+    }
+
+    [Fact]
+    public void Mutually_recursive_closures_preserve_both_captures_across_edits()
+    {
+        const string source =
+            """
+            make label x y =
+                let
+                    even k =
+                        if k == 0 then x else odd (k - 1)
+                    odd k =
+                        if k == 0 then y else even (k - 1)
+                in
+                Test.test label (\_ -> Expect.equal ( 3, 7 ) ( even 6, even 5 ))
+            suite = Test.describe "cycle" [ make "first" 3 7, make "second" 7 3 ]
+            """;
+
+        var caches = ElmTestDiscoveryCaches.CreateInMemory();
+        var (first, count) = RunTemplates(source, caches, CompletedTestKind.Passed, CompletedTestKind.Failed);
+        var (edited, after) = RunTemplates(
+            source.Replace("3 7", "8 2", StringComparison.Ordinal),
+            caches, CompletedTestKind.Failed, CompletedTestKind.Failed);
+
+        edited[0].Environment.Should().NotBe(first[0].Environment);
+        edited[0].Expression.Should().Be(first[0].Expression);
+        after.Should().Be(count);
+    }
+
+    [Fact]
+    public void Runner_templates_keep_values_in_distinct_environments_and_reuse_code_after_edits()
+    {
+        const string source =
+            """
+            make n =
+                Test.test (String.fromInt n) (\_ -> Expect.equal 2 n)
+            suite = Test.describe "numbers" (List.map make [ 1, 2 ])
+            """;
+
+        var caches = ElmTestDiscoveryCaches.CreateInMemory();
+        using var session = new ElmTestRunCacheSession(discoveryCaches: caches);
+
+        PineEvaluation[] Compile(string text, params CompletedTestKind[] expected)
+        {
+            var discovery = Discover(text, caches);
+            using var invocation = session.BeginCompilationInvocation();
+            var entries = discovery.PrepareExecution(canonicalizationCache: session.DeclarationCanonicalization);
+            var items = discovery.Items.Where(item => entries.ContainsKey(item.Id)).ToArray();
+
+            items.Select(item => ElmTestRunner.ExecuteDiscoveredTest(item, entries[item.Id], session).Kind)
+                .Should().Equal(expected);
+
+            return [.. items.Select(item => entries[item.Id].Evaluation)];
+        }
+
+        var original = Compile(source, CompletedTestKind.Failed, CompletedTestKind.Passed);
+        var count = caches.CanonicalDeclarations.Semantic.Emission.Count;
+        original[0].Expression.Should().BeSameAs(original[1].Expression);
+        original[0].Environment.Should().NotBe(original[1].Environment);
+
+        var edited = Compile(
+            source.Replace("[ 1, 2 ]", "[ 2, 3 ]", StringComparison.Ordinal),
+            CompletedTestKind.Passed,
+            CompletedTestKind.Failed);
+
+        caches.CanonicalDeclarations.Semantic.Emission.Count.Should().Be(count);
+        edited[0].Expression.Should().Be(original[0].Expression);
+        edited[0].Environment.Should().Be(original[1].Environment);
+        edited[1].Environment.Should().NotBe(original[1].Environment);
+    }
+
+    [Fact]
+    public void Runners_with_different_list_lengths_share_code_and_execute_the_selected_closure()
+    {
+        var caches = ElmTestDiscoveryCaches.CreateInMemory();
+        using var session = new ElmTestRunCacheSession(discoveryCaches: caches);
+        var discovery = Discover(
+            """
+            make name xs =
+                let
+                    check n = Expect.equal n (List.length xs)
+                in
+                Test.test name (\_ -> check 2)
+
+            suite = Test.describe "lists" [ make "empty" [], make "two" [ 10, 20 ] ]
+            """,
+            caches);
+
+        using var invocation = session.BeginCompilationInvocation();
+        var entries = discovery.PrepareExecution(canonicalizationCache: session.DeclarationCanonicalization);
+        var items = discovery.Items.Where(item => entries.ContainsKey(item.Id)).ToArray();
+        var first = entries[items[0].Id];
+        var second = entries[items[1].Id];
+
+        first.Evaluation.Expression.Should().BeSameAs(second.Evaluation.Expression);
+        first.Evaluation.Environment.Should().NotBe(second.Evaluation.Environment);
+        ElmTestRunner.ExecuteDiscoveredTest(items[0], first, session).Kind.Should().Be(CompletedTestKind.Failed);
+        ElmTestRunner.ExecuteDiscoveredTest(items[1], second, session).Kind.Should().Be(CompletedTestKind.Passed);
+
+        var selected = discovery.PrepareExecution(
+            [items[1].Id], canonicalizationCache: session.DeclarationCanonicalization).Single().Value;
+        ElmTestRunner.ExecuteDiscoveredTest(items[1], selected, session).Kind.Should().Be(CompletedTestKind.Passed);
+    }
 
     [Fact]
     public async Task Runner_compilation_reuses_unchanged_SCC_results_after_edits_without_retaining_captures()
