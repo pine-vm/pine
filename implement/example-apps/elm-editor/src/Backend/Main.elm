@@ -312,16 +312,14 @@ updateForHttpRequestEventExceptRequestsToVolatileProcess httpRequestEvent stateB
                                 |> continueWithStaticHttpResponse
 
                         Just (Backend.Route.StaticFileRoute (Backend.Route.FrontendElmJavascriptRoute { debug })) ->
-                            httpResponseOkWithBody
-                                (CompilationInterface.ElmMake.elm_make____src_Frontend_Main_elm.javascript.base64
-                                    |> Base64.toBytes
-                                )
+                            httpResponseOkWithStringContent
+                                CompilationInterface.ElmMake.elm_make____src_Frontend_Main_elm.javascript.utf8
                                 (staticContentHttpHeaders { contentType = "text/javascript", contentEncoding = Nothing })
                                 |> continueWithStaticHttpResponse
 
                         Just (Backend.Route.StaticFileRoute Backend.Route.FrontendLanguageServiceWorkerJavaScriptRoute) ->
-                            httpResponseOkWithBody
-                                (Base64.toBytes (languageServiceWorkerJavaScriptBase64 ()))
+                            httpResponseOkWithStringContent
+                                (languageServiceWorkerJavaScript ())
                                 (staticContentHttpHeaders { contentType = "text/javascript", contentEncoding = Nothing })
                                 |> continueWithStaticHttpResponse
 
@@ -342,12 +340,8 @@ bodyFromString string =
 
 languageServiceWorkerJavaScript : () -> String
 languageServiceWorkerJavaScript () =
-    case Base64.toString CompilationInterface.ElmMake.elm_make____src_LanguageServiceWorker_elm.javascript.base64 of
-        Nothing ->
-            "Failed decoding base64"
-
-        Just workerJavaScript ->
-            workerJavaScript ++ """
+    CompilationInterface.ElmMake.elm_make____src_LanguageServiceWorker_elm.javascript.utf8
+        ++ """
 const app = Elm.LanguageServiceWorker.init();
 
 onmessage = function ({ data }) {
@@ -360,16 +354,6 @@ app.ports.sendResponse.subscribe(function(response) {
 })
 
 """
-
-
-languageServiceWorkerJavaScriptBase64 : () -> String
-languageServiceWorkerJavaScriptBase64 () =
-    case Base64.fromString (languageServiceWorkerJavaScript ()) of
-        Nothing ->
-            "Failed encoding as base64"
-
-        Just base64 ->
-            base64
 
 
 updateForRequestToVolatileProcessResult :
