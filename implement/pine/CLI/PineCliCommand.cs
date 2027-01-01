@@ -14,7 +14,7 @@ namespace Pine.CLI;
 
 public partial class PineCliCommand
 {
-    public static string AppVersionId => "0.7.0";
+    public static string AppVersionId => "0.7.1";
 
     internal static int AdminInterfaceDefaultPort => 4000;
 

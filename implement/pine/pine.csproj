@@ -7,7 +7,7 @@
     <PlaywrightPlatform Condition="'$(PublishSingleFile)' == 'true'">none</PlaywrightPlatform>
     <AssemblyName>pine</AssemblyName>
     <RootNamespace>Pine</RootNamespace>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <InformationalVersion>pine $(Version)</InformationalVersion>
     <SourceRevisionId></SourceRevisionId>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
