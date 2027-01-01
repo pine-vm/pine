@@ -515,102 +515,109 @@ parseInt src =
                 [ 4
                 , src
                 ]
+
+        result_untyped =
+            case nextChar of
+                '-' ->
+                    case parseUnsignedInt_untyped src 4 of
+                        Just unsignedVal ->
+                            Just (Pine_builtin.int_mul [ -1, unsignedVal ])
+
+                        Nothing ->
+                            Nothing
+
+                '+' ->
+                    parseUnsignedInt_untyped src 4
+
+                _ ->
+                    -- If no minus sign, parse the rest as an unsigned integer
+                    parseUnsignedInt_untyped src 0
     in
-    case nextChar of
-        '-' ->
-            case parseUnsignedInt src 4 of
-                Just unsignedVal ->
-                    Just (Pine_builtin.int_mul [ -1, unsignedVal ])
+    if Pine_builtin.length result_untyped == 0 then
+        Nothing
 
-                Nothing ->
-                    Nothing
-
-        '+' ->
-            parseUnsignedInt src 4
-
-        _ ->
-            -- If no minus sign, parse the rest as an unsigned integer
-            parseUnsignedInt src 0
+    else
+        Just result_untyped
 
 
-parseUnsignedInt : Int -> Int -> Maybe Int
-parseUnsignedInt src offset0 =
+parseUnsignedInt_untyped : Int -> Int -> Maybe Int
+parseUnsignedInt_untyped src offset0 =
     case Pine_builtin.take [ 4, Pine_builtin.skip [ offset0, src ] ] of
         '0' ->
-            parseUnsignedIntRec 0 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 0 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '1' ->
-            parseUnsignedIntRec 1 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 1 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '2' ->
-            parseUnsignedIntRec 2 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 2 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '3' ->
-            parseUnsignedIntRec 3 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 3 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '4' ->
-            parseUnsignedIntRec 4 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 4 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '5' ->
-            parseUnsignedIntRec 5 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 5 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '6' ->
-            parseUnsignedIntRec 6 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 6 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '7' ->
-            parseUnsignedIntRec 7 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 7 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '8' ->
-            parseUnsignedIntRec 8 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 8 src (Pine_builtin.int_add [ offset0, 4 ])
 
         '9' ->
-            parseUnsignedIntRec 9 src (Pine_builtin.int_add [ offset0, 4 ])
+            parseUnsignedIntRec_untyped 9 src (Pine_builtin.int_add [ offset0, 4 ])
 
         _ ->
-            Nothing
+            []
 
 
-parseUnsignedIntRec : Int -> Int -> Int -> Maybe Int
-parseUnsignedIntRec upper src offset0 =
+parseUnsignedIntRec_untyped : Int -> Int -> Int -> Maybe Int
+parseUnsignedIntRec_untyped upper src offset0 =
     let
         nextChar =
             Pine_builtin.take [ 4, Pine_builtin.skip [ offset0, src ] ]
     in
     if Pine_builtin.equal [ Pine_builtin.length nextChar, 0 ] then
-        Just upper
+        upper
 
     else if Pine_builtin.equal [ nextChar, '0' ] then
-        parseUnsignedIntRec (Pine_builtin.int_mul [ upper, 10 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_mul [ upper, 10 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '1' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 1 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 1 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '2' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 2 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 2 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '3' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 3 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 3 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '4' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 4 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 4 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '5' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 5 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 5 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '6' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 6 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 6 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '7' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 7 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 7 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '8' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 8 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 8 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else if Pine_builtin.equal [ nextChar, '9' ] then
-        parseUnsignedIntRec (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 9 ]) src (Pine_builtin.int_add [ offset0, 4 ])
+        parseUnsignedIntRec_untyped (Pine_builtin.int_add [ Pine_builtin.int_mul [ upper, 10 ], 9 ]) src (Pine_builtin.int_add [ offset0, 4 ])
 
     else
-        Nothing
+        []
 
 
 fromIntAsList : Int -> List Char
