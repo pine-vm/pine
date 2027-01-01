@@ -81,7 +81,7 @@ namespace ElmTime
             ElmCompilerCache2024 elmCompilerCache,
             ElmMakeCompilationCache? elmMakeCompilationCache = null)
         {
-            elmMakeCompilationCache ??= new ElmMakeCompilationCache();
+            elmMakeCompilationCache ??= elmCompilerCache.ElmMake;
             var clock = System.Diagnostics.Stopwatch.StartNew();
 
             var sourceFilesHash =
