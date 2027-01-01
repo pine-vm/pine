@@ -76,7 +76,11 @@ public class ElmTestDiscoveryCacheTests
         items.Select(item => ElmTestRunner.ExecuteDiscoveredTest(item, entries[item.Id], session).Kind)
             .Should().Equal(expected);
 
-        return ([.. items.Select(item => entries[item.Id].Evaluation)], caches.CanonicalDeclarations.Semantic.Emission.Count);
+        return
+            ([
+            .. items.Select(item => entries[item.Id].Evaluation)
+            ],
+            caches.CanonicalDeclarations.Semantic.Emission.Count);
     }
 
     [Fact]
@@ -93,9 +97,13 @@ public class ElmTestDiscoveryCacheTests
 
         var caches = ElmTestDiscoveryCaches.CreateInMemory();
         var (initial, count) = RunTemplates(source, caches, CompletedTestKind.Failed, CompletedTestKind.Passed);
-        var (edited, after) = RunTemplates(
-            source.Replace("range 1 5000", "range 2 5000", StringComparison.Ordinal),
-            caches, CompletedTestKind.Failed, CompletedTestKind.Failed);
+
+        var (edited, after) =
+            RunTemplates(
+                source.Replace("range 1 5000", "range 2 5000", StringComparison.Ordinal),
+                caches,
+                CompletedTestKind.Failed,
+                CompletedTestKind.Failed);
 
         initial[0].Expression.Should().BeSameAs(initial[1].Expression);
         edited[1].Expression.Should().Be(initial[1].Expression);
@@ -118,8 +126,12 @@ public class ElmTestDiscoveryCacheTests
                 Test.describe "mixed" [ make "three" 3, make "four" 4 ]
             """;
 
-        var (runners, _) = RunTemplates(
-            source, ElmTestDiscoveryCaches.CreateInMemory(), CompletedTestKind.Passed, CompletedTestKind.Failed);
+        var (runners, _) =
+            RunTemplates(
+                source,
+                ElmTestDiscoveryCaches.CreateInMemory(),
+                CompletedTestKind.Passed,
+                CompletedTestKind.Failed);
 
         runners[0].Expression.Should().BeSameAs(runners[1].Expression);
         runners[0].Environment.Should().NotBe(runners[1].Environment);
@@ -140,8 +152,12 @@ public class ElmTestDiscoveryCacheTests
 
         var caches = ElmTestDiscoveryCaches.CreateInMemory();
         var (first, _) = RunTemplates(source, caches, CompletedTestKind.Passed);
-        var (edited, _) = RunTemplates(
-            source.Replace("make 3", "make 4", StringComparison.Ordinal), caches, CompletedTestKind.Failed);
+
+        var (edited, _) =
+            RunTemplates(
+                source.Replace("make 3", "make 4", StringComparison.Ordinal),
+                caches,
+                CompletedTestKind.Failed);
 
         // The exporter has no frame argument. Its body is specific to this invocation.
         ((PineValue.ListValue)first[0].Environment).Items.Length.Should().Be(1);
@@ -162,9 +178,13 @@ public class ElmTestDiscoveryCacheTests
                     [ make "minus" (diff 5), make "plus" (add 5), make "also minus" (diff 4) ]
             """;
 
-        var (runners, _) = RunTemplates(
-            source, ElmTestDiscoveryCaches.CreateInMemory(),
-            CompletedTestKind.Passed, CompletedTestKind.Failed, CompletedTestKind.Failed);
+        var (runners, _) =
+            RunTemplates(
+                source,
+                ElmTestDiscoveryCaches.CreateInMemory(),
+                CompletedTestKind.Passed,
+                CompletedTestKind.Failed,
+                CompletedTestKind.Failed);
 
         runners[0].Expression.Should().BeSameAs(runners[2].Expression);
         runners[0].Environment.Should().NotBe(runners[2].Environment);
@@ -188,9 +208,13 @@ public class ElmTestDiscoveryCacheTests
 
         var caches = ElmTestDiscoveryCaches.CreateInMemory();
         var (first, count) = RunTemplates(source, caches, CompletedTestKind.Passed, CompletedTestKind.Failed);
-        var (edited, after) = RunTemplates(
-            source.Replace("[ 4, 9 ]", "[ 7, 4 ]", StringComparison.Ordinal),
-            caches, CompletedTestKind.Failed, CompletedTestKind.Passed);
+
+        var (edited, after) =
+            RunTemplates(
+                source.Replace("[ 4, 9 ]", "[ 7, 4 ]", StringComparison.Ordinal),
+                caches,
+                CompletedTestKind.Failed,
+                CompletedTestKind.Passed);
 
         first[0].Expression.Should().BeSameAs(first[1].Expression);
         first[0].Environment.Should().NotBe(first[1].Environment);
@@ -217,9 +241,13 @@ public class ElmTestDiscoveryCacheTests
 
         var caches = ElmTestDiscoveryCaches.CreateInMemory();
         var (first, count) = RunTemplates(source, caches, CompletedTestKind.Passed, CompletedTestKind.Failed);
-        var (edited, after) = RunTemplates(
-            source.Replace("3 7", "8 2", StringComparison.Ordinal),
-            caches, CompletedTestKind.Failed, CompletedTestKind.Failed);
+
+        var (edited, after) =
+            RunTemplates(
+                source.Replace("3 7", "8 2", StringComparison.Ordinal),
+                caches,
+                CompletedTestKind.Failed,
+                CompletedTestKind.Failed);
 
         edited[0].Environment.Should().NotBe(first[0].Environment);
         edited[0].Expression.Should().Be(first[0].Expression);
@@ -257,10 +285,11 @@ public class ElmTestDiscoveryCacheTests
         original[0].Expression.Should().BeSameAs(original[1].Expression);
         original[0].Environment.Should().NotBe(original[1].Environment);
 
-        var edited = Compile(
-            source.Replace("[ 1, 2 ]", "[ 2, 3 ]", StringComparison.Ordinal),
-            CompletedTestKind.Passed,
-            CompletedTestKind.Failed);
+        var edited =
+            Compile(
+                source.Replace("[ 1, 2 ]", "[ 2, 3 ]", StringComparison.Ordinal),
+                CompletedTestKind.Passed,
+                CompletedTestKind.Failed);
 
         caches.CanonicalDeclarations.Semantic.Emission.Count.Should().Be(count);
         edited[0].Expression.Should().Be(original[0].Expression);
@@ -273,17 +302,19 @@ public class ElmTestDiscoveryCacheTests
     {
         var caches = ElmTestDiscoveryCaches.CreateInMemory();
         using var session = new ElmTestRunCacheSession(discoveryCaches: caches);
-        var discovery = Discover(
-            """
-            make name xs =
-                let
-                    check n = Expect.equal n (List.length xs)
-                in
-                Test.test name (\_ -> check 2)
 
-            suite = Test.describe "lists" [ make "empty" [], make "two" [ 10, 20 ] ]
-            """,
-            caches);
+        var discovery =
+            Discover(
+                """
+                make name xs =
+                    let
+                        check n = Expect.equal n (List.length xs)
+                    in
+                    Test.test name (\_ -> check 2)
+
+                suite = Test.describe "lists" [ make "empty" [], make "two" [ 10, 20 ] ]
+                """,
+                caches);
 
         using var invocation = session.BeginCompilationInvocation();
         var entries = discovery.PrepareExecution(canonicalizationCache: session.DeclarationCanonicalization);
@@ -296,8 +327,11 @@ public class ElmTestDiscoveryCacheTests
         ElmTestRunner.ExecuteDiscoveredTest(items[0], first, session).Kind.Should().Be(CompletedTestKind.Failed);
         ElmTestRunner.ExecuteDiscoveredTest(items[1], second, session).Kind.Should().Be(CompletedTestKind.Passed);
 
-        var selected = discovery.PrepareExecution(
-            [items[1].Id], canonicalizationCache: session.DeclarationCanonicalization).Single().Value;
+        var selected =
+            discovery.PrepareExecution(
+                [items[1].Id],
+                canonicalizationCache: session.DeclarationCanonicalization).Single().Value;
+
         ElmTestRunner.ExecuteDiscoveredTest(items[1], selected, session).Kind.Should().Be(CompletedTestKind.Passed);
     }
 

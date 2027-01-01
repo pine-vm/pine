@@ -15,7 +15,7 @@ public class TypeAliasExpansionTests
         {
             [DeclQualifiedName.Create(["Example"], "Id")] = new([], Type.Int()),
             [DeclQualifiedName.Create(["Example"], "Box")] =
-                new(["item"], new Type.ListType(new Type.TypeVariable("item")))
+            new(["item"], new Type.ListType(new Type.TypeVariable("item")))
         };
 
     [Fact]
@@ -35,7 +35,8 @@ public class TypeAliasExpansionTests
     {
         var type =
             new Type.OpenRecordType(
-                "r", [("items", new Type.ChoiceType(["Example"], "Box", [new Type.ChoiceType([], "Id", [])]))]);
+                "r",
+                [("items", new Type.ChoiceType(["Example"], "Box", [new Type.ChoiceType([], "Id", [])]))]);
 
         TypeInference.ExpandTypeAliases(type, s_aliases, ["Example"]).Should().Be(
             new Type.OpenRecordType("r", [("items", new Type.ListType(Type.Int()))]));

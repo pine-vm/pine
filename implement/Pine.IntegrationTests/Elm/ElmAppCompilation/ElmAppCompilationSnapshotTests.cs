@@ -253,6 +253,7 @@ public class ElmAppCompilationSnapshotTests
         foreach (var edit in new[] { "before", "after" })
         {
             var text = edit + unique;
+
             var result =
                 LowerAppWithElmMakeDependency(
                     frontendOutsideProject: false,

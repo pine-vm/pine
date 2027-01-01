@@ -104,6 +104,7 @@ public partial class ElmSyntaxInterpreter
         // Only the shape of the application and the original prepared code enter the compiler.
         private static readonly DeclQualifiedName s_frameOwner =
             DeclQualifiedName.Create(["$PineSyntaxClosure"], "frame");
+
         private static readonly Model.Expression s_frame =
             new Model.Expression.ReferenceExpression(
                 new Model.Reference.Local(new Model.BindingId.Local(new Model.FunctionId.Source(s_frameOwner), 0)));
@@ -119,8 +120,11 @@ public partial class ElmSyntaxInterpreter
         private readonly HashSet<DeclQualifiedName> m_withFrame = [];
 
         private readonly Dictionary<Model.Expression, DeclQualifiedName> m_rootTemplates = [];
+
         private readonly HashSet<DeclQualifiedName> m_templateCode = [];
+
         private readonly Dictionary<PineValue, DeclQualifiedName> m_constants = [];
+
         private readonly List<PineValue?> m_frames = [];
 
         // Prepared source literals are code constants. Intern them separately from
@@ -141,10 +145,15 @@ public partial class ElmSyntaxInterpreter
             DeclQualifiedName.Create(["$PineSyntaxClosure"], "self");
 
         private static Model.Expression Invoke(Model.Expression function, List<Model.Expression> args) =>
-            args.Count == 0 ? function :
+            args.Count == 0
+            ?
+            function
+            :
             function is Model.Expression.Application partial
-                ? new Model.Expression.Application(partial.Function, new(partial.Arguments.Concat(args)))
-                : new Model.Expression.Application(function, new(args));
+            ?
+            new Model.Expression.Application(partial.Function, new(partial.Arguments.Concat(args)))
+            :
+            new Model.Expression.Application(function, new(args));
 
         private enum CaptureKind
         {
@@ -198,7 +207,9 @@ public partial class ElmSyntaxInterpreter
             var values = new List<PineValue>();
             var path = new HashSet<PineValueInProcess>(ReferenceEqualityComparer.Instance);
             var bound = new Dictionary<ElmClosureInProcess, Model.Expression>(ReferenceEqualityComparer.Instance);
-            var recursiveNames = new Dictionary<ElmClosureInProcess, DeclQualifiedName>(ReferenceEqualityComparer.Instance);
+
+            var recursiveNames =
+                new Dictionary<ElmClosureInProcess, DeclQualifiedName>(ReferenceEqualityComparer.Instance);
 
             // A whole data tree contributes one projection, regardless of its length.
             // Only an actual expansion (including each child of a mixed list) costs code.
@@ -219,7 +230,9 @@ public partial class ElmSyntaxInterpreter
                     // declaration exists. The ordinary SCC compiler builds the function table.
                     if (!specialize || value is not ElmClosureInProcess recursive ||
                         recursive.ArgumentsAlreadyCollected.Count != 0)
+                    {
                         return null;
+                    }
 
                     if (!recursiveNames.TryGetValue(recursive, out var reserved))
                         recursiveNames.Add(recursive, reserved = FreshName());
@@ -263,18 +276,26 @@ public partial class ElmSyntaxInterpreter
                     }
 
                     if (specialize && value is ElmChoiceTagConstructorInProcess tag)
-                        return ApplyBound(
-                            new Model.Expression.ReferenceExpression(new Model.Reference.Constructor(
-                                DeclQualifiedName.Create(tag.TypeName.Namespaces, tag.TagName))),
-                            tag.Arguments, depth);
+                    {
+                        return
+                            ApplyBound(
+                                new Model.Expression.ReferenceExpression(
+                                    new Model.Reference.Constructor(
+                                        DeclQualifiedName.Create(tag.TypeName.Namespaces, tag.TagName))),
+                                tag.Arguments,
+                                depth);
+                    }
 
                     if (value is not ElmClosureInProcess closure)
                         return null;
 
                     var target = DeclaredReference(closure) ?? BindImplementation(closure, depth);
+
                     if (target is null ||
                         ApplyBound(target, closure.ArgumentsAlreadyCollected, depth) is not { } result)
+                    {
                         return null;
+                    }
 
                     if (specialize)
                         bound.Add(closure, result);
@@ -329,13 +350,17 @@ public partial class ElmSyntaxInterpreter
                     }
                     else if (Bind(child, depth + 1) is { } capture)
                         args.Add(capture);
+
                     else
                         return null;
                 }
 
-                object key = closure.Source is ElmClosureInProcess.SourceRef.Lambda lambda
-                    ? lambda.LambdaExpression
-                    : ((ElmClosureInProcess.SourceRef.Declared)closure.Source).Implementation;
+                object key =
+                    closure.Source is ElmClosureInProcess.SourceRef.Lambda lambda
+                    ?
+                    lambda.LambdaExpression
+                    :
+                    ((ElmClosureInProcess.SourceRef.Declared)closure.Source).Implementation;
 
                 if (!specialize)
                 {
@@ -347,12 +372,14 @@ public partial class ElmSyntaxInterpreter
                     if (!m_genericTemplates.TryGetValue(key, out var generic))
                     {
                         var id = FreshName();
+
                         m_generated.Add(
                             id,
                             Function(
                                 id,
                                 [.. names.Select(name => new AST.Pattern.VarPattern(name)), .. patterns],
                                 RestoreExpression(body)));
+
                         m_templateCode.Add(id);
                         generic = (names, id);
                         m_genericTemplates.Add(key, generic);
@@ -374,12 +401,16 @@ public partial class ElmSyntaxInterpreter
                     if (!m_captures[previous].Select(pair => pair.Name).SequenceEqual(names))
                         return null;
 
-                    return m_withFrame.Contains(previous)
-                        ? Invoke(Reference(previous), [s_frame])
-                        : Reference(previous);
+                    return
+                        m_withFrame.Contains(previous)
+                        ?
+                        Invoke(Reference(previous), [s_frame])
+                        :
+                        Reference(previous);
                 }
 
                 var needsFrame = reserved || Model.Compilation.References(shape).Any(r => r is Model.Reference.Local);
+
                 if (patterns.Count + (needsFrame ? 1 : 0) > 8)
                     return null;
 
@@ -403,6 +434,7 @@ public partial class ElmSyntaxInterpreter
                 }
 
                 m_captures.Add(implementation, [.. names.Zip(args)]);
+
                 if (!reserved)
                     shapes.Add(shape, implementation);
 
@@ -411,7 +443,9 @@ public partial class ElmSyntaxInterpreter
 
             if (Bind(function, 0) is not { } runner ||
                 ApplyBound(runner, arguments, 0, atRoot: true) is not { } root)
+            {
                 return null;
+            }
 
             // Give the interned root's frame its actual binding identity.
             if (!m_rootTemplates.TryGetValue(root, out var name))
@@ -701,10 +735,17 @@ public partial class ElmSyntaxInterpreter
                 var id = new Model.FunctionId.Source(name);
 
                 if (sourceReachable.Contains(name))
-                    functions.Add(id, new Model.Function(
-                        rootTemplates.Contains(name)
-                        ? new([new Model.Pattern.VarPattern(new Model.BindingId.Local(id, 0))])
-                        : new([]), body));
+                {
+                    functions.Add(
+                        id,
+                        new Model.Function(
+                            rootTemplates.Contains(name)
+                            ?
+                            new([new Model.Pattern.VarPattern(new Model.BindingId.Local(id, 0))])
+                            :
+                            new([]),
+                            body));
+                }
             }
 
             foreach (var (name, captures) in m_captures)
@@ -720,9 +761,12 @@ public partial class ElmSyntaxInterpreter
                 Model.Expression BindFrame(Model.Expression expression)
                 {
                     if (expression == s_frame)
-                        return new Model.Expression.ReferenceExpression(
-                            new Model.Reference.Local(
-                                ((Model.Pattern.VarPattern)function.Parameters[captures.Length]).Binding));
+                    {
+                        return
+                            new Model.Expression.ReferenceExpression(
+                                new Model.Reference.Local(
+                                    ((Model.Pattern.VarPattern)function.Parameters[captures.Length]).Binding));
+                    }
 
                     return Model.ExpressionTransform.MapChildren(expression, BindFrame);
                 }
@@ -738,19 +782,23 @@ public partial class ElmSyntaxInterpreter
                 {
                     if (expression is Model.Expression.ReferenceExpression { Reference: Model.Reference.Local local } &&
                         replacements.TryGetValue(local.Binding, out var replacement))
+                    {
                         return replacement;
+                    }
 
-                    if (expression is Model.Expression.Application
+                    if (expression is
+                        Model.Expression.Application
                         {
                             Function: Model.Expression.ReferenceExpression { Reference: Model.Reference.Local callee }
                         } call && replacements.TryGetValue(callee.Binding, out var known) &&
                         known is Model.Expression.Application partial)
                     {
-                        return call with
-                        {
-                            Function = partial.Function,
-                            Arguments = new(partial.Arguments.Concat(call.Arguments.Select(Substitute)))
-                        };
+                        return
+                            call with
+                            {
+                                Function = partial.Function,
+                                Arguments = new(partial.Arguments.Concat(call.Arguments.Select(Substitute)))
+                            };
                     }
 
                     return Model.ExpressionTransform.MapChildren(expression, Substitute);
@@ -800,7 +848,9 @@ public partial class ElmSyntaxInterpreter
                         if (input.Members.Any(
                             member => !sourceProgram.Functions.ContainsKey(member.Key) &&
                                 !m_templateCode.Contains(member.Key.SourceDeclaration)))
+                        {
                             return Model.Compilation.CompileScc(input);
+                        }
 
                         if (unitCache.Emission.TryGetValue(input, out var cached))
                             return cached;
@@ -827,8 +877,10 @@ public partial class ElmSyntaxInterpreter
                                 parseCache.ParseExpression(callable.EncodedBody).Extract(
                                     error => throw new InvalidOperationException(error)),
                                 m_frames[index] is { } frame
-                                ? PineValue.List([PineValue.List([.. callable.EnvFunctions]), frame])
-                                : PineValue.List([PineValue.List([.. callable.EnvFunctions])]))
+                                ?
+                                PineValue.List([PineValue.List([.. callable.EnvFunctions]), frame])
+                                :
+                                PineValue.List([PineValue.List([.. callable.EnvFunctions])]))
                             {
                                 ReturnsDebugResult = callable.DebugMode is not Model.DebugResultMode.None
                             };
@@ -910,9 +962,12 @@ public partial class ElmSyntaxInterpreter
                     declared.Name != s_ignoredDebugLog &&
                     declared.Name.Namespaces.Count == 1 && declared.Name.Namespaces[0] is "Basics" or "Debug";
 
-                return native
-                    ? new Model.Expression.ReferenceExpression(new Model.Reference.Native(declared.Name))
-                    : Reference(declared.Name);
+                return
+                    native
+                    ?
+                    new Model.Expression.ReferenceExpression(new Model.Reference.Native(declared.Name))
+                    :
+                    Reference(declared.Name);
             }
 
             return null;
@@ -952,6 +1007,7 @@ public partial class ElmSyntaxInterpreter
                 return Apply(reference, closure.ArgumentsAlreadyCollected);
 
             var (arguments, expression) = ClosureSyntax(closure);
+
             var captures =
                 CaptureNames(closure, arguments, expression)
                 .Select(name => (Name: name, Value: Reference(Export(closure.CapturedBindings[name])))).ToArray();
@@ -972,7 +1028,9 @@ public partial class ElmSyntaxInterpreter
         private AST.Expression RestoreExpression(PreparedExpression expression) =>
             expression switch
             {
-                PreparedExpression.ValueLiteral literal => new AST.Expression.Identifier(CodeConstant(literal.Value.Evaluate())),
+                PreparedExpression.ValueLiteral literal =>
+                new AST.Expression.Identifier(CodeConstant(literal.Value.Evaluate())),
+
                 PreparedExpression.Identifier identifier => new AST.Expression.Identifier(identifier.QualifiedName),
 
                 PreparedExpression.Negation negation =>
