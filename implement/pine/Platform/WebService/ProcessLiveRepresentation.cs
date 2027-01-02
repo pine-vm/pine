@@ -59,6 +59,8 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
     private readonly SemaphoreSlim _persistenceLock = new(1, 1);
 
+    private volatile bool _pausedForCutover;
+
     private readonly PeriodicTimer _timer;
 
     private readonly Task _timerLoop;
@@ -144,9 +146,7 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
                 if (cancellationToken.IsCancellationRequested)
                     return;
 
-                await ProcessElmAppCmdsAsync();
-
-                ProcessEventTimeHasArrived(_getDateTimeOffset());
+                await ProcessElmAppCmdsAsync(timerTick: true);
             }
             while (await _timer.WaitForNextTickAsync());
         }
@@ -178,7 +178,26 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
             posixTimeMilli: currentTime.ToUnixTimeMilliseconds());
     }
 
-    private async Task ProcessElmAppCmdsAsync()
+    // Called after public requests have drained. Flush updates from the last
+    // timer tick or command response before sealing the current history.
+    internal void PauseForCutover(CancellationToken cancellationToken)
+    {
+        _persistenceLock.Wait(cancellationToken);
+
+        try
+        {
+            _progressWriter.FunctionApplications(_mutatingWebServiceApp.DequeueApplyFunctionReports());
+            _pausedForCutover = true;
+        }
+        finally
+        {
+            _persistenceLock.Release();
+        }
+    }
+
+    internal void ResumeAfterFailedCutover() => _pausedForCutover = false;
+
+    private async Task ProcessElmAppCmdsAsync(bool timerTick = false)
     {
         // The timer and HTTP handlers both drain this queue. A handler must wait for
         // any earlier batch to finish writing even if it finds the queue empty.
@@ -186,14 +205,27 @@ public sealed class ProcessLiveRepresentation : IAsyncDisposable
 
         try
         {
+            if (_pausedForCutover)
+            {
+                if (timerTick)
+                    return;
+
+                // A handler that already timed out can still complete in the background.
+                throw new OperationCanceledException("The app is no longer accepting writes.");
+            }
+
             _progressWriter.FunctionApplications(_mutatingWebServiceApp.DequeueApplyFunctionReports());
+
+            // A completed command or tick can itself enqueue another update.
+            await _commandHost.ExchangeAsync(_mutatingWebServiceApp);
+
+            if (timerTick)
+                ProcessEventTimeHasArrived(_getDateTimeOffset());
         }
         finally
         {
             _persistenceLock.Release();
         }
-
-        await _commandHost.ExchangeAsync(_mutatingWebServiceApp);
     }
 
     private record struct StoreAppStateResetAndReductionReport(

@@ -9,6 +9,7 @@ using Pine.Core.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace Pine.Elm.Platform;
 
@@ -2267,10 +2268,13 @@ type alias LoadDependencyStruct =
     public static WebServiceConfig ConfigFromSourceFilesAndEntryFileName(
         FileTree sourceFiles,
         IReadOnlyList<string> entryFileName,
-        bool useElm019 = false)
+        bool useElm019 = false,
+        CancellationToken cancellationToken = default)
     {
         var compiledModulesValue =
-            CompiledModulesFromSourceFilesAndEntryFileName(sourceFiles, entryFileName, useElm019);
+            CompiledModulesFromSourceFilesAndEntryFileName(sourceFiles, entryFileName, useElm019, cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         return
             ConfigFromCompiledModules(
@@ -2283,7 +2287,8 @@ type alias LoadDependencyStruct =
     public static PineValue CompiledModulesFromSourceFilesAndEntryFileName(
         FileTree sourceFiles,
         IReadOnlyList<string> entryFileName,
-        bool useElm019 = false)
+        bool useElm019 = false,
+        CancellationToken cancellationToken = default)
     {
         var loweringResult =
             ElmAppCompilation.AsCompletelyLoweredElmApp(
@@ -2293,7 +2298,10 @@ type alias LoadDependencyStruct =
                 {
                     CompilationRootFilePath = entryFileName,
                     UseElm019 = useElm019
-                });
+                },
+                cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (loweringResult.IsErrOrNull() is { } loweringErr)
         {
@@ -2381,6 +2389,8 @@ type alias LoadDependencyStruct =
             if (availableDeclarations.Contains(optionalRoot))
                 hostRoots.Add(optionalRoot);
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         var compiled =
             AppEnvironmentCompilation.Compile(compilationUnitsPrepared.files, hostRoots)

@@ -19,6 +19,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace ElmTime.Platform.WebService;
 
@@ -118,7 +119,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         _appConfigParsed =
             WebServiceConfigFromDeployment(
                 lastAppConfig.AppConfigComponent,
-                overrideElmAppInterfaceConfig);
+                overrideElmAppInterfaceConfig,
+                cancellationToken);
 
         var progressWriter =
             new DelegatingProgressWriter(
@@ -141,6 +143,12 @@ public sealed class PersistentProcessLive : IAsyncDisposable
     {
         return await _processLiveRepresentation.ProcessHttpRequestAsync(requestEvent);
     }
+
+    internal void PauseForCutover(CancellationToken cancellationToken) =>
+        _processLiveRepresentation.PauseForCutover(cancellationToken);
+
+    internal void ResumeAfterFailedCutover() =>
+        _processLiveRepresentation.ResumeAfterFailedCutover();
 
     private void EnsurePersisted(
         IReadOnlyList<ApplyUpdateReport<WebServiceInterface.Command>> reports)
@@ -279,7 +287,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         ApplyFunctionOnLiteralsAndStateEvent applyFunctionOnLiteralAndState,
         PineValue lastAppState,
         IPineVM pineVM,
-        PineVMParseCache pineVMParseCache)
+        PineVMParseCache pineVMParseCache,
+        CancellationToken cancellationToken = default)
     {
         var parseAsFunctionRecord =
             FunctionRecord.ParseFunctionRecordTagged(
@@ -309,7 +318,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             ElmInteractiveEnvironment.ApplyFunction(
                 pineVM,
                 parseFunctionOk,
-                [.. argumentsBeforeState.Items.ToArray(), lastAppState]);
+                [.. argumentsBeforeState.Items.ToArray(), lastAppState],
+                cancellationToken);
     }
 
     public static Expression ExpressionForPath(
@@ -482,12 +492,15 @@ public sealed class PersistentProcessLive : IAsyncDisposable
     private static IEnumerable<CompositionLogRecordWithResolvedDependencies>
         EnumerateCompositionLogRecordsForRestoreProcessAndLoadDependencies(
         IProcessStoreReader storeReader,
-        Dictionary<string, PineValue> componentCache) =>
+        Dictionary<string, PineValue> componentCache,
+        CancellationToken cancellationToken = default) =>
         storeReader
         .EnumerateSerializedCompositionLogRecordsReverse()
         .Select(
             serializedCompositionLogRecord =>
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var compositionRecordHashBase16 =
                     CompositionLogRecordInFile.HashBase16FromCompositionRecord(serializedCompositionLogRecord);
 
@@ -566,7 +579,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         var compositionEventsFromLatestReduction =
             EnumerateCompositionLogRecordsForRestoreProcessAndLoadDependencies(
                 storeReader,
-                componentCache)
+                componentCache,
+                cancellationToken)
             .ToImmutableList();
 
         if (compositionEventsFromLatestReduction.IsEmpty)
@@ -643,6 +657,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                         LastCompositionLogRecordHashBase16 = compositionLogRecord.CompositionRecordHashBase16
                     });
 
+            cancellationToken.ThrowIfCancellationRequested();
+
             var compositionEvent = compositionLogRecord.CompositionRecord.compositionEvent;
 
             if (compositionLogRecord.Reduction is { } reductionWithResolvedDependencies)
@@ -679,7 +695,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                     process,
                     pineVM,
                     pineVMParseCache: pineVM.ParseCache,
-                    overrideElmAppInterfaceConfig)
+                    overrideElmAppInterfaceConfig,
+                    cancellationToken)
                 .AndThen(ContinueOk);
         }
 
@@ -733,7 +750,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         PersistentProcessLiveRepresentationDuringRestore processBefore,
         IPineVM pineVM,
         PineVMParseCache pineVMParseCache,
-        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig)
+        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig,
+        CancellationToken cancellationToken)
     {
         if (compositionEvent.SetElmAppState is { } setElmAppState)
         {
@@ -760,7 +778,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             var appConfigParsedBefore =
                 WebServiceConfigFromDeployment(
                     lastAppConfig.AppConfigComponent,
-                    overrideElmAppInterfaceConfig);
+                    overrideElmAppInterfaceConfig,
+                    cancellationToken);
 
             var appConfigTreeNext =
                 deployAppConfigAndMigrateElmAppState;
@@ -768,24 +787,28 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             var appConfigParsedNext =
                 WebServiceConfigFromDeployment(
                     deployAppConfigAndMigrateElmAppState,
-                    overrideElmAppInterfaceConfig);
+                    overrideElmAppInterfaceConfig,
+                    cancellationToken);
 
             var appStateEncoded =
                 appConfigParsedBefore.JsonAdapter.EncodeAppStateAsJsonValue(
                     lastAppState,
-                    pineVM)
+                    pineVM,
+                    cancellationToken)
                 .Extract(err => throw new Exception("Failed to encode app state: " + err));
 
             var appStateDecoded =
                 appConfigParsedNext.JsonAdapter.DecodePreviousAppStateFromJsonValue(
                     appStateEncoded,
-                    pineVM)
+                    pineVM,
+                    cancellationToken)
                 .Extract(err => throw new Exception("Failed to decode app state: " + err));
 
             var migrateResult =
                 appConfigParsedNext.JsonAdapter.MigratePreviousAppState(
                     appStateDecoded,
-                    pineVM);
+                    pineVM,
+                    cancellationToken);
 
             {
                 if (migrateResult.IsErrOrNull() is { } err)
@@ -816,7 +839,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             var appConfigParsed =
                 WebServiceConfigFromDeployment(
                     appConfig,
-                    overrideElmAppInterfaceConfig);
+                    overrideElmAppInterfaceConfig,
+                    cancellationToken);
 
             return
                 processBefore with
@@ -839,7 +863,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                     applyFunctionOnLiteralAndState,
                     lastAppState,
                     pineVM,
-                    pineVMParseCache);
+                    pineVMParseCache,
+                    cancellationToken);
 
             {
                 if (evalResult.IsErrOrNull() is { } err)
@@ -865,19 +890,25 @@ public sealed class PersistentProcessLive : IAsyncDisposable
 
     public static WebServiceInterface.WebServiceConfig WebServiceConfigFromDeployment(
         PineValue deploymentValue,
-        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig)
+        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var appConfigTree =
             FileTreeEncoding.Parse(deploymentValue)
             .Extract(err => throw new Exception("Failed to parse app config as file tree: " + err));
 
-        return WebServiceConfigFromDeployment(appConfigTree, overrideElmAppInterfaceConfig);
+        return WebServiceConfigFromDeployment(appConfigTree, overrideElmAppInterfaceConfig, cancellationToken);
     }
 
     public static WebServiceInterface.WebServiceConfig WebServiceConfigFromDeployment(
         FileTree appConfigTree,
-        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig)
+        ElmAppInterfaceConfig? overrideElmAppInterfaceConfig,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var compilationRootFilePath =
             overrideElmAppInterfaceConfig?.CompilationRootFilePath
             ??
@@ -887,7 +918,8 @@ public sealed class PersistentProcessLive : IAsyncDisposable
             WebServiceInterface.ConfigFromSourceFilesAndEntryFileName(
                 appConfigTree,
                 compilationRootFilePath,
-                useElm019: overrideElmAppInterfaceConfig?.UseElm019 ?? false);
+                useElm019: overrideElmAppInterfaceConfig?.UseElm019 ?? false,
+                cancellationToken: cancellationToken);
 
         return appConfigParsed;
     }
@@ -1014,13 +1046,25 @@ public sealed class PersistentProcessLive : IAsyncDisposable
         CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
         IFileStoreReader fileStoreReader,
         Action<string>? logger = null,
-        bool useElm019 = false)
+        bool useElm019 = false,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var projectionResult =
             IProcessStoreReader.ProjectFileStoreReaderForAppendedCompositionLogEvent(
                 originalFileStore: fileStoreReader,
                 compositionLogEvent: compositionLogEvent);
 
+        return TestContinueWithProjection(projectionResult, logger, useElm019, cancellationToken);
+    }
+
+    internal static Result<string, FileStoreReaderProjectionResult> TestContinueWithProjection(
+        FileStoreReaderProjectionResult projectionResult,
+        Action<string>? logger,
+        bool useElm019,
+        CancellationToken cancellationToken)
+    {
         var discardingWriter = new DiscardingStoreWriter();
 
         try
@@ -1029,14 +1073,21 @@ public sealed class PersistentProcessLive : IAsyncDisposable
                 LoadFromStoreAndRestoreProcess(
                     new ProcessStoreReaderInFileStore(projectionResult.ProjectedReader),
                     storeWriter: discardingWriter,
-                    cancellationToken: default,
+                    cancellationToken: cancellationToken,
                     getDateTimeOffset: () => DateTimeOffset.Now,
                     logger: message => logger?.Invoke(message),
                     overrideElmAppInterfaceConfig: ElmAppInterfaceConfig.Default with { UseElm019 = useElm019 })
-                .Map(_ => projectionResult);
+                .Map(
+                    restored =>
+                    {
+                        // The validation process owns a timer. Only the committed app should keep running.
+                        restored.process.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                        return projectionResult;
+                    });
         }
         catch (Exception e)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return "Failed with exception: " + e;
         }
     }

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ElmTime.Platform.WebService;
@@ -96,14 +97,15 @@ public static class Asp
         }
     }
 
-    public static async Task<ReadOnlyMemory<byte>> CopyRequestBodyAsync(HttpRequest httpRequest)
+    public static async Task<ReadOnlyMemory<byte>> CopyRequestBodyAsync(
+        HttpRequest httpRequest, CancellationToken cancellationToken = default)
     {
         httpRequest.EnableBuffering(bufferThreshold: 100_000);
         httpRequest.Body.Position = 0;
 
         using var memoryStream = new MemoryStream();
 
-        await httpRequest.Body.CopyToAsync(memoryStream);
+        await httpRequest.Body.CopyToAsync(memoryStream, cancellationToken);
 
         httpRequest.Body.Position = 0;
 

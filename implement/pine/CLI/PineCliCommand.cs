@@ -178,14 +178,15 @@ public partial class PineCliCommand
         AttemptHttpRequest(
         Func<System.Net.Http.HttpRequestMessage> buildRequestBeforeAddingCommonHeaders,
         string? defaultPassword,
-        bool promptForPasswordOnConsole)
+        bool promptForPasswordOnConsole,
+        TimeSpan? timeout = null)
     {
         System.Net.Http.HttpRequestMessage buildRequest() =>
             AddUserAgentHeader(buildRequestBeforeAddingCommonHeaders());
 
         using var httpClient = new System.Net.Http.HttpClient();
 
-        httpClient.Timeout = TimeSpan.FromMinutes(4);
+        httpClient.Timeout = timeout ?? TimeSpan.FromMinutes(4);
 
         void SetHttpClientPassword(string? password)
         {

@@ -1,11 +1,14 @@
 using ElmTime;
+using ElmTime.Platform.WebService;
 using Pine.Core;
 using Pine.Core.Addressing;
+using Pine.Core.CLI;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.IO;
 using System;
 using System.CommandLine;
+using System.Globalization;
 
 using ElmTimePlatform = ElmTime.Platform;
 
@@ -27,6 +30,25 @@ public static class DeployCommand
         var sitePasswordOption = new Option<string?>("--site-password");
 
         var initAppStateOption = new Option<bool>("--init-app-state");
+
+        var timeoutOption =
+            new Option<double?>("--timeout")
+            {
+                Description =
+                "Deployment timeout in seconds (also accepts 500ms, 10min, 1h). " +
+                "Defaults to a 4-minute HTTP wait and no server or local validation deadline."
+            };
+
+        NumericOptionParsing.SetTimeParser(
+            timeoutOption,
+            TimeUnit.Seconds,
+            seconds => seconds is { } value && (!double.IsFinite(value) || value * 1000 is < 1 or > int.MaxValue)
+            ?
+            "--timeout must be between 1 and 2147483647 milliseconds."
+            :
+            null);
+
+        command.Add(timeoutOption);
 
         var useElm019Option = PineCliCommand.UseElm019Option();
         command.Add(useElm019Option);
@@ -63,7 +85,13 @@ public static class DeployCommand
                         siteDefaultPassword: actualPassword,
                         initElmAppState: initAppState,
                         promptForPasswordOnConsole: true,
-                        useElm019: useElm019);
+                        useElm019: useElm019,
+                        timeout:
+                        parseResult.GetValue(timeoutOption) is { } seconds
+                        ?
+                        TimeSpan.FromMilliseconds(Math.Round(seconds * 1000, MidpointRounding.AwayFromZero))
+                        :
+                        null);
 
                 PineCliCommand.WriteReportToFileInReportDirectory(
                     reportContent:
@@ -72,7 +100,7 @@ public static class DeployCommand
                         PineCliCommand.ReportJsonSerializerOptions),
                     reportKind: "deploy.json");
 
-                return 0;
+                return deployReport.responseFromServer?.statusCode is >= 200 and < 300 ? 0 : 1;
             });
 
         return command;
@@ -96,7 +124,8 @@ public static class DeployCommand
         string? siteDefaultPassword,
         bool initElmAppState,
         bool promptForPasswordOnConsole,
-        bool useElm019 = false)
+        bool useElm019 = false,
+        TimeSpan? timeout = null)
     {
         var beginTime = BytesConversions.TimeStringViewForReport(DateTimeOffset.UtcNow);
 
@@ -124,9 +153,11 @@ public static class DeployCommand
 
         Exception? deployException = null;
 
+        var local = PineCliCommand.LooksLikeLocalSite(site);
+
         try
         {
-            if (!PineCliCommand.LooksLikeLocalSite(site))
+            if (!local)
             {
                 var deployAddress =
                     site.TrimEnd('/') +
@@ -136,10 +167,22 @@ public static class DeployCommand
                     :
                     ElmTimePlatform.WebService.StartupAdminInterface.PathApiDeployAndMigrateAppState);
 
+                if (timeout is { } duration)
+                {
+                    if (duration.TotalMilliseconds is < 1 or > int.MaxValue)
+                        throw new ArgumentOutOfRangeException(nameof(timeout));
+
+                    var milliseconds = (int)Math.Ceiling(duration.TotalMilliseconds);
+
+                    deployAddress +=
+                        "?" + DeploymentDeadline.QueryParameter + "=" +
+                        milliseconds.ToString(CultureInfo.InvariantCulture);
+                }
+
                 Console.WriteLine(
                     "Attempting to deploy app '" + compiledCompositionId + "' to '" + deployAddress + "'...");
 
-                var httpResponse =
+                using var httpResponse =
                     PineCliCommand.AttemptHttpRequest(
                         () =>
                         {
@@ -164,7 +207,8 @@ public static class DeployCommand
                                 };
                         },
                         defaultPassword: siteDefaultPassword,
-                        promptForPasswordOnConsole: promptForPasswordOnConsole).Result.httpResponse;
+                        promptForPasswordOnConsole: promptForPasswordOnConsole,
+                        timeout: timeout).GetAwaiter().GetResult().httpResponse;
 
                 var responseContentString = httpResponse.Content.ReadAsStringAsync().Result;
 
@@ -188,6 +232,8 @@ public static class DeployCommand
             }
             else
             {
+                using var deadline = timeout is { } duration ? new DeploymentDeadline(duration) : null;
+
                 var processStoreFileStore = new FileStoreFromSystemIOFile(site);
 
                 var processStoreWriter =
@@ -203,6 +249,7 @@ public static class DeployCommand
 
                 var appConfigComponent = FileTreeEncoding.Encode(appConfigTree);
 
+                deadline?.ThrowIfExpired();
                 processStoreWriter.StoreComponent(appConfigComponent);
 
                 var appConfigValueInFile =
@@ -222,13 +269,29 @@ public static class DeployCommand
                     ElmTimePlatform.WebService.StartupAdminInterface.AttemptContinueWithCompositionEventAndCommit(
                         compositionLogEvent,
                         processStoreFileStore,
+                        deadline,
                         useElm019: useElm019);
+
+                if (statusCode is not 200)
+                    Console.Error.WriteLine("Deployment failed: " + responseReport.result);
 
                 responseFromServer =
                     new PineCliCommand.ResponseFromServerReport(
                         statusCode: statusCode,
                         body: responseReport);
             }
+        }
+        catch (OperationCanceledException e)
+        {
+            var message =
+                local
+                ?
+                "Deployment timed out before committing process history."
+                :
+                "Deployment request timed out. The server may have committed it. Check the deployed state before retrying.";
+
+            Console.Error.WriteLine(message);
+            deployException = new TimeoutException(message, e);
         }
         catch (Exception e)
         {

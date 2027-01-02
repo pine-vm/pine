@@ -17,6 +17,7 @@ using Pine.Platform.WebService.Https;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http.Headers;
@@ -153,72 +154,137 @@ public class StartupAdminInterface : IDisposable
             publicAppCancellation?.Dispose();
             publicAppCancellation = null;
 
-            if (publicAppHost is not { } host)
-                return;
+            PublicHostProcess host;
+            Task drained;
 
-            publicAppHost = null;
+            lock (requests)
+            {
+                if (publicAppHost is not { } current)
+                    return;
+
+                host = current;
+                publicAppHost = null;
+                drained = host.WhenIdle();
+            }
 
             logger.LogInformation("Begin to stop the public app.");
 
-            host.Drain();
+            host.State?.ApplicationStoppingCancellationTokenSource.Cancel();
+            drained.Wait(TimeSpan.FromSeconds(10));
             host.ProcessLiveRepresentation.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
+
+    private readonly object requests = new();
+
+    private TaskCompletionSource? resumeRequests;
 
     public record PublicHostProcess(
         PersistentProcessLive ProcessLiveRepresentation,
         IHost WebHost)
     {
-        private readonly object requests = new();
-
-        private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        private int inFlight;
-
-        private bool stopping;
-
         internal PublicAppState? State { get; init; }
 
-        internal async Task Dispatch(HttpContext context)
+        // All access is under the listener's requests lock, including host selection.
+        private int inFlight;
+
+        private TaskCompletionSource? idle;
+
+        internal void BeginRequest() => ++inFlight;
+
+        internal void EndRequest()
         {
-            lock (requests)
+            if (--inFlight == 0)
             {
-                if (stopping || State == null)
-                {
-                    context.Response.StatusCode = 503;
-                    return;
-                }
-
-                ++inFlight;
-            }
-
-            try
-            {
-                await State.HandleRequestAsync(context);
-            }
-            finally
-            {
-                lock (requests)
-                {
-                    if (--inFlight == 0 && stopping)
-                        drained.TrySetResult();
-                }
+                idle?.TrySetResult();
+                idle = null;
             }
         }
 
-        // Give outstanding requests the same shutdown allowance as the previous per-app host.
-        internal void Drain()
+        internal Task WhenIdle() =>
+            inFlight == 0
+            ?
+            Task.CompletedTask
+            :
+            (idle ??=
+                new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+    }
+
+    internal async Task DispatchPublicRequestAsync(HttpContext context)
+    {
+        PublicHostProcess? host;
+
+        while (true)
+        {
+            Task resume;
+
+            lock (requests)
+            {
+                if (resumeRequests is null)
+                {
+                    host = publicAppHost;
+                    host?.BeginRequest();
+                    break;
+                }
+
+                resume = resumeRequests.Task;
+            }
+
+            // A request waiting for cutover hasn't run any app code. Select the host
+            // again after activation (or after a failed deployment resumes the old app).
+            await resume.WaitAsync(context.RequestAborted);
+            context.RequestAborted.ThrowIfCancellationRequested();
+        }
+
+        if (host is null)
+        {
+            context.Response.StatusCode = 503;
+            await context.Response.WriteAsync("No application deployed.");
+            return;
+        }
+
+        try
+        {
+            if (host.State is { } state)
+                await state.HandleRequestAsync(context);
+
+            else
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        }
+        finally
         {
             lock (requests)
             {
-                stopping = true;
-
-                if (inFlight == 0)
-                    drained.TrySetResult();
+                host.EndRequest();
             }
+        }
+    }
 
-            State?.ApplicationStoppingCancellationTokenSource.Cancel();
-            drained.Task.Wait(TimeSpan.FromSeconds(10));
+    // Only the holder of avoidConcurrencyLock can pause or resume admission.
+    private void PauseForCutover(PublicHostProcess host, CancellationToken cancellationToken)
+    {
+        Task drained;
+
+        lock (requests)
+        {
+            resumeRequests = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            drained = host.WhenIdle();
+        }
+
+        // Existing requests may need timer/command progress to complete.
+        drained.Wait(cancellationToken);
+        host.ProcessLiveRepresentation.PauseForCutover(cancellationToken);
+    }
+
+    private void ResumeAfterCutover()
+    {
+        lock (requests)
+        {
+            if (resumeRequests is null)
+                return;
+
+            resumeRequests.TrySetResult();
+            resumeRequests = null;
         }
     }
 
@@ -270,15 +336,7 @@ public class StartupAdminInterface : IDisposable
             if (env.IsDevelopment())
                 listener.UseDeveloperExceptionPage();
 
-            listener.Run(
-                context =>
-                {
-                    if (publicAppHost is { } host)
-                        return host.Dispatch(context);
-
-                    context.Response.StatusCode = 503;
-                    return context.Response.WriteAsync("No application deployed.");
-                });
+            listener.Run(DispatchPublicRequestAsync);
 
             try
             {
@@ -391,7 +449,7 @@ public class StartupAdminInterface : IDisposable
     private RequestDelegate AdminInterfaceRun(
         ILogger logger,
         IFileStore processStoreFileStore,
-        IProcessStoreWriter processStoreWriter,
+        ProcessStoreWriterInFileStore processStoreWriter,
         string? adminPassword,
         Func<PublicHostProcess?> getPublicAppHost,
         object avoidConcurrencyLock,
@@ -415,7 +473,7 @@ public class StartupAdminInterface : IDisposable
     private async System.Threading.Tasks.Task AdminInterfaceRunAsync(
         ILogger logger,
         IFileStore processStoreFileStore,
-        IProcessStoreWriter processStoreWriter,
+        ProcessStoreWriterInFileStore processStoreWriter,
         string? adminPassword,
         Func<PublicHostProcess?> getPublicAppHost,
         object avoidConcurrencyLock,
@@ -497,27 +555,66 @@ public class StartupAdminInterface : IDisposable
 
         async System.Threading.Tasks.Task deployElmApp(bool initElmAppState)
         {
-            var deploymentZipArchive = await Asp.CopyRequestBodyAsync(context.Request);
+            int? timeoutMs = null;
 
+            if (context.Request.Query.TryGetValue(DeploymentDeadline.QueryParameter, out var parameter))
             {
-                try
+                if (parameter.Count != 1 ||
+                    !int.TryParse(parameter[0], NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
+                    value < 1)
                 {
-                    var filesFromZipArchive = ZipArchive.EntriesFromZipArchive(deploymentZipArchive).ToImmutableList();
-
-                    if (filesFromZipArchive.Count < 1)
-                        throw new Exception("Contains no files.");
-                }
-                catch (Exception e)
-                {
-                    context.Response.StatusCode = 400;
-                    await context.Response.WriteAsync("Malformed web app config zip-archive:\n" + e);
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    await context.Response.WriteAsync("timeoutMs must be a single integer from 1 to 2147483647.");
                     return;
                 }
+
+                timeoutMs = value;
             }
 
-            var deploymentTree =
-                FileTree.FromSetOfFilesWithCommonFilePath(
-                    ZipArchive.EntriesFromZipArchive(deploymentZipArchive));
+            using var deadline =
+                timeoutMs is { } ms
+                ?
+                new DeploymentDeadline(TimeSpan.FromMilliseconds(ms), context.RequestAborted)
+                :
+                null;
+
+            try
+            {
+                await deployArchive(initElmAppState, deadline);
+            }
+            catch (OperationCanceledException ex) when (deadline != null && ex.CancellationToken == deadline.Token)
+            {
+                if (context.RequestAborted.IsCancellationRequested)
+                    return;
+
+                context.Response.StatusCode = StatusCodes.Status408RequestTimeout;
+                await context.Response.WriteAsync("Deployment timed out before committing process history.");
+            }
+        }
+
+        async Task deployArchive(bool initElmAppState, DeploymentDeadline? deadline)
+        {
+            var deploymentZipArchive = await Asp.CopyRequestBodyAsync(context.Request, deadline?.Token ?? default);
+
+            FileTree deploymentTree;
+
+            try
+            {
+                var files = ZipArchive.EntriesFromZipArchive(deploymentZipArchive).ToImmutableList();
+
+                if (files.Count < 1)
+                    throw new Exception("Contains no files.");
+
+                deploymentTree = FileTree.FromSetOfFilesWithCommonFilePath(files);
+            }
+            catch (Exception e)
+            {
+                context.Response.StatusCode = 400;
+                await context.Response.WriteAsync("Malformed web app config zip-archive:\n" + e);
+                return;
+            }
+
+            deadline?.ThrowIfExpired();
 
             var deploymentPineValue = FileTreeEncoding.Encode(deploymentTree);
 
@@ -526,6 +623,7 @@ public class StartupAdminInterface : IDisposable
 
             logger.LogInformation("Got request to deploy app " + deploymentHashBase16);
 
+            deadline?.ThrowIfExpired();
             processStoreWriter.StoreComponent(deploymentPineValue);
 
             var deploymentEventValueInFile =
@@ -539,7 +637,7 @@ public class StartupAdminInterface : IDisposable
                     appConfigValueInFile: deploymentEventValueInFile,
                     initElmAppState: initElmAppState);
 
-            await attemptContinueWithCompositionEventAndSendHttpResponse(compositionLogEvent);
+            await attemptContinueWithCompositionEventAndSendHttpResponse(compositionLogEvent, deadline);
         }
 
         Result<string, IReadOnlyList<StateShim.InterfaceToHost.NamedExposedFunction>> listDatabaseFunctions()
@@ -700,7 +798,7 @@ public class StartupAdminInterface : IDisposable
                                 })
                             .Add(
                                 "post",
-                                async (context, publicAppHost) =>
+                                async (context, _) =>
                                 {
                                     var totalStopwatch = System.Diagnostics.Stopwatch.StartNew();
                                     var beginTime = BytesConversions.TimeStringViewForReport(DateTimeOffset.UtcNow);
@@ -709,16 +807,24 @@ public class StartupAdminInterface : IDisposable
                                         await System.Text.Json.JsonSerializer.DeserializeAsync<System.Text.Json.JsonElement>(
                                             context.Request.Body);
 
+                                    Result<string, (CompositionLogRecordInFile.CompositionEvent compositionLogEvent, string)>
+                                        setState;
+
+                                    // Select the active process after reading the body. A deployment
+                                    // may have replaced the host since this request was accepted.
+                                    lock (avoidConcurrencyLock)
+                                    {
+                                        setState =
+                                            getPublicAppHost() is { } host
+                                            ?
+                                            host.ProcessLiveRepresentation.SetStateOnMainBranchFromJson(
+                                                elmAppStateToSet)
+                                            :
+                                            "Not possible because there is no app (state).";
+                                    }
+
                                     var setAppStateResult =
-                                        Result<string, PublicHostProcess?>.ok(publicAppHost)
-                                        .AndThen(
-                                            maybeNull =>
-                                            Maybe.NothingFromNull(maybeNull).ToResult(
-                                                "Not possible because there is no app (state)."))
-                                        .AndThen(
-                                            publicAppHost =>
-                                            publicAppHost.ProcessLiveRepresentation.SetStateOnMainBranchFromJson(
-                                                elmAppStateToSet))
+                                        setState
                                         .Map(
                                             compositionLogEventAndResponse =>
                                             new AttemptContinueWithCompositionEventReport(
@@ -864,6 +970,7 @@ public class StartupAdminInterface : IDisposable
                                         foreach (var (path, content) in replacementFiles)
                                             processStoreFileStore.SetFileContent(path, content.ToArray());
 
+                                        processStoreWriter.ReloadAfterHistoryReplacement(processStoreFileStore);
                                         startPublicApp();
                                     }
 
@@ -1111,26 +1218,38 @@ public class StartupAdminInterface : IDisposable
         }
 
         (int statusCode, AttemptContinueWithCompositionEventReport responseReport) attemptContinueWithCompositionEvent(
-            CompositionLogRecordInFile.CompositionEvent compositionLogEvent)
+            CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
+            DeploymentDeadline? deadline)
         {
-            lock (avoidConcurrencyLock)
+            if (!Monitor.TryEnter(avoidConcurrencyLock, deadline?.RemainingMilliseconds ?? Timeout.Infinite))
+                throw new OperationCanceledException(deadline!.Token);
+
+            var host = getPublicAppHost();
+
+            try
             {
                 var (statusCode, report) =
                     AttemptContinueWithCompositionEventAndCommit(
                         compositionLogEvent,
                         processStoreFileStore,
+                        deadline,
                         testContinueLogger: logEntry => logger.LogInformation(logEntry),
-                        useElm019: _useElm019);
+                        useElm019: _useElm019,
+                        liveWriter: processStoreWriter,
+                        pauseForCutover: host is null ? null : () => PauseForCutover(host, deadline?.Token ?? default));
 
-                report =
-                    report with
-                    {
-                        storeReductionTimeSpentMilli = 0,
-                    };
+                if (statusCode == StatusCodes.Status200OK)
+                    startPublicApp();
 
-                startPublicApp();
+                return (statusCode, report with { storeReductionTimeSpentMilli = 0 });
+            }
+            finally
+            {
+                if (host is not null && ReferenceEquals(host, getPublicAppHost()))
+                    host.ProcessLiveRepresentation.ResumeAfterFailedCutover();
 
-                return (statusCode, report);
+                ResumeAfterCutover();
+                Monitor.Exit(avoidConcurrencyLock);
             }
         }
 
@@ -1160,13 +1279,9 @@ public class StartupAdminInterface : IDisposable
 
         async System.Threading.Tasks.Task attemptContinueWithCompositionEventAndSendHttpResponse(
             CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
-            ILogger? logger = null)
+            DeploymentDeadline? deadline = null)
         {
-            logger?.LogInformation(
-                "Begin attempt to continue with composition event: " +
-                System.Text.Json.JsonSerializer.Serialize(compositionLogEvent));
-
-            var (statusCode, attemptReport) = attemptContinueWithCompositionEvent(compositionLogEvent);
+            var (statusCode, attemptReport) = attemptContinueWithCompositionEvent(compositionLogEvent, deadline);
 
             var responseBodyString =
                 System.Text.Json.JsonSerializer.Serialize(
@@ -1233,25 +1348,82 @@ public class StartupAdminInterface : IDisposable
         CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
         IFileStore processStoreFileStore,
         Action<string>? testContinueLogger = null,
-        bool useElm019 = false)
+        bool useElm019 = false) =>
+        AttemptContinueWithCompositionEventAndCommit(
+            compositionLogEvent,
+            processStoreFileStore,
+            null,
+            testContinueLogger,
+            useElm019);
+
+    internal static (int statusCode, AttemptContinueWithCompositionEventReport responseReport) AttemptContinueWithCompositionEventAndCommit(
+        CompositionLogRecordInFile.CompositionEvent compositionLogEvent,
+        IFileStore processStoreFileStore,
+        DeploymentDeadline? deadline,
+        Action<string>? testContinueLogger = null,
+        bool useElm019 = false,
+        ProcessStoreWriterInFileStore? liveWriter = null,
+        Action? pauseForCutover = null)
     {
+        deadline?.ThrowIfExpired();
+
         var beginTime = BytesConversions.TimeStringViewForReport(DateTimeOffset.UtcNow);
 
         var totalStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         var logEntries = new List<StringMessageWithTimeMilli>();
 
-        var testContinueResult =
+        void Log(string message)
+        {
+            logEntries.Add(new StringMessageWithTimeMilli(message, totalStopwatch.ElapsedMilliseconds));
+            testContinueLogger?.Invoke(message);
+        }
+
+        Result<string, FileStoreReaderProjectionResult> Validate() =>
             PersistentProcessLive.TestContinueWithCompositionEvent(
-                compositionLogEvent: compositionLogEvent,
-                fileStoreReader: processStoreFileStore,
-                useElm019: useElm019,
-                logger:
-                message =>
+                compositionLogEvent,
+                processStoreFileStore,
+                Log,
+                useElm019,
+                deadline?.Token ?? default);
+
+        Result<string, FileStoreReaderProjectionResult> testContinueResult;
+
+        if (liveWriter is not null && pauseForCutover is not null)
+        {
+            var (head, projection) = liveWriter.Project(processStoreFileStore, compositionLogEvent, deadline);
+
+            testContinueResult =
+                PersistentProcessLive.TestContinueWithProjection(
+                    projection,
+                    Log,
+                    useElm019,
+                    deadline?.Token ?? default);
+
+            deadline?.ThrowIfExpired();
+
+            if (testContinueResult.IsOkOrNull() is not null)
+            {
+                pauseForCutover();
+                deadline?.ThrowIfExpired();
+
+                // A successful migration on the earlier state says nothing about the
+                // current one. Validate at most once more, now with all writers paused.
+                if (head != liveWriter.HeadHash)
                 {
-                    logEntries.Add(new StringMessageWithTimeMilli(message, totalStopwatch.ElapsedMilliseconds));
-                    testContinueLogger?.Invoke(message);
-                });
+                    Log("History advanced during validation. Validating against the latest state.");
+                    testContinueResult = Validate();
+                }
+            }
+        }
+        else
+        {
+            testContinueResult = Validate();
+        }
+
+        // Validation may report cancellation as an ordinary compilation error.
+        // Once commit starts, finish all projected writes and activation without interruption.
+        deadline?.ThrowIfExpired();
 
         var testContinueTimeSpentMilli = totalStopwatch.ElapsedMilliseconds;
 
@@ -1273,8 +1445,17 @@ public class StartupAdminInterface : IDisposable
                 fromOk:
                 testContinueOk =>
                 {
-                    foreach (var (filePath, fileContent) in testContinueOk.ProjectedFiles)
-                        processStoreFileStore.SetFileContent(filePath, fileContent);
+                    if (liveWriter is not null)
+                    {
+                        // Use the same writer as the public app so its cached parent
+                        // and log path advance with the committed deployment.
+                        liveWriter.AppendCompositionLogRecord(compositionLogEvent);
+                    }
+                    else
+                    {
+                        foreach (var (filePath, fileContent) in testContinueOk.ProjectedFiles)
+                            processStoreFileStore.SetFileContent(filePath, fileContent);
+                    }
 
                     return
                         (statusCode: 200,

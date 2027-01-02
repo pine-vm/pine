@@ -10,6 +10,7 @@ using Pine.Core.Runtime;
 using Pine.Elm;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace ElmTime;
 
@@ -774,9 +775,10 @@ public class ElmTimeJsonAdapter
 
         public Result<string, PineValue> EncodeAppStateAsJsonValue(
             PineValue appState,
-            IPineVM pineVM)
+            IPineVM pineVM,
+            CancellationToken cancellationToken = default)
         {
-            return ElmInteractiveEnvironment.ApplyFunction(pineVM, JsonEncodeAppState, [appState]);
+            return ElmInteractiveEnvironment.ApplyFunction(pineVM, JsonEncodeAppState, [appState], cancellationToken);
         }
 
         public Result<string, PineValue> DecodeAppStateFromJsonValue(
@@ -845,7 +847,8 @@ public class ElmTimeJsonAdapter
 
         public Result<string, PineValue> DecodePreviousAppStateFromJsonValue(
             PineValue jsonValue,
-            IPineVM pineVM)
+            IPineVM pineVM,
+            CancellationToken cancellationToken = default)
         {
             if (JsonDecodeMigratePreviousState is null)
             {
@@ -856,7 +859,8 @@ public class ElmTimeJsonAdapter
                 ElmInteractiveEnvironment.ApplyFunction(
                     pineVM,
                     JsonDecodeDecodeValue,
-                    [JsonDecodeMigratePreviousState, jsonValue]);
+                    [JsonDecodeMigratePreviousState, jsonValue],
+                    cancellationToken);
 
             {
                 if (jsonDecodeApplyFunctionResult.IsErrOrNull() is { } err)
@@ -883,7 +887,8 @@ public class ElmTimeJsonAdapter
         public Result<string, (PineValue newState, IReadOnlyList<PineValue> cmds)>
             MigratePreviousAppState(
             PineValue previousAppState,
-            IPineVM pineVM)
+            IPineVM pineVM,
+            CancellationToken cancellationToken = default)
         {
             if (Migrate is null)
             {
@@ -894,7 +899,8 @@ public class ElmTimeJsonAdapter
                 ElmInteractiveEnvironment.ApplyFunction(
                     pineVM,
                     Migrate,
-                    [previousAppState]);
+                    [previousAppState],
+                    cancellationToken);
 
             {
                 if (applyResult.IsErrOrNull() is { } err)

@@ -184,7 +184,7 @@ Outgoing HTTP request details are **previews**, built on demand by calling the s
 
 ## Deploy an App to an Existing Server
 
-Use the `pine  deploy` command to deploy an app to a running server in an atomic operation.
+Use the `pine  deploy` command to deploy an app to a running server.
 
 With this command, we need to specify the path to the app to deploy and the destination site to deploy to.
 Here is an example that matches the admin interface configured with the `run-server` command above:
@@ -210,6 +210,41 @@ Saved report to file 'C:\Users\John\pine-tool\report\2023-02-17T15-28-25_deploy.
 ```
 
 In this report, we can see if the deployment was successful and how much time it took. If a migration fails, we also find a description of the problem in this report.
+
+### Set a deployment timeout
+
+For a migration that may take more than four minutes, allow ten minutes with the following command.
+
+```sh
+pine deploy ./my-app https://admin.example.org:4000 --timeout 10min
+```
+
+Add `--init-app-state` only to start with fresh state. The timeout works in both modes. The CLI reads a plain number as seconds and also accepts durations such as `500ms`, `30s`, `10min` and `1h`. The range is 1 to 2,147,483,647 milliseconds. The CLI rounds fractional seconds to the nearest millisecond.
+
+- **Remote site.** The option sets the HTTP wait for each attempt, including the upload and response. A password retry gets a new attempt. Preparing the source ZIP and waiting for a password are outside this timer.
+- **Local process store.** The option limits preparation and validation after building the ZIP. Stop any process using the store before deploying directly to it.
+- **Default.** Omitting the option keeps the four-minute HTTP wait. The server and local store impose no additional deployment deadline.
+
+The admin API still accepts a raw ZIP body. To set a deadline, add a single positive integer `timeoutMs` in milliseconds to the POST URL. Older clients can omit the parameter. For example, these are the two routes with a ten-minute deadline.
+
+```text
+POST /api/deploy-and-migrate-app-state?timeoutMs=600000
+POST /api/deploy-and-init-app-state?timeoutMs=600000
+```
+
+The server starts its own timer when it handles the authenticated deployment request. It covers reading the body, waiting for the admin lock, restoring history, compilation and state migration. Cancellation is cooperative. A blocking operation may delay the response. The server checks the deadline again before writing the deployment to process history. Once commit begins, the server finishes the write and attempts to activate the app even if the client disconnects.
+
+An invalid timeout returns HTTP 400. A deadline that expires before commit returns HTTP 408 if the client is still connected. The previous app stays active. Uploaded components may remain in the store. With a deadline, a detected disconnect also cancels work before commit.
+
+The CLI exits with a nonzero status for a failed deployment or a timed-out request. **A client timeout alone leaves the outcome unknown.** Check the deployed configuration, state and logs before retrying. An earlier server may ignore the query parameter. Check any reverse proxy time limits separately.
+
+### Migrate while serving requests
+
+The existing app continues serving requests during the first validation. Before switching, Pine holds new public requests, lets admitted requests finish, pauses timer and command updates, and persists pending changes. If history advanced, Pine validates the migration once more against the latest state. Include time for this second validation and for activation when setting client and proxy timeouts.
+
+Requests waiting at the switch run on the new app after activation. If validation fails or the deployment deadline expires before commit, they run on the original app. A request that already ran on the old app is never replayed on the new one. Clients can still time out while waiting.
+
+Take a consistent backup before migrating. Only one server may write to a process store. The handover coordinates writes within that server and does not transfer outstanding external commands to the new app. Drain external work separately if it must finish before the migration. On older servers, pause all writers before deploying.
 
 ## Configure the Admin Password via Environment Variable
 

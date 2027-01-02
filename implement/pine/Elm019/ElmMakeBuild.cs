@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
+using System.Threading;
 
 namespace Pine.Elm019;
 
@@ -19,8 +20,11 @@ internal static class ElmMakeBuild
         bool debug,
         bool optimize,
         bool useElm019,
-        ElmMakeCompilationCache? compilationCache = null)
+        ElmMakeCompilationCache? compilationCache = null,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (debug && optimize)
         {
             return
@@ -60,6 +64,7 @@ internal static class ElmMakeBuild
                 entryPoint,
                 outputType,
                 debug ? ElmMakeFlavor.Debug : optimize ? ElmMakeFlavor.Optimize : ElmMakeFlavor.Development,
+                cancellationToken: cancellationToken,
                 compilationCache: compilationCache,
                 workingDirectoryRelative: workingDirectoryRelative)
             .GetAwaiter().GetResult()

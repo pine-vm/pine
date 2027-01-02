@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 using CompilationIterationResult =
     Pine.Core.Functional.Result<
@@ -62,7 +63,8 @@ namespace ElmTime
         public static CompilationResult AsCompletelyLoweredElmApp(
             IImmutableDictionary<IReadOnlyList<string>, ReadOnlyMemory<byte>> sourceFiles,
             IReadOnlyList<string> workingDirectoryRelative,
-            ElmAppInterfaceConfig interfaceConfig)
+            ElmAppInterfaceConfig interfaceConfig,
+            CancellationToken cancellationToken = default)
         {
             var elmCompilerCache = new ElmAppCache();
 
@@ -71,7 +73,8 @@ namespace ElmTime
                     sourceFiles,
                     workingDirectoryRelative,
                     interfaceConfig,
-                    elmCompilerCache);
+                    elmCompilerCache,
+                    cancellationToken: cancellationToken);
         }
 
         public static CompilationResult AsCompletelyLoweredElmApp(
@@ -79,7 +82,8 @@ namespace ElmTime
             IReadOnlyList<string> workingDirectoryRelative,
             ElmAppInterfaceConfig interfaceConfig,
             ElmAppCache elmCompilerCache,
-            ElmMakeCompilationCache? elmMakeCompilationCache = null)
+            ElmMakeCompilationCache? elmMakeCompilationCache = null,
+            CancellationToken cancellationToken = default)
         {
             elmMakeCompilationCache ??= elmCompilerCache.ElmMake;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -111,7 +115,8 @@ namespace ElmTime
                     [.. InterfaceToHostRootModuleName.Split('.')],
                     ImmutableStack<StackFrame>.Empty,
                     elmCompilerCache,
-                    elmMakeCompilationCache);
+                    elmMakeCompilationCache,
+                    cancellationToken);
 
             (CompilationResult compilationResult, TimeSpan lastUseTime) BuildNextCacheEntry(
                 CompilationResult? previousEntryCompilationResult)
@@ -152,7 +157,8 @@ namespace ElmTime
             IReadOnlyList<string> interfaceToHostRootModuleName,
             IImmutableStack<StackFrame> stack,
             ElmAppCache elmCompilerCache,
-            ElmMakeCompilationCache elmMakeCompilationCache)
+            ElmMakeCompilationCache elmMakeCompilationCache,
+            CancellationToken cancellationToken)
         {
             if (10 < stack.Count())
                 throw new Exception("Iteration stack depth > 10");
@@ -175,7 +181,8 @@ namespace ElmTime
                     interfaceToHostRootModuleName: interfaceToHostRootModuleName,
                     skipUnreferencedElmMake: interfaceConfig.SkipUnreferencedElmMake,
                     dependencies: dependencies,
-                    elmCompilerCache)
+                    elmCompilerCache,
+                    cancellationToken)
                 .Extract(error => throw new Exception(error));
 
             var currentIterationReport =
@@ -251,7 +258,8 @@ namespace ElmTime
                                     request.EnableDebug,
                                     request.EnableOptimize,
                                     interfaceConfig.UseElm019,
-                                    elmMakeCompilationCache);
+                                    elmMakeCompilationCache,
+                                    cancellationToken);
                         }
 
                         var newDependencies =
@@ -335,7 +343,8 @@ namespace ElmTime
                                 interfaceToHostRootModuleName,
                                 stack.Push(newStackFrame),
                                 elmCompilerCache,
-                                elmMakeCompilationCache);
+                                elmMakeCompilationCache,
+                                cancellationToken);
                     });
         }
 
@@ -346,8 +355,11 @@ namespace ElmTime
             IReadOnlyList<string> interfaceToHostRootModuleName,
             bool skipUnreferencedElmMake,
             IReadOnlyList<(CompilerSerialInterface.DependencyKey key, ReadOnlyMemory<byte> value)> dependencies,
-            ElmAppCache elmCompilerCache)
+            ElmAppCache elmCompilerCache,
+            CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var totalStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
             /*
@@ -506,7 +518,13 @@ namespace ElmTime
                         ["CompileElmAppMain"],
                         "asCompletelyLoweredElmApp"),
                     argumentsInProcess,
-                    CompilerModulesPreparedForInterpreter.Value);
+                    CompilerModulesPreparedForInterpreter.Value,
+                    Pine.Core.Elm.Syntax.Interpreter.ElmSyntaxInterpreter.EvaluationConfig.Default with
+                    {
+                        CancellationToken = cancellationToken
+                    });
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             {
                 if (interpretResult.IsErrOrNull() is { } err)

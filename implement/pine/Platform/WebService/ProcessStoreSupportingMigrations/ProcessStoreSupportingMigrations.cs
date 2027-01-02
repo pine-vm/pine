@@ -609,6 +609,21 @@ public class ProcessStoreWriterInFileStore : ProcessStoreInFileStore, IProcessSt
         _fileStore = fileStore;
         this.skipWritingComponentSecondTime = skipWritingComponentSecondTime;
 
+        LoadHead(fileStoreReader);
+    }
+
+    internal void ReloadAfterHistoryReplacement(IFileStoreReader fileStoreReader)
+    {
+        lock (appendLock)
+        {
+            componentsWritten.Clear();
+            componentsWrittenHash.Clear();
+            LoadHead(fileStoreReader);
+        }
+    }
+
+    private void LoadHead(IFileStoreReader fileStoreReader)
+    {
         var originalProcessStoreReader = new ProcessStoreReaderInFileStore(fileStoreReader);
 
         var originalStoreLastCompositionRecord =
@@ -621,6 +636,49 @@ public class ProcessStoreWriterInFileStore : ProcessStoreInFileStore, IProcessSt
             :
             (CompositionLogRecordInFile.HashBase16FromCompositionRecord(lastStoredRecord),
             originalStoreLastCompositionRecord.filePath);
+    }
+
+    internal string? HeadHash
+    {
+        get
+        {
+            lock (appendLock)
+                return lastCompositionRecord?.hashBase16;
+        }
+    }
+
+    // Capture the head and the projected tail in the same critical section.
+    // Validation can then run without blocking public appends.
+    internal (string? head, FileStoreReaderProjectionResult projection) Project(
+        IFileStoreReader reader,
+        CompositionLogRecordInFile.CompositionEvent compositionEvent,
+        DeploymentDeadline? deadline)
+    {
+        if (!appendLock.TryEnter(deadline?.RemainingMilliseconds ?? System.Threading.Timeout.Infinite))
+            throw new OperationCanceledException(deadline!.Token);
+
+        try
+        {
+            // The projection reads through to the original store. Pin the directory
+            // and the only file that can still grow, even across a minute boundary.
+            var logDirectory = CompositionLogLiteralPath.ToImmutableList();
+            var files = reader.ListFilesInDirectory(logDirectory).ToArray();
+            var tail = lastCompositionRecord is { } last ? logDirectory.AddRange(last.filePath) : null;
+            var content = tail is null ? null : reader.GetFileContent(tail);
+
+            var snapshot =
+                new DelegatingFileStoreReader(
+                    path => tail is not null && path.SequenceEqual(tail) ? content : reader.GetFileContent(path),
+                    path => path.SequenceEqual(logDirectory) ? files : reader.ListFilesInDirectory(path));
+
+            return
+                (lastCompositionRecord?.hashBase16,
+                IProcessStoreReader.ProjectFileStoreReaderForAppendedCompositionLogEvent(snapshot, compositionEvent));
+        }
+        finally
+        {
+            appendLock.Exit();
+        }
     }
 
     public (ReadOnlyMemory<byte> recordHash, string recordHashBase16) AppendCompositionLogRecord(

@@ -1,7 +1,12 @@
 using AwesomeAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Pine.IntegrationTests;
@@ -353,6 +358,48 @@ public class PineCliOptionsTests
         result.ExitCode.Should().Be(0);
         result.StandardOutput.Should().NotContain("--use-elm019");
         result.StandardError.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deploy_sends_timeout_only_when_configured_and_limits_the_HTTP_wait()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls(WebHostAdminInterfaceTestSetup.DynamicLoopbackUrl);
+        await using var app = builder.Build();
+
+        app.MapPost(
+            "/api/{operation}",
+            async (HttpContext context) =>
+            {
+                if (context.Request.Query["timeoutMs"] == "500")
+                    await Task.Delay(TimeSpan.FromSeconds(5), context.RequestAborted);
+
+                using var zip =
+                    new System.IO.Compression.ZipArchive(
+                        new MemoryStream(
+                            (await ElmTime.Platform.WebService.Asp.CopyRequestBodyAsync(context.Request)).ToArray()));
+
+                return
+                    Results.Text(
+                        $"{context.Request.Path}{context.Request.QueryString} {context.Request.ContentType} {zip.Entries.Count} files");
+            });
+
+        await app.StartAsync();
+
+        var source = Path.Combine(TestSetup.PathToTestElmApps, "counter-webapp");
+        var site = app.Urls.Single();
+
+        var legacy = RunPine("deploy", source, site);
+        legacy.ExitCode.Should().Be(0);
+        legacy.StandardOutput.Should().Contain("/api/deploy-and-migrate-app-state application/zip");
+
+        var configured = RunPine("deploy", source, site, "--timeout", "10min", "--init-app-state");
+        configured.ExitCode.Should().Be(0);
+        configured.StandardOutput.Should().Contain("/api/deploy-and-init-app-state?timeoutMs=600000 application/zip");
+
+        var timedOut = RunPine("deploy", source, site, "--timeout", "500ms");
+        timedOut.ExitCode.Should().Be(1);
+        timedOut.StandardError.Should().Contain("timed out");
     }
 
     [Fact]
