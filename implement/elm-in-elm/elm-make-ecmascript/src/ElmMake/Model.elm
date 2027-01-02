@@ -141,6 +141,7 @@ type alias Module =
     , name : String
     , path : String
     , syntax : File
+    , valueNames : Set String
     , origins : Dict String SourceOrigin
     , file : Location.FileId
     , source : Maybe Concrete.File

@@ -276,7 +276,7 @@ bind scope bindings =
             (if List.member name (List.take index names) then
                 Err (Errors.naming scope.module_ (DuplicateBinding [ name ]))
 
-             else if Dict.member name scope.locals || Canonicalize.definition scope.module_ name /= Nothing then
+             else if Dict.member name scope.locals || Canonicalize.hasDefinition scope.module_ name then
                 Err (Errors.naming scope.module_ (ShadowedBinding name))
 
              else
@@ -641,7 +641,7 @@ validateExposing importer isImport target exposed =
                 ( name, exists ) =
                     case Node.value node of
                         FunctionExpose name_ ->
-                            ( name_, Canonicalize.definition target name_ /= Nothing )
+                            ( name_, Canonicalize.hasDefinition target name_ )
 
                         InfixExpose (Node _ name_) ->
                             ( name_

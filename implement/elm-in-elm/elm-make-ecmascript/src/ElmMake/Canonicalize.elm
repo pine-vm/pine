@@ -1,4 +1,4 @@
-module ElmMake.Canonicalize exposing (constructorInfo, definition, definitionScope, exported, interfaceScope, parseModule, parseSourceModule, resolve, resolveModule, resolveOperator, resolveType)
+module ElmMake.Canonicalize exposing (constructorInfo, definition, definitionScope, exported, hasDefinition, interfaceScope, parseModule, parseSourceModule, resolve, resolveModule, resolveOperator, resolveType, valueNames)
 
 import Dict
 import ElmMake.Effects as Effects
@@ -49,6 +49,43 @@ parseSourceModule source =
                     [] ->
                         Ok { syntax = Abstract.fromFile file, origins = LiteralSources.fromFile file, source = file }
             )
+
+
+{-| Name resolution only needs membership. Build this set once, independent
+of declaration bodies, so interfaceScope can reuse it after erasing bodies.
+Keep the full declaration lookup for callers that need the implementation.
+-}
+valueNames : File -> Set.Set String
+valueNames file =
+    let
+        add declaration names =
+            case declaration of
+                FunctionDeclaration function ->
+                    Set.insert function.declaration.name names
+
+                ChoiceTypeDeclaration choice ->
+                    List.foldl (\constructor acc -> Set.insert constructor.name acc) names choice.constructors
+
+                AliasDeclaration alias ->
+                    case alias.typeAnnotation of
+                        Type.Record _ ->
+                            Set.insert alias.name names
+
+                        _ ->
+                            names
+
+                PortDeclaration signature ->
+                    Set.insert signature.name names
+
+                InfixDeclaration _ ->
+                    names
+    in
+    List.foldl add Set.empty file.declarations
+
+
+hasDefinition : Module -> String -> Bool
+hasDefinition module_ name =
+    Set.member name module_.valueNames || Effects.isLeaf module_ name
 
 
 definition : Module -> String -> Maybe Definition
@@ -157,8 +194,7 @@ exposedBy : Module -> Exposing -> String -> Bool
 exposedBy module_ exposing_ name =
     case exposing_ of
         All ->
-            definition module_ name
-                /= Nothing
+            hasDefinition module_ name
                 || operatorFunction module_ name
                 /= Nothing
                 || List.any
@@ -484,7 +520,7 @@ resolve scope qualifier name =
                 Just "Basics"
     in
     if List.isEmpty qualifier then
-        if definition importer name /= Nothing then
+        if hasDefinition importer name then
             Ok own
 
         else
@@ -541,7 +577,7 @@ resolve scope qualifier name =
                 Err (Errors.naming importer RestrictedKernelImport)
 
         else if moduleName == importer.name && List.isEmpty matchingImports then
-            if definition importer name /= Nothing then
+            if hasDefinition importer name then
                 Ok own
 
             else

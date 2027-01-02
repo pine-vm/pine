@@ -63,7 +63,7 @@ compileWithMode mode environment package name source =
                         (\syntax ->
                             let
                                 module_ =
-                                    { package = package, name = "KernelImports", path = name, syntax = syntax, origins = Dict.empty, file = Location.ApplicationFile [ name ], source = Nothing }
+                                    { package = package, name = "KernelImports", path = name, syntax = syntax, valueNames = Canonicalize.valueNames syntax, origins = Dict.empty, file = Location.ApplicationFile [ name ], source = Nothing }
 
                                 table =
                                     syntax.imports

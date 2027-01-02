@@ -350,6 +350,7 @@ parseModuleFile package ( fileId, file ) =
                 , name = ModuleSyntax.moduleName parsed.syntax.moduleDefinition |> String.join "."
                 , path = String.join "/" file.path
                 , syntax = parsed.syntax
+                , valueNames = Canonicalize.valueNames parsed.syntax
                 , origins = parsed.origins
                 , file = fileId
                 , source = Just parsed.source

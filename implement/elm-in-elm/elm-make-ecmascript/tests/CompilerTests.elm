@@ -41,7 +41,7 @@ scope =
             (\syntax ->
                 let
                     module_ =
-                        { package = "author/project", name = "Main", path = "Main.elm", syntax = syntax, origins = Dict.empty, file = Location.ApplicationFile [ "Main.elm" ], source = Nothing }
+                        { package = "author/project", name = "Main", path = "Main.elm", syntax = syntax, valueNames = Canonicalize.valueNames syntax, origins = Dict.empty, file = Location.ApplicationFile [ "Main.elm" ], source = Nothing }
                 in
                 { module_ = module_
                 , locals = Dict.empty
@@ -71,7 +71,7 @@ moduleScope source =
             (\parsed ->
                 let
                     module_ =
-                        { package = "author/project", name = "Main", path = "Main.elm", syntax = parsed.syntax, origins = parsed.origins, file = Location.ApplicationFile [ "Main.elm" ], source = Just parsed.source }
+                        { package = "author/project", name = "Main", path = "Main.elm", syntax = parsed.syntax, valueNames = Canonicalize.valueNames parsed.syntax, origins = parsed.origins, file = Location.ApplicationFile [ "Main.elm" ], source = Just parsed.source }
                 in
                 { module_ = module_
                 , locals = Dict.empty
@@ -336,6 +336,40 @@ tests =
                         )
                     |> Expect.equal
                         (Ok (Just (Types.Tupled [ Types.Typed ( "author/project", "Main", "Msg" ) [], Types.Typed ( "author/project", "Main", "Msg" ) [] ])))
+        , test "indexed names agree with value lookup before and after stripping function bodies" <|
+            \_ ->
+                moduleScope "port module Main exposing (..)\ntype Choice = First | Second Int\ntype alias Record = { label : String }\ntype alias Text = String\nport send : String -> Cmd msg\nmain = First"
+                    |> Result.map
+                        (\context ->
+                            let
+                                reduced =
+                                    Canonicalize.interfaceScope context.environment context.module_
+
+                                candidates =
+                                    [ "Choice", "First", "Second", "Record", "Text", "send", "main", "missing" ]
+                            in
+                            ( List.filter (Canonicalize.hasDefinition context.module_) candidates
+                            , List.filter (Canonicalize.hasDefinition reduced.module_) candidates
+                            , List.filter (\name -> Canonicalize.definition context.module_ name /= Nothing) candidates
+                            )
+                        )
+                    |> Expect.equal
+                        (let
+                            names =
+                                [ "First", "Second", "Record", "send", "main" ]
+                         in
+                         Ok ( names, names, names )
+                        )
+        , test "effect leaves are values even without corresponding declarations" <|
+            \_ ->
+                moduleScope "effect module Main where { subscription = MySub } exposing (..)\ntype MySub msg = Listen msg"
+                    |> Result.map (\context -> List.filter (Canonicalize.hasDefinition context.module_) [ "command", "subscription", "MySub", "Listen" ])
+                    |> Expect.equal (Ok [ "subscription", "Listen" ])
+        , test "the infix spelling is separate from its implementing value" <|
+            \_ ->
+                moduleScope "module Main exposing (..)\ninfix left 6 (|.) = keep\nkeep left right = left"
+                    |> Result.map (\context -> List.filter (Canonicalize.hasDefinition context.module_) [ "|.", "keep" ])
+                    |> Expect.equal (Ok [ "keep" ])
         , test "shared import qualifiers resolve values by the exported member" <|
             \_ ->
                 sharedQualifierScope
@@ -788,7 +822,7 @@ tests =
                         (\syntax ->
                             let
                                 module_ =
-                                    { package = "author/project", name = "Main", path = "Main.elm", syntax = syntax, origins = Dict.empty, file = Location.ApplicationFile [ "Main.elm" ], source = Nothing }
+                                    { package = "author/project", name = "Main", path = "Main.elm", syntax = syntax, valueNames = Canonicalize.valueNames syntax, origins = Dict.empty, file = Location.ApplicationFile [ "Main.elm" ], source = Nothing }
 
                                 context =
                                     { module_ = module_
