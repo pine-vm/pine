@@ -574,7 +574,7 @@ public static class ElmMakeCompiler
     }
 
     private static string VmBundleKey(FileTree sources) =>
-        "elm-make-ecmascript/v3/" +
+        "elm-make-ecmascript/v4/" +
         Convert.ToHexStringLower(PineValueHashTree.ComputeHashSorted(sources).Span) +
         "/" +
         Convert.ToHexStringLower(PineValueHashTree.ComputeHashSorted(BundledFiles.ElmKernelModulesDefault.Value).Span);

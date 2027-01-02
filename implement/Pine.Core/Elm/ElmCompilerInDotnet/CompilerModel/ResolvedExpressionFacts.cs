@@ -75,6 +75,16 @@ internal static class ResolvedExpressionFacts
     internal static bool IsLocal(Expression expression, BindingId binding) =>
         expression is Expression.ReferenceExpression { Reference: Reference.Local local } && local.Binding == binding;
 
+    internal static PineValue.BlobValue? StringLiteral(Expression expression) =>
+        expression is Expression.Literal { Value: PineValue.ListValue value } &&
+        value.Items.Span is [var marker, var tag, PineValue.BlobValue text] &&
+        marker == ElmValue.ElmChoiceTypeTagNameAsValue &&
+        tag == ElmValue.ElmStringTypeTagNameAsValue
+        ?
+        text
+        :
+        null;
+
     internal static bool IsInteger(Expression expression, int value) =>
         expression is Expression.Literal literal && literal.Value == IntegerEncoding.EncodeSignedInteger(value);
 

@@ -19,26 +19,33 @@ internal static class ListMapFind
 
     private static readonly PineExpression s_value = PineExpression.EnvironmentInstance;
 
-    internal static Program Apply(Program program)
+    internal static Program Apply(Program program, ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled options)
     {
+        if (!options.EnableListMapFind && !options.EnableStringIndexesHead)
+            return program;
+
         var patterns = new ListMapFindPatterns(program);
         var direct = new Dictionary<FunctionId, Expression>();
         var heads = new Dictionary<FunctionId, Choice>();
         var filters = new Dictionary<FunctionId, Filter>();
+        var indexes = new HashSet<FunctionId>();
 
         foreach (var (id, function) in program.Functions)
         {
-            if (patterns.DirectSearch(id, function) is { } search)
+            if (options.EnableListMapFind && patterns.DirectSearch(id, function) is { } search)
                 direct.Add(id, search);
 
             if (patterns.Head(function) is { } head)
                 heads.Add(id, head);
 
-            if (patterns.Producer(id, function) is { } filter)
+            if (options.EnableListMapFind && patterns.Producer(id, function) is { } filter)
                 filters.Add(id, filter);
+
+            if (options.EnableStringIndexesHead && patterns.StringIndexes(function))
+                indexes.Add(id);
         }
 
-        if (direct.Count == 0 && (heads.Count == 0 || filters.Count == 0))
+        if (direct.Count == 0 && (heads.Count == 0 || filters.Count + indexes.Count == 0))
             return program;
 
         // A higher-order callback can receive Debug.todo even without referencing it itself.
@@ -48,7 +55,7 @@ internal static class ListMapFind
         foreach (var (id, function) in program.Functions)
         {
             var usesHead = false;
-            var usesFilter = false;
+            var usesProducer = false;
 
             foreach (var reference in Compilation.References(function.Body))
             {
@@ -58,11 +65,11 @@ internal static class ListMapFind
                 if (reference is Reference.Function target)
                 {
                     usesHead |= heads.ContainsKey(target.Id);
-                    usesFilter |= filters.ContainsKey(target.Id);
+                    usesProducer |= filters.ContainsKey(target.Id) || indexes.Contains(target.Id);
                 }
             }
 
-            if (usesHead && usesFilter || direct.ContainsKey(id))
+            if (usesHead && usesProducer || direct.ContainsKey(id))
                 candidates.Add(id);
         }
 
@@ -102,19 +109,25 @@ internal static class ListMapFind
             if (call is
                 not
                 {
-                    Function: Expression.ReferenceExpression { Reference: Reference.Function filter },
-                    Arguments: [var callback, var source]
-                } || !filters.TryGetValue(filter.Id, out var producer))
+                    Function: Expression.ReferenceExpression { Reference: Reference.Function target },
+                    Arguments: [var firstArgument, var source]
+                })
             {
                 return rewritten;
             }
+
+            if (indexes.Contains(target.Id))
+                return StringIndexSearch.Emit(firstArgument, source, output);
+
+            if (!filters.TryGetValue(target.Id, out var producer))
+                return rewritten;
 
             var key = (producer.Projection, output);
 
             if (!adapters.TryGetValue(key, out var adapter))
                 adapters.Add(key, adapter = new Adapter(producer.Projection, output));
 
-            return adapter.Search(callback, source);
+            return adapter.Search(firstArgument, source);
         }
     }
 

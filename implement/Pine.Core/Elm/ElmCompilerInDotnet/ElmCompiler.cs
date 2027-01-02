@@ -173,8 +173,8 @@ public partial class ElmCompiler
         {
             program = DeclarationUnits.SccCompiler.Lower(prepared.Values, canonicalizationCache.Semantic);
 
-            if (syntaxOptimization is ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled { EnableListMapFind: true })
-                program = CompilerModel.ListMapFind.Apply(program);
+            if (syntaxOptimization is ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled searches)
+                program = CompilerModel.ListMapFind.Apply(program, searches);
 
             program = CompilerModel.LambdaLifting.Lift(program, canonicalizationCache.Semantic.LambdaLifting);
         }

@@ -35,6 +35,9 @@ public abstract record ElmSyntaxOptimizationConfig
         /// </summary>
         public bool EnableListMapFind { get; init; } = true;
 
+        /// <summary>Stop at the first substring match when only the head of the indices is used.</summary>
+        public bool EnableStringIndexesHead { get; init; } = true;
+
         /// <summary>Configures membership lowering. Null disables it.</summary>
         public ListMembershipOptimization? ListMembership { get; init; } = new();
     }

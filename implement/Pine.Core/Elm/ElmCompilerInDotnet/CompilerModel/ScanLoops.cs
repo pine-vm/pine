@@ -259,10 +259,7 @@ internal static class ScanLoops
 
         (PineValue.BlobValue Key, int Width)? ConstantWindow(Expression expression, Expression literal) =>
             Width(expression) is { } count &&
-            literal is Expression.Literal { Value: PineValue.ListValue value } &&
-            value.Items.Span is [var marker, var tag, PineValue.BlobValue text] &&
-            marker == ElmValue.ElmChoiceTypeTagNameAsValue &&
-            tag == ElmValue.ElmStringTypeTagNameAsValue
+            StringLiteral(literal) is { } text
             ?
             (text, count)
             :
