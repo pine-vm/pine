@@ -3,13 +3,19 @@ module Time exposing
     , Posix
     , Weekday(..)
     , Zone
+    , customZone
     , millisToPosix
     , posixToMillis
+    , toDay
+    , toHour
     , toMillis
+    , toMinute
+    , toMonth
+    , toSecond
+    , toWeekday
+    , toYear
     , utc
     )
-
-import Dict
 
 
 type Posix
@@ -39,6 +45,11 @@ type alias Era =
 utc : Zone
 utc =
     Zone 0 []
+
+
+customZone : Int -> List { start : Int, offset : Int } -> Zone
+customZone =
+    Zone
 
 
 
@@ -99,26 +110,88 @@ type alias Civil =
 
 toAdjustedMinutes : Zone -> Posix -> Int
 toAdjustedMinutes (Zone defaultOffset eras) time =
-    (posixToMillis time // 60000) + offsetForMillis defaultOffset eras (posixToMillis time)
+    let
+        minutes =
+            floorDiv (posixToMillis time) 60000
+    in
+    minutes + offsetForMinute defaultOffset eras minutes
 
 
-offsetForMillis : Int -> List Era -> Int -> Int
-offsetForMillis defaultOffset eras millis =
+
+-- Elm time-zone transitions are expressed in UTC minutes and are exclusive.
+
+
+offsetForMinute : Int -> List Era -> Int -> Int
+offsetForMinute defaultOffset eras minutes =
     case eras of
         [] ->
             defaultOffset
 
         era :: earlierEras ->
-            if era.start <= millis then
+            if era.start < minutes then
                 era.offset
 
             else
-                offsetForMillis defaultOffset earlierEras millis
+                offsetForMinute defaultOffset earlierEras minutes
+
+
+
+-- Integer division truncates towards zero, including before the Unix epoch.
+
+
+floorDiv : Int -> Int -> Int
+floorDiv value divisor =
+    (value - modBy divisor value) // divisor
+
+
+toDay : Zone -> Posix -> Int
+toDay zone time =
+    (toCivil (toAdjustedMinutes zone time)).day
+
+
+toWeekday : Zone -> Posix -> Weekday
+toWeekday zone time =
+    case modBy 7 (floorDiv (toAdjustedMinutes zone time) minutesPerDay) of
+        0 ->
+            Thu
+
+        1 ->
+            Fri
+
+        2 ->
+            Sat
+
+        3 ->
+            Sun
+
+        4 ->
+            Mon
+
+        5 ->
+            Tue
+
+        _ ->
+            Wed
+
+
+toHour : Zone -> Posix -> Int
+toHour zone time =
+    modBy 24 (floorDiv (toAdjustedMinutes zone time) 60)
+
+
+toMinute : Zone -> Posix -> Int
+toMinute zone time =
+    modBy 60 (toAdjustedMinutes zone time)
+
+
+toSecond : Zone -> Posix -> Int
+toSecond _ time =
+    modBy 60 (floorDiv (posixToMillis time) 1000)
 
 
 toCivil : Int -> Civil
 toCivil adjustedMinutes =
-    civilFromDays (adjustedMinutes // minutesPerDay)
+    civilFromDays (floorDiv adjustedMinutes minutesPerDay)
 
 
 minutesPerDay : Int
