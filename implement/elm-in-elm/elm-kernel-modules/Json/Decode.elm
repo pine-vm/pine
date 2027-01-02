@@ -203,15 +203,36 @@ field : String -> Decoder a -> Decoder a
 field key decoder jsonValue =
     case jsonValue of
         Json.Encode.ObjectValue fields ->
-            case List.filter (\( k, _ ) -> k == key) (List.reverse fields) of
-                ( _, fieldValue ) :: _ ->
-                    Result.mapError (Field key) (decoder fieldValue)
+            case findField key (List.reverse fields) of
+                Just fieldValue ->
+                    case decoder fieldValue of
+                        Ok valueDecoded ->
+                            Ok valueDecoded
 
-                _ ->
+                        Err err ->
+                            Err (Field key err)
+
+                Nothing ->
                     Err (Failure ("Expecting an OBJECT with a field named `" ++ key ++ "`") jsonValue)
 
         _ ->
             Err (Failure ("Expecting an OBJECT with a field named `" ++ key ++ "`") jsonValue)
+
+
+{-| Search backwards so the last occurrence wins, even when its decoder fails.
+-}
+findField : String -> List ( String, Value ) -> Maybe Value
+findField key reversedFields =
+    case reversedFields of
+        [] ->
+            Nothing
+
+        ( name, fieldValue ) :: rest ->
+            if name == key then
+                Just fieldValue
+
+            else
+                findField key rest
 
 
 float : Decoder Float
@@ -303,7 +324,12 @@ index targetIndex decoder jsonValue =
             else
                 case List.drop targetIndex values of
                     indexedValue :: _ ->
-                        Result.mapError (Index targetIndex) (decoder indexedValue)
+                        case decoder indexedValue of
+                            Ok valueDecoded ->
+                                Ok valueDecoded
+
+                            Err err ->
+                                Err (Index targetIndex err)
 
                     [] ->
                         Err (Failure "Expecting an ARRAY" jsonValue)
@@ -333,7 +359,12 @@ map2 func decoderA decoderB jsonValue =
             Err err
 
         Ok a ->
-            map (func a) decoderB jsonValue
+            case decoderB jsonValue of
+                Err err ->
+                    Err err
+
+                Ok b ->
+                    Ok (func a b)
 
 
 map3 :

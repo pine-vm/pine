@@ -252,6 +252,17 @@ public partial class KernelJsonFunctionTests
     }
 
     [Fact]
+    public void Field_must_decode_the_last_occurrence_even_if_an_earlier_value_was_valid()
+    {
+        const string json = """{"x":7,"y":42,"x":true,"z":1}""";
+
+        DecodeFieldInt("x", json)
+            .Should().Be(ErrOf(FieldError("x", Failure("Expecting an INT", JsonBool(s_true)))));
+
+        DecodeFieldInt("y", json).Should().Be(OkOf(Integer(42)));
+    }
+
+    [Fact]
     public void Json_API_parsed_objects_keep_last_duplicate_values()
     {
         const string json = """{"z":0,"10":10,"2":2,"z":9}""";
