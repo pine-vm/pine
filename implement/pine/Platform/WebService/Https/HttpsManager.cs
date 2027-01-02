@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Security;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Threading;
@@ -30,11 +31,21 @@ internal sealed record ManagedCertificate(
         var leaf = X509Certificate2.CreateFromPem(files.Chain, files.Key);
 
         if (!leaf.MatchesHostname(address, allowWildcards: false, allowCommonName: false))
+        {
+            leaf.Dispose();
             throw new InvalidDataException("Certificate SAN does not match the requested address.");
+        }
 
         var chain = new X509Certificate2Collection();
         chain.ImportFromPem(files.Chain);
         chain.Remove(leaf);
+
+        if (OperatingSystem.IsWindows())
+        {
+            using var pemLeaf = leaf;
+            leaf = ImportForSchannel(pemLeaf);
+        }
+
         var context = SslStreamCertificateContext.Create(leaf, chain, offline: true);
         var start = new DateTimeOffset(leaf.NotBefore.ToUniversalTime());
         var end = new DateTimeOffset(leaf.NotAfter.ToUniversalTime());
@@ -50,6 +61,22 @@ internal sealed record ManagedCertificate(
                 files.RenewalId,
                 context,
                 new(authority.Id, leaf.Issuer, leaf.SerialNumber, start, end, renew));
+    }
+
+    private static X509Certificate2 ImportForSchannel(X509Certificate2 certificate)
+    {
+        // Schannel cannot use the ephemeral key from CreateFromPem. Like Kestrel's PEM loader,
+        // import through PKCS#12 so Windows can reopen the key for the certificate's lifetime.
+        var pfx = certificate.ExportPkcs12(Pkcs12ExportPbeParameters.Pbes2Aes256Sha256, string.Empty);
+
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12(pfx, string.Empty, X509KeyStorageFlags.DefaultKeySet);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pfx);
+        }
     }
 }
 
@@ -563,6 +590,16 @@ internal sealed class HttpsManager : BackgroundService
 
         disposed = true;
         base.Dispose();
+
+        // Release the active certificates and their temporary Windows key containers on shutdown.
+        lock (gate)
+        {
+            foreach (var certificate in certificates.Values)
+                certificate.Context.TargetCertificate.Dispose();
+
+            certificates.Clear();
+        }
+
         Log.Write("service.stop", "Stopping HTTPS management.");
         Log.Dispose();
         lease.Dispose();

@@ -179,10 +179,17 @@ public sealed class ManagedHttpsTests : IDisposable
         nested.Should().Throw<ArgumentException>();
     }
 
-    private static CertificateFiles MakeCertificate(string address)
+    private static CertificateFiles MakeCertificate(string address, bool useRsa = false)
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=Test", key, HashAlgorithmName.SHA256);
+        using AsymmetricAlgorithm key = useRsa ? RSA.Create(2048) : ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+        var request =
+            key is RSA rsa
+            ?
+            new CertificateRequest("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            :
+            new CertificateRequest("CN=Test", (ECDsa)key, HashAlgorithmName.SHA256);
+
         var names = new SubjectAlternativeNameBuilder();
 
         if (IPAddress.TryParse(address, out var ip))
@@ -236,8 +243,10 @@ public sealed class ManagedHttpsTests : IDisposable
         restored.Select("game.test", null).Should().BeNull();
     }
 
-    [Fact]
-    public async Task Authenticated_admin_controls_live_listener_without_deployed_app()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authenticated_admin_controls_live_listener_without_deployed_app(bool useRsa)
     {
         var storage = HttpsStorage.Under(root.FullName);
 
@@ -287,7 +296,7 @@ public sealed class ManagedHttpsTests : IDisposable
         manager.Challenges.Clear();
         (await http.GetAsync(challenge)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        var files = MakeCertificate("127.0.0.1");
+        var files = MakeCertificate("127.0.0.1", useRsa);
         HttpsStorage.Save(storage.CertificatePath(DirectoryUrl, "127.0.0.1"), files);
 
         (await admin.PutAsJsonAsync(

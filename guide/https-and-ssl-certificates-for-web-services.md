@@ -62,6 +62,8 @@ The public defaults are `http://*` and `https://*` on ports 80 and 443. To bind 
 
 Overrides are independent paths. For example, `--https-store /var/lib/pine/https --https-logs /var/log/pine/https` leaves keys and state under the common parent. Use absolute paths in service units. On Unix Pine creates private directories and owner-only files. Set permissions on existing directories yourself. The files contain unencrypted private keys. Keep them out of version control, public mounts, deployment archives and process-store APIs. Protect and back up all directories together. Restoring only the app history cannot restore certificates or issuer limits.
 
+On Windows, the account running the server needs access to its default key store. Pine imports each server key into a temporary Windows key container for Schannel, the Windows TLS provider. The certificate and key in `--https-certificates` remain the source for subsequent starts.
+
 ## Enable HTTPS through the admin API
 
 ### Connect to the admin listener
