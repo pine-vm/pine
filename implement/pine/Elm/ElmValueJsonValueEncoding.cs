@@ -2,7 +2,10 @@ using Pine.Core.Elm;
 using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
 using System;
+using System.Globalization;
 using System.Linq;
+using System.Numerics;
+using System.Text.Json;
 
 namespace Pine.Elm;
 
@@ -12,6 +15,77 @@ namespace Pine.Elm;
 /// </summary>
 public class ElmValueJsonValueEncoding
 {
+    /// <summary>
+    /// Build the same Json.Encode.Value as Json.Decode.decodeString Json.Decode.value,
+    /// without serializing and parsing an already validated JSON document again.
+    /// </summary>
+    public static PineValue EncodeJsonElement(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+
+                // Keep order and duplicate keys. Json.Decode.field selects the last occurrence.
+                var fields = new PineValue[element.GetPropertyCount()];
+                var fieldIndex = 0;
+
+                foreach (var field in element.EnumerateObject())
+                {
+                    fields[fieldIndex++] =
+                        PineValue.List(
+                            [ElmValueEncoding.StringAsPineValue(field.Name), EncodeJsonElement(field.Value)]);
+                }
+
+                return ElmValueEncoding.TagAsPineValue("ObjectValue", [PineValue.List(fields)]);
+
+            case JsonValueKind.Array:
+                var items = new PineValue[element.GetArrayLength()];
+                var itemIndex = 0;
+
+                foreach (var item in element.EnumerateArray())
+                {
+                    items[itemIndex++] = EncodeJsonElement(item);
+                }
+
+                return ElmValueEncoding.TagAsPineValue("ArrayValue", [PineValue.List(items)]);
+
+            case JsonValueKind.String:
+                return
+                    ElmValueEncoding.TagAsPineValue(
+                        "StringValue",
+                        [
+                        ElmValueEncoding.StringAsPineValue(element.GetString()!)
+                        ]);
+
+            case JsonValueKind.Number:
+                if (element.TryGetInt64(out var integer))
+                    return ElmValueEncoding.TagAsPineValue("IntValue", [IntegerEncoding.EncodeSignedInteger(integer)]);
+
+                // Pine keeps the exact source text for decimals and exponents, and supports arbitrary integers.
+                var raw = element.GetRawText();
+
+                if (raw.AsSpan().ContainsAny('.', 'e', 'E'))
+                    return ElmValueEncoding.TagAsPineValue("FloatValue", [ElmValueEncoding.StringAsPineValue(raw)]);
+
+                var bigInteger = BigInteger.Parse(raw, CultureInfo.InvariantCulture);
+
+                return ElmValueEncoding.TagAsPineValue("IntValue", [IntegerEncoding.EncodeSignedInteger(bigInteger)]);
+
+            case JsonValueKind.True:
+            case JsonValueKind.False:
+                return
+                    ElmValueEncoding.TagAsPineValue(
+                        "BoolValue",
+                        [element.GetBoolean() ? PineKernelValues.TrueValue : PineKernelValues.FalseValue]);
+
+            case JsonValueKind.Null:
+                return ElmValueEncoding.TagAsPineValue("NullValue", []);
+
+            default:
+                throw new ArgumentException("Expected a JSON value.", nameof(element));
+        }
+    }
+
     public static PineValue EncodeAsJsonValuePineValue(ElmValue elmValue)
     {
         var (tagName, tagArg) = EncodeAsJsonValueTaggedPineValue(elmValue);

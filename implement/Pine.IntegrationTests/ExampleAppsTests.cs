@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Net;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -330,6 +331,27 @@ public class ExampleAppsTests
         var pineVMCache = new Core.Runtime.IntermediateVM.InvocationCache();
 
         var pineVM = SetupVM.Create(pineVMCache);
+
+        // The state endpoint already has a parsed document. Check the direct conversion
+        // against the app's Json.Decode.value, including raw numeric text and repeated keys.
+        foreach (var json in new[]
+        {
+            """{"z":0,"10":10,"2":2,"z":false,"array":[null,true,{},[]]}""",
+            """[-0,9223372036854775808,-99999999999999999999999,1.2500,-0.0,2e-3,1E+10]""",
+            """{"a\u03bb":"line\n\t\"\\\uD834\uDD1E","":""}"""
+        })
+        {
+            using var document = JsonDocument.Parse(json);
+
+            var viaString =
+                webServiceConfig.JsonAdapter.DecodeElmJsonValueFromString(
+                    JsonSerializer.Serialize(document.RootElement),
+                    pineVM)
+                .Extract(err => throw new Exception(err));
+
+            Pine.Elm.ElmValueJsonValueEncoding.EncodeJsonElement(document.RootElement)
+                .Should().Be(viaString);
+        }
 
         var initStateToJsonValue =
             webServiceConfig.JsonAdapter.EncodeAppStateAsJsonValue(

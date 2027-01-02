@@ -403,7 +403,7 @@ public class WebServiceTests
             .Be(HttpStatusCode.RequestEntityTooLarge, "Receive non-OK status code for too large request.");
     }
 
-    [Fact(Skip = "Skip temporary while performance optimizations are WIP")]
+    [Fact]
     public async System.Threading.Tasks.Task Web_host_supports_setting_elm_app_state_only_after_authorization()
     {
         const string AdminPassword = "Password_1234567";
@@ -474,9 +474,10 @@ public class WebServiceTests
                         HttpStatusCode.OK,
                         "HTTP status code for authorized request to get elm app state after authorization.");
 
-                    (await getElmAppStateResponse.Content.ReadAsStringAsync())
+                    System.Text.Json.JsonSerializer.Deserialize<string>(
+                        await getElmAppStateResponse.Content.ReadAsStringAsync())
                         .Should().Be(
-                        @"""part-a-⚙️-part-b""",
+                        "part-a-⚙️-part-b",
                         "State after getting elm app state after authorization.");
                 }
 
@@ -484,6 +485,11 @@ public class WebServiceTests
                     .Should().Be(
                     HttpStatusCode.OK,
                     "HTTP status code for authorized request to set elm app state.");
+
+                using var rejected = await HttpSetElmAppStateAsync(client, "123");
+
+                rejected.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+                (await rejected.Content.ReadAsStringAsync()).Should().StartWith("Failed to decode app state:");
             }
 
             (await (await publicAppClient.GetAsync("")).Content.ReadAsStringAsync())

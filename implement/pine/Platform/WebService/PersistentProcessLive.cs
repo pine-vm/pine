@@ -1095,16 +1095,14 @@ public sealed class PersistentProcessLive : IAsyncDisposable
     public Result<string, (CompositionLogRecordInFile.CompositionEvent compositionLogEvent, string)>
         SetStateOnMainBranchFromJson(JsonElement appState)
     {
-        var appStateJsonString = JsonSerializer.Serialize(appState);
-
-        var pineVMCache = new InvocationCache();
-
-        var pineVM = SetupVM.Create(pineVMCache);
+        var jsonValue = Pine.Elm.ElmValueJsonValueEncoding.EncodeJsonElement(appState);
 
         return
-            SetStateOnMainBranchFromJson(
-                appStateJsonString,
-                pineVM);
+            _appConfigParsed.JsonAdapter.DecodeAppStateFromJsonValue(
+                jsonValue,
+                SetupVM.Create(new InvocationCache()))
+            .MapError(err => "Failed to decode app state: " + err)
+            .Map(ResetAppStateIgnoringTypeChecking);
     }
 
     public Result<string, (CompositionLogRecordInFile.CompositionEvent compositionLogEvent, string)>
