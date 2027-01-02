@@ -93,6 +93,7 @@ internal enum VmOpcode
     Build_List_Or_Reuse = (int)StackInstructionKind.Build_List_Or_Reuse,
     Build_List_With_Literals = (int)StackInstructionKind.Build_List_With_Literals,
     List_Map = (int)StackInstructionKind.List_Map,
+    List_Map_Find = (int)StackInstructionKind.List_Map_Find,
     Equal_Any_Binary = (int)StackInstructionKind.Equal_Any_Binary,
     Equal_Any_Const = (int)StackInstructionKind.Equal_Any_Const,
     Slice_Skip_Var_Equal_Any_Const = (int)StackInstructionKind.Slice_Skip_Var_Equal_Any_Const,

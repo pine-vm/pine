@@ -479,6 +479,7 @@ public sealed partial record PineControlFlowGraph(
         StackInstructionKind.Eval_Multi or
         StackInstructionKind.Eval_Const or
         StackInstructionKind.List_Map or
+        StackInstructionKind.List_Map_Find or
         StackInstructionKind.Invoke_StackFrame_Const;
 
     /// <summary>
@@ -1369,8 +1370,12 @@ public sealed partial record PineControlFlowGraph(
             PineControlFlowTerminator.ConditionalJump => 1,
             PineControlFlowTerminator.Switch => 1,
             PineControlFlowTerminator.ValueMap => 1,
-            PineControlFlowTerminator.Invoke => 1,
-            PineControlFlowTerminator.TailInvoke => 2,
+
+            PineControlFlowTerminator.Invoke invoke =>
+            invoke.Instruction.Kind is StackInstructionKind.List_Map_Find ? 2 : 1,
+
+            PineControlFlowTerminator.TailInvoke tail =>
+            tail.InvokeInstruction.Kind is StackInstructionKind.List_Map_Find ? 3 : 2,
 
             _ =>
             throw new NotImplementedException(

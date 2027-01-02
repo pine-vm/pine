@@ -170,17 +170,35 @@ public static class FunctionValueBuilder
             return null;
         }
 
-        var envFunctionsValue =
-            PineValue.List(envFunctions is null ? [] : [.. envFunctions]);
-
-        var outerExpression =
-            BuildCurriedTemplateExpression(
+        return
+            BuildTemplateWithEnvironment(
                 innerExprEncoded,
                 parameterCount,
-                capturedArgumentCount: 0,
-                envFunctionsValue);
+                PineValue.List(envFunctions is null ? [] : [.. envFunctions]),
+                encodeExprCache);
+    }
 
-        return ExpressionEncoding.EncodeExpressionAsValue(outerExpression, encodeExprCache);
+    // Slot zero is already in the frontend's physical representation. In particular it
+    // can be the encoded self function, without an enclosing table.
+    internal static PineValue BuildTemplateWithEnvironment(
+        PineValue encodedBody, int parameterCount, PineValue environmentSlot, ExpressionEncodingCache? cache = null)
+    {
+        System.ArgumentOutOfRangeException.ThrowIfNegative(parameterCount);
+
+        var wrapper =
+            parameterCount == 0
+            ?
+            new Expression.Eval(
+                Expression.LitralInst(encodedBody),
+                Expression.ListInst([Expression.LitralInst(environmentSlot)]))
+            :
+            BuildCurriedTemplateExpression(
+                encodedBody,
+                parameterCount,
+                capturedArgumentCount: 0,
+                environmentSlot);
+
+        return ExpressionEncoding.EncodeExpressionAsValue(wrapper, cache);
     }
 
     /// <summary>

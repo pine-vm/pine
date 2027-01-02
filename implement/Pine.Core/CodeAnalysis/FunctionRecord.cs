@@ -91,7 +91,10 @@ public abstract record ParsedFunctionValue
 /// </summary>
 /// <param name="InnerFunction">Expression body implementing the function.</param>
 /// <param name="ParameterCount">Total number of parameters expected.</param>
-/// <param name="EnvFunctions">Captured function values used by the closure.</param>
+/// <param name="EnvFunctions">
+/// Items of the physical value in environment slot zero. Reassemble with <c>PineValue.List(EnvFunctions)</c>.
+/// For direct recursion this reconstructs the encoded body itself. For mutual recursion it reconstructs the table.
+/// </param>
 /// <param name="ArgumentsAlreadyCollected">Arguments already supplied (for partial application scenarios).</param>
 /// <param name="UsesNestedArgFormat">Whether the function uses the nested argument representation.</param>
 public record FunctionRecord(

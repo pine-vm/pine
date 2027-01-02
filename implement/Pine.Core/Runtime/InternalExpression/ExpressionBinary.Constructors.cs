@@ -32,7 +32,8 @@ public static partial class ExpressionBinary
         ScanSliceWhileBody,
         ScanSliceUntilBody,
         PrefixCheck,
-        PrefixCheckLiteral
+        PrefixCheckLiteral,
+        ListMapFindBody
     }
 
     private static class ConstructorExpressions
@@ -83,7 +84,8 @@ public static partial class ExpressionBinary
             "2947e79c458c0d1b935a9be913775facfeed8acd71b8ece49a4949c47f87e413" +
             "91ea5b18a05fc2719bf4489dc7919a0ef7acfc2dec6f3ccf0f569d5af3f2de7d" +
             "3eabf2fb9158d61d0a7630d9b014242ec01bcf76bcf480b2a254a5fe0b3029d6" +
-            "02fb6941d51ab712e686a5dd157ed6ef753772356a4e7e66853691b7b39a4230");
+            "02fb6941d51ab712e686a5dd157ed6ef753772356a4e7e66853691b7b39a4230" +
+            "09a57e983d7b10c0093c6ab5e3c46d448c4949ffe76738d11170203faedb8377");
 
     private static ReadOnlySpan<byte> ConstructorHash(Constructor constructor) =>
         s_constructorHashes.AsSpan((int)constructor * 32, 32);
@@ -151,6 +153,7 @@ public static partial class ExpressionBinary
             Tag("Builtin", BuiltinName(At(0)), At(1)),
 
             Constructor.Conditional => Tag("Conditional", At(0), At(1), At(2)),
+            Constructor.ListMapFindBody => Literal(Expression.ListMapFindBody.Instance.Encoded),
             Constructor.EqualAnyBody => Literal(Expression.EqualAnyBody.Instance.Encoded),
             Constructor.ScanSliceWhileBody => Literal(Expression.ScanSliceBody.While.Encoded),
             Constructor.ScanSliceUntilBody => Literal(Expression.ScanSliceBody.Until.Encoded),

@@ -118,8 +118,7 @@ internal static class LocationScanLoops
         var offset = BuiltinHelpers.BuildPathToParameter(1);
         var row = BuiltinHelpers.BuildPathToParameter(2);
         var column = BuiltinHelpers.BuildPathToParameter(3);
-        var functions = ExpressionBuilder.BuildExpressionForPathInExpression([0], PineExpression.EnvironmentInstance);
-        var self = ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], PineExpression.EnvironmentInstance);
+        var self = BuiltinHelpers.ApplyBuiltinHead(PineExpression.EnvironmentInstance);
         var blob = BuiltinHelpers.ApplyBuiltinHead(BuiltinHelpers.ApplyBuiltinSkip(2, source));
         var byteOffset = Kernel("int_mul", offset, Integer(4));
         var remaining = BuiltinHelpers.ApplyBuiltinSkip(byteOffset, blob);
@@ -129,7 +128,7 @@ internal static class LocationScanLoops
         PineExpression Recur(PineExpression nextOffset, PineExpression nextRow, PineExpression nextColumn) =>
             new PineExpression.Eval(
                 self,
-                PineExpression.ListInst([functions, source, nextOffset, nextRow, nextColumn]));
+                PineExpression.ListInst([self, source, nextOffset, nextRow, nextColumn]));
 
         PineExpression Newline(int width) => Recur(Add(offset, width), Add(row, 1), Integer(1));
 

@@ -601,10 +601,7 @@ public sealed partial record PineControlFlowGraph
 
                 var producer = node.Producer!;
 
-                if (literalPc >= 0 &&
-                    (node.Word is not null ||
-                    producer.Kind is
-                    Kind.Eval_Const or Kind.Eval_Binary or Kind.Eval_Multi or Kind.Invoke_StackFrame_Const))
+                if (literalPc >= 0 && (node.Word is not null || IsInvocation(producer.Kind)))
                 {
                     FinishLiteralRun();
                 }
@@ -849,6 +846,15 @@ public sealed partial record PineControlFlowGraph
                 throw new InvalidOperationException($"Instruction kind {instruction.Kind} cannot be emitted.");
 
             var (immediate, data) = Operands.Encode(opcode, instruction);
+
+            // The graph sees a total expression. Only the match edge defines the physical
+            // destination, so skip over a single miss write. Both edges rejoin immediately.
+            if (opcode == VmOpcode.List_Map_Find)
+            {
+                _code.Add(new(opcode, destination, input0, input1, count, Immediate: 2, Data: data));
+                _code.Add(Operands.EncodeLiteralWrites([new(destination, PineValueInProcess.EmptyList)], 1));
+                return;
+            }
 
             if (opcode == VmOpcode.Build_List)
                 data = builds;

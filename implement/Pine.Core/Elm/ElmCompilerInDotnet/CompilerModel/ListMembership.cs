@@ -118,16 +118,7 @@ internal static class ListMembership
 
     private static bool IsLength(
         Expression expression, BindingId items, IReadOnlyDictionary<FunctionId, Function> functions) =>
-        BuiltinInput(expression, "length") is { } input && IsLocal(input, items) ||
-        expression is
-        Expression.Application
-        {
-            Function: Expression.ReferenceExpression { Reference: Reference.Function reference },
-            Arguments: [var argument]
-        } &&
-        IsLocal(argument, items) && functions.TryGetValue(reference.Id, out var length) &&
-        length.Parameters is [Pattern.VarPattern parameter] &&
-        BuiltinInput(length.Body, "length") is { } body && IsLocal(body, parameter.Binding);
+        BuiltinInput(expression, "length", functions) is { } input && IsLocal(input, items);
 
     private static bool IsIncrement(Expression expression, BindingId index)
     {

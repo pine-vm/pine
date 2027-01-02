@@ -11,12 +11,12 @@ Frames:
 9: depth=1 body=2
 
 Instruction bodies:
-Body 0 (expr-0x1dcde0f9-no-constraint):
+Body 0 (expr-0x1659f0e7-no-constraint):
 0: s0 <- Load_Literal (List [3] (3 | hash 0xa3bd1ddb))
-1: s0 <- Invoke_StackFrame_Const (hash 0x50123509, 1) s0
+1: s0 <- Invoke_StackFrame_Const (hash 0x40ea068c, 1) s0
 2: Return (1) s0
 
-Body 1 (expr-0x50123509-no-constraint):
+Body 1 (expr-0x40ea068c-no-constraint):
   0: s1 <- Skip_Head_Const (2) s0
   1: s2 <- Take_Const (8) s1
   2: Switch_Jump_If_Equal_Const (3) s2
@@ -62,7 +62,7 @@ jumps_arriving_from 1 (7)
   Blob [2] (0x0402 | int 2)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
 jumps_arriving_from 1 (9)
- 11: s34 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s34
+ 11: s34 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s34
  12: Jump_Const (6, 18)
 jumps_arriving_from 1 (4)
  13: Jump_If_Equal_Const (Blob [8] (0x0000000d0000000a | UTF32 "\r\n"), 3, 16) s2
@@ -87,7 +87,7 @@ jumps_arriving_from 1 (13)
   Blob [2] (0x0402 | int 2)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
 jumps_arriving_from 1 (15)
- 17: s34 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s34
+ 17: s34 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s34
 jumps_arriving_from 2 (6, 12)
  18: Jump_Const (873, 891)
 jumps_arriving_from 1 (2)
@@ -100,7 +100,7 @@ jumps_arriving_from 1 (2)
   Blob [12] (0x000000720000006f00000077 | UTF32 "row")
   Blob [2] (0x0402 | int 2)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
- 20: s34 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s34
+ 20: s34 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s34
  21: Jump_Const (870, 891)
 jumps_arriving_from 1 (2)
  22: s35, s34 <- Copy_Slots s1, s1
@@ -477,7 +477,7 @@ jumps_arriving_from 1 (194)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
   s0
 jumps_arriving_from 2 (159, 188)
-198: s34 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s34
+198: s34 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s34
 199: Jump_Const (692, 891)
 jumps_arriving_from 1 (2)
 200: s35, s34 <- Copy_Slots s1, s1
@@ -697,7 +697,7 @@ jumps_arriving_from 1 (301)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
   s0
 jumps_arriving_from 1 (283)
-310: s34 <- Invoke_StackFrame_Const (hash 0x6821354f, 2) s34, s35
+310: s34 <- Invoke_StackFrame_Const (hash 0x17f48726, 2) s34, s35
 311: Jump_Const (39, 350)
 jumps_arriving_from 1 (212)
 312: s34 <- Load_Literal (Blob [2] (0x0401 | int 1))
@@ -1306,7 +1306,7 @@ jumps_arriving_from 1 (593)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
   s0
 jumps_arriving_from 1 (540)
-620: s34 <- Invoke_StackFrame_Const (hash 0x6821354f, 2) s34, s35
+620: s34 <- Invoke_StackFrame_Const (hash 0x17f48726, 2) s34, s35
 621: Jump_Const (269, 890)
 jumps_arriving_from 1 (209)
 622: s34 <- Copy_Slot s1
@@ -1824,7 +1824,7 @@ jumps_arriving_from 1 (863)
   Blob [24] (0x000000730000006f00000075000000720000006300000065 | UTF32 "source")
   s0
 jumps_arriving_from 3 (350, 621, 810)
-890: s34 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s34
+890: s34 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s34
 jumps_arriving_from 3 (18, 21, 199)
 891: s14 <- Head_Generic s34
 892: s15 <- Skip_Head_Const (1) s34
@@ -1978,10 +1978,10 @@ jumps_arriving_from 1 (989)
 992: s34 <- Build_List (9) s23, s24, s25, s26, s27, s28, s29, s30, s31
 jumps_arriving_from 1 (991)
 993: s35 <- Build_List (1) s33
-994: s34 <- Invoke_StackFrame_Const (hash 0x84284cf5, 3) s32, s35, s34
+994: s34 <- Invoke_StackFrame_Const (hash 0xdcd1a8d0, 3) s32, s35, s34
 995: Return (1) s34
 
-Body 2 (expr-0x84284cf5-0xab9a32dc):
+Body 2 (expr-0xdcd1a8d0-0x38fd9d5a):
   0: s5 <- Skip_Head_Const (8) s2
   1: s3 <- Skip_Head_Const (2) s5
   2: s4 <- Skip_Head_Const (4) s2
@@ -2055,7 +2055,7 @@ jumps_arriving_from 1 (8)
   s43
   s5
 jumps_arriving_from 1 (30)
- 40: s37 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s37
+ 40: s37 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s37
  41: Jump_Const (22, 63)
 jumps_arriving_from 1 (5)
  42: Switch_Jump_If_Slice_Skip_Var_Equal_Const (1, 4) s3, s4
@@ -2099,7 +2099,7 @@ jumps_arriving_from 1 (42)
   s43
   s5
 jumps_arriving_from 1 (52)
- 62: s37 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s37
+ 62: s37 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s37
 jumps_arriving_from 2 (7, 41)
  63: Jump_Const (203, 266)
 jumps_arriving_from 1 (4)
@@ -2121,7 +2121,7 @@ jumps_arriving_from 1 (4)
   s42
   s43
   s5
- 73: s37 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s37
+ 73: s37 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s37
  74: Jump_Const (192, 266)
 jumps_arriving_from 1 (4)
  75: s37 <- Copy_Slot s3
@@ -2307,7 +2307,7 @@ jumps_arriving_from 1 (177)
 188: Jump_Const (-41, 147)
 jumps_arriving_from 1 (152)
 189: s37 <- Copy_Slot s7
-190: s37 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s37
+190: s37 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s37
 191: Jump_Const (75, 266)
 jumps_arriving_from 1 (4)
 192: s37 <- Load_Literal (Blob [2] (0x0401 | int 1))
@@ -2420,8 +2420,8 @@ jumps_arriving_from 1 (258)
 262: s45 <- Skip_Head_Const (7) s2
 263: s38 <- Build_List (9) s38, s39, s40, s41, s42, s43, s44, s45, s5
 jumps_arriving_from 1 (245)
-264: s37 <- Invoke_StackFrame_Const (hash 0x6821354f, 2) s37, s38
-265: s37 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s37
+264: s37 <- Invoke_StackFrame_Const (hash 0x17f48726, 2) s37, s38
+265: s37 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s37
 jumps_arriving_from 3 (63, 74, 191)
 266: s38 <- Skip_Head_Const (2) s37
 267: s36 <- Int_Less_Than_Binary s36, s38
@@ -2579,10 +2579,10 @@ jumps_arriving_from 1 (365)
 jumps_arriving_from 1 (368)
 371: s36 <- Build_List (9) s26, s27, s28, s29, s30, s31, s32, s33, s34
 jumps_arriving_from 1 (370)
-372: s36 <- Invoke_StackFrame_Const (hash 0x84284cf5, 3) s0, s35, s36
+372: s36 <- Invoke_StackFrame_Const (hash 0xdcd1a8d0, 3) s0, s35, s36
 373: Return (1) s36
 
-Body 3 (expr-0x302e2217-0xac0a682d):
+Body 3 (expr-0x98ae4892-0x64831c2a):
   0: s3 <- Skip_Head_Const (8) s0
   1: s1 <- Skip_Head_Const (2) s3
   2: s2 <- Skip_Head_Const (4) s0
@@ -2654,7 +2654,7 @@ jumps_arriving_from 1 (6)
   s14
   s3
 jumps_arriving_from 1 (28)
- 38: s8 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s8
+ 38: s8 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s8
  39: Return (1) s8
 jumps_arriving_from 1 (4)
  40: Switch_Jump_If_Slice_Skip_Var_Equal_Const (1, 4) s1, s2
@@ -2698,7 +2698,7 @@ jumps_arriving_from 1 (40)
   s14
   s3
 jumps_arriving_from 1 (50)
- 60: s8 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s8
+ 60: s8 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s8
  61: Return (1) s8
 jumps_arriving_from 1 (3)
  62: s8 <- Skip_Head_Const (0) s0
@@ -2719,7 +2719,7 @@ jumps_arriving_from 1 (3)
   s13
   s14
   s3
- 71: s8 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s8
+ 71: s8 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s8
  72: Return (1) s8
 jumps_arriving_from 1 (3)
  73: s8 <- Copy_Slot s1
@@ -2905,7 +2905,7 @@ jumps_arriving_from 1 (175)
 186: Jump_Const (-41, 145)
 jumps_arriving_from 1 (150)
 187: s8 <- Copy_Slot s5
-188: s8 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s8
+188: s8 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s8
 189: Return (1) s8
 jumps_arriving_from 1 (3)
 190: s8 <- Load_Literal (Blob [2] (0x0401 | int 1))
@@ -3018,6 +3018,6 @@ jumps_arriving_from 1 (256)
 260: s16 <- Skip_Head_Const (7) s0
 261: s9 <- Build_List (9) s9, s10, s11, s12, s13, s14, s15, s16, s3
 jumps_arriving_from 1 (243)
-262: s8 <- Invoke_StackFrame_Const (hash 0x6821354f, 2) s8, s9
-263: s8 <- Invoke_StackFrame_Const (hash 0x302e2217, 1) s8
+262: s8 <- Invoke_StackFrame_Const (hash 0x17f48726, 2) s8, s9
+263: s8 <- Invoke_StackFrame_Const (hash 0x98ae4892, 1) s8
 264: Return (1) s8

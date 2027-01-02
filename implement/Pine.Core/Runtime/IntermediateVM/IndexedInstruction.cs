@@ -281,6 +281,7 @@ internal sealed class InstructionOperands
             (instruction.TakeCount, instruction.Literal is null ? -1 : Add(ref _literals, instruction.Literal)),
 
             VmOpcode.Jump_Const => (instruction.JumpOffset, 0),
+            VmOpcode.List_Map_Find => (instruction.JumpOffset, instruction.MapFindReverse ? 1 : 0),
 
             VmOpcode.Jump_If_Length_Equal_Const =>
             (instruction.JumpOffset, Add(ref _integers, instruction.IntegerLiteral)),
@@ -405,6 +406,7 @@ internal sealed class InstructionOperands
             slots.Builds != 0 && opcode is not (VmOpcode.Build_List or VmOpcode.Build_List_With_Literals) ||
             !instruction.LiteralItemIndices.IsDefaultOrEmpty && opcode != VmOpcode.Build_List_With_Literals ||
             instruction.Find is not null && opcode != VmOpcode.List_Find ||
+            instruction.MapFindReverse && opcode != VmOpcode.List_Map_Find ||
             instruction.Cursor is not null &&
             opcode is not (VmOpcode.List_Cursor_Init or VmOpcode.List_Cursor_Next or VmOpcode.List_Cursor_Index))
         {
@@ -427,6 +429,7 @@ internal sealed class InstructionOperands
             call.InvocationInterface.ParamsPaths.Count != instruction.TakeCount,
 
             VmOpcode.Jump_Const => instruction.JumpOffset is null,
+            VmOpcode.List_Map_Find => instruction.JumpOffset is null || instruction.TakeCount is not null,
             VmOpcode.Jump_If_Equal_Const => instruction.Literal is null || instruction.JumpOffset is null,
 
             VmOpcode.Jump_If_Length_Equal_Const =>
@@ -736,6 +739,10 @@ internal sealed class InstructionOperands
                         TemplateProducer = template.Producer
                     };
 
+                break;
+
+            case VmOpcode.List_Map_Find:
+                descriptor = StackInstruction.List_Map_Find(immediate!.Value, reverse: data != 0);
                 break;
 
             case VmOpcode.Jump_Const:

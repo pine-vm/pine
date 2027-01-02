@@ -22,7 +22,7 @@ Test.compare param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 param_2_3 =
         else
             False
     then
-        zzz_anon_577c685c_ae4cd2c7
+        zzz_anon_166756b0_4f3acafa
             0
             param_1_2
             param_2_2
@@ -150,7 +150,7 @@ Test.compare param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 param_2_3 =
             , []
             ]
     then
-        zzz_anon_b9c6b0a3_8e21c69d
+        zzz_anon_3b38a3ae_d9625ec5
             []
             []
 
@@ -179,7 +179,7 @@ Test.compare param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 param_2_3 =
         GT
 
 
-zzz_anon_577c685c_ae4cd2c7 param_1_0 param_1_1 param_1_2 =
+zzz_anon_166756b0_4f3acafa param_1_0 param_1_1 param_1_2 =
     if
         Pine_kernel.equal
             [ Pine_kernel.length
@@ -247,7 +247,7 @@ zzz_anon_577c685c_ae4cd2c7 param_1_0 param_1_1 param_1_2 =
                 ]
             ]
     then
-        zzz_anon_577c685c_ae4cd2c7
+        zzz_anon_166756b0_4f3acafa
             (Pine_kernel.int_add
                 [ param_1_0
                 , 4
@@ -291,7 +291,70 @@ zzz_anon_577c685c_ae4cd2c7 param_1_0 param_1_1 param_1_2 =
         GT
 
 
-zzz_anon_7a1e5128_5d168050 param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 param_2_3 =
+zzz_anon_3b38a3ae_d9625ec5 param_1_0 param_1_1 =
+    if
+        Pine_kernel.equal
+            [ Pine_kernel.length
+                param_1_0
+            , 0
+            ]
+    then
+        if
+            Pine_kernel.equal
+                [ Pine_kernel.length
+                    param_1_1
+                , 0
+                ]
+        then
+            EQ
+
+        else
+            LT
+
+    else if
+        Pine_kernel.equal
+            [ Pine_kernel.length
+                param_1_1
+            , 0
+            ]
+    then
+        GT
+
+    else if
+        Pine_kernel.equal
+            [ zzz_anon_a582c414_c2c13543
+                param_1_0[0][1]
+                param_1_0[0][2]
+                param_1_0[0][3]
+                param_1_1[0][1]
+                param_1_1[0][2]
+                param_1_1[0][3]
+            , EQ
+            ]
+    then
+        zzz_anon_3b38a3ae_d9625ec5
+            (Pine_kernel.skip
+                [ 1
+                , param_1_0
+                ]
+            )
+            (Pine_kernel.skip
+                [ 1
+                , param_1_1
+                ]
+            )
+
+    else
+        zzz_anon_a582c414_c2c13543
+            param_1_0[0][1]
+            param_1_0[0][2]
+            param_1_0[0][3]
+            param_1_1[0][1]
+            param_1_1[0][2]
+            param_1_1[0][3]
+
+
+zzz_anon_a582c414_c2c13543 param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 param_2_3 =
     if
         Pine_kernel.equal
             [ []
@@ -315,7 +378,7 @@ zzz_anon_7a1e5128_5d168050 param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 par
         else
             False
     then
-        zzz_anon_577c685c_ae4cd2c7
+        zzz_anon_166756b0_4f3acafa
             0
             param_1_2
             param_2_2
@@ -443,7 +506,7 @@ zzz_anon_7a1e5128_5d168050 param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 par
             , []
             ]
     then
-        zzz_anon_b9c6b0a3_8e21c69d
+        zzz_anon_3b38a3ae_d9625ec5
             []
             []
 
@@ -470,66 +533,3 @@ zzz_anon_7a1e5128_5d168050 param_1_1 param_1_2 param_1_3 param_2_1 param_2_2 par
 
     else
         GT
-
-
-zzz_anon_b9c6b0a3_8e21c69d param_1_0 param_1_1 =
-    if
-        Pine_kernel.equal
-            [ Pine_kernel.length
-                param_1_0
-            , 0
-            ]
-    then
-        if
-            Pine_kernel.equal
-                [ Pine_kernel.length
-                    param_1_1
-                , 0
-                ]
-        then
-            EQ
-
-        else
-            LT
-
-    else if
-        Pine_kernel.equal
-            [ Pine_kernel.length
-                param_1_1
-            , 0
-            ]
-    then
-        GT
-
-    else if
-        Pine_kernel.equal
-            [ zzz_anon_7a1e5128_5d168050
-                param_1_0[0][1]
-                param_1_0[0][2]
-                param_1_0[0][3]
-                param_1_1[0][1]
-                param_1_1[0][2]
-                param_1_1[0][3]
-            , EQ
-            ]
-    then
-        zzz_anon_b9c6b0a3_8e21c69d
-            (Pine_kernel.skip
-                [ 1
-                , param_1_0
-                ]
-            )
-            (Pine_kernel.skip
-                [ 1
-                , param_1_1
-                ]
-            )
-
-    else
-        zzz_anon_7a1e5128_5d168050
-            param_1_0[0][1]
-            param_1_0[0][2]
-            param_1_0[0][3]
-            param_1_1[0][1]
-            param_1_1[0][2]
-            param_1_1[0][3]

@@ -107,7 +107,7 @@ public class SequentialIREfficiencyTests
                 functionRecord.InnerFunction,
                 parseCache);
 
-        renderedFrame.Should().MatchRegex(@"s1 <- Eval_Binary s6, s7\n\s*\d+: s8, s3, s2 <- Copy_Slots s3, s2, s8");
+        renderedFrame.Should().MatchRegex(@"s1 <- Eval_Binary s5, s6\n\s*\d+: s7, s3, s2 <- Copy_Slots s3, s2, s7");
     }
 
     [Fact]

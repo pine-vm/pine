@@ -128,6 +128,10 @@ public class InternalExpressionTests
                 Expression.Environment.Instance,
                 new Expression.Literal(IntegerEncoding.EncodeSignedInteger(7)));
 
+        // Initialize the runtime's structural comparers independently of test order.
+        // The measured lookup is still the first lookup of this key.
+        EqualityComparer<Expression>.Default.Equals(query, ExpressionConversion.FromCanonical(source)).Should().BeTrue();
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         var found = lookup.TryGetValue(query, out var value);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -666,6 +670,11 @@ public class InternalExpressionTests
         {
             Expression.Literal literal => "Literal(" + Value(literal.Value) + ")",
             Expression.List list => "List(" + string.Join(", ", list.Items.Select(Render)) + ")",
+            Expression.ListMapFindBody => "ListMapFindBody",
+
+            Expression.Eval eval when RecognizedCall.TryRecognize(eval) is RecognizedCall.ListMapFind search =>
+            "ListMapFind(" + Render(search.Sequence) + ", " + Render(search.Callback) + ")",
+
             Expression.Eval eval => "Eval(" + Render(eval.Encoded) + ", " + Render(eval.Environment) + ")",
             Expression.Builtin builtin => "Builtin(" + builtin.Function + ", " + Render(builtin.Input) + ")",
 
@@ -1111,9 +1120,12 @@ public class InternalExpressionTests
     public void Loop_bodies_round_trip_as_singletons_and_keep_their_open_recursion()
     {
         Expression.RecursiveBody[] bodies =
-            [Expression.EqualAnyBody.Instance, Expression.ScanSliceBody.While, Expression.ScanSliceBody.Until];
+            [
+            Expression.EqualAnyBody.Instance, Expression.ListMapFindBody.Instance,
+            Expression.ScanSliceBody.While, Expression.ScanSliceBody.Until
+            ];
 
-        bodies.Select(body => body.Encoded).Distinct().Should().HaveCount(3);
+        bodies.Select(body => body.Encoded).Distinct().Should().HaveCount(bodies.Length);
 
         foreach (var body in bodies)
         {
@@ -1141,6 +1153,108 @@ public class InternalExpressionTests
                     Integer(23));
 
             ExpressionConversion.FromCanonical(changed).Should().NotBeAssignableTo<Expression.RecursiveBody>();
+        }
+    }
+
+    [Fact]
+    public void List_map_find_recognizes_only_a_complete_call_and_retains_both_operands()
+    {
+        var body = Expression.ListMapFindBody.Instance;
+        var env = Canonical.EnvironmentInstance;
+        var call = body.CallWith(env, Canonical.BuiltinInst("head", env));
+        var retained = (Expression.Eval)ExpressionConversion.FromCanonical(call);
+
+        Render(body).Should().Be("ListMapFindBody");
+        Render(retained).Should().Be("ListMapFind(Environment, Builtin(Head, Environment))");
+        Render(ExpressionBinary.Decode(Encode(retained), out _)).Should().Be(Render(retained));
+        LowerCall(call).Should().ContainSingle(kind => kind == StackInstructionKind.List_Map_Find);
+
+        var self = retained.Encoded;
+        var other = new Expression.Literal(Expression.EqualAnyBody.Instance.Encoded);
+
+        foreach (var args in new[]
+        {
+            Expression.ListInst([other, self, self]),
+            Expression.ListInst([self, self]),
+            Expression.ListInst([self, self, self, self])
+        })
+        {
+            var wrong = new Expression.Eval(self, args);
+            RecognizedCall.TryRecognize(wrong).Should().BeNull();
+            LowerCall(ExpressionConversion.ToCanonical(wrong)).Should().NotContain(StackInstructionKind.List_Map_Find);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void List_map_find_keeps_reverse_in_the_sequence_until_sequential_lowering(int reversals, bool reverse)
+    {
+        var env = Canonical.EnvironmentInstance;
+        var sequence = env;
+
+        for (var i = 0; i < reversals; ++i)
+            sequence = Canonical.BuiltinInst("reverse", sequence);
+
+        var callback = Canonical.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(env));
+        var call = Expression.ListMapFindBody.Instance.CallWith(sequence, callback);
+        var retained = ExpressionConversion.FromCanonical(call);
+        var search = RecognizedCall.TryRecognize(retained).Should().BeOfType<RecognizedCall.ListMapFind>().Subject;
+        search.Sequence.Should().Be(ExpressionConversion.FromCanonical(sequence));
+        search.Callback.Should().Be(ExpressionConversion.FromCanonical(callback));
+
+        var instructions =
+            InternalExpressionCompilation.ControlFlowGraphFromExpression(
+                retained,
+                [],
+                null,
+                StaticFunctionInterface.Generic,
+                new PineVMParseCache())
+            .LowerToStackInstructions();
+
+        instructions.Single(op => op.Kind is StackInstructionKind.List_Map_Find).MapFindReverse.Should().Be(reverse);
+        instructions.Should().NotContain(op => op.Kind == StackInstructionKind.Reverse);
+        var first = PineValue.Blob([5]);
+        var last = PineValue.Blob([8]);
+        var input = PineValue.List([first, PineValue.EmptyBlob, last, PineValue.EmptyList]);
+        var expected = reverse ? last : first;
+
+        ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache()).EvaluateExpression(call, input)
+            .Extract(error => throw new Exception(error)).Should().Be(expected);
+
+        CreateSwitchTestVM().EvaluateExpression(call, input).Extract(error => throw new Exception(error)).Should().Be(
+            expected);
+    }
+
+    [Fact]
+    public void List_map_find_is_portable_for_empty_blobs_lists_and_mapped_values()
+    {
+        var env = Canonical.EnvironmentInstance;
+
+        var callback =
+            Canonical.LitralInst(ExpressionEncoding.EncodeExpressionAsValue(Canonical.BuiltinInst("head", env)));
+
+        var call = Expression.ListMapFindBody.Instance.CallWith(env, callback);
+        var interpreter = ExpressionInterpreter.WithoutEvalCaching(new PineVMParseCache());
+        var vm = CreateSwitchTestVM();
+        var empty = PineValue.EmptyList;
+        var blob = PineValue.Blob([0]);
+        var list = PineValue.List([empty]);
+        var misses = PineValue.List([PineValue.List([empty]), PineValue.List([PineValue.EmptyBlob])]);
+
+        Check(empty, empty);
+        Check(blob, empty);
+        Check(misses, empty);
+        Check(PineValue.List([.. misses.Items.Span, PineValue.List([blob]), PineValue.List([list])]), blob);
+        Check(PineValue.List([PineValue.List([list])]), list);
+
+        void Check(PineValue input, PineValue expected)
+        {
+            interpreter.EvaluateExpression(call, input).Extract(error => throw new Exception(error)).Should().Be(
+                expected);
+
+            vm.EvaluateExpression(call, input).Extract(error => throw new Exception(error)).Should().Be(expected);
         }
     }
 
@@ -1422,6 +1536,7 @@ public class InternalExpressionTests
         [
             .. CanonicalCorpus().Select(expression => ExpressionConversion.FromCanonical(expression)),
             Expression.EqualAnyBody.Instance,
+            Expression.ListMapFindBody.Instance,
             Expression.ScanSliceBody.While,
             Expression.ScanSliceBody.Until,
             Expression.StartsWith(

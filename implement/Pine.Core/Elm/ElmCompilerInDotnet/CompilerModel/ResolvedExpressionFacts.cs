@@ -27,6 +27,28 @@ internal static class ResolvedExpressionFacts
         :
         null;
 
+    // Accept a direct primitive or a unary wrapper whose body applies exactly that primitive.
+    internal static Expression? BuiltinInput(
+        Expression expression, string name, IReadOnlyDictionary<FunctionId, Function> functions)
+    {
+        if (BuiltinInput(expression, name) is { } input)
+            return input;
+
+        if (expression is
+            Expression.Application
+            {
+                Function: Expression.ReferenceExpression { Reference: Reference.Function reference },
+                Arguments: [var argument]
+            } && functions.TryGetValue(reference.Id, out var wrapper) &&
+            wrapper.Parameters is [Pattern.VarPattern parameter] &&
+            BuiltinInput(wrapper.Body, name) is { } body && IsLocal(body, parameter.Binding))
+        {
+            return argument;
+        }
+
+        return null;
+    }
+
     internal static ValueList<Expression>? BuiltinArguments(Expression expression, string name) =>
         BuiltinInput(expression, name) is Expression.List list ? list.Items : null;
 

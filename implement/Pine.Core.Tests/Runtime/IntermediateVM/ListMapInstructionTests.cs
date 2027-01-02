@@ -66,6 +66,105 @@ public class ListMapInstructionTests
                 new(Generic: mapFrame, Specialized: [])
             });
 
+    private static StackFrameInstructions FindFrame(bool reverse = false) =>
+        new(
+            StaticFunctionInterface.FromPathsSorted([[0], [1]]),
+            [
+            StackInstruction.List_Map_Find(foundJumpOffset: 2, reverse) with { Slots = new([1, 0], [1]) },
+            // The original input must survive a miss, even though it aliases the result slot.
+            StackInstruction.Return with { Slots = new([1], []) },
+            StackInstruction.Return with { Slots = new([1], []) }
+            ],
+            slotCount: 2,
+            localSlotCount: 2,
+            logicalSlotCount: 2);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void List_map_find_roundtrips_and_leaves_the_destination_untouched_on_miss(bool reverse)
+    {
+        var rendering =
+            StackInstructionTraceRenderer.RenderStackFrameInstructions(
+                FindFrame(reverse),
+                StackInstructionTraceRenderer.RenderingOptions.Persistence);
+
+        var restored =
+            StackInstructionTextFormat.ParseStackFrameInstructions(
+                rendering.Text,
+                hash => rendering.ObservedValues.GetValueOrDefault(hash));
+
+        restored.Instructions[0].JumpOffset.Should().Be(2);
+        restored.Instructions[0].MapFindReverse.Should().Be(reverse);
+        var callback = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+        var invalid = PineValue.Blob([99]);
+        var hit = PineValue.Blob([0]);
+        var misses = PineValue.List([PineValue.EmptyBlob, PineValue.EmptyList]);
+        // Use a distinct override key so the identity callback executes its real body.
+        var root = Expression.LitralInst(PineValue.EmptyBlob);
+        var vm = CreateVm(root, restored);
+
+        Check(invalid, PineValue.EmptyList, PineValue.EmptyList, 0);
+        Check(invalid, hit, hit, 0);
+        Check(callback, misses, misses, 2);
+
+        Check(
+            callback,
+            PineValue.List([PineValue.EmptyList, hit, Integer(8)]),
+            reverse ? Integer(8) : hit,
+            reverse ? 1 : 2);
+
+        void Check(PineValue code, PineValue input, PineValue expected, int tested)
+        {
+            var report =
+                vm.EvaluateExpressionOnCustomStack(
+                    root,
+                    PineValue.List([code, input]),
+                    VM.EvaluationConfig.Default with { LoopIterationCountLimit = tested })
+                .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+            report.ReturnValue.Evaluate().Should().Be(expected);
+            report.LoopIterationCount.Should().Be(tested);
+            report.Counters.PhysicalListBuildCount.Should().Be(0);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void List_map_find_observes_inline_callback_results_and_stops_immediately(bool reverse)
+    {
+        var callback = ExpressionEncoding.EncodeExpressionAsValue(Expression.EnvironmentInstance);
+        var items = new[] { Integer(5), Integer(9), Integer(12) };
+        var visited = new List<PineValue>();
+        var hit = PineValue.List([PineValue.EmptyList]);
+
+        var vm =
+            CreateVm(
+                s_root,
+                FindFrame(reverse),
+                precompiledLeaves:
+                new Dictionary<PineValue, PrecompiledLeaf>
+                {
+                    [callback] =
+                    item =>
+                    {
+                        visited.Add(item.Evaluate());
+                        return PineValueInProcess.Create(visited.Count == 1 ? PineValue.EmptyBlob : hit);
+                    }
+                });
+
+        var report =
+            vm.EvaluateExpressionOnCustomStack(
+                s_root,
+                PineValue.List([callback, PineValue.List(items)]),
+                VM.EvaluationConfig.Default with { StackDepthLimit = 1 })
+            .Extract(error => throw new InvalidOperationException(error.ToString()));
+
+        report.ReturnValue.Evaluate().Should().Be(hit);
+        visited.Should().Equal((reverse ? items.Reverse() : items).Take(2));
+    }
+
     [Fact]
     public void List_map_roundtrips_and_resumes_after_each_callback()
     {
@@ -132,15 +231,20 @@ public class ListMapInstructionTests
         report.InvocationCount.Should().Be(0);
     }
 
-    [Fact]
-    public void List_map_enforces_loop_quota_and_cancels_between_callbacks()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void List_map_enforces_loop_quota_and_cancels_between_callbacks(bool find)
     {
-        var frame = MapFrame([0], [1]);
-        var callback = Expression.BuiltinInst("length", Expression.EnvironmentInstance);
+        var frame = find ? FindFrame() : MapFrame([0], [1]);
+        var callback = Expression.BuiltinInst("head", Expression.EnvironmentInstance);
 
         var input =
             PineValue.List(
-                [ExpressionEncoding.EncodeExpressionAsValue(callback), PineValue.List([Integer(8), Integer(9)])]);
+                [
+                ExpressionEncoding.EncodeExpressionAsValue(callback),
+                PineValue.List([PineValue.EmptyList, PineValue.EmptyList])
+                ]);
 
         var result =
             CreateVm(s_root, frame).EvaluateExpressionOnCustomStack(
@@ -160,7 +264,7 @@ public class ListMapInstructionTests
                 trace:
                 (in step) =>
                 {
-                    if (step.Instruction.Kind is StackInstructionKind.Length)
+                    if (step.StackFrameDepth > 1)
                         cancellation.Cancel();
                 });
 

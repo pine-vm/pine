@@ -28,6 +28,13 @@ public sealed record CompiledCallable(
 {
     private long _cachedHashCode;
 
+    // EnvFunctions records the logical SCC members. Only the physical frame elides
+    // the table for one member. Both the wrapper and every caller use this convention.
+    internal PineValue EnvironmentSlot => PackEnvironment(EnvFunctions);
+
+    internal static PineValue PackEnvironment(ValueList<PineValue> members) =>
+        members.Count == 1 ? members[0] : PineValue.List([.. members]);
+
     internal DebugResultMode DebugMode { get; init; }
 
     internal ElmBitwiseLowering.Operation? CoreBitwiseOperation { get; init; }
@@ -505,7 +512,7 @@ public static class Compilation
             var optimized =
                 FunctionBlockAdapters.OptimizeFrontendBodies(
                     [.. layout.Select(id => bodies[id])],
-                    FunctionBlockLowering.EnvironmentLayout.FlatArguments);
+                    FunctionBlockLowering.EnvironmentLayout.FlatArgumentsWithDirectSelf);
 
             for (var index = 0; index < layout.Count; index++)
                 bodies[layout[index]] = optimized[index];
@@ -517,6 +524,7 @@ public static class Compilation
                 entry => ExpressionEncoding.EncodeExpressionAsValue(entry.Value, encodings));
 
         var environment = new ValueList<PineValue>(layout.Select(id => encoded[id]));
+        var environmentSlot = CompiledCallable.PackEnvironment(environment);
         var output = ImmutableDictionary.CreateBuilder<FunctionId, CompiledCallable>();
 
         foreach (var (id, function) in members)
@@ -525,20 +533,11 @@ public static class Compilation
                 debugMode is DebugResultMode.Internal ? DebugResult.UnwrapSuccess(bodies[id]) : bodies[id];
 
             var wrapper =
-                function.Parameters.Count is 0
-                ?
-                FunctionValueBuilder.EmitFunctionValueWithEnvFunctions(
-                    exportedBody,
-                    0,
-                    environment,
-                    encodeExprCache: encodings)
-                :
-                FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplate(
-                    exportedBody,
+                FunctionValueBuilder.BuildTemplateWithEnvironment(
+                    ExpressionEncoding.EncodeExpressionAsValue(exportedBody, encodings),
                     function.Parameters.Count,
-                    environment,
-                    encodeExprCache: encodings)
-                ?? throw new InvalidOperationException("Failed to build compiled function wrapper.");
+                    environmentSlot,
+                    encodings);
 
             output.Add(
                 id,

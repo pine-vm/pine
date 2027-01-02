@@ -2,7 +2,7 @@ Frames:
 0: depth=1 body=0
 
 Instruction bodies:
-Body 0 (expr-0xf6bab5f4-no-constraint):
+Body 0 (expr-0x11615d90-no-constraint):
   0: s5, s6 <- Load_Literals (List [2] (2 | hash 0x41ea086c))
   1: s6 <- Take_Const (4) s6
   2: Switch_Jump_If_Equal_Const (3) s6

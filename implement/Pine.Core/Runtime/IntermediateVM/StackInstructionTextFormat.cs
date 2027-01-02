@@ -250,6 +250,9 @@ public static class StackInstructionTextFormat
                 fields.Add("FindResult: " + (find.IncludeIndex ? "item-index" : "item"));
             }
 
+            if (instruction.MapFindReverse)
+                fields.Add("MapFindReverse: true");
+
             if (instruction.Cursor is { } cursor)
             {
                 IntField("CursorId", cursor.Id);
@@ -548,6 +551,8 @@ public static class StackInstructionTextFormat
                 var shift = OptionalInt(fields, "ShiftCount");
                 var jump = OptionalInt(fields, "JumpOffset");
 
+                var mapFindReverse = OptionalFlag(fields, "MapFindReverse");
+
                 var cursor =
                     OptionalInt(fields, "CursorId") is { } cursorId
                     ?
@@ -704,6 +709,7 @@ public static class StackInstructionTextFormat
                     {
                         Slots = addressing,
                         Find = find,
+                        MapFindReverse = mapFindReverse,
                         Cursor = cursor,
                         WordWidth = wordWidth,
                         LiteralItemIndices = literalItemIndices,

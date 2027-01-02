@@ -565,6 +565,13 @@ public enum StackInstructionKind
     Word_Shift_Right_Unsigned,
     /// <summary>Shifts right and fills vacated bits with the sign bit.</summary>
     Word_Shift_Right_Signed,
+
+    /// <summary>
+    /// Evaluate input 1 as Pine code with each item of list input 0 as its environment, in order.
+    /// Write the first nonempty result in the selected direction and jump.
+    /// A miss falls through without writing.
+    /// </summary>
+    List_Map_Find,
 }
 
 /// <summary>
@@ -778,6 +785,9 @@ public record StackInstruction(
 
     /// <summary>Constant predicate and execution options for <see cref="StackInstructionKind.List_Find"/>.</summary>
     public ListFindOptions? Find { get; init; }
+
+    /// <summary>Traverse the source from the last item for List_Map_Find.</summary>
+    public bool MapFindReverse { get; init; }
 
     /// <summary>Frame-local cursor ID, initialization direction, and optional result selection.</summary>
     public sealed record ListCursorOptions(int Id, bool Reverse = false, int? Projection = null);
@@ -1647,6 +1657,13 @@ public record StackInstruction(
             Find = new(predicate, captureCount, reverse, includeIndex)
         };
 
+    /// <summary>
+    /// Jumps with the first nonempty callback result in traversal order.
+    /// A miss falls through without writing the output slot.
+    /// </summary>
+    public static StackInstruction List_Map_Find(int foundJumpOffset, bool reverse = false) =>
+        new(StackInstructionKind.List_Map_Find, JumpOffset: foundJumpOffset) { MapFindReverse = reverse };
+
     /// <summary>Starts or restarts a cursor over the list in the input slot.</summary>
     public static StackInstruction List_Cursor_Init(int cursorId, bool reverse = false) =>
         new(StackInstructionKind.List_Cursor_Init) { Cursor = new(cursorId, reverse) };
@@ -1888,7 +1905,8 @@ public record StackInstruction(
     /// Describes the operand counts and display arguments of a single instruction.
     /// For <see cref="StackInstructionKind.Select_Value_Const"/>, the output count describes
     /// fall-through; its missing-key jump produces no value.
-    /// For <see cref="StackInstructionKind.List_Find"/>, outputs are on the match jump only.
+    /// For <see cref="StackInstructionKind.List_Find"/> and <see cref="StackInstructionKind.List_Map_Find"/>,
+    /// outputs are on the match jump only.
     /// </summary>
     public record struct InstructionDetails(
         int InputCount,
@@ -1923,7 +1941,7 @@ public record StackInstruction(
 
     /// <summary>
     /// Operand counts on success. A miss in <see cref="StackInstructionKind.Select_Value_Const"/>
-    /// or <see cref="StackInstructionKind.List_Find"/>, or exhaustion in
+    /// <see cref="StackInstructionKind.List_Find"/> or <see cref="StackInstructionKind.List_Map_Find"/>, or exhaustion in
     /// <see cref="StackInstructionKind.List_Cursor_Next"/>, does not define a result.
     /// </summary>
     public readonly record struct OperandArity(int InputCount, int OutputCount);
@@ -2058,6 +2076,7 @@ public record StackInstruction(
             or StackInstructionKind.Int_Less_Than_Or_Equal_Binary
             or StackInstructionKind.Eval_Binary
             or StackInstructionKind.List_Map
+            or StackInstructionKind.List_Map_Find
             or StackInstructionKind.Int_Add_Binary
             or StackInstructionKind.Int_Mul_Const_Add_Binary
             or StackInstructionKind.Int_Mul_Binary
@@ -2439,12 +2458,23 @@ public record StackInstruction(
                     instructionIndex)
                 ]),
 
+            StackInstructionKind.List_Map_Find =>
+            InstructionDisplay.WithoutDetailLines(
+                [
+                instruction.MapFindReverse ? "reverse" : "forward",
+                .. instruction.JumpOffset is { } found
+                ?
+                new[] { RenderJumpOffset(found, instructionIndex) }
+                :
+                Array.Empty<string>()
+                ]),
+
             StackInstructionKind.Jump_Const =>
             InstructionDisplay.WithoutDetailLines(
                 [
                 RenderJumpOffset(
                     instruction.JumpOffset
-                    ?? throw new Exception("Missing JumpOffset for JumpConst instruction"),
+                    ?? throw new FormatException($"Missing JumpOffset for {instruction.Kind} instruction"),
                     instructionIndex)
                 ]),
 

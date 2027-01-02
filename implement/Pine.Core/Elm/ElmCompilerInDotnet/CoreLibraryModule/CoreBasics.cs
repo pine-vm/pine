@@ -1006,7 +1006,7 @@ public partial class CoreBasics
     /// <see cref="Int_divHelper"/> for the recursive body construction.
     /// <para>
     /// Every recursive re-entry into <c>idivHelper</c> targets this exact value with
-    /// environment shape <c>[[selfEncoded], [dividend, divisor, quotient]]</c>, so a single
+    /// environment shape <c>[selfEncoded, [dividend, divisor, quotient]]</c>, so a single
     /// precompiled leaf keyed on this value is sufficient to short-circuit the entire
     /// scaling-based division recursion; see <c>CoreBasicsPrecompiledLeaves</c>.
     /// </para>
@@ -1111,7 +1111,7 @@ public partial class CoreBasics
     /// <c>listsEqualRecursive</c>).
     /// <para>
     /// Every one of those <c>ParseAndEval</c> invocations shares the identical environment
-    /// shape <c>[[selfEncoded], [a, b]]</c>, so a single precompiled leaf keyed on this value
+    /// shape <c>[selfEncoded, [a, b]]</c>, so a single precompiled leaf keyed on this value
     /// is sufficient to short-circuit the entire recursive equality check; see
     /// <c>CoreBasicsPrecompiledLeaves</c>.
     /// </para>
@@ -1244,7 +1244,7 @@ public partial class CoreBasics
     /// <see cref="Internal_Gcd"/>; see <see cref="BuildGcdEncodedBody"/>.
     /// <para>
     /// Every recursive re-entry into <c>gcd</c> targets this exact value with environment
-    /// shape <c>[[selfEncoded], [a, b]]</c>, so a single precompiled leaf keyed on this
+    /// shape <c>[selfEncoded, [a, b]]</c>, so a single precompiled leaf keyed on this
     /// value is sufficient to short-circuit the entire Euclidean-algorithm recursion; see
     /// <c>CoreBasicsPrecompiledLeaves</c>.
     /// </para>
@@ -1865,19 +1865,14 @@ public partial class CoreBasics
     {
         var encodedBody = BuildIdivHelperEncodedBody();
 
-        // Now we need to invoke this function with the initial arguments
-        // The function expects: [envFunctions, [dividend, divisor, quotient]]
-        // envFunctions[0] = the function itself
-
-        // Create a self-referential structure by putting the encoded body in envFunctions
-        var envFunctions = Expression.ListInst([Expression.LitralInst(encodedBody)]);
+        var self = Expression.LitralInst(encodedBody);
 
         var initialArgs = Expression.ListInst([absDividend, absDivisor, LiteralInt(0)]);
-        var initialEnv = Expression.ListInst([envFunctions, initialArgs]);
+        var initialEnv = Expression.ListInst([self, initialArgs]);
 
         return
             new Expression.Eval(
-                encoded: Expression.LitralInst(encodedBody),
+                encoded: self,
                 environment: initialEnv);
     }
 
@@ -1922,24 +1917,14 @@ public partial class CoreBasics
     /// <para>
     /// The returned value does not depend on any call-site arguments: every recursive
     /// re-entry into <c>idivHelper</c> targets this exact value with environment shape
-    /// <c>[[selfEncoded], [dividend, divisor, quotient]]</c>.
+    /// <c>[selfEncoded, [dividend, divisor, quotient]]</c>.
     /// </para>
     /// </summary>
     private static PineValue BuildIdivHelperEncodedBody()
     {
-        // Build the recursive helper function using ParseAndEval
-        // Environment structure: [envFunctions, [dividend, divisor, quotient]]
-        // envFunctions[0] = the helper function itself (for recursion)
+        // Environment is [self, [dividend, divisor, quotient]].
 
-        // References within the recursive function body:
-        // env[0] = envFunctions list, env[0][0] = self (idivHelper)
-        // env[1] = args list, env[1][0] = dividend, env[1][1] = divisor, env[1][2] = quotient
-
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
-
-        var selfFunctionExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
+        var selfFunctionExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var dividendExpr = ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
         var divisorExpr = ExpressionBuilder.BuildExpressionForPathInExpression([1, 1], Expression.EnvironmentInstance);
@@ -1956,16 +1941,15 @@ public partial class CoreBasics
         // Build recursive call helper: invoke self with new args [dividend, divisor, quotient]
         static Expression RecursiveCall(
             Expression selfFunc,
-            Expression envFuncs,
             Expression dividend,
             Expression divisor,
             Expression quotient)
         {
-            // Build environment: [envFunctions, [dividend, divisor, quotient]]
+            // Build environment: [self, [dividend, divisor, quotient]]
             var newEnv =
                 Expression.ListInst(
                     [
-                    envFuncs,
+                    selfFunc,
                     Expression.ListInst([dividend, divisor, quotient])
                     ]);
 
@@ -1977,7 +1961,7 @@ public partial class CoreBasics
 
         // Case 1: scaledDivisor <= dividend (use scaling approach)
         // scaledQuotient = idivHelper dividend scaledDivisor 0
-        var scaledQuotient = RecursiveCall(selfFunctionExpr, envFunctionsExpr, dividendExpr, scaledDivisor, zero);
+        var scaledQuotient = RecursiveCall(selfFunctionExpr, dividendExpr, scaledDivisor, zero);
 
         // scaledQuotientSum = scaledQuotient * 16
         var scaledQuotientSum = BuiltinMul(scaledQuotient, sixteen);
@@ -1990,7 +1974,7 @@ public partial class CoreBasics
                 BuiltinMul(scaledQuotient, BuiltinMul(scaledDivisor, negativeOne)));
 
         // remainderQuotient = idivHelper remainder divisor 0
-        var remainderQuotient = RecursiveCall(selfFunctionExpr, envFunctionsExpr, remainder, divisorExpr, zero);
+        var remainderQuotient = RecursiveCall(selfFunctionExpr, remainder, divisorExpr, zero);
 
         // result = scaledQuotientSum + remainderQuotient
         var scalingResult = BuiltinAdd(scaledQuotientSum, remainderQuotient);
@@ -2003,7 +1987,7 @@ public partial class CoreBasics
         var newQuotient = BuiltinAdd(quotientExpr, one);
 
         // recursive call with (dividend - divisor, divisor, quotient + 1)
-        var subtractResult = RecursiveCall(selfFunctionExpr, envFunctionsExpr, newDividend, divisorExpr, newQuotient);
+        var subtractResult = RecursiveCall(selfFunctionExpr, newDividend, divisorExpr, newQuotient);
 
         // Case 3: divisor > dividend (base case, return quotient)
         var baseCase = quotientExpr;
@@ -2143,25 +2127,23 @@ public partial class CoreBasics
         <see cref="BuildGcdEncodedBody"/> for the recursive body construction).
 
         gcd is a self-recursive function that passes itself through the environment
-        (envFunctions[0] = self), the same pattern used by idivHelper.
+        (env[0] = self), the same pattern used by idivHelper.
         */
 
         var gcdEncodedBody = BuildGcdEncodedBody();
 
-        // Create envFunctions = [gcdEncodedBody] and call gcd(a, b)
-        var initialEnvFunctions =
-            Expression.ListInst([Expression.LitralInst(gcdEncodedBody)]);
+        var self = Expression.LitralInst(gcdEncodedBody);
 
         var initialEnv =
             Expression.ListInst(
                 [
-                initialEnvFunctions,
+                self,
                 Expression.ListInst([a, b])
                 ]);
 
         return
             new Expression.Eval(
-                encoded: Expression.LitralInst(gcdEncodedBody),
+                encoded: self,
                 environment: initialEnv);
     }
 
@@ -2179,18 +2161,13 @@ public partial class CoreBasics
     /// The returned value does not depend on any call-site arguments: every recursive
     /// re-entry into <c>gcd</c> (whether the initial call from <see cref="Internal_Gcd"/> or a
     /// recursive tail call) targets this exact value with environment shape
-    /// <c>[[selfEncoded], [a, b]]</c>.
+    /// <c>[selfEncoded, [a, b]]</c>.
     /// </para>
     /// </summary>
     private static PineValue BuildGcdEncodedBody()
     {
-        // env = [envFunctions, [a, b]]
-        // envFunctions[0] = self (gcd encoded body)
-        var selfExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
-
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
+        // env = [self, [a, b]]
+        var selfExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var aExpr =
             ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
@@ -2205,14 +2182,14 @@ public partial class CoreBasics
         // modBy b a
         var modByResult = Int_modBy(bExpr, aExpr);
 
-        // Recursive call: self(b, modBy b a) with same envFunctions
+        // Recursive call: self(b, modBy b a)
         var recursiveCall =
             new Expression.Eval(
                 encoded: selfExpr,
                 environment:
                 Expression.ListInst(
                     [
-                    envFunctionsExpr,
+                    selfExpr,
                     Expression.ListInst([bExpr, modByResult])
                     ]));
 
@@ -2760,19 +2737,15 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    Expression.ListInst([Expression.LitralInst(helperEncodedBody)]),
+                    Expression.LitralInst(helperEncodedBody),
                     Expression.ListInst([@base, exponent, accumulator])
                     ]));
     }
 
     private static PineValue BuildPowHelperEncodedBody()
     {
-        // env = [envFunctions, [base, exponent, accumulator]]
-        var selfExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
-
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
+        // env = [self, [base, exponent, accumulator]]
+        var selfExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var baseExpr =
             ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
@@ -2802,7 +2775,7 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    envFunctionsExpr,
+                    selfExpr,
                     Expression.ListInst([nextBase, nextExponent, nextAccumulator])
                     ]));
 
@@ -2894,7 +2867,7 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    Expression.ListInst([Expression.LitralInst(normalizeBody)]),
+                    Expression.LitralInst(normalizeBody),
                     Expression.ListInst([number, LiteralInt(0)])
                     ]));
 
@@ -2912,7 +2885,7 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    Expression.ListInst([Expression.LitralInst(fractionalBody)]),
+                    Expression.LitralInst(fractionalBody),
                     Expression.ListInst(
                         [
                         mantissa,
@@ -2925,12 +2898,8 @@ public partial class CoreBasics
 
     private static PineValue BuildLog2NormalizeBody()
     {
-        // env = [envFunctions, [value, wholePart]]
-        var selfExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
-
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
+        // env = [self, [value, wholePart]]
+        var selfExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var valueExpr =
             ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
@@ -2944,7 +2913,7 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    envFunctionsExpr,
+                    selfExpr,
                     Expression.ListInst([nextValue, nextWholePart])
                     ]));
 
@@ -2970,12 +2939,8 @@ public partial class CoreBasics
 
     private static PineValue BuildLog2FractionalBody()
     {
-        // env = [envFunctions, [mantissa, result, weight, remainingIterations]]
-        var selfExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
-
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
+        // env = [self, [mantissa, result, weight, remainingIterations]]
+        var selfExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var mantissaExpr =
             ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
@@ -3012,7 +2977,7 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    envFunctionsExpr,
+                    selfExpr,
                     Expression.ListInst(
                         [
                         nextMantissa,
@@ -3441,20 +3406,18 @@ public partial class CoreBasics
 
         var eqEncodedBody = BuildEqEncodedBody();
 
-        // Create envFunctions = [eqEncodedBody] and call eqDeep(left, right)
-        var initialEnvFunctions =
-            Expression.ListInst([Expression.LitralInst(eqEncodedBody)]);
+        var self = Expression.LitralInst(eqEncodedBody);
 
         var initialEnv =
             Expression.ListInst(
                 [
-                initialEnvFunctions,
+                self,
                 Expression.ListInst([left, right])
                 ]);
 
         return
             new Expression.Eval(
-                encoded: Expression.LitralInst(eqEncodedBody),
+                encoded: self,
                 environment: initialEnv);
     }
 
@@ -3494,7 +3457,7 @@ public partial class CoreBasics
     /// The returned value does not depend on any call-site arguments: every recursive
     /// re-entry into <c>eqDeep</c> (whether the initial call from <see cref="Internal_Eq"/>
     /// or a re-entry from within <c>listsEqualRecursive</c>) targets this exact value with
-    /// environment shape <c>[[selfEncoded], [a, b]]</c>.
+    /// environment shape <c>[selfEncoded, [a, b]]</c>.
     /// </para>
     /// </summary>
     private static PineValue BuildEqEncodedBody()
@@ -3518,8 +3481,8 @@ public partial class CoreBasics
         var leqListB =
             ExpressionBuilder.BuildExpressionForPathInExpression([1, 1], Expression.EnvironmentInstance);
 
-        var leqEmptyList = Expression.ListInst([]);
-        var leqListAIsEmpty = BuiltinHelpers.ApplyBuiltinEqualBinary(leqListA, leqEmptyList);
+        var leqListAIsEmpty =
+            BuiltinHelpers.ApplyBuiltinEqualBinary(BuiltinHelpers.ApplyBuiltinLength(leqListA), LiteralInt(0));
 
         var leqHeadA = BuiltinHelpers.ApplyBuiltinHead(leqListA);
         var leqHeadB = BuiltinHelpers.ApplyBuiltinHead(leqListB);
@@ -3527,15 +3490,14 @@ public partial class CoreBasics
         var leqTailB = BuiltinHelpers.ApplyBuiltinSkip(1, leqListB);
 
         // Call eqDeep(headA, headB):
-        // ParseAndEval(leqEqFunc, [[leqEqFunc], [headA, headB]])
-        // eqDeep expects env = [envFunctions, [a, b]] where envFunctions[0] = eqDeep self
+        // eqDeep receives [eqDeep, [headA, headB]].
         var eqHeadCall =
             new Expression.Eval(
                 encoded: leqEqFunc,
                 environment:
                 Expression.ListInst(
                     [
-                    Expression.ListInst([leqEqFunc]),
+                    leqEqFunc,
                     Expression.ListInst([leqHeadA, leqHeadB])
                     ]));
 
@@ -3565,10 +3527,8 @@ public partial class CoreBasics
         var leqEncodedBody = ExpressionEncoding.EncodeExpressionAsValue(leqBody);
 
         // === Step 2: Build eqDeep body ===
-        // env = [envFunctions, [a, b]]
-        // envFunctions[0] = self (eqDeep encoded body)
-        var eqSelf =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
+        // env = [self, [a, b]]
+        var eqSelf = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var eqA =
             ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
@@ -3773,14 +3733,9 @@ public partial class CoreBasics
     private static Expression DictToListExpression(Expression dict)
     {
         // Build recursive function for dict-to-list conversion.
-        // Environment structure: [envFunctions, dict]
-        // envFunctions[0] = self
+        // Environment structure: [self, dict]
 
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
-
-        var selfFunctionExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
+        var selfFunctionExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var dictExpr =
             ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance);
@@ -3804,13 +3759,12 @@ public partial class CoreBasics
         // Recursive calls
         static Expression RecursiveCall(
             Expression selfFunc,
-            Expression envFuncs,
             Expression arg)
         {
             var env =
                 Expression.ListInst(
                     [
-                    envFuncs,
+                    selfFunc,
                     arg
                     ]);
 
@@ -3820,8 +3774,8 @@ public partial class CoreBasics
                     environment: env);
         }
 
-        var leftList = RecursiveCall(selfFunctionExpr, envFunctionsExpr, leftChild);
-        var rightList = RecursiveCall(selfFunctionExpr, envFunctionsExpr, rightChild);
+        var leftList = RecursiveCall(selfFunctionExpr, leftChild);
+        var rightList = RecursiveCall(selfFunctionExpr, rightChild);
 
         // concat [ leftList, [ tuple ], rightList ]
         var concatResult =
@@ -3842,12 +3796,12 @@ public partial class CoreBasics
         var encodedBody = ExpressionEncoding.EncodeExpressionAsValue(innerBody);
 
         // Initial invocation
-        var envFunctions = Expression.ListInst([Expression.LitralInst(encodedBody)]);
-        var initialEnv = Expression.ListInst([envFunctions, dict]);
+        var self = Expression.LitralInst(encodedBody);
+        var initialEnv = Expression.ListInst([self, dict]);
 
         return
             new Expression.Eval(
-                encoded: Expression.LitralInst(encodedBody),
+                encoded: self,
                 environment: initialEnv);
     }
 
@@ -3863,11 +3817,7 @@ public partial class CoreBasics
     /// </summary>
     private static Expression DictKeysExpression(Expression dict)
     {
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
-
-        var selfFunctionExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
+        var selfFunctionExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var dictExpr =
             ExpressionBuilder.BuildExpressionForPathInExpression([1], Expression.EnvironmentInstance);
@@ -3885,13 +3835,12 @@ public partial class CoreBasics
 
         static Expression RecursiveCall(
             Expression selfFunc,
-            Expression envFuncs,
             Expression arg)
         {
             var env =
                 Expression.ListInst(
                     [
-                    envFuncs,
+                    selfFunc,
                     arg
                     ]);
 
@@ -3901,8 +3850,8 @@ public partial class CoreBasics
                     environment: env);
         }
 
-        var leftKeys = RecursiveCall(selfFunctionExpr, envFunctionsExpr, leftChild);
-        var rightKeys = RecursiveCall(selfFunctionExpr, envFunctionsExpr, rightChild);
+        var leftKeys = RecursiveCall(selfFunctionExpr, leftChild);
+        var rightKeys = RecursiveCall(selfFunctionExpr, rightChild);
 
         var concatResult =
             BuiltinHelpers.ApplyBuiltinConcat(
@@ -3920,12 +3869,12 @@ public partial class CoreBasics
 
         var encodedBody = ExpressionEncoding.EncodeExpressionAsValue(innerBody);
 
-        var envFunctions = Expression.ListInst([Expression.LitralInst(encodedBody)]);
-        var initialEnv = Expression.ListInst([envFunctions, dict]);
+        var self = Expression.LitralInst(encodedBody);
+        var initialEnv = Expression.ListInst([self, dict]);
 
         return
             new Expression.Eval(
-                encoded: Expression.LitralInst(encodedBody),
+                encoded: self,
                 environment: initialEnv);
     }
 
@@ -3937,7 +3886,7 @@ public partial class CoreBasics
             right,
             Expression.LitralInst(s_recursiveCompareBodyEncoded.Value));
 
-    // The recursive body receives its own encoding through envFunctions, avoiding
+    // The recursive body receives its own encoding through env[0], avoiding
     // recursive expression construction and re-entry into the lazy initializer.
     private static readonly System.Lazy<PineValue> s_recursiveCompareBodyEncoded =
         new(
@@ -3946,7 +3895,7 @@ public partial class CoreBasics
                 Internal_Compare(
                     BuiltinHelpers.BuildPathToParameter(0),
                     BuiltinHelpers.BuildPathToParameter(1),
-                    ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance))));
+                    BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance))));
 
     private static Expression Internal_Compare(
         Expression left,
@@ -4118,13 +4067,9 @@ public partial class CoreBasics
         */
 
         // Build recursive function for string comparison
-        // Environment structure: [envFunctions, [offset, stringA, stringB]]
+        // Environment structure: [self, [offset, stringA, stringB]]
 
-        var envFunctionsExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0], Expression.EnvironmentInstance);
-
-        var selfFunctionExpr =
-            ExpressionBuilder.BuildExpressionForPathInExpression([0, 0], Expression.EnvironmentInstance);
+        var selfFunctionExpr = BuiltinHelpers.ApplyBuiltinHead(Expression.EnvironmentInstance);
 
         var offsetExpr = ExpressionBuilder.BuildExpressionForPathInExpression([1, 0], Expression.EnvironmentInstance);
         var stringAExpr = ExpressionBuilder.BuildExpressionForPathInExpression([1, 1], Expression.EnvironmentInstance);
@@ -4159,7 +4104,6 @@ public partial class CoreBasics
 
         static Expression RecursiveCall(
             Expression selfFunc,
-            Expression envFuncs,
             Expression offset,
             Expression strA,
             Expression strB)
@@ -4167,7 +4111,7 @@ public partial class CoreBasics
             var newEnv =
                 Expression.ListInst(
                     [
-                    envFuncs,
+                    selfFunc,
                     Expression.ListInst([offset, strA, strB])
                     ]);
 
@@ -4177,7 +4121,7 @@ public partial class CoreBasics
                     environment: newEnv);
         }
 
-        var recursiveCompare = RecursiveCall(selfFunctionExpr, envFunctionsExpr, newOffset, stringAExpr, stringBExpr);
+        var recursiveCompare = RecursiveCall(selfFunctionExpr, newOffset, stringAExpr, stringBExpr);
 
         // Build the conditional logic
         // if charA is empty:
@@ -4219,14 +4163,14 @@ public partial class CoreBasics
         var encodedBody = ExpressionEncoding.EncodeExpressionAsValue(innerBody);
 
         // Create the initial invocation with offset = 0
-        var envFunctions = Expression.ListInst([Expression.LitralInst(encodedBody)]);
+        var self = Expression.LitralInst(encodedBody);
 
         var initialArgs = Expression.ListInst([zero, leftString, rightString]);
-        var initialEnv = Expression.ListInst([envFunctions, initialArgs]);
+        var initialEnv = Expression.ListInst([self, initialArgs]);
 
         return
             new Expression.Eval(
-                encoded: Expression.LitralInst(encodedBody),
+                encoded: self,
                 environment: initialEnv);
     }
 
@@ -4294,7 +4238,7 @@ public partial class CoreBasics
                 environment:
                 Expression.ListInst(
                     [
-                    Expression.ListInst([genericCompareExpr]),
+                    genericCompareExpr,
                     headA,
                     headB,
                     ]));

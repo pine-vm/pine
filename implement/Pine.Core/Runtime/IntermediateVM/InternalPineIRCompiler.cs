@@ -1574,6 +1574,28 @@ internal partial class InternalPineIRCompiler
 
             if (!bindReturnOnly && !skipDirectInvocation)
             {
+                if (!context.RequireStaticClosure &&
+                    RecognizedCall.TryRecognize(encodedValue, evalExpr.Environment) is
+                    RecognizedCall.ListMapFind search)
+                {
+                    var child = context with { IsTailPosition = false };
+
+                    var source = search.Sequence;
+                    var reverse = false;
+
+                    while (source is Expression.Builtin { Function: BuiltinId.Reverse } reversed)
+                    {
+                        reverse = !reverse;
+                        source = reversed.Input;
+                    }
+
+                    return
+                        prior.ContinueWithExpression(source, child, parseCache)
+                        .ContinueWithExpression(search.Callback, child, parseCache)
+                        .AppendInstruction(
+                            new StackInstruction(StackInstructionKind.List_Map_Find) { MapFindReverse = reverse });
+                }
+
                 if (context.EnableVmScanFusion &&
                     TryCompileSequenceScanCall(encodedValue, evalExpr.Environment, context, prior, parseCache) is
                     { } scan)

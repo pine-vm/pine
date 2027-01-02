@@ -80,35 +80,17 @@ Function applications are grouped into full applications and partial application
 
 ### Full Function Applications
 
-For function applications where the number of arguments equals the number of parameters of the function (non-partial application), we use the following pattern to compile Elm function applications, as a convention:
-The environment is a flat list. The first item in this list contains all the encoded function bodies needed for further applications. This set contains all the transitively referenced functions that have not been inlined. The remaining items in the list are the arguments from the source Elm code, each at its own position in the root list.
-
-The important point here is what **flat** means: The arguments are flat at the
-**root env level**. The env-functions payload itself still remains grouped as
-the first root item. So for a full application with two Elm arguments, the
-shape is:
+For a saturated call the compiler emits a flat environment. Slot zero holds
+the recursive code needed by the callee. The remaining slots hold individual
+Elm arguments in declaration order. For example, a call with two arguments
+uses the following frame.
 
 ```txt
-[ [envFunctions]
-, arg0
-, arg1
-]
+[ environmentSlot, arg0, arg1 ]
 ```
 
-and **not**:
-
-```txt
-[ [envFunctions]
-, [arg0, arg1]
-]
-```
-
-This distinction matters when reading instruction traces. A trace that shows
-one `Build_List` to materialize the env-functions list and a second
-`Build_List (arity + 1)` to materialize the root env is still following the
-flat-root convention. The former builds the item at root index `0`; the latter
-assembles the complete root env list containing the env-functions at index `0`
-followed by the flattened arguments.
+The representation of `environmentSlot` depends on the size of the recursive
+group. The argument at index `i` always lives at `env[1 + i]`.
 
 For example, a recursive function, when calling itself via 'ParseAndEval', composes the new environment so that it also contains a representation of the function itself in encoded form, to enable continuing recursion in the non-terminating branch.
 
@@ -131,51 +113,37 @@ Here, we have one entry for the encoded function and one entry for the parameter
 Following the pattern established earlier, our expression to create the new environment value looks as follows:
 
 ```txt
-[ [ value_encoding_factorial ]
+[ value_encoding_factorial
 , Pine_builtin.int_add [ n, -1 ]
 ]
 ```
 
-Because of the direct recursion, the calling function happens to be the called function, so placement of the components in the environment is symmetrical. The parameter named "n" is at index 1 in the flat environment (right after the env functions list):
+Because of the direct recursion, the calling function happens to be the called function, so placement of the components in the environment is symmetrical. The parameter named "n" is at index 1 in the flat environment (right after the encoded body):
 
 ```txt
-[ [ current_env[0][0] ]
+[ current_env[0]
 , Pine_builtin.int_add [ current_env[1], -1 ]
 ]
 ```
 
 Following this pattern ensures that common inspection and profiling tooling can parse and analyze the invocations. We also use these tools to derive symbols for pseudo-functions rendered as part of snapshot tests.
 
-When implementing or reviewing this compiler path, the key property to preserve
-is: **Every Elm argument of a full application must become a sibling entry in
-the root env list, immediately after the env-functions list.** If a trace shows
-the compiler first assembling a separate root-level args list and then pairing
-that list with the env-functions list, that would be the older nested shape and
-would not satisfy this convention.
+### Contents of environment slot zero
 
-### Composition of the Environment Functions List
+`CompiledCallable.EnvFunctions` holds the logical members of the recursive
+group. `CompiledCallable.PackEnvironment` selects the value used by the
+wrapper, direct calls, partial applications and escaped references.
 
-The following are general rules we use to compose the list of functions in the eval environment introduced above.
+| Recursive members | Value at `env[0]` | Callee lookup inside the group |
+| --- | --- | --- |
+| None | `[]` | External callees use literals |
+| One | Encoded function body | `env[0]` |
+| Multiple | Ordered list of encoded bodies | `env[0][i]` |
 
-> **Post-§7.6b / Approach A1 status (analysis-doc 2026-04-24).** The
-> runtime env-functions list is restricted to the **SCC members only**.
-> Cross-SCC dependencies are no longer threaded through
-> `current_env[0]`; instead they are inlined at the call site as a
-> `Literal(callee.EncodedExpression)` (Form A) or
-> `Literal(callee.WrapperValue)` (Form B) sourced from the
-> caller-side `CompiledFunctionInfo` cache. Approach A1 (committed
-> 2026-04-24) further specifies that **every** function — recursive or
-> not — is wrapped in the uniform `WithEnvFunctions` shape; non-recursive
-> single-member SCCs simply have an **empty** env-functions list at
-> `env[0]`. The `WithoutEnvFunctions` specialisation that briefly
-> existed under §7.7 has been removed. See the subsection
-> *"Storing Compiled Functions and Two Call-Site Forms (Form A and
-> Form B)"* below for the details.
-
-#### What to Include in the Environment Functions List
-
-+ All functions in a group of mutually recursive functions (the SCC members) must be included.
-+ For non-recursive single-member SCCs the env-functions list is **empty**, but the wrapper still uses the uniform `WithEnvFunctions` shape with `env[0]` holding the empty env-functions list. Parameters live at `env[1+i]` regardless of whether the env-functions list is empty.
+For direct recursion the same expression supplies both the code to evaluate
+and the first item of the next frame. The integer argument in the factorial
+example remains at index one. Cross-group calls embed the callee's encoded
+body or wrapper as a literal at the call site.
 
 #### How to Order Entries in the Environment Functions List
 
@@ -209,10 +177,8 @@ rather than the previous shape
 ]
 ```
 
-This applies only to **same-SCC** callees. Cross-SCC callees still inline the
-callee's env-functions list as a literal value at the call site (see Form A
-under *"Storing Compiled Functions and Two Call-Site Forms"*); their
-env-functions list is generally a different list from the caller's.
+Cross-group calls embed the callee's environment slot as a literal value
+at the call site (Form A below).
 
 ### Function Values And Generic Function Application
 
@@ -220,7 +186,8 @@ The Elm programming language supports first-class functions and partial applicat
 
 A function value encodes a function in a way that enables the incremental addition of further arguments. For each argument, the applying side uses a `ParseAndEval` expression — this is exactly the **Form B** mechanism described in the *"Storing Compiled Functions and Two Call-Site Forms"* subsection below; the same mechanism is used both for a function value of unknown origin and for a known callee that is not saturated at its call site.
 
-This function value contains not only an encoding of the function body, but also a list of the encoded function bodies the wrapped function depends on. For recursive SCC members the list contains the SCC members; for non-recursive functions the list is empty (any cross-SCC callee referenced from the body is inlined at its own call site as a literal — so the dependency does not need to be carried around as an env-functions entry). The wrapper shape is uniform in either case (Approach A1): `env[0]` always holds the env-functions list, even when that list is empty.
+The wrapper captures the encoded body and its environment slot. Applying
+the final argument reconstructs the same flat frame as a direct call.
 
 For function applications where the function is a value of unknown origin, the compiler emits an expression that adds the given arguments using a form that allows for generic partial application. It emits this partial application as `ParseAndEvalExpression`, where the `Environment` contains the argument value. (If the Elm application expression contains multiple arguments, the compiler nests this pattern recursively)
 
@@ -236,20 +203,13 @@ incremental migration plan, and the per-step status notes live in
 **Four properties stored per emitted function.** For every top-level
 function the compiler records:
 
-1. **`WrapperValue`** — the partial-application wrapper as a `PineValue`,
-   produced by `FunctionValueBuilder.EmitFunctionValueWithEnvFunctions`
-   for every function (recursive or not — Approach A1). This is the
-   value that escapes when the function is used as a first-class value.
-2. **`ParameterCount`** — the function's declared arity.
-3. **`EnvFunctions`** — the list of captured env-function values used
-   by the closure. Empty for non-recursive single-member SCCs;
-   otherwise the SCC member list in stable sorted order. The wrapper
-   always reserves `env[0]` for this list, even when empty.
-4. **`EncodedExpression`** — the function body encoded as a `PineValue`
-   in the env-functions-at-index-0 layout (i.e. `env[0]` holds the
-   captured env-functions list and `env[1..N]` hold arguments
-   `arg0..arg{n-1}`). This is the artifact callers parse-and-eval at
-   saturated call sites (Form A).
+1. **`WrapperValue`** is the partial-application wrapper built by
+   `FunctionValueBuilder.BuildTemplateWithEnvironment`. It can escape as
+   a first-class value.
+2. **`ParameterCount`** is the function's declared arity.
+3. **`EnvFunctions`** is the ordered group of recursive members.
+   `EnvironmentSlot` is its physical representation at `env[0]`.
+4. **`EncodedExpression`** is the encoded body used by a saturated call.
 
 **Two functionally equivalent call-site forms.** At every call site the
 emitter chooses one of:
@@ -257,7 +217,7 @@ emitter chooses one of:
 - **Form A — saturated, compact.** Used when the number of supplied
   arguments equals `callee.ParameterCount`. A single `ParseAndEval`
   whose `encoded` is `Literal(callee.EncodedExpression)` and whose
-  `environment` is `List [ Literal(List(callee.EnvFunctions)), arg0, …, arg{n-1} ]`.
+  `environment` is `List [ Literal(callee.EnvironmentSlot), arg0, …, arg{n-1} ]`.
   For non-recursive callees the literal env-functions list is empty.
 - **Form B — generic, per-argument chain.** Used otherwise (partial
   application, or where the arity is not statically known). A nested
@@ -287,7 +247,7 @@ detected via the optional `IdentifyEncodedBodyOptional` callback on
 to the originating callee identifier.
 
 **Uniform wrapper layout (Approach A1).** Every emitted wrapper uses
-the same runtime environment shape: `env = [envFunctions, arg0, ...,
+the same runtime environment shape: `env = [environmentSlot, arg0, ...,
 arg{n-1}]`. Parameters always live at `env[1 + paramIndex]`. The
 env-functions list is empty for non-recursive single-member SCCs, but
 the slot at `env[0]` is still present. This uniform layout lets every
@@ -297,6 +257,21 @@ consumer — `NamesFromCompiledEnv.BuildApplicationFromFunctionRecord`,
 operate without a layout discriminant. (The earlier two-shape design
 is summarised in
 [`explore/internal-analysis/2026-04-24-analysis-simplify-function-record-layout-flags.md`](../../../../explore/internal-analysis/2026-04-24-analysis-simplify-function-record-layout-flags.md).)
+
+### List patterns and short-circuit searches
+
+A standalone `[]` pattern tests whether the length is zero. When a complete
+pattern such as `[[]]` or `Just []` denotes one constant, the compiler
+compares the entire value with that constant in one equality test.
+
+`ListMapFindBody` takes a frame of `[self, sequence, callback]`. It returns
+the first nonempty callback result unchanged, or `[]` at exhaustion.
+A callback requiring two or more items maps shorter results to `[]`.
+The Elm compiler binds the user callback result once per visited item.
+The portable expression can apply `reverse` to the sequence. The VM compiler
+folds that operation into the traversal direction of `List_Map_Find`.
+A hit writes the result and jumps, and a miss falls through just as it
+does for `List_Find`.
 
 ## Closures
 

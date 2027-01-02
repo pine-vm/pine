@@ -26,6 +26,10 @@ public abstract partial record Expression
             ?
             EqualAnyBody.Instance
             :
+            value == ListMapFindBody.Instance.Encoded
+            ?
+            ListMapFindBody.Instance
+            :
             value == ScanSliceBody.While.Encoded
             ?
             ScanSliceBody.While
@@ -45,6 +49,10 @@ public abstract partial record Expression
                 Matches(EqualAnyBody.Instance)
                 ?
                 EqualAnyBody.Instance
+                :
+                Matches(ListMapFindBody.Instance)
+                ?
+                ListMapFindBody.Instance
                 :
                 Matches(ScanSliceBody.While)
                 ?
@@ -106,6 +114,62 @@ public abstract partial record Expression
 
         /// <inheritdoc/>
         public override string ToString() => nameof(EqualAnyBody);
+    }
+
+    /// <summary>
+    /// Search [self, list, callback] for the first nonempty callback result, returning [] on exhaustion.
+    /// The callback receives each item as its environment. Both empty lists and empty blobs mean continue.
+    /// </summary>
+    public sealed record ListMapFindBody : RecursiveBody
+    {
+        private static readonly Literal s_empty = new(PineValue.EmptyList);
+
+        /// <summary>The shared, portable search body.</summary>
+        public static ListMapFindBody Instance { get; } = new(Arg(1), Arg(2));
+
+        private ListMapFindBody(Expression items, Expression callback)
+            : base(
+                new Conditional(
+                    IsEmpty(items),
+                    falseBranch:
+                    new Conditional(
+                        PrefixCheck.Create(items, s_empty, foldWidth: true),
+                        falseBranch: s_empty,
+                        trueBranch: Step(items, callback)),
+                    trueBranch: s_empty))
+        {
+        }
+
+        // Bind the result once, even for an opaque or expensive callback.
+        private static Eval Step(Expression items, Expression callback)
+        {
+            var result = Arg(3);
+
+            var after =
+                new Conditional(
+                    IsEmpty(result),
+                    falseBranch: result,
+                    trueBranch: new Eval(Self, ListInst([Self, Arg(1), Arg(2)])));
+
+            return
+                new Eval(
+                    new Literal(ExpressionValueEncoding.EncodeExpressionAsValue(after)),
+                    ListInst(
+                        [
+                        Self, new BuiltinBinary(BuiltinFunction.Skip, One, items), callback,
+                        new Eval(callback, new Builtin(BuiltinFunction.Head, items))
+                        ]));
+        }
+
+        /// <summary>Builds an ordinary Pine call, binding the self argument to this exact body.</summary>
+        public Canonical.Eval CallWith(Canonical sequence, Canonical callback)
+        {
+            var self = Canonical.LitralInst(Encoded);
+            return new(self, Canonical.ListInst([self, sequence, callback]));
+        }
+
+        /// <inheritdoc/>
+        public override string ToString() => nameof(ListMapFindBody);
     }
 
     /// <summary>Scans prefixes. Environment is [self, sequence, offset, step, keys].</summary>

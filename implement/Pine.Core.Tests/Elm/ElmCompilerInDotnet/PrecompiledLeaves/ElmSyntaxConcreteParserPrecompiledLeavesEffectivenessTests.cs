@@ -118,7 +118,10 @@ public class ElmSyntaxConcreteParserPrecompiledLeavesEffectivenessTests
             .Should().Be(ElmValue.RenderAsElmExpression(withoutLeaves.value).expressionString);
 
         withLeaves.counters.InstructionCount.Should().BeLessThan(withoutLeaves.counters.InstructionCount);
-        withLeaves.counters.InvocationCount.Should().BeLessThan(withoutLeaves.counters.InvocationCount);
+        // A native leaf counts as an invocation even when the equivalent Pine loop
+        // is inlined. Compare the actual VM frames and iterations that it avoids.
+        withLeaves.counters.FrameCount.Should().BeLessThan(withoutLeaves.counters.FrameCount);
+        withLeaves.counters.LoopIterationCount.Should().BeLessThan(withoutLeaves.counters.LoopIterationCount);
 
         enteredLeaves.Should().Contain(
             ElmSyntaxConcreteParserPrecompiledLeaves.SkipInlineWhitespaceLeafKey,

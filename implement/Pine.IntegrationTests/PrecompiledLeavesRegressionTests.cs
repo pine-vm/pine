@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pine.Core.Elm.ElmCompilerInDotnet.CoreLibraryModule;
 using Pine.Core.Elm.ElmCompilerInDotnet.PrecompiledLeaves;
 using Pine.Core.Encodings;
 using Pine.Core.PineLanguage;
@@ -25,26 +26,13 @@ public class PrecompiledLeavesRegressionTests
                 disableLeaves ? new Dictionary<PineValue, PrecompiledLeaf>() : null,
                 reportEnterPrecompiledLeaf: (key, _) => enteredLeaves.Add(key));
 
-        var leafKey = CoreBasicsPrecompiledLeaves.IdivLeafKey;
-
-        var environment =
-            PineValue.List(
-                [
-                PineValue.List([leafKey]),
-                PineValue.List(
-                    [
-                    IntegerEncoding.EncodeSignedInteger(100),
-                    IntegerEncoding.EncodeSignedInteger(3),
-                    IntegerEncoding.EncodeSignedInteger(0)
-                    ])
-                ]);
+        var division =
+            CoreBasics.Int_div(
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(100)),
+                Expression.LitralInst(IntegerEncoding.EncodeSignedInteger(3)));
 
         var result =
-            vm.EvaluateExpression(
-                new Expression.Eval(
-                    Expression.LitralInst(leafKey),
-                    Expression.EnvironmentInstance),
-                environment)
+            vm.EvaluateExpression(division, PineValue.EmptyList)
             .Extract(error => throw new Exception(error));
 
         result.Should().Be(IntegerEncoding.EncodeSignedInteger(33));
@@ -55,7 +43,7 @@ public class PrecompiledLeavesRegressionTests
         }
         else
         {
-            enteredLeaves.Should().Contain(leafKey);
+            enteredLeaves.Should().Contain(CoreBasicsPrecompiledLeaves.IdivLeafKey);
         }
     }
 }

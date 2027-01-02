@@ -108,7 +108,9 @@ public static class FunctionBlockAdapters
                 table.MaxDepth <= policy.MaximumExpressionDepth &&
                 table.Items.Length > 0 && budget.Spend(depth, table.Items.Length))
             {
-                var values = table.Items.Span;
+                // A direct self binding is the whole code value. Its fields are not table entries.
+                var directSelf = table == target;
+                ReadOnlySpan<PineValue> values = directSelf ? [target] : table.Items.Span;
                 var entrySlot = values.IndexOf(target);
 
                 if (entrySlot >= 0)
@@ -126,7 +128,7 @@ public static class FunctionBlockAdapters
                     if (retainedBodies.Count == values.Length)
                     {
                         var packed =
-                            frame.Items.Length == 2
+                            !directSelf && frame.Items.Length == 2
                             ?
                             ImportBodies(retainedBodies, retainedBodies.Count, Layout.Packed, budget)
                             :
@@ -137,7 +139,11 @@ public static class FunctionBlockAdapters
                             ?
                             packed
                             :
-                            ImportBodies(retainedBodies, retainedBodies.Count, Layout.FlatArguments, budget);
+                            ImportBodies(
+                                retainedBodies,
+                                retainedBodies.Count,
+                                directSelf ? Layout.FlatArgumentsWithDirectSelf : Layout.FlatArguments,
+                                budget);
 
                         if (!imported.IsDefault)
                         {
@@ -189,6 +195,20 @@ public static class FunctionBlockAdapters
 
         return output.MoveToImmutable();
 
+        int? TargetSlot(Expression code)
+        {
+            if (layout is Layout.FlatArgumentsWithDirectSelf && count == 1)
+                return IsTable(code) ? 0 : null;
+
+            return
+                FunctionBlockLowering.Projection(code) is { Index: >= 0 } target &&
+                target.Index < count && IsTable(target.Input)
+                ?
+                target.Index
+                :
+                null;
+        }
+
         Expression? Import(Expression node, int depth)
         {
             if (!budget.Spend(depth))
@@ -198,8 +218,7 @@ public static class FunctionBlockAdapters
                 return node;
 
             if (node is Expression.Eval { Environment: Expression.List { Items.Length: > 0 } frame } call &&
-                FunctionBlockLowering.Projection(call.Encoded) is { Index: >= 0 } target &&
-                target.Index < count && IsTable(target.Input) && IsTable(frame.Items[0]))
+                IsTable(frame.Items[0]) && TargetSlot(call.Encoded) is { } target)
             {
                 switch (layout)
                 {
@@ -207,11 +226,12 @@ public static class FunctionBlockAdapters
                         return
                             Import(frame.Items[1], depth + 1) is { } input
                             ?
-                            new Expression.Call(target.Index, input)
+                            new Expression.Call(target, input)
                             :
                             null;
 
                     case Layout.FlatArguments:
+                    case Layout.FlatArgumentsWithDirectSelf:
                         var args = ImmutableArray.CreateBuilder<Expression>(frame.Items.Length - 1);
 
                         foreach (var arg in frame.Items.AsSpan()[1..])
@@ -222,7 +242,7 @@ public static class FunctionBlockAdapters
                             args.Add(imported);
                         }
 
-                        return new Expression.Call(target.Index, new Expression.List(args.MoveToImmutable()));
+                        return new Expression.Call(target, new Expression.List(args.MoveToImmutable()));
 
                     default:
                         return null;
@@ -235,7 +255,7 @@ public static class FunctionBlockAdapters
                 {
                     Layout.Packed when projection.Index == 1 => Expression.Environment.Instance,
 
-                    Layout.FlatArguments when projection.Index > 0 =>
+                    Layout.FlatArguments or Layout.FlatArgumentsWithDirectSelf when projection.Index > 0 =>
                     FunctionBlockLowering.At(projection.Index - 1, Expression.Environment.Instance),
 
                     _ =>

@@ -1,7 +1,6 @@
 using Pine.Core.CodeGen.Pine;
 using Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
 using Pine.Core.Functional;
-using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +37,26 @@ public partial class ExpressionCompiler
                 $"{nameof(CompileResolvedReference)} does not handle reference variant: {reference.GetType().Name}")
         };
 
+    private static (PineExpression Body, PineExpression Environment) RecursiveTarget(
+        FunctionId id, SccCompilationContext functions)
+    {
+        var index = functions.Layout.IndexOf(id);
+
+        if (index < 0)
+            throw new InvalidOperationException("A same-SCC reference is absent from the recursive member layout.");
+
+        var environment = BuiltinHelpers.ApplyBuiltinHead(PineExpression.EnvironmentInstance);
+
+        var body =
+            functions.Layout.Count == 1
+            ?
+            environment
+            :
+            ExpressionBuilder.BuildExpressionForPathInExpression([index], environment);
+
+        return (body, environment);
+    }
+
     private static Result<CompilationError, PineExpression> ResolvedFunctionValue(
         FunctionId id,
         ExpressionCompilationContext context)
@@ -46,16 +65,7 @@ public partial class ExpressionCompiler
 
         if (functions.MemberArities.TryGetValue(id, out var arity))
         {
-            var index = functions.Layout.IndexOf(id);
-
-            if (index < 0)
-                throw new InvalidOperationException("A same-SCC reference is absent from the recursive member layout.");
-
-            var body =
-                ExpressionBuilder.BuildExpressionForPathInExpression([0, index], PineExpression.EnvironmentInstance);
-
-            var environment =
-                ExpressionBuilder.BuildExpressionForPathInExpression([0], PineExpression.EnvironmentInstance);
+            var (body, environment) = RecursiveTarget(id, functions);
 
             return
                 arity is 0
@@ -77,16 +87,15 @@ public partial class ExpressionCompiler
             ?
             new PineExpression.Eval(
                 PineExpression.LitralInst(external.EncodedBody),
-                PineExpression.ListInst([PineExpression.LitralInst(PineValue.List([.. external.EnvFunctions]))]))
+                PineExpression.ListInst([PineExpression.LitralInst(external.EnvironmentSlot)]))
             :
             PineExpression.LitralInst(
                 external.DebugMode is DebugResultMode.Internal
                 ?
-                FunctionValueBuilder.TryBuildCurriedFunctionValueAsTemplateFromEncodedBody(
+                FunctionValueBuilder.BuildTemplateWithEnvironment(
                     external.EncodedBody,
                     external.ParameterCount,
-                    external.EnvFunctions)
-                ?? throw new InvalidOperationException("Failed to build compiled function wrapper.")
+                    external.EnvironmentSlot)
                 :
                 external.CompiledValue);
     }
@@ -171,36 +180,22 @@ public partial class ExpressionCompiler
 
         if (sameScc)
         {
-            var index = functions.Layout.IndexOf(id);
-
-            if (index < 0)
-                throw new InvalidOperationException("Missing recursive member layout entry.");
-
-            body = ExpressionBuilder.BuildExpressionForPathInExpression([0, index], PineExpression.EnvironmentInstance);
-            environment = ExpressionBuilder.BuildExpressionForPathInExpression([0], PineExpression.EnvironmentInstance);
+            (body, environment) = RecursiveTarget(id, functions);
         }
         else
         {
             body = PineExpression.LitralInst(external!.EncodedBody);
-            environment = PineExpression.LitralInst(PineValue.List([.. external.EnvFunctions]));
+            environment = PineExpression.LitralInst(external.EnvironmentSlot);
         }
 
         if (compiled.Count < arity)
         {
             return
-                sameScc
-                ?
                 FunctionValueBuilder.EmitCurriedFunctionTemplateWithLeadingArgsFromEncodedBodyExpression(
                     body,
                     arity,
                     compiled,
-                    environment)
-                :
-                FunctionValueBuilder.EmitCurriedFunctionTemplateWithLeadingArgsFromEncodedBody(
-                    external!.EncodedBody,
-                    arity,
-                    compiled,
-                    external.EnvFunctions);
+                    environment);
         }
 
         PineExpression application =

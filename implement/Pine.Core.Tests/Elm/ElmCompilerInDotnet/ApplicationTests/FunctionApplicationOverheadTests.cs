@@ -490,11 +490,11 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 2
             BuildListItemCount: 6
             LoopIterationCount: 0
-            InstructionCount: 55
-            PhysicalDispatchCount: 37
+            InstructionCount: 53
+            PhysicalDispatchCount: 35
             SlotCopyCount: 0
             FrameCount: 8
-            FrameSlotCount: 30
+            FrameSlotCount: 27
             LogicalFrameSlotCount: 33
             ArgumentSlotCount: 13
             PhysicalListBuildCount: 2
@@ -596,8 +596,8 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 5
             BuildListItemCount: 15
             LoopIterationCount: 0
-            InstructionCount: 203
-            PhysicalDispatchCount: 149
+            InstructionCount: 198
+            PhysicalDispatchCount: 144
             SlotCopyCount: 0
             FrameCount: 14
             FrameSlotCount: 66
@@ -654,7 +654,7 @@ public class FunctionApplicationOverheadTests
         frame0.Should().Be(
             """
             0: s0 <- Load_Literal (List [20] (20 | hash 0x922706ef))
-            1: s0 <- Eval_Const (List [3] (716 | hash 0xe53f48eb)) s0
+            1: s0 <- Eval_Const (List [3] (709 | hash 0x07bd081b)) s0
             2: Return (1) s0
             """);
 
@@ -691,9 +691,9 @@ public class FunctionApplicationOverheadTests
             17: s3 <- Head_Generic s0
             18: s4 <- Load_Literal (List [5] (161 | hash 0xfa346599))
             19: s1 <- Eval_Multi (3) s1, s2, s3, s4
-            20: s2, s3 <- Load_Literals (List [2] (423 | hash 0xcb3cad1f))
+            20: s2, s3 <- Load_Literals (List [2] (419 | hash 0x71e2078d))
             21: s4 <- Skip_Const (3) s0
-            22: s2 <- Invoke_StackFrame_Const (hash 0x7ba3de0c, 3) s2, s3, s4
+            22: s2 <- Invoke_StackFrame_Const (hash 0x03f0c5e7, 3) s2, s3, s4
             23: s1 <- Prepend_List_Items (1) s1, s2
             24: Return (1) s1
             """);
@@ -745,10 +745,9 @@ public class FunctionApplicationOverheadTests
             18: s3 <- Eval_Multi (3) s3, s4, s5, s1
             19: s4 <- Skip_Const (3) s2
             20: s4 <- Build_List (3) s0, s1, s4
-            21: s5 <- Head_Generic s0
-            22: s4 <- Eval_Binary s4, s5
-            23: s3 <- Prepend_List_Items (1) s3, s4
-            24: Return (1) s3
+            21: s4 <- Eval_Binary s4, s0
+            22: s3 <- Prepend_List_Items (1) s3, s4
+            23: Return (1) s3
             """);
 
         var frame4 =
@@ -908,17 +907,17 @@ public class FunctionApplicationOverheadTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 41
-            BuildListCount: 20
-            BuildListItemCount: 60
+            BuildListCount: 18
+            BuildListItemCount: 54
             LoopIterationCount: 0
-            InstructionCount: 358
-            PhysicalDispatchCount: 232
+            InstructionCount: 336
+            PhysicalDispatchCount: 212
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 167
+            FrameSlotCount: 148
             LogicalFrameSlotCount: 192
             ArgumentSlotCount: 81
-            PhysicalListBuildCount: 20
+            PhysicalListBuildCount: 18
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1102,11 +1101,11 @@ public class FunctionApplicationOverheadTests
             BuildListCount: 2
             BuildListItemCount: 6
             LoopIterationCount: 0
-            InstructionCount: 55
-            PhysicalDispatchCount: 39
+            InstructionCount: 53
+            PhysicalDispatchCount: 37
             SlotCopyCount: 0
             FrameCount: 8
-            FrameSlotCount: 30
+            FrameSlotCount: 27
             LogicalFrameSlotCount: 33
             ArgumentSlotCount: 13
             PhysicalListBuildCount: 2
@@ -1165,17 +1164,17 @@ public class FunctionApplicationOverheadTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 41
-            BuildListCount: 20
-            BuildListItemCount: 60
+            BuildListCount: 18
+            BuildListItemCount: 54
             LoopIterationCount: 0
-            InstructionCount: 358
-            PhysicalDispatchCount: 250
+            InstructionCount: 336
+            PhysicalDispatchCount: 230
             SlotCopyCount: 0
             FrameCount: 42
-            FrameSlotCount: 167
+            FrameSlotCount: 148
             LogicalFrameSlotCount: 192
             ArgumentSlotCount: 81
-            PhysicalListBuildCount: 20
+            PhysicalListBuildCount: 18
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

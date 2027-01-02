@@ -176,6 +176,12 @@ internal static class TestFrame
 
                     break;
 
+                case StackInstructionKind.List_Find:
+                case StackInstructionKind.List_Map_Find:
+                    yield return (instructionIndex + 1, 0);
+                    yield return (instructionIndex + inst.JumpOffset!.Value, StackInstruction.GetArity(inst).OutputCount);
+                    break;
+
                 case StackInstructionKind.Select_Value_Const:
                     if (inst.Literal is not null || inst.ValueMap is not { Count: 0 })
                         yield return (instructionIndex + 1, 1);
@@ -396,6 +402,17 @@ internal static class TestFrame
         offsets[^1] = instructionCount;
         var result = ImmutableArray.CreateBuilder<StackInstruction>(instructionCount);
 
+        void EmitInvocation(StackInstruction instruction)
+        {
+            if (instruction.Kind == Kind.List_Map_Find)
+            {
+                result.Add(instruction with { JumpOffset = 2 });
+                result.Add(StackInstruction.Push_Literal(Pine.Core.PineLanguage.PineValue.EmptyList));
+            }
+            else
+                result.Add(instruction);
+        }
+
         foreach (var block in graph.Blocks)
         {
             var (operations, fusedLength) = loweredOperationsByBlock[block.Id];
@@ -501,7 +518,7 @@ internal static class TestFrame
                     break;
 
                 case PineControlFlowTerminator.Invoke invoke:
-                    result.Add(invoke.Instruction);
+                    EmitInvocation(invoke.Instruction);
 
                     if (invoke.Continuation.Value != block.Id.Value + 1)
                     {
@@ -512,7 +529,7 @@ internal static class TestFrame
                     break;
 
                 case PineControlFlowTerminator.TailInvoke tailInvoke:
-                    result.Add(tailInvoke.InvokeInstruction);
+                    EmitInvocation(tailInvoke.InvokeInstruction);
                     result.Add(StackInstruction.Return);
                     break;
 

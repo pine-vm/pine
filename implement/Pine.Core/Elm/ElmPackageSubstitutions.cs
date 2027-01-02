@@ -81,7 +81,18 @@ public static class ElmPackageSubstitutions
                 Package("elm/parser", ["1.1.0"], ["Parser", "Parser.Advanced"], "Elm.Kernel.Parser"),
                 Package("elm/regex", ["1.0.0"], ["Regex"]),
                 Package("elm/time", ["1.0.0"], ["Time"]),
-                Package("elm/url", ["1.0.0"], ["Url", "Url.Builder", "Url.Parser", "Url.Parser.Query"], "Url.Parser.Internal"),
+                Package(
+                    "elm/url",
+                    [
+                    "1.0.0"
+                    ],
+                    [
+                    "Url",
+                    "Url.Builder",
+                    "Url.Parser",
+                    "Url.Parser.Query"
+                    ],
+                    "Url.Parser.Internal"),
             ];
     }
 }

@@ -239,6 +239,7 @@ public class FunctionBlockOptimizationTests(ITestOutputHelper output)
     [Theory]
     [InlineData(Layout.Packed, 2)]
     [InlineData(Layout.FlatArguments, 3)]
+    [InlineData(Layout.FlatArgumentsWithDirectSelf, 3)]
     public void Scoped_conversion_uses_the_requested_layout_and_keeps_existing_binary_encoding(
         Layout layout,
         int physicalSlots)
@@ -260,6 +261,23 @@ public class FunctionBlockOptimizationTests(ITestOutputHelper output)
         using var stream = new MemoryStream();
         ExpressionBinary.Encode(stream, lowered);
         stream.Length.Should().BePositive();
+    }
+
+    [Fact]
+    public void Direct_self_calls_lift_and_round_trip_without_a_table()
+    {
+        var env = Retained.Environment.Instance;
+        var input = new Retained.List([new Retained.HeadSkip(0, env)]);
+        var recurse = new Retained.Call(0, input);
+        var block = new Retained.LetFunctions([new(0, recurse)], new Retained.Call(0, new Retained.List([Number(5)])));
+        var layout = Layout.FlatArgumentsWithDirectSelf;
+        var lowered = FunctionBlockLowering.Lower(block, layout);
+        var call = lowered.Should().BeOfType<Retained.Eval>().Which;
+        call.Environment.Should().Be(new Retained.List([call.Encoded, Number(5)]));
+
+        var lifted = FunctionBlockAdapters.TryLift(lowered, new PineVMParseCache());
+        lifted.Should().NotBeNull();
+        FunctionBlockLowering.Lower(lifted!, layout).Should().Be(lowered);
     }
 
     [Fact]

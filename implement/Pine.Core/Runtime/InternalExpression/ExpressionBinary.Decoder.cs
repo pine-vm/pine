@@ -167,6 +167,10 @@ public static partial class ExpressionBinary
 
                 return new Expression.Builtin((BuiltinFunction)function, Read(ref reader));
 
+            case Constructor.ListMapFindBody:
+                Arity(ref reader, count, 0);
+                return Expression.ListMapFindBody.Instance;
+
             case Constructor.EqualAnyBody:
                 Arity(ref reader, count, 0);
                 return Expression.EqualAnyBody.Instance;

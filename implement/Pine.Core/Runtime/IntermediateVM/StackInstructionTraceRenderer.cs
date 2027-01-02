@@ -512,6 +512,7 @@ public static class StackInstructionTraceRenderer
                     StackInstructionKind.Jump_If_Equal_Const or
                     StackInstructionKind.Jump_If_Length_Equal_Const or
                     StackInstructionKind.List_Find or
+                    StackInstructionKind.List_Map_Find or
                     StackInstructionKind.List_Cursor_Next or
                     StackInstructionKind.Word_From_Blob or
                     StackInstructionKind.Select_Value_Const =>

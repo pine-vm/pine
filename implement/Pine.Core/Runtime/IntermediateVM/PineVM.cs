@@ -1729,11 +1729,30 @@ public partial class PineVM : ICancellablePineVM
             return PushEvalContinuation(step, replaceCurrentFrame);
         }
 
+        EvaluationError? CompleteSearch(
+            StackFrame frame, StackFrameInput input, in IndexedInstruction search, PineValueInProcess? match, int? index = null)
+        {
+            if (match is null)
+            {
+                ++frame.InstructionPointer;
+                return null;
+            }
+
+            frame.Slots[search.Destination] = match;
+
+            if (index is { } foundIndex)
+                frame.Slots[search.Destination + 1] = PineValueInProcess.CreateInteger(foundIndex);
+
+            var jump = search.Immediate!.Value;
+            frame.InstructionPointer += jump;
+            return jump < 0 ? IncrementLoopIterationCountAndEnforceLimits(frame, input) : null;
+        }
+
         EvaluationError? InvokeListMapItem(StackFrame.ListMapOperation map)
         {
             ++evalCount;
 
-            var item = map.Source.GetElementAt(map.Index);
+            var item = map.CurrentItem;
 
             if (map.Template is { } template)
                 return EvaluateResolvedTemplate(template, map.TemplateEnvironments, item, replaceCurrentFrame: false);
@@ -2388,7 +2407,7 @@ public partial class PineVM : ICancellablePineVM
                     if (EnforceLoopIterationCountLimit() is { } loopError)
                         return loopError;
 
-                    if (pendingMap.Index < pendingMap.Results.Length)
+                    if (pendingMap.HasNext)
                     {
                         if (InvokeListMapItem(pendingMap) is { } invocationError)
                             return invocationError;
@@ -2396,13 +2415,19 @@ public partial class PineVM : ICancellablePineVM
                     else
                     {
                         currentFrame.PendingListMap = null;
-                        ++physicalListBuildCount;
-                        ++buildListCount;
-                        buildListItemCount += pendingMap.Results.Length;
+                        ref readonly var mapOperation = ref frameInstructions.Code[currentFrame.InstructionPointer];
 
-                        currentFrame.WriteResult(
-                            frameInstructions.Code[currentFrame.InstructionPointer].Destination,
-                            PineValueInProcess.CreateList(pendingMap.Results));
+                        if (pendingMap.Results is { } results)
+                        {
+                            ++physicalListBuildCount;
+                            ++buildListCount;
+                            buildListItemCount += results.Length;
+                            currentFrame.WriteResult(mapOperation.Destination, PineValueInProcess.CreateList(results));
+                        }
+                        else if (CompleteSearch(currentFrame, frameInput, mapOperation, pendingMap.Match) is { } jumpError)
+                        {
+                            return jumpError;
+                        }
                     }
 
                     continue;
@@ -2667,22 +2692,13 @@ public partial class PineVM : ICancellablePineVM
                                 remaining -= tested;
                             }
 
-                            if (matched is null)
-                            {
-                                ++currentFrame.InstructionPointer;
-                                continue;
-                            }
-
-                            currentFrame.Slots[output] = matched;
-
-                            if (plan.Options.IncludeIndex)
-                                currentFrame.Slots[output + 1] = PineValueInProcess.CreateInteger(index);
-
-                            var jump = operation.Immediate!.Value;
-                            currentFrame.InstructionPointer += jump;
-
-                            if (jump < 0 &&
-                                IncrementLoopIterationCountAndEnforceLimits(currentFrame, frameInput) is { } jumpError)
+                            if (CompleteSearch(
+                                currentFrame,
+                                frameInput,
+                                operation,
+                                matched,
+                                plan.Options.IncludeIndex ? index : null)
+                                is { } jumpError)
                             {
                                 return jumpError;
                             }
@@ -3815,6 +3831,7 @@ public partial class PineVM : ICancellablePineVM
                         }
 
                     case VmOpcode.List_Map:
+                    case VmOpcode.List_Map_Find:
                         {
                             if (CheckCancellation() is { } cancellationError)
                                 return cancellationError;
@@ -3822,9 +3839,17 @@ public partial class PineVM : ICancellablePineVM
                             var source = currentFrame.Read(input0);
                             var length = source.IsList() ? source.GetLength() : 0;
 
+                            var find = opcode is VmOpcode.List_Map_Find;
+                            var reverse = find && operation.Data != 0;
+
                             if (length is 0)
                             {
-                                currentFrame.WriteResult(output, PineValueInProcess.EmptyList);
+                                if (find)
+                                    ++currentFrame.InstructionPointer;
+
+                                else
+                                    currentFrame.WriteResult(output, PineValueInProcess.EmptyList);
+
                                 continue;
                             }
 
@@ -3835,7 +3860,7 @@ public partial class PineVM : ICancellablePineVM
                             if (TryResolveExpressionTemplate(callback, out var template, out var capturedEnvironments))
                             {
                                 state =
-                                    new(source, length)
+                                    new(source, length, find, reverse)
                                     {
                                         Template = template,
                                         TemplateEnvironments = capturedEnvironments,
@@ -3846,14 +3871,16 @@ public partial class PineVM : ICancellablePineVM
                                 var encoded = callback.Evaluate();
 
                                 state =
-                                    new(source, length)
+                                    new(source, length, find, reverse)
                                     {
                                         EncodedCallback = encoded,
                                         Callback = DecodeExpression(encoded),
                                     };
                             }
 
-                            _workProfile?.ChildArray(state.Results.Length);
+                            if (state.Results is { } results)
+                                _workProfile?.ChildArray(results.Length);
+
                             currentFrame.PendingListMap = state;
 
                             if (InvokeListMapItem(state) is { } invocationError)

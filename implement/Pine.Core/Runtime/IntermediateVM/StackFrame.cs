@@ -63,7 +63,7 @@ public record StackFrame
     internal void CompleteCall(PineValueInProcess value)
     {
         if (PendingListMap is { } map)
-            map.Results[map.Index++] = value;
+            map.Accept(value);
 
         else if (Specialization is not null)
             Specialization.ReturningFromChildFrame(value);
@@ -90,13 +90,28 @@ public record StackFrame
         return ref _listCursors[slot];
     }
 
-    internal sealed class ListMapOperation(PineValueInProcess source, int length)
+    internal sealed class ListMapOperation(PineValueInProcess source, int length, bool find, bool reverse)
     {
-        internal PineValueInProcess Source { get; } = source;
+        private int _index;
 
-        internal PineValueInProcess[] Results { get; } = new PineValueInProcess[length];
+        internal PineValueInProcess CurrentItem => source.GetElementAt(reverse ? length - 1 - _index : _index);
 
-        internal int Index { get; set; }
+        internal PineValueInProcess[]? Results { get; } = find ? null : new PineValueInProcess[length];
+
+        internal PineValueInProcess? Match { get; private set; }
+
+        internal bool HasNext => Match is null && _index < length;
+
+        internal void Accept(PineValueInProcess value)
+        {
+            if (Results is { } results)
+                results[_index] = value;
+
+            else if (value.GetLength() != 0)
+                Match = value;
+
+            ++_index;
+        }
 
         internal ExpressionTemplatePlan? Template { get; init; }
 

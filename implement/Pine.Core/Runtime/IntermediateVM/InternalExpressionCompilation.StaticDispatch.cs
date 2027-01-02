@@ -112,13 +112,15 @@ internal static partial class InternalExpressionCompilation
 
         public StackFrameInstructions? CompileTemplate(ExpressionTemplatePlan.Fixed plan)
         {
-            // Generated code values must not create a specialized template wrapper on every application.
+            // A self binding is fixed by the body. Keep arbitrary generated code values
+            // out of the specialization key to avoid a new wrapper for every callback.
             var constraint =
                 InferConstraint(
                     plan.RetainedTerminalExpression,
                     path =>
                     plan.TerminalEnvironmentRecipe.Project(path).TryGetConstant() is { } value &&
-                    parseCache.ParseInternalExpression(value).IsOkOrNull() is null
+                    (path is [0] && value == plan.EncodedTerminalExpression ||
+                    parseCache.ParseInternalExpression(value).IsOkOrNull() is null)
                     ?
                     value
                     :

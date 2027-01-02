@@ -18,7 +18,10 @@ public static class FunctionBlockLowering
         Packed,
 
         /// <summary>[code table, arg0, ...], for frontends whose logical environment is an argument list.</summary>
-        FlatArguments
+        FlatArguments,
+
+        /// <summary>Flat arguments with [self, arg0, ...] for a single recursive function.</summary>
+        FlatArgumentsWithDirectSelf
     }
 
     /// <summary>Lowers compiler-only function bindings to ordinary retained syntax using the selected call layout.</summary>
@@ -84,7 +87,13 @@ public static class FunctionBlockLowering
                 var encoded =
                     LowerBodies(block, layout, innerSlots).Select(ExpressionValueEncoding.EncodeExpressionAsValue);
 
-                var innerTable = new Expression.Literal(PineValue.List([.. encoded]));
+                var innerTable =
+                    new Expression.Literal(
+                        layout is EnvironmentLayout.FlatArgumentsWithDirectSelf && innerSlots.Count == 1
+                        ?
+                        encoded.Single()
+                        :
+                        PineValue.List([.. encoded]));
                 // The block changes the table used by symbolic calls, not the logical environment.
                 return Lower(block.Entry, layout, environment, innerTable, innerSlots, insideFunction);
 
@@ -93,6 +102,10 @@ public static class FunctionBlockLowering
                     throw new ArgumentException($"Call to function {call.FunctionId} outside its block.");
 
                 var target =
+                    layout is EnvironmentLayout.FlatArgumentsWithDirectSelf && slots.Count == 1
+                    ?
+                    table
+                    :
                     table is Expression.Literal { Value: PineValue.ListValue bodies }
                     ?
                     new Expression.Literal(bodies.Items.Span[slot])
@@ -106,10 +119,10 @@ public static class FunctionBlockLowering
                     {
                         EnvironmentLayout.Packed => new Expression.List([table, input]),
 
-                        EnvironmentLayout.FlatArguments when input is Expression.List args =>
+                        EnvironmentLayout.FlatArguments or EnvironmentLayout.FlatArgumentsWithDirectSelf when input is Expression.List args =>
                         new Expression.List([table, .. args.Items]),
 
-                        EnvironmentLayout.FlatArguments =>
+                        EnvironmentLayout.FlatArguments or EnvironmentLayout.FlatArgumentsWithDirectSelf =>
                         new Expression.BuiltinBinary(BuiltinFunction.Concat, new Expression.List([table]), input),
 
                         _ =>
@@ -133,7 +146,7 @@ public static class FunctionBlockLowering
             case Expression.IntegerComparison:
             case Expression.Length_Equal_Binary:
             case Expression.HeadSkip:
-                if (insideFunction && layout is EnvironmentLayout.FlatArguments &&
+                if (insideFunction && layout is not EnvironmentLayout.Packed &&
                     Projection(node) is { Input: Expression.Environment, Index: >= 0 and < int.MaxValue } item)
                 {
                     return At(item.Index + 1, Expression.Environment.Instance);

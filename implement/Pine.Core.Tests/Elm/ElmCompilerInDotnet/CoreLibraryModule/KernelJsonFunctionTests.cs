@@ -1529,18 +1529,18 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 30
-            BuildListCount: 41
-            BuildListItemCount: 119
+            InvocationCount: 31
+            BuildListCount: 38
+            BuildListItemCount: 108
             LoopIterationCount: 18
-            InstructionCount: 1_066
-            PhysicalDispatchCount: 691
-            SlotCopyCount: 124
-            FrameCount: 29
-            FrameSlotCount: 482
-            LogicalFrameSlotCount: 841
-            ArgumentSlotCount: 78
-            PhysicalListBuildCount: 39
+            InstructionCount: 1_063
+            PhysicalDispatchCount: 689
+            SlotCopyCount: 132
+            FrameCount: 30
+            FrameSlotCount: 571
+            LogicalFrameSlotCount: 1_022
+            ArgumentSlotCount: 76
+            PhysicalListBuildCount: 36
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1576,27 +1576,27 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 13
-            BuildListCount: 21
-            BuildListItemCount: 60
-            LoopIterationCount: 18
-            InstructionCount: 671
-            PhysicalDispatchCount: 452
-            SlotCopyCount: 83
-            FrameCount: 14
-            FrameSlotCount: 281
-            LogicalFrameSlotCount: 502
-            ArgumentSlotCount: 36
-            PhysicalListBuildCount: 21
+            InvocationCount: 14
+            BuildListCount: 18
+            BuildListItemCount: 49
+            LoopIterationCount: 19
+            InstructionCount: 666
+            PhysicalDispatchCount: 448
+            SlotCopyCount: 90
+            FrameCount: 15
+            FrameSlotCount: 354
+            LogicalFrameSlotCount: 671
+            ArgumentSlotCount: 33
+            PhysicalListBuildCount: 18
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
             ListReuseCheckCount: 0
             ListReuseCount: 0
             DeferredTemplateValueAllocationCount: 0
-            TemplateDirectInvocationCount: 5
+            TemplateDirectInvocationCount: 6
             DeferredTemplateValueMaterializationCount: 0
-            TemplateConsolidatedEvalCount: 5
+            TemplateConsolidatedEvalCount: 6
             ExpressionInterpreterInvocationCount: 0
             ExpressionInterpreterExpressionCount: 0
             ExpressionInterpreterLiteralCount: 0
@@ -1658,18 +1658,18 @@ public partial class KernelJsonFunctionTests
 
         formattedCounts.ShouldBeWithDiff(
             """
-            InvocationCount: 12
-            BuildListCount: 23
-            BuildListItemCount: 65
+            InvocationCount: 13
+            BuildListCount: 20
+            BuildListItemCount: 54
             LoopIterationCount: 22
-            InstructionCount: 701
-            PhysicalDispatchCount: 475
-            SlotCopyCount: 82
-            FrameCount: 13
-            FrameSlotCount: 241
-            LogicalFrameSlotCount: 463
-            ArgumentSlotCount: 33
-            PhysicalListBuildCount: 23
+            InstructionCount: 698
+            PhysicalDispatchCount: 473
+            SlotCopyCount: 90
+            FrameCount: 14
+            FrameSlotCount: 315
+            LogicalFrameSlotCount: 625
+            ArgumentSlotCount: 31
+            PhysicalListBuildCount: 20
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1706,18 +1706,18 @@ public partial class KernelJsonFunctionTests
 
         formattedCounts.ShouldBeWithDiff(
             """
-            InvocationCount: 31
-            BuildListCount: 58
-            BuildListItemCount: 163
+            InvocationCount: 32
+            BuildListCount: 55
+            BuildListItemCount: 152
             LoopIterationCount: 35
-            InstructionCount: 1_378
-            PhysicalDispatchCount: 928
-            SlotCopyCount: 161
-            FrameCount: 32
-            FrameSlotCount: 517
-            LogicalFrameSlotCount: 956
-            ArgumentSlotCount: 83
-            PhysicalListBuildCount: 58
+            InstructionCount: 1_375
+            PhysicalDispatchCount: 926
+            SlotCopyCount: 169
+            FrameCount: 33
+            FrameSlotCount: 626
+            LogicalFrameSlotCount: 1_152
+            ArgumentSlotCount: 81
+            PhysicalListBuildCount: 55
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1755,17 +1755,17 @@ public partial class KernelJsonFunctionTests
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
             InvocationCount: 14
-            BuildListCount: 30
-            BuildListItemCount: 84
+            BuildListCount: 23
+            BuildListItemCount: 61
             LoopIterationCount: 16
-            InstructionCount: 780
-            PhysicalDispatchCount: 523
-            SlotCopyCount: 108
+            InstructionCount: 768
+            PhysicalDispatchCount: 510
+            SlotCopyCount: 118
             FrameCount: 16
-            FrameSlotCount: 335
-            LogicalFrameSlotCount: 625
-            ArgumentSlotCount: 41
-            PhysicalListBuildCount: 30
+            FrameSlotCount: 423
+            LogicalFrameSlotCount: 843
+            ArgumentSlotCount: 35
+            PhysicalListBuildCount: 23
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1800,18 +1800,18 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 14
-            BuildListCount: 30
-            BuildListItemCount: 84
+            InvocationCount: 15
+            BuildListCount: 23
+            BuildListItemCount: 61
             LoopIterationCount: 16
-            InstructionCount: 781
-            PhysicalDispatchCount: 524
-            SlotCopyCount: 108
-            FrameCount: 16
-            FrameSlotCount: 342
-            LogicalFrameSlotCount: 635
-            ArgumentSlotCount: 41
-            PhysicalListBuildCount: 30
+            InstructionCount: 773
+            PhysicalDispatchCount: 514
+            SlotCopyCount: 116
+            FrameCount: 17
+            FrameSlotCount: 434
+            LogicalFrameSlotCount: 855
+            ArgumentSlotCount: 37
+            PhysicalListBuildCount: 23
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1888,18 +1888,18 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 29
-            BuildListCount: 47
-            BuildListItemCount: 152
+            InvocationCount: 30
+            BuildListCount: 44
+            BuildListItemCount: 141
             LoopIterationCount: 14
-            InstructionCount: 1_029
-            PhysicalDispatchCount: 669
-            SlotCopyCount: 102
-            FrameCount: 29
-            FrameSlotCount: 587
-            LogicalFrameSlotCount: 974
-            ArgumentSlotCount: 76
-            PhysicalListBuildCount: 45
+            InstructionCount: 1_026
+            PhysicalDispatchCount: 667
+            SlotCopyCount: 110
+            FrameCount: 30
+            FrameSlotCount: 660
+            LogicalFrameSlotCount: 1_133
+            ArgumentSlotCount: 74
+            PhysicalListBuildCount: 42
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -1933,18 +1933,18 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 27
-            BuildListCount: 38
-            BuildListItemCount: 122
+            InvocationCount: 28
+            BuildListCount: 35
+            BuildListItemCount: 111
             LoopIterationCount: 15
-            InstructionCount: 969
-            PhysicalDispatchCount: 626
-            SlotCopyCount: 103
-            FrameCount: 26
-            FrameSlotCount: 522
-            LogicalFrameSlotCount: 893
-            ArgumentSlotCount: 69
-            PhysicalListBuildCount: 36
+            InstructionCount: 966
+            PhysicalDispatchCount: 624
+            SlotCopyCount: 111
+            FrameCount: 27
+            FrameSlotCount: 591
+            LogicalFrameSlotCount: 1_050
+            ArgumentSlotCount: 67
+            PhysicalListBuildCount: 33
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -2006,18 +2006,18 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 34
-            BuildListCount: 38
-            BuildListItemCount: 110
+            InvocationCount: 33
+            BuildListCount: 36
+            BuildListItemCount: 103
             LoopIterationCount: 0
-            InstructionCount: 741
+            InstructionCount: 736
             PhysicalDispatchCount: 492
-            SlotCopyCount: 79
-            FrameCount: 31
-            FrameSlotCount: 557
-            LogicalFrameSlotCount: 1_023
-            ArgumentSlotCount: 90
-            PhysicalListBuildCount: 34
+            SlotCopyCount: 89
+            FrameCount: 30
+            FrameSlotCount: 619
+            LogicalFrameSlotCount: 1_124
+            ArgumentSlotCount: 83
+            PhysicalListBuildCount: 32
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0
@@ -2076,18 +2076,18 @@ public partial class KernelJsonFunctionTests
 
         EvalWorkCountersFormatting.FormatCounts(report).ShouldBeWithDiff(
             """
-            InvocationCount: 20
-            BuildListCount: 32
-            BuildListItemCount: 93
+            InvocationCount: 21
+            BuildListCount: 29
+            BuildListItemCount: 82
             LoopIterationCount: 19
-            InstructionCount: 1_163
-            PhysicalDispatchCount: 753
-            SlotCopyCount: 118
-            FrameCount: 21
-            FrameSlotCount: 606
-            LogicalFrameSlotCount: 1_073
-            ArgumentSlotCount: 58
-            PhysicalListBuildCount: 32
+            InstructionCount: 1_161
+            PhysicalDispatchCount: 752
+            SlotCopyCount: 126
+            FrameCount: 22
+            FrameSlotCount: 678
+            LogicalFrameSlotCount: 1_226
+            ArgumentSlotCount: 56
+            PhysicalListBuildCount: 29
             ReifiedListBuildCount: 0
             MergeCheckCount: 0
             MergeReuseCount: 0

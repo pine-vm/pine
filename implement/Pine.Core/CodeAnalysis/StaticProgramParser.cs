@@ -904,30 +904,18 @@ public class StaticProgramParser
             return (encodedLiteral.Value, isFullApplication: false);
         }
 
-        // Case 2: Encoded is a path expression like env[0][i] - function from environment
-        // This is used for full function applications where environment is [[functions], [arguments]]
+        // A full recursive call loads either the single body at env[0] or a member
+        // of the mutually recursive group at env[0][i].
         if (CodeAnalysis.TryParseExprAsPathInEnv(encoded) is { } pathInEnv)
         {
-            // Path must start with 0 to reference the functions list
-            if (pathInEnv.Count >= 2 && pathInEnv[0] is 0)
+            if (pathInEnv is [0, ..])
             {
-                // Try to look up the function value from the environment class
-                // This handles self-recursion where env[0][i] refers to a known function
                 if (envClass.TryGetValue(pathInEnv) is { } functionValue)
                 {
                     return (functionValue, isFullApplication: true);
                 }
 
-                // Look up the function from the environment expression.
-                // Environment structure for the WithEnvFunctions wrapper layout (per §2.1
-                // of explore/internal-analysis/2026-04-22-analysis-inline-non-recursive-callees.md):
-                // env[0]      = list of captured env-functions (the recursive SCC members),
-                // env[1..N]   = arguments arg0..arg{n-1}.
-                // We need environment[0][functionIndex] to recover the callee value.
-                var functionIndex = pathInEnv[1];
-
-                var functionExprResult =
-                    TryGetExpressionAtPath(environment, [0, functionIndex]);
+                var functionExprResult = TryGetExpressionAtPath(environment, pathInEnv);
 
                 if (functionExprResult is { } functionExpr)
                 {
@@ -958,7 +946,7 @@ public class StaticProgramParser
                         string.Join(",", pathInEnv) + "]: " + functionExpr.GetType().Name;
                 }
 
-                return "Could not find expression at path [0, " + functionIndex + "] in environment";
+                return "Could not find expression at path [" + string.Join(",", pathInEnv) + "] in environment";
             }
         }
 

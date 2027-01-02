@@ -28,6 +28,13 @@ public abstract record ElmSyntaxOptimizationConfig
         /// </summary>
         public bool RemoveDebugLogApplications { get; init; } = true;
 
+        /// <summary>
+        /// Specialize searches for a callback result of a minimum positive length and fuse first-item
+        /// projections of order-preserving filters, including user-defined equivalents.
+        /// Filter fusion assumes terminating callbacks. Disable to preserve eager traversal.
+        /// </summary>
+        public bool EnableListMapFind { get; init; } = true;
+
         /// <summary>Configures membership lowering. Null disables it.</summary>
         public ListMembershipOptimization? ListMembership { get; init; } = new();
     }

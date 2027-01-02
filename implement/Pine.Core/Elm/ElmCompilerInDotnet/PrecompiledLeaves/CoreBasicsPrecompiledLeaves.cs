@@ -65,14 +65,13 @@ public static class CoreBasicsPrecompiledLeaves
     /// <c>Basics.eq</c> precompiled leaf.
     /// <para>
     /// The recursive <c>eqDeep</c> helper (see <see cref="CoreBasics.Eq_InnerBodyEncodedValue"/>)
-    /// is invoked with environment of shape <c>[[selfEncoded], [a, b]]</c>; the constraint pins
-    /// <c>env[0]</c> to a single-element list containing exactly the leaf key (the self-reference
-    /// used for recursion).
+    /// is invoked with environment of shape <c>[selfEncoded, [a, b]]</c>; the constraint pins
+    /// <c>env[0]</c> to the leaf key used for recursion.
     /// </para>
     /// </summary>
     public static PineValueClass EqLeafEnvClass { get; } =
         PineValueClass.Create(
-            [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], PineValue.List([EqLeafKey]))]);
+            [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], EqLeafKey)]);
 
     /// <summary>
     /// Pine value key under which the <c>Basics.eq</c> leaf is registered in the
@@ -105,14 +104,13 @@ public static class CoreBasicsPrecompiledLeaves
     /// <para>
     /// The recursive <c>idivHelper</c> helper (see
     /// <see cref="CoreBasics.IdivHelper_InnerBodyEncodedValue"/>) is invoked with environment of
-    /// shape <c>[[selfEncoded], [dividend, divisor, quotient]]</c> where <c>dividend</c> and
-    /// <c>divisor</c> are both non-negative; the constraint pins <c>env[0]</c> to a
-    /// single-element list containing exactly the leaf key.
+    /// shape <c>[selfEncoded, [dividend, divisor, quotient]]</c> where <c>dividend</c> and
+    /// <c>divisor</c> are both non-negative; the constraint pins <c>env[0]</c> to the leaf key.
     /// </para>
     /// </summary>
     public static PineValueClass IdivLeafEnvClass { get; } =
         PineValueClass.Create(
-            [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], PineValue.List([IdivLeafKey]))]);
+            [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], IdivLeafKey)]);
 
     /// <summary>
     /// Pine value key under which the <c>Basics.idiv</c> helper leaf is registered in the
@@ -162,13 +160,13 @@ public static class CoreBasicsPrecompiledLeaves
     /// <c>Basics.gcd</c> precompiled leaf.
     /// <para>
     /// The recursive <c>gcd</c> function (see <see cref="CoreBasics.Gcd_InnerBodyEncodedValue"/>)
-    /// is invoked with environment of shape <c>[[selfEncoded], [a, b]]</c>; the constraint pins
-    /// <c>env[0]</c> to a single-element list containing exactly the leaf key.
+    /// is invoked with environment of shape <c>[selfEncoded, [a, b]]</c>; the constraint pins
+    /// <c>env[0]</c> to the leaf key.
     /// </para>
     /// </summary>
     public static PineValueClass GcdLeafEnvClass { get; } =
         PineValueClass.Create(
-            [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], PineValue.List([GcdLeafKey]))]);
+            [new KeyValuePair<IReadOnlyList<int>, PineValue>([0], GcdLeafKey)]);
 
     /// <summary>
     /// Pine value key under which the <c>Basics.gcd</c> leaf is registered in the

@@ -1,6 +1,5 @@
 using Pine.Core.CodeGen.Pine;
 using Pine.Core.Elm.ElmCompilerInDotnet.CompilerModel;
-using Pine.Core.Elm.Syntax;
 using Pine.Core.Encodings;
 using Pine.Core.Files;
 using Pine.Core.Functional;
@@ -8,7 +7,6 @@ using Pine.Core.PineLanguage;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 
 using Expression = Pine.Core.PineLanguage.Expression;
 using IR = Pine.Core.Elm.ElmCompilerInDotnet.IntermediateRepresentation;
@@ -45,19 +43,7 @@ internal static class ElmBitwiseLowering
     private static readonly Lazy<PineValue> s_integerInput =
         new(() => ExpressionEncoding.EncodeExpressionAsValue(IntegerToBits(Expression.EnvironmentInstance)));
 
-    private static readonly Lazy<Syntax.Concrete.File> s_bundledSyntax =
-        new(
-            () =>
-            {
-                var file =
-                    ElmInElm.BundledFiles.ElmKernelModulesDefault.Value.GetNodeAtPath(["Bitwise.elm"]) as
-                    FileTree.FileNode ??
-                    throw new InvalidOperationException("Missing the bundled Bitwise module.");
-
-                return
-                    ElmSyntaxParser.ParseModuleText(Encoding.UTF8.GetString(file.Bytes.Span))
-                    .Extract(error => throw new InvalidOperationException("Invalid bundled Bitwise module: " + error));
-            });
+    private static readonly BundledModule s_bundled = new("Bitwise");
 
     internal static IReadOnlyDictionary<FunctionId, Operation> FindBundledOperations(
         FileTree sources,
@@ -74,29 +60,12 @@ internal static class ElmBitwiseLowering
 
         foreach (var module in candidates)
         {
-            if (!pipeline.SourceFilePaths.TryGetValue(module.Key, out var path))
-                continue;
-
-            var bundled = ElmInElm.BundledFiles.ElmKernelModulesDefault.Value;
-            var bundledBitwise = bundled.GetNodeAtPath(["Bitwise.elm"]);
-            var segments = path.Split('/');
-
-            var actual =
-                (includeBundledKernelModules ? bundled.GetNodeAtPath(segments) : null) ??
-                sources.GetNodeAtPath(segments);
-
-            // Package resolution may rewrite the module header. Verify the syntax
-            // the compiler will consume, not the rewritten source bytes, in that case.
-            var matches =
-                parsedSources?.TryGetValue(module.Key, out var supplied) is true
-                ?
-                supplied.Declarations.SequenceEqual(s_bundledSyntax.Value.Declarations) &&
-                supplied.Imports.SequenceEqual(s_bundledSyntax.Value.Imports)
-                :
-                actual is FileTree.FileNode file && bundledBitwise is FileTree.FileNode standard &&
-                file.Bytes.Span.SequenceEqual(standard.Bytes.Span);
-
-            if (!matches)
+            if (!s_bundled.Matches(
+                module.Key,
+                sources,
+                pipeline.SourceFilePaths,
+                includeBundledKernelModules,
+                parsedSources))
             {
                 continue;
             }

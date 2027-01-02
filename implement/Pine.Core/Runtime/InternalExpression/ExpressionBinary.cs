@@ -133,6 +133,10 @@ public static partial class ExpressionBinary
                     WriteExpression(builtin.Input, depth + 1);
                     break;
 
+                case Expression.ListMapFindBody:
+                    Start(Constructor.ListMapFindBody, 0);
+                    break;
+
                 case Expression.EqualAnyBody:
                     Start(Constructor.EqualAnyBody, 0);
                     break;

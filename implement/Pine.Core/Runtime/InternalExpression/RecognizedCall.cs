@@ -14,6 +14,9 @@ public abstract record RecognizedCall
     /// <summary>Tests for a structurally equal element.</summary>
     public sealed record EqualAny(Expression Item, Expression Sequence) : RecognizedCall;
 
+    /// <summary>Returns the first nonempty result of applying the callback to each list item.</summary>
+    public sealed record ListMapFind(Expression Sequence, Expression Callback) : RecognizedCall;
+
     /// <summary>Tests prefixes of the sequence at successive offsets.</summary>
     public sealed record ScanSlice(
         Expression.ScanSliceBody Body,
@@ -44,10 +47,13 @@ public abstract record RecognizedCall
         {
             Expression.EqualAnyBody when frame.Items is [_, var item, var sequence] => new EqualAny(item, sequence),
 
+            Expression.ListMapFindBody when frame.Items is [_, var list, var callback] =>
+            new ListMapFind(list, callback),
+
             Expression.ScanSliceBody scan when frame.Items is [_, var sequence, var offset, var step, var keys] =>
             new ScanSlice(scan, sequence, offset, step, keys),
 
-            Expression.EqualAnyBody or Expression.ScanSliceBody or null => null,
+            Expression.EqualAnyBody or Expression.ListMapFindBody or Expression.ScanSliceBody or null => null,
 
             _ =>
             throw new NotImplementedException(

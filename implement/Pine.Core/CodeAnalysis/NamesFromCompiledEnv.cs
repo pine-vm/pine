@@ -128,12 +128,20 @@ public record NamesFromCompiledEnv
 
         var envClassEntries = new List<KeyValuePair<IReadOnlyList<int>, PineValue>>();
 
-        for (var index = 0; index < functionRecord.EnvFunctions.Length; index++)
+        var innerFunctionEncoded = ExpressionEncoding.EncodeExpressionAsValue(functionRecord.InnerFunction);
+
+        // A direct self binding is one code value, not a table of its encoding's fields.
+        if (innerFunctionEncoded is PineValue.ListValue code &&
+            code.Items.Span.SequenceEqual(functionRecord.EnvFunctions.Span))
         {
-            envClassEntries.Add(
-                new KeyValuePair<IReadOnlyList<int>, PineValue>(
-                    [0, index],
-                    functionRecord.EnvFunctions.Span[index]));
+            envClassEntries.Add(new([0], innerFunctionEncoded));
+        }
+        else
+        {
+            for (var index = 0; index < functionRecord.EnvFunctions.Length; index++)
+            {
+                envClassEntries.Add(new([0, index], functionRecord.EnvFunctions.Span[index]));
+            }
         }
 
         for (var argIndex = 0; argIndex < arguments.Count; argIndex++)
@@ -179,11 +187,7 @@ public record NamesFromCompiledEnv
             }
         }
 
-        {
-            var innerFunctionEncoded = ExpressionEncoding.EncodeExpressionAsValue(functionRecord.InnerFunction);
-
-            return (innerFunctionEncoded, functionRecord.InnerFunction, outerEnvClass);
-        }
+        return (innerFunctionEncoded, functionRecord.InnerFunction, outerEnvClass);
     }
 
     /// <summary>

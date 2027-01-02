@@ -171,10 +171,12 @@ public partial class ElmCompiler
 
         try
         {
-            program =
-                CompilerModel.LambdaLifting.Lift(
-                    DeclarationUnits.SccCompiler.Lower(prepared.Values, canonicalizationCache.Semantic),
-                    canonicalizationCache.Semantic.LambdaLifting);
+            program = DeclarationUnits.SccCompiler.Lower(prepared.Values, canonicalizationCache.Semantic);
+
+            if (syntaxOptimization is ElmSyntaxOptimizationConfig.SyntaxOptimizationEnabled { EnableListMapFind: true })
+                program = CompilerModel.ListMapFind.Apply(program);
+
+            program = CompilerModel.LambdaLifting.Lift(program, canonicalizationCache.Semantic.LambdaLifting);
         }
         catch (CompilerModel.FromCanonicalSyntax.SourceCheckException failure)
         {
